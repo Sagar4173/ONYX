@@ -55,7 +55,7 @@ class ScanSchedulerService:
         self.scheduler.start()
         self._running = True
 
-        enabled_schedules = await ScanSchedule.find(ScanSchedule.enabled == True).to_list()
+        enabled_schedules = await ScanSchedule.find(ScanSchedule.enabled).to_list()
         loaded = 0
         for schedule in enabled_schedules:
             try:

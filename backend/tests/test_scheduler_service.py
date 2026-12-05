@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -40,7 +39,7 @@ SERVICE_MODULE = "services.scheduling.scheduler_service"
 @pytest.mark.asyncio
 async def test_create_schedule():
     mock_schedule = _make_mock_schedule()
-    with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule:
+    with patch(f"{SERVICE_MODULE}.ScanSchedule") as _MockScanSchedule:
         from services.scheduling.scheduler_service import ScanSchedulerService
 
         service = ScanSchedulerService()
@@ -58,7 +57,7 @@ async def test_create_schedule():
 @pytest.mark.asyncio
 async def test_create_schedule_disabled():
     mock_schedule = _make_mock_schedule(enabled=False)
-    with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule:
+    with patch(f"{SERVICE_MODULE}.ScanSchedule") as _MockScanSchedule:
         from services.scheduling.scheduler_service import ScanSchedulerService
 
         service = ScanSchedulerService()

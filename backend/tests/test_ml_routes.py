@@ -87,7 +87,7 @@ class TestMLRoutes:
         assert data["training_window_days"] == settings.ml_training_window_days
 
     def test_status_requires_admin(self, monkeypatch):
-        stub = _stub_engine(monkeypatch)
+        _stub_engine(monkeypatch)
         client = _setup_client(_make_mock_user(UserRole.DEVELOPER))
 
         resp = client.get("/api/ml/status")

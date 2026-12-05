@@ -435,9 +435,9 @@ class OSVNVDIntegrationService:
         
         # Check description and message for CVE references
         text_fields = ["description", "message", "title", "details"]
-        for field in text_fields:
-            if field in finding:
-                matches = re.findall(r"CVE-\d{4}-\d+", str(finding[field]).upper())
+        for text_field in text_fields:
+            if text_field in finding:
+                matches = re.findall(r"CVE-\d{4}-\d+", str(finding[text_field]).upper())
                 cve_ids.extend(matches)
 
         return list(set(cve_ids))

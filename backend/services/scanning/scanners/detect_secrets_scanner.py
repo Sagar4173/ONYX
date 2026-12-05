@@ -66,7 +66,7 @@ class DetectSecretsScanner(BaseScanner):
 
     async def is_available(self) -> bool:
         try:
-            import detect_secrets
+            # detect_secrets is already imported at module level
             return True
         except ImportError:
             return False

@@ -3,6 +3,7 @@ Security boundaries and validation for custom rules
 This module provides comprehensive security controls for user-defined rules
 """
 import json
+import logging
 import re
 import subprocess
 import tempfile
@@ -12,6 +13,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Tuple
 
 import yaml
+
+logger = logging.getLogger(__name__)
 
 
 class AllowedLanguage(str, Enum):

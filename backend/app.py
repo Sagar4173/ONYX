@@ -16,7 +16,7 @@ from dotenv import load_dotenv
 from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
@@ -43,35 +43,34 @@ else:
         print(f"[WARN] No .env file found at: {env_path}")
 
 # Import database manager
-# Import configuration
-from config import settings
 from database import close_database, db_manager, init_database
+from config import settings
+
+# Import route modules
 from routes.admin import router as admin_router
 from routes.advanced_scanning import router as advanced_scanning_router
 from routes.advanced_security import router as advanced_security_router  # Consolidated security routes
+from routes.ai_chat import router as ai_chat_router
+from routes.ai_features import router as ai_features_router
+from routes.ai_investigate import router as ai_investigate_router
+from routes.analytics import router as analytics_router
 from routes.auth import router as auth_router
+from routes.auto_fix import router as auto_fix_router
 from routes.compliance import router as compliance_router
 from routes.enterprise import router as enterprise_router
 from routes.enterprise_security import router as enterprise_security_router
-from routes.projects import router as projects_router
-
-# Import route modules
-from routes.ai_chat import router as ai_chat_router
-from routes.ai_investigate import router as ai_investigate_router
-from routes.ai_features import router as ai_features_router
-from routes.auto_fix import router as auto_fix_router
 from routes.finding_labels import router as finding_labels_router
-from routes.analytics import router as analytics_router
+from routes.ml import router as ml_router
+from routes.projects import router as projects_router
 from routes.reports import router as reports_router
 from routes.scanners import router as scanners_router
-from routes.security import router as security_router
-from routes.stats import router as stats_router
-from routes.users import router as users_router
-from routes.webhook import router as webhook_router
-from routes.triage import router as triage_router
 from routes.schedules import router as schedules_router
 from routes.secret_history import router as secret_history_router
-from routes.ml import router as ml_router
+from routes.security import router as security_router
+from routes.stats import router as stats_router
+from routes.triage import router as triage_router
+from routes.users import router as users_router
+from routes.webhook import router as webhook_router
 
 # Import WebSocket manager for real-time notifications
 from services.notifications.websocket_manager import ws_manager
@@ -79,15 +78,13 @@ from services.notifications.websocket_manager import ws_manager
 # Import centralized service registry
 from services.service_registry import ServiceRegistry
 
-# Import scheduler service for lifespan management
-from services.scheduling.scheduler_service import ScanSchedulerService
+# Rate limiter setup
+from utils.rate_limit import limiter
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
-# Rate limiter setup
-from utils.rate_limit import limiter
 
 # Lifespan context manager for startup/shutdown events
 @asynccontextmanager
@@ -244,7 +241,6 @@ app.include_router(secret_history_router, prefix="/api")
 app.include_router(ml_router, prefix="/api")
 
 # Add trailing slash redirect middleware
-from fastapi.responses import RedirectResponse
 
 
 @app.middleware("http")
