@@ -4,6 +4,7 @@ Handles connection to MongoDB Atlas and data operations
 """
 import logging
 import os
+import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -32,6 +33,29 @@ async def require_beanie():
             detail="Database is not available. Please try again in a few moments."
         )
 
+def _mask_mongo_uri(uri: str) -> str:
+    """Return a log-safe MongoDB URI with the password replaced.
+
+    MongoDB accepts comma-separated host lists in the authority, which
+    ``urlsplit`` rejects. Mask the userinfo segment textually so SRV and
+    multi-host URIs keep their host and database context in logs.
+    """
+    scheme, separator, rest = uri.partition("://")
+    if not separator:
+        return uri
+
+    authority, slash, tail = rest.partition("/")
+    userinfo, at, hosts = authority.rpartition("@")
+    if not at:
+        return uri
+
+    username, colon, _password = userinfo.partition(":")
+    if not colon:
+        return uri
+
+    return f"{scheme}://{username}:***@{hosts}{slash}{tail}"
+
+
 class DatabaseManager:
     def __init__(self):
         self.client: Optional[AsyncIOMotorClient] = None
@@ -55,20 +79,27 @@ class DatabaseManager:
                     return False
                 mongodb_uri = mongodb_uri.replace('<db_password>', db_password)
             
-            # Normalize TLS parameters: tlsInsecure is not a valid PyMongo URI option
-            # Replace with the correct tlsAllowInvalidCertificates parameter
-            mongodb_uri = mongodb_uri.replace('tlsInsecure=true', 'tlsAllowInvalidCertificates=true')
-            
-            # Log connection attempt (mask password)
-            safe_uri = mongodb_uri
-            if ':' in safe_uri and '@' in safe_uri:
-                # Mask password in URI for logging
-                parts = safe_uri.split('@')
-                creds = parts[0].split(':')
-                if len(creds) > 1:
-                    creds[1] = '***'
-                    safe_uri = ':'.join(creds) + '@' + parts[1]
-            logger.info(f"Connecting to MongoDB: {safe_uri}")
+            # These options disable certificate or hostname validation. Refuse
+            # them instead of silently accepting an insecure Atlas connection
+            # string.
+            insecure_tls = re.search(
+                r'(?:[?&])(tlsInsecure|tlsAllowInvalidCertificates|'
+                r'tlsAllowInvalidHostnames)=true(?:&|$)',
+                mongodb_uri,
+                re.IGNORECASE,
+            )
+            if insecure_tls:
+                logger.error(
+                    "MONGODB_URI uses %s=true, which disables MongoDB TLS "
+                    "validation. Remove it and use a valid Atlas URI.",
+                    insecure_tls.group(1),
+                )
+                return False
+
+            # Log the connection attempt with the password removed. Masking
+            # textually (instead of splitting on '@') is safe even when the
+            # password contains an encoded '@' or the host list is comma-separated.
+            logger.info(f"Connecting to MongoDB: {_mask_mongo_uri(mongodb_uri)}")
             
             # Create client with timeout settings
             self.client = AsyncIOMotorClient(

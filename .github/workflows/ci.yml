@@ -7,6 +7,9 @@ on:
     branches: [master, main]
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -86,7 +89,39 @@ jobs:
       - name: Validate shell syntax
         run: |
           bash -n deploy/scripts/*.sh
+          bash -n deploy/oracle/scripts/*.sh
           bash -n scripts/rollback.sh
+
+      - name: Validate Oracle Compose configuration
+        run: |
+          cat > deploy/oracle/.env <<'EOF'
+          ONYX_DOMAIN=onyx.example.com
+          ONYX_IMAGE_TAG=ci
+          EOF
+          chmod 600 deploy/oracle/.env
+          mkdir -p deploy/oracle/secrets
+          printf '%s\n' 'ci-oracle-tunnel-token-not-used-outside-ci-000000000000' \
+            > deploy/oracle/secrets/tunnel_token
+          chmod 644 deploy/oracle/secrets/tunnel_token
+          cp deploy/oracle/backend.env.example deploy/oracle/backend.env
+          chmod 600 deploy/oracle/backend.env
+          compose=(docker compose -f deploy/oracle/compose.yaml --env-file deploy/oracle/.env)
+          "${compose[@]}" config --quiet
+          if "${compose[@]}" config --services | grep -qx mongodb; then
+            echo "Oracle Compose must not define a MongoDB service"
+            exit 1
+          fi
+          if "${compose[@]}" config | grep -Eq '^[[:space:]]+ports:'; then
+            echo "Oracle Compose must not publish host ports"
+            exit 1
+          fi
+
+      - name: Validate Oracle nginx configuration
+        run: |
+          docker run --rm \
+            --add-host backend:127.0.0.1 \
+            -v "$PWD/deploy/oracle/nginx/onyx.conf:/etc/nginx/conf.d/default.conf:ro" \
+            nginx:1.27-alpine nginx -t
 
       - name: Validate nginx template
         run: |

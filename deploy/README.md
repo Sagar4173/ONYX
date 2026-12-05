@@ -1,7 +1,23 @@
-# ONYX EC2 / Jenkins Deployment Runbook
+# ONYX Deployment Runbooks
 
-This directory contains the host configuration and bootstrap procedures for the
-current ONYX deployment shape:
+## Production target: Oracle Cloud
+
+The active production deployment is **Oracle Cloud**:
+
+- Oracle A1.Flex runs the frontend, backend, and optional Ollama in Docker.
+- Cloudflare Tunnel provides public HTTPS with no inbound 80/443.
+- MongoDB Atlas is the only database; there is no MongoDB container.
+- The runbook is [`deploy/oracle/README.md`](oracle/README.md).
+
+The EC2/Jenkins material below is a **dormant fallback**, not a second live
+environment. Do not run the AWS and Oracle backends at the same time against
+the same Atlas database: the scheduler and WebSocket state are in-process, so
+scheduled scans would run twice. Switch to AWS only by stopping Oracle first.
+
+## EC2 / Jenkins fallback runbook
+
+This section contains the host configuration and bootstrap procedures for the
+fallback deployment shape:
 
 - Amazon Linux 2023 EC2 instance
 - Jenkins pipeline deploying to `/home/ec2-user/ONYX`

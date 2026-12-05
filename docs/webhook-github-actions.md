@@ -41,17 +41,20 @@ The endpoint fails closed with HTTP 503 when `WEBHOOK_SECRET` is not configured.
 
 ## 1. Configure the ONYX Secret
 
-Set a random secret in `backend/.env`:
+For local development, set a random secret in `backend/.env`:
 
 ```env
 WEBHOOK_SECRET=<random-secret>
 ```
 
-Restart the backend after changing it. On the current EC2 deployment:
+Production deployments inject the secret from the host environment, and that
+value takes precedence over `backend/.env`:
 
-```bash
-sudo systemctl restart onyx-backend
-```
+- Oracle (primary): edit `deploy/oracle/backend.env`, then apply it with
+  `docker compose -f deploy/oracle/compose.yaml up -d backend` and restart
+  `frontend`/`cloudflared` so they re-resolve the recreated backend.
+- AWS EC2 (fallback): edit the systemd `EnvironmentFile`, then run
+  `sudo systemctl restart onyx-backend`.
 
 Admins can check status or rotate the secret through:
 
@@ -60,8 +63,11 @@ GET  /api/admin/webhook/status
 POST /api/admin/webhook/rotate
 ```
 
-Rotation persists the new value to `backend/.env`. Restart the backend and then
-update the GitHub secret.
+When the process environment supplies `WEBHOOK_SECRET` (the Compose
+`backend.env` and systemd cases), the rotate endpoint returns HTTP 409: rotate
+host-side as above, then update the GitHub secret. For a local run that loads
+only `backend/.env`, rotation writes the new value there; restart the backend to
+apply it.
 
 ## 2. Add the GitHub Variables
 

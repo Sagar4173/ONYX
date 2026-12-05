@@ -70,3 +70,9 @@ scan-results/
 security-reports/
 temp/
 output.txt
+
+# Oracle deployment runtime state
+deploy/oracle/backend.env
+deploy/oracle/secrets/
+deploy/oracle/.state/
+deploy/oracle/backups/

@@ -108,23 +108,32 @@ not committed to the repository.
 
 ### Network and TLS
 
-- Terminate HTTPS with a valid certificate.
-- Expose only ports 80/443 publicly.
-- Do not publish MongoDB (`27017`) or Ollama (`11434`) to the internet.
-- Restrict SSH to trusted source addresses.
+- Oracle primary: publish no host ports. Cloudflare Tunnel is outbound-only, and
+  Cloudflare terminates TLS at the edge. Allow only SSH in the Oracle security
+  list/NSG, and restrict SSH to trusted source addresses.
+- EC2 fallback or local: terminate HTTPS with a valid certificate and expose only
+  ports 80/443 publicly.
+- Never publish MongoDB (`27017`), the backend (`8000`), or Ollama (`11434`) to
+  the internet.
 - Add security headers at nginx or the upstream proxy, including HSTS after
   HTTPS is verified, `X-Content-Type-Options`, `Referrer-Policy`, and a suitable
   Content-Security-Policy.
-- Keep `/docs`, `/openapi.json`, and `/metrics` restricted if they should not be
-  public. nginx currently proxies `/docs` and `/openapi.json`; metrics are
-  available on the backend's internal port.
+- `deploy/oracle/backend.env.example` sets `ENABLE_DOCS=false`; keep `/docs`,
+  `/openapi.json`, and `/metrics` private unless they are intentionally exposed.
+- The tunnel token is a Compose file secret. It must be mode `0644` inside a
+  mode `0700` `deploy/oracle/secrets/` directory because Compose bind-mounts the
+  file and cloudflared runs as UID 65532. Do not widen the directory or commit
+  the token.
 
 ### MongoDB
 
-- Enable authentication and bind MongoDB to a private interface.
-- Use TLS for remote connections.
-- Use a dedicated database user with access limited to the ONYX database.
-- Back up the database and restore-test backups regularly.
+- Production uses MongoDB Atlas only; do not run a MongoDB container in the
+  Oracle stack.
+- Require TLS and the backend rejects `tlsInsecure`,
+  `tlsAllowInvalidCertificates`, and `tlsAllowInvalidHostnames`.
+- Restrict Atlas access with the network allowlist and use a dedicated database
+  user limited to the ONYX database.
+- Back up with `deploy/oracle/scripts/backup.sh` and restore-test regularly.
 - Do not treat MongoDB as a secrets vault; rotate any credential previously
   stored in scan data or auto-fix URLs.
 
@@ -139,8 +148,12 @@ not committed to the repository.
 
 ### Webhooks and SCM
 
-- Generate a strong `WEBHOOK_SECRET`; rotate it through the admin API, restart
-  the backend, then update the SCM webhook.
+- Generate a strong `WEBHOOK_SECRET`. Production deployments inject it through
+  the process environment, so rotate it in the host environment file
+  (`backend.env` for Compose or the systemd `EnvironmentFile`), restart the
+  backend, then update the SCM webhook. The admin rotation endpoint returns
+  HTTP 409 in that mode and only writes `backend/.env` for dotenv-only local
+  runs.
 - Prefer least-privilege SCM tokens scoped to the required repositories.
 - Review generated fix PRs before merging.
 - Rotate tokens that were ever embedded in clone or push URLs.
@@ -160,13 +173,15 @@ not committed to the repository.
 - `SECRET_KEY` rotation requires a migration plan for encrypted fields.
 - Rate limits are process-local. Run a single backend worker or implement shared
   storage and coordination before scaling out.
-- The default Compose MongoDB has no authentication; it is isolated on the
-  Compose network but still requires a trusted host.
-- ML training data and models are stored on local disk and are not covered by
-  the default Compose volume for ML state.
-- Jenkins rolls back code and frontend assets after a deployment failure or
-  abort once the deploy marker is set, but it does not restore MongoDB data.
-  Back up the database before deploys.
+- The root local/self-hosted Compose file includes an unauthenticated MongoDB
+  container; the Oracle production stack does not use it and requires Atlas.
+- ML training data and models are stored under the backend data volume
+  (`data/ml_anomaly_detection.db` and `data/ml_models`). Protect that volume and
+  include it in backups; `deploy/oracle/scripts/backup.sh` captures it.
+- Oracle `deploy.sh`, `rollback.sh`, and the Jenkins fallback restore code and
+  images only; none restores Atlas data or the backend volume. Oracle `deploy.sh`
+  auto-rolls back after a post-start failure unless `ONYX_AUTO_ROLLBACK=0`.
+  Back up the database and volume before deploys.
 - The documented host setup runs Jenkins and the application as the same
   `ec2-user`. A compromise of either is a compromise of both; a separate
   Jenkins agent user is preferable for stronger isolation.

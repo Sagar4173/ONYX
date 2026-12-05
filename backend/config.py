@@ -92,6 +92,8 @@ class Settings(BaseSettings):
 
     # --- Phase 2: RAG / knowledge retrieval --------------------------------
     knowledge_db_path: str = Field(default="data/knowledge.db", env="KNOWLEDGE_DB_PATH")
+    ml_anomaly_db_path: str = Field(default="data/ml_anomaly_detection.db", env="ML_ANOMALY_DB_PATH")
+    ml_models_path: str = Field(default="data/ml_models", env="ML_MODELS_PATH")
     ai_embed_model: str = Field(default="gemini-embedding-2", env="AI_EMBED_MODEL")
     ai_embed_local_model: str = Field(default="nomic-embed-text", env="AI_EMBED_LOCAL_MODEL")
     ai_embed_dimensions: int = Field(default=768, env="AI_EMBED_DIMENSIONS")
@@ -229,6 +231,7 @@ class Settings(BaseSettings):
     # Monitoring
     sentry_dsn: str = Field(default="", env="SENTRY_DSN")
     enable_prometheus: bool = Field(default=True, env="ENABLE_PROMETHEUS")
+    enable_docs: bool = Field(default=True, env="ENABLE_DOCS")
 
     # Storage
     temp_dir: str = Field(default="/tmp/onyx", env="TEMP_DIR")

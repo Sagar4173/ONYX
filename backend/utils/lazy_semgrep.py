@@ -8,6 +8,7 @@ Semgrep is only loaded when a user requests a scan that requires it.
 import asyncio
 import logging
 import shutil
+import sys
 from typing import Any, Dict
 
 logger = logging.getLogger(__name__)
@@ -48,9 +49,12 @@ async def ensure_semgrep_installed() -> bool:
     logger.info("📦 Installing semgrep on-demand (first-time setup)...")
     
     try:
-        # Install semgrep via pip
+        # The production image bakes a pinned Semgrep. This fallback exists for
+        # local development and installs into the user site so the backend does
+        # not need write access to the system environment.
         process = await asyncio.create_subprocess_exec(
-            "pip", "install", "--no-cache-dir", "semgrep>=1.45.0",
+            sys.executable, "-m", "pip", "install", "--user", "--no-cache-dir",
+            "semgrep==1.182.1",
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE
         )

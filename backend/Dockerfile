@@ -8,8 +8,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt .
 
+# Semgrep is pinned and baked into the image instead of being installed at
+# request time. Runtime pip installs would execute unpinned code as the
+# application user.
+ARG SEMGREP_VERSION=1.182.1
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir "semgrep==${SEMGREP_VERSION}"
 
 FROM python:3.13-slim AS runner
 
@@ -24,7 +29,16 @@ COPY --from=builder /usr/local/bin /usr/local/bin
 
 COPY . .
 
-RUN mkdir -p data logs
+RUN groupadd --gid 10001 onyx && \
+    useradd --uid 10001 --gid onyx --home-dir /app --shell /usr/sbin/nologin onyx && \
+    mkdir -p /app/data /app/logs /app/.local && \
+    chown -R onyx:onyx /app
+
+ENV HOME=/app \
+    PATH=/app/.local/bin:$PATH \
+    PYTHONDONTWRITEBYTECODE=1
+
+USER onyx
 
 EXPOSE 8000
 

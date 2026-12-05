@@ -83,7 +83,7 @@ class MLAnomalyDetectionEngine:
                  models_path: str = "ml_models"):
         self.db_path = db_path
         self.models_path = Path(models_path)
-        self.models_path.mkdir(exist_ok=True)
+        self.models_path.mkdir(parents=True, exist_ok=True)
         
         self.models = {}
         self.feature_extractors = {}
@@ -840,5 +840,12 @@ def get_ml_engine() -> MLAnomalyDetectionEngine:
     """Lazy singleton: no sqlite/mkdir side effects until first use."""
     global _engine
     if _engine is None:
-        _engine = MLAnomalyDetectionEngine()
+        from config import settings
+
+        # Keep ML state inside the persisted /app/data volume. The historical
+        # defaults wrote to /app, which Docker discarded on every rebuild.
+        _engine = MLAnomalyDetectionEngine(
+            db_path=settings.ml_anomaly_db_path,
+            models_path=settings.ml_models_path,
+        )
     return _engine

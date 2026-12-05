@@ -8,6 +8,17 @@ RUN npm ci --no-audit --no-fund
 
 COPY . .
 
+# Production build configuration. Defaults match the same-origin nginx
+# deployment, so existing callers that pass no build arguments are unchanged.
+ARG VITE_API_URL=/api
+ARG VITE_WS_URL=
+ARG VITE_APP_NAME="ONYX Security Intelligence Platform"
+ARG VITE_ENVIRONMENT=production
+ENV VITE_API_URL=$VITE_API_URL \
+    VITE_WS_URL=$VITE_WS_URL \
+    VITE_APP_NAME=$VITE_APP_NAME \
+    VITE_ENVIRONMENT=$VITE_ENVIRONMENT
+
 RUN npm run build
 
 FROM nginx:1.27-alpine AS runner

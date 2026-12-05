@@ -3,9 +3,11 @@
 ## Overview
 
 ONYX is a modular monolith: one FastAPI application with domain route packages,
-service modules, a React SPA, MongoDB, and one or more AI providers. The default
-deployment runs the frontend behind nginx, the backend as a systemd service or
-container, and MongoDB on a private interface.
+service modules, a React SPA, MongoDB, and one or more AI providers. The primary
+production deployment runs the frontend and backend as containers on Oracle
+Cloud behind a Cloudflare Tunnel, with MongoDB Atlas as the managed database.
+The EC2/Jenkins path is a dormant fallback. The root `docker-compose.yml` is the
+local/self-hosted alternative and includes a MongoDB container.
 
 The backend is asynchronous but is not fully stateless. The WebSocket
 connection manager, scan cancellation state, in-process scheduler, and default
@@ -21,12 +23,17 @@ coordination and sticky WebSocket routing.
                        SPA routes, Axios API client
                        WebSocket /ws?token=...
                                   |
-                       nginx (TLS, static SPA)
+                       Cloudflare edge (TLS)
+                                  |
+                       cloudflared (outbound tunnel)
+                                  |
+                       nginx (static SPA, internal HTTP)
                        /api /ws /health /docs /redoc
                                   |
                        FastAPI application
                        JWT/API-token auth, CORS, rate limits
-                       OpenAPI at /docs, /redoc, and /openapi.json
+                       OpenAPI at /docs, /redoc, /openapi.json
+                       (disabled in Oracle production via ENABLE_DOCS=false)
                                   |
         +-----------------+-------+-------+------------------+
         |                 |               |                  |
@@ -37,8 +44,8 @@ coordination and sticky WebSocket routing.
         |                 |               |                  |
         +-----------------+-------+-------+------------------+
                                   |
-                             MongoDB 7+
-                             Beanie models
+                          MongoDB Atlas (production)
+                          Beanie models (MongoDB 7+)
 
    Optional: Ollama, cloud AI APIs, Slack/Teams/SMTP, SCM APIs,
              Sentry, Prometheus
@@ -52,13 +59,13 @@ coordination and sticky WebSocket routing.
 |---|---|
 | Frontend | React 18, Vite 5, Tailwind CSS, TanStack Query, React Router |
 | Backend | FastAPI, Python 3.13, Pydantic v2, Beanie |
-| Database | MongoDB 7+ |
+| Database | MongoDB Atlas (MongoDB 7+) |
 | Authentication | JWT (PyJWT), bcrypt, TOTP, Google ID tokens |
 | AI | Gemini, Groq, OpenRouter, OpenAI, Ollama |
 | AI retrieval | SQLite corpus with sqlite-vec vectors and FTS5 |
 | Real-time | Native FastAPI WebSocket |
 | Monitoring | Sentry, Prometheus |
-| Deployment | Jenkins/EC2/nginx/systemd; Docker Compose alternative |
+| Deployment | Oracle Cloud + Docker Compose + Cloudflare Tunnel (primary); Jenkins/EC2 (fallback) |
 
 ---
 
@@ -107,7 +114,7 @@ backend/
 │   └── triage/
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (940 verified tests)
+├── tests/                  # Pytest suite (951 verified tests)
 └── Dockerfile
 ```
 
@@ -214,12 +221,13 @@ records, webhook events, compliance data, and settings. Beanie provides schema
 models and indexes.
 
 The knowledge corpus is stored in `backend/data/knowledge.db` (SQLite with
-vectors and FTS5). Other runtime files include scan/knowledge metrics and policy
-state under `backend/data/`.
+vectors and FTS5). ML anomaly state and model artifacts also live under
+`backend/data/` (`ML_ANOMALY_DB_PATH` and `ML_MODELS_PATH`).
 
-Docker Compose persists MongoDB data and `/app/data`. Optional ML databases and
-model artifacts are not included in the default Compose volumes; add a dedicated
-volume before relying on trained models across container recreation.
+The Oracle Compose stack persists `/app/data` in the
+`onyx-oracle_backend_data` volume. MongoDB is Atlas and is not containerized.
+The root `docker-compose.yml` remains the local/self-hosted alternative and
+includes a MongoDB container.
 
 Redis configuration exists but current features do not require Redis. There is
 no S3/object-storage integration in the current codebase.
@@ -243,11 +251,12 @@ no S3/object-storage integration in the current codebase.
 
 ## Security Boundaries
 
-- In the Compose deployment, frontend nginx proxies public traffic to the
-  internal backend. The included server block listens on HTTP only; terminate
-  TLS with an upstream proxy or an additional nginx server block. The backend is
-  not published directly.
-- MongoDB and Ollama should remain on a private network with authentication.
+- In the Oracle deployment, cloudflared is the only public ingress and no host
+  ports are published. Cloudflare terminates TLS, and nginx proxies to the
+  internal backend. The root Compose alternative listens on HTTP only; terminate
+  TLS with an upstream proxy or an additional nginx server block.
+- Atlas access is restricted by a network allowlist; Ollama stays on a private
+  network and is never published.
 - Webhook ingestion authenticates with a shared secret or HMAC and fails closed
   when `WEBHOOK_SECRET` is absent.
 - Sensitive fields are encrypted with Fernet; `SECRET_KEY` signs JWTs and
@@ -273,17 +282,19 @@ See [SECURITY.md](../SECURITY.md) for the deployment checklist and limitations.
   the selected scanners and AI model.
 - External scanners and AI providers are optional dependencies; degraded mode
   must remain usable.
-- Jenkins automatically rolls back code and frontend assets after a failed
-  deployment. It does not restore MongoDB data, so keep database and
-  environment backups before upgrades.
+- The Oracle scripts record the last successful commit. Rollback rebuilds code
+  and images but does not restore Atlas data or the backend volume. Jenkins
+  does the same on EC2. Keep database and volume backups before upgrades.
 
 ---
 
 ## Deployment View
 
-The current production path is Jenkins on an EC2 host, a systemd-managed
-backend, nginx serving the frontend build, MongoDB, and optionally Ollama.
-`docker-compose.yml` is the self-hosted alternative: frontend nginx on port 80,
-backend and MongoDB internal-only, and an optional Ollama service.
+The primary production path is Oracle Cloud Always Free: the `deploy/oracle/`
+Compose stack (frontend nginx, backend, cloudflared, optional Ollama) with
+MongoDB Atlas. Cloudflare Tunnel provides public HTTPS without opening inbound
+ports. The EC2/Jenkins systemd/nginx path in `deploy/` is the dormant fallback.
+The root `docker-compose.yml` is the local/self-hosted alternative with a
+MongoDB container.
 
 See [DEPLOYMENT.md](DEPLOYMENT.md) for both paths.

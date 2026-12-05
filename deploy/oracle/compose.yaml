@@ -1,0 +1,202 @@
+# ONYX production stack for Oracle Cloud.
+#
+# Oracle hosts the frontend, backend, and optional Ollama. MongoDB is Atlas.
+# There is deliberately no MongoDB service here.
+#
+# The only inbound path is Cloudflare Tunnel:
+#   Internet -> Cloudflare -> cloudflared -> frontend (nginx) -> backend
+#
+# No service publishes a host port. Do not add `ports:` to this file.
+#
+# Project name is pinned so volume names are stable across directory layouts.
+name: onyx-oracle
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  backend:
+    build:
+      context: ../../backend
+      dockerfile: Dockerfile
+    image: onyx-backend:${ONYX_IMAGE_TAG:-local}
+    restart: unless-stopped
+    env_file:
+      - ./backend.env
+    environment:
+      # Container values override anything copied from the AWS systemd setup.
+      HOST: 0.0.0.0
+      PORT: "8000"
+      # The scan scheduler and WebSocket manager are in-process. One worker is
+      # mandatory; scaling this service would duplicate scheduled scans.
+      WORKERS: "1"
+      PYTHONUNBUFFERED: "1"
+      PYTHONDONTWRITEBYTECODE: "1"
+      HOME: /app
+    command:
+      - uvicorn
+      - app:app
+      - --host
+      - 0.0.0.0
+      - --port
+      - "8000"
+      - --log-level
+      - info
+      - --no-access-log
+      # The backend port is not published. Only the frontend's fixed address
+      # on the app network may supply forwarded headers. This prevents Ollama
+      # (on the separate ai network) and any future app-network peer from
+      # forging the client IP used by rate limiting and audit logs.
+      - --proxy-headers
+      - --forwarded-allow-ips=10.89.0.10
+    # Give uvicorn and the scheduler time to shut down cleanly before Docker
+    # sends SIGKILL. This also makes consistent SQLite backups more likely.
+    stop_grace_period: 30s
+    volumes:
+      - backend_data:/app/data
+    networks:
+      - app
+      - ai
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        # The endpoint returns HTTP 200 even when it reports "degraded", so
+        # require the body status as well. A backend that cannot reach Atlas
+        # must not be considered healthy.
+        - import json,urllib.request; data=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)); raise SystemExit(0 if data.get('status') == 'healthy' else 1)
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    mem_limit: ${ONYX_BACKEND_MEMORY:-4g}
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=1g,mode=1777
+
+  frontend:
+    build:
+      context: ../../frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_URL: /api
+        VITE_WS_URL: ""
+        VITE_APP_NAME: ONYX Security Intelligence Platform
+        VITE_ENVIRONMENT: production
+    image: onyx-frontend:${ONYX_IMAGE_TAG:-local}
+    restart: unless-stopped
+    volumes:
+      # Oracle-specific proxy config: Cloudflare client IP and HTTPS scheme.
+      - ./nginx/onyx.conf:/etc/nginx/conf.d/default.conf:ro
+    networks:
+      edge:
+      app:
+        # Fixed address so uvicorn can trust forwarded headers from nginx only.
+        ipv4_address: 10.89.0.10
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - wget -qO- http://127.0.0.1/health >/dev/null 2>&1
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    mem_limit: ${ONYX_FRONTEND_MEMORY:-256m}
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+
+  cloudflared:
+    image: cloudflare/cloudflared:2026.10.6
+    restart: unless-stopped
+    # The official image runs as the distroless nonroot user. Pin the UID so a
+    # future tag cannot silently change which user must read the token file.
+    user: "65532:65532"
+    command:
+      - tunnel
+      - --no-autoupdate
+      - run
+    environment:
+      # The token is mounted as a Compose secret instead of an environment
+      # variable, so it does not appear in `docker inspect`. Compose delivers
+      # file secrets as bind mounts with the host file's ownership and mode, so
+      # secrets/tunnel_token must be mode 0644 for UID 65532 to read it. The
+      # containing secrets/ directory stays mode 0700, which keeps the token
+      # private from other host users.
+      TUNNEL_TOKEN_FILE: /run/secrets/tunnel_token
+    secrets:
+      - tunnel_token
+    networks:
+      - edge
+    depends_on:
+      frontend:
+        condition: service_healthy
+    mem_limit: ${ONYX_CLOUDFLARED_MEMORY:-256m}
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  # Optional CPU inference. Enable with:
+  #   docker compose --profile local-ai up -d
+  # Then set AI_LOCAL_BASE_URL=http://ollama:11434/v1 in backend.env and pull
+  # a small model, for example qwen2.5-coder:3b.
+  ollama:
+    image: ollama/ollama:0.40.13
+    profiles:
+      - local-ai
+    restart: unless-stopped
+    volumes:
+      - ollama_data:/root/.ollama
+    networks:
+      - ai
+    healthcheck:
+      test:
+        - CMD
+        - ollama
+        - list
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+    mem_limit: ${ONYX_OLLAMA_MEMORY:-5g}
+    logging: *default-logging
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+networks:
+  # cloudflared and the frontend only.
+  edge:
+    driver: bridge
+  # Frontend and backend only. The fixed subnet exists so the frontend can be
+  # given a stable address that uvicorn trusts for forwarded headers.
+  app:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 10.89.0.0/24
+  # Backend and optional Ollama only.
+  ai:
+    driver: bridge
+
+secrets:
+  tunnel_token:
+    file: ./secrets/tunnel_token
+
+volumes:
+  backend_data:
+  ollama_data:

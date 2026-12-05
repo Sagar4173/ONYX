@@ -1,7 +1,7 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-10-28
-- **Baseline:** `master` with 940 backend and 413 frontend tests passing
+- **Updated:** 2026-11-28
+- **Baseline:** `master` with 951 backend and 413 frontend tests passing
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -25,9 +25,15 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - AI provider failover, RAG chat, triage, investigation, and approval-gated fix
 - Reports, PDF, SBOM, secret history, analytics, and compliance mappings
 - Audit logging, retention, admin tooling, notifications, and monitoring
-- Docker images and Compose deployment
+- Docker images plus local/self-hosted Compose deployment
 - Compose hardening: private MongoDB/Ollama, same-origin nginx proxy, healthcheck
-- GitHub Actions CI and the current Jenkins/EC2 deployment pipeline
+- GitHub Actions CI, including Oracle script/Compose/nginx validation
+- Oracle Cloud primary deployment assets: Compose stack, Cloudflare Tunnel,
+  preflight, deploy with automatic rollback, manual rollback, smoke test,
+  streaming backup/restore, and first-admin bootstrap
+- Atlas-only production database with allowlist and TLS checks
+- Durable ML state under the backend data volume, with backup and staged restore
+- Jenkins/EC2 pipeline retained as the dormant fallback
 - Jenkins backend/frontend test stages and fail-closed health checks
 - Jenkins last-successful-commit tracking and marker-gated rollback script
 - Reusable EC2 host assets: systemd/nginx templates, production env examples,
@@ -42,10 +48,10 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Priority | Why |
 |---|---|---|
-| Verify hosted deployment and DNS | Critical | The documented hostname did not resolve during the audit |
-| Exercise Jenkins rollback on EC2 | Critical | The script is implemented but has not run against the real host |
-| Live MongoDB and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
-| Verify Compose on the production host | High | CI proves runtime networking in a clean runner, not the target host |
+| Deploy and verify the Oracle primary stack | Critical | Assets are CI-checked but have not run on an Oracle host; DNS/TLS follow the tunnel |
+| Rehearse Oracle backup, restore, and rollback | Critical | Destructive recovery paths need a live host and Atlas drill |
+| Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
+| Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
 
 ---
@@ -55,8 +61,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Work | Notes |
 |---|---|
 | Shared scheduler/rate-limit state | Required before multiple backend workers |
-| Durable ML storage | Add a dedicated volume and retention policy |
-| Backups and restore drills | MongoDB, knowledge DB, ML state, environment |
+| Off-instance encrypted backups | The host volume is the only local copy; copy archives off Oracle and test retention |
 | Dependency update policy | Automate audit review and pinned upgrades |
 | Optional scanner installation | Document host packages or build scanner images |
 | Expand authenticated E2E | Cover scans, WebSocket updates, and webhooks with a seeded account |
@@ -97,5 +102,5 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
-| ML state not persisted by default Compose volume | Medium | Add explicit volume |
+| ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
 | Hosted instance not independently verified | High | Verify DNS, TLS, services, and callbacks |

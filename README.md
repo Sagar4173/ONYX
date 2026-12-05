@@ -74,11 +74,12 @@ it is not required in production.
 | Database | MongoDB 7+ with Beanie |
 | AI | Google Gemini, Groq, OpenRouter, OpenAI, Ollama |
 | Monitoring | Sentry, Prometheus |
-| Deployment | Jenkins on EC2 with nginx; Docker Compose alternative |
+| Deployment | Oracle Cloud with Docker Compose and Cloudflare Tunnel; EC2/Jenkins fallback |
 
 MongoDB is required. Redis is present in configuration but is not required for
-current functionality. Optional ML state is stored on local disk and is not
-persisted by the default Compose volumes.
+current functionality. Optional ML state lives under the backend data volume
+(`data/ml_anomaly_detection.db` and `data/ml_models`) so it survives container
+recreation and is included in the Oracle backup script.
 
 ---
 
@@ -136,7 +137,7 @@ Detailed setup: [Installation Guide](docs/INSTALLATION.md).
 
 ---
 
-## Docker Compose
+## Docker Compose (Local Development)
 
 ```powershell
 Copy-Item backend\.env.example backend\.env
@@ -150,7 +151,17 @@ reachable on the Compose network; nginx proxies same-origin `/api`, `/ws`,
 `/health`, `/docs`, and `/openapi.json` requests. If `AI_PROVIDER=auto` and no
 cloud AI key is configured, pull the Ollama model before relying on local AI.
 
-For HTTPS and production settings, see [Deployment](docs/DEPLOYMENT.md).
+This local stack includes a MongoDB container and is not the production shape.
+Production runs on Oracle Cloud with MongoDB Atlas and Cloudflare Tunnel; see
+[deploy/oracle/README.md](deploy/oracle/README.md).
+
+The backend image runs as UID 10001. If an existing `backend_data` volume was
+created by an older root-running image, fix its ownership once (or remove the
+volume to start fresh):
+
+```powershell
+docker compose run --rm --user root backend chown -R 10001:10001 /app/data
+```
 
 ---
 
@@ -213,9 +224,11 @@ ONYX/
 │   ├── e2e/
 │   ├── Dockerfile
 │   └── nginx.conf
-├── Jenkinsfile                # Current EC2 deployment pipeline
-├── deploy/                    # EC2 host config, scripts, and operator runbook
-├── docker-compose.yml         # Self-hosted alternative
+├── Jenkinsfile                # Fallback EC2 deployment pipeline
+├── deploy/
+│   ├── oracle/                # Primary Oracle Cloud deployment
+│   └── scripts/               # Fallback EC2 host config and bootstrap
+├── docker-compose.yml         # Local development stack
 ├── .github/workflows/ci.yml
 └── docs/
 ```
@@ -229,8 +242,9 @@ ONYX/
 | [Installation](docs/INSTALLATION.md) | Local development and Docker setup |
 | [API Reference](docs/API.md) | Authentication, conventions, and route inventory |
 | [Architecture](docs/ARCHITECTURE.md) | Components, data flow, and design |
-| [Deployment](docs/DEPLOYMENT.md) | Jenkins/EC2 and Docker production paths |
-| [Deployment Runbook](deploy/README.md) | EC2/Jenkins operator handoff and host steps |
+| [Deployment](docs/DEPLOYMENT.md) | Oracle production, EC2 fallback, and local Docker |
+| [Oracle Runbook](deploy/oracle/README.md) | Primary Oracle Cloud setup and operations |
+| [EC2 Runbook](deploy/README.md) | Dormant EC2/Jenkins fallback procedures |
 | [User Guide](docs/USER_GUIDE.md) | End-user workflows and features |
 | [Security](SECURITY.md) | Security model and deployment checklist |
 | [Contributing](docs/CONTRIBUTING.md) | Development workflow and verification |

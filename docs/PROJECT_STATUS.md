@@ -11,12 +11,12 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 940 passing |
+| Backend tests | 951 passing |
 | Frontend tests | 413 passing |
 | OpenAPI paths | 191 |
 | OpenAPI operations | 213 |
 | Scanner integrations | 13 |
-| Deployment pipeline | Jenkins on EC2 with host bootstrap, systemd/nginx templates, and rollback; Docker Compose alternative |
+| Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
 Metrics describe the repository at the verified commit, not a promise about any
 externally hosted instance.
@@ -78,24 +78,39 @@ externally hosted instance.
 ### Delivery
 
 - Backend and frontend Docker images
-- Docker Compose with internal MongoDB/backend and same-origin nginx proxy
+- Docker Compose for Oracle Cloud with a same-origin nginx proxy, no local
+  MongoDB container, and no published host ports
+- Cloudflare Tunnel connector so the only ingress is outbound from the host
+- MongoDB Atlas as the sole database for both Oracle (primary) and EC2
+  (fallback); the two deployments must not run against Atlas concurrently
 - GitHub Actions CI for backend, frontend, public and authenticated E2E, image
-  builds, and a Compose runtime smoke test
+  builds, Compose runtime smoke, and Oracle script/Compose/nginx validation
+- Oracle operator scripts for install, preflight, deploy with automatic
+  rollback, manual rollback, smoke tests, streaming backup/restore, and
+  first-admin bootstrap
 - Jenkins deployment pipeline with first-run bootstrap, frontend publishing,
-  last-successful-commit tracking, and a marker-gated rollback script
+  last-successful-commit tracking, and a marker-gated rollback script (retained
+  as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 940 backend and 413 frontend tests, plus public and authenticated E2E flows
+- 951 backend and 413 frontend tests, plus public and authenticated E2E flows
 
 ---
 
 ## Current Limitations
 
-- The current production deployment is not verified from this workspace.
-  `onyx.ajuna.website` did not resolve during the documentation audit.
-- Jenkins rollback is implemented and shell-tested, but it has not been
-  exercised on the EC2 host. It restores code, services, and frontend assets;
-  MongoDB data still requires a separate backup.
+- The Oracle primary deployment has not been run from this workspace, and no
+  live Oracle host or Atlas cluster was available for verification. DNS and TLS
+  are configured only after the tunnel is running.
+- Oracle assets are shell-checked and CI-validated, but image builds, ARM64
+  runtime behavior, Cloudflare Tunnel connectivity, and Atlas access have not
+  been exercised. Docker was unavailable in the audit environment.
+- Oracle backup, restore, and rollback scripts are implemented but have not
+  been rehearsed against a live host and Atlas cluster. Atlas M0 has no managed
+  backups, so `backup.sh` output is the only portable copy.
+- The EC2/Jenkins path is retained as a dormant fallback. Its rollback has not
+  been exercised on the EC2 host. It restores code, services, and frontend
+  assets; MongoDB Atlas data still requires a separate backup.
 - E2E coverage now includes registration, login, dashboard, and sidebar
   navigation, but scan, WebSocket, and webhook flows are not authenticated E2E
   tests.
@@ -103,9 +118,10 @@ externally hosted instance.
   scan cancellation state, and default rate limits are process-local.
 - Optional scanner binaries must be installed on the host or added to the
   backend image.
-- The default Compose Ollama service is started even when cloud AI is used.
-  Pull a model before relying on local inference.
-- ML databases/models are not persisted by a default dedicated volume.
+- Compose starts Ollama only with the `local-ai` profile; pull a model before
+  relying on local inference.
+- ML databases/models live under the backend data volume on both deployments;
+  backup retention and restore drills remain operational responsibilities.
 - Redis settings exist but no current feature requires Redis.
 - There is no S3/object-storage integration.
 - Clone/push URLs created by older versions may still contain credentials;
@@ -123,14 +139,14 @@ externally hosted instance.
 |---|---|
 | Frontend | React 18, Vite 5, Tailwind CSS 3, TanStack Query 5 |
 | Backend | FastAPI, Python 3.13, Pydantic v2 |
-| Database | MongoDB 7+, Beanie |
+| Database | MongoDB Atlas (MongoDB 7+), Beanie |
 | Authentication | PyJWT, bcrypt, TOTP, Google Identity Services |
 | AI | Gemini, Groq, OpenRouter, OpenAI, Ollama |
 | Retrieval | SQLite FTS5 and sqlite-vec |
 | Real-time | FastAPI WebSocket |
 | Monitoring | Sentry, Prometheus |
-| Current deployment | Jenkins, EC2, systemd, nginx, MongoDB, optional Ollama |
-| Alternative deployment | Docker Compose with nginx frontend |
+| Primary deployment target | Oracle Cloud, Docker Compose, Cloudflare Tunnel, MongoDB Atlas, optional Ollama profile |
+| Fallback deployment | Jenkins on AWS EC2 with systemd/nginx, same Atlas cluster (not concurrent) |
 | CI | GitHub Actions |
 
 ---
@@ -151,18 +167,20 @@ externally hosted instance.
 
 Priority items, in practical order:
 
-1. Run the EC2 deployment using `deploy/README.md`, then verify DNS, TLS,
-   systemd, nginx, and SCM callbacks.
-2. Exercise the Jenkins rollback on the EC2 host, including state-file
-   permissions, a health-check failure, and a database backup drill.
-3. Expand authenticated E2E coverage to scans, WebSocket updates, and webhook
+1. Deploy on Oracle using `deploy/oracle/README.md`; verify the tunnel, DNS/TLS,
+   Atlas connectivity and allowlisting, scanner binaries, first-admin bootstrap,
+   and both internal and public smoke checks.
+2. Exercise Oracle backup, restore, deploy auto-rollback, and manual rollback on
+   the host, including a failed-health deploy and a restore drill.
+3. Keep the AWS EC2/Jenkins fallback deployable and exercise its rollback when
+   that path is next used.
+4. Expand authenticated E2E coverage to scans, WebSocket updates, and webhook
    events, preferably with a dedicated seeded test account.
-4. Add shared rate-limit, scheduler, and WebSocket coordination before scaling
+5. Add shared rate-limit, scheduler, and WebSocket coordination before scaling
    beyond one backend worker.
-5. Persist ML state and add backup/restore procedures for all runtime data.
 6. Decide whether Redis and object storage are required, or remove unused
    configuration.
-7. Add live integration tests for MongoDB and at least one SCM provider.
+7. Add live integration tests for MongoDB Atlas and at least one SCM provider.
 8. Rotate any credentials that may remain in historical repository URLs.
 
 ---

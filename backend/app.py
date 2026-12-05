@@ -21,6 +21,13 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 
+# Must be imported and snapshotted before load_dotenv() adds values from
+# backend/.env to os.environ. The webhook rotation endpoint uses this to tell
+# deployment-injected secrets apart from dotenv-managed ones.
+import runtime_env
+
+runtime_env.snapshot()
+
 # Load environment variables from .env file
 env_path = Path(__file__).parent / '.env'
 if env_path.exists():
@@ -149,8 +156,9 @@ app = FastAPI(
     title="ONYX - Security Intelligence Platform",
     description="AI-Powered Security Analysis & Vulnerability Detection",
     version="1.0.0",
-    docs_url="/docs",
-    redoc_url="/redoc",
+    docs_url="/docs" if settings.enable_docs else None,
+    redoc_url="/redoc" if settings.enable_docs else None,
+    openapi_url="/openapi.json" if settings.enable_docs else None,
     lifespan=lifespan
 )
 

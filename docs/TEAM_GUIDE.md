@@ -1,6 +1,6 @@
 # ONYX Team Guide
 
-- **Updated:** 2026-10-28
+- **Updated:** 2026-11-28
 - **Purpose:** Shared operating context for developers, security engineers, and
   deployment owners.
 
@@ -44,30 +44,33 @@ GitHub: [@rushiphalke247](https://github.com/rushiphalke247)
 
 Primary ownership:
 
-- Jenkins/EC2 deployment and rollback procedures
+- Oracle Cloud Compose/Cloudflare Tunnel deployment (primary) and MongoDB Atlas
+- Jenkins/EC2 fallback deployment and rollback procedures
 - Docker images, Compose, and nginx
 - GitHub Actions CI
 - host capacity, logs, backups, and monitoring
 - environment configuration and secret handling
 
-Key files: `Jenkinsfile`, `deploy/`, `docker-compose.yml`, `backend/Dockerfile`,
-`frontend/Dockerfile`, `frontend/nginx.conf`, `.github/workflows/ci.yml`.
+Key files: `Jenkinsfile`, `deploy/`, `deploy/oracle/`, `docker-compose.yml`,
+`backend/Dockerfile`, `frontend/Dockerfile`, `frontend/nginx.conf`,
+`.github/workflows/ci.yml`.
 
 ---
 
 ## Current Runtime Shape
 
 - Frontend: React 18 SPA built with Vite, served by nginx.
-- Backend: FastAPI on Python 3.13, run by systemd on EC2 or by Uvicorn in
-  Compose.
-- Database: MongoDB 7+; required.
+- Backend: FastAPI on Python 3.13, run by Uvicorn in Compose on Oracle or by
+  systemd on EC2.
+- Database: MongoDB Atlas (MongoDB 7+) as the only database; required.
 - AI: Gemini → Groq → OpenRouter → Ollama by default when `AI_PROVIDER=auto`.
   OpenAI is legacy/explicit.
 - Scanning: 13 integrations; external binaries are optional and degrade
   gracefully when absent.
-- Current deployment: Jenkins + EC2 + systemd + nginx, optionally Ollama.
-- Alternative deployment: Docker Compose with internal backend/MongoDB and
-  frontend nginx.
+- Primary deployment target: Oracle Cloud, Docker Compose, Cloudflare Tunnel,
+  Atlas, optional `local-ai` Ollama profile.
+- Fallback deployment: Jenkins + EC2 + systemd + nginx against the same Atlas
+  cluster. Never run both deployments concurrently.
 
 ---
 
@@ -153,7 +156,7 @@ cd ..
 git diff --check
 ```
 
-Current verified counts: 940 backend tests, 413 frontend tests.
+Current verified counts: 951 backend tests, 413 frontend tests.
 
 Before declaring a change complete:
 
@@ -183,6 +186,18 @@ Before declaring a change complete:
 
 ### Health
 
+On the Oracle deployment, no service publishes a host port. Use the smoke test
+or exec into the backend:
+
+```bash
+cd /opt/onyx/ONYX
+docker compose -f deploy/oracle/compose.yaml exec -T backend \
+  python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=10).read().decode())"
+bash deploy/oracle/scripts/smoke-test.sh
+```
+
+For local development or the EC2/systemd fallback:
+
 ```bash
 curl -fsS http://localhost:8000/health
 curl -fsS http://localhost/health
@@ -192,6 +207,11 @@ curl -fsS http://localhost:11434/api/tags   # only for local Ollama
 ### Scanner availability
 
 ```bash
+# Oracle:
+docker compose -f deploy/oracle/compose.yaml exec -T backend \
+  curl -fsS http://127.0.0.1:8000/api/scanners/health
+
+# Local or EC2/systemd:
 curl -fsS http://localhost:8000/api/scanners/health
 ```
 
@@ -206,10 +226,11 @@ providers have usable keys and whether Ollama is reachable at
 
 ### Logs
 
-- systemd: `journalctl -u onyx-backend`
-- Compose: `docker compose logs -f backend`
-- nginx: `/var/log/nginx/error.log`
-- Ollama: `$HOME/ollama/ollama.log` in the current Jenkins setup
+- Oracle Compose: `docker compose -f deploy/oracle/compose.yaml logs -f backend`
+  (also `frontend`, `cloudflared`, or `ollama` with `--profile local-ai`)
+- EC2 systemd: `journalctl -u onyx-backend`
+- Host nginx (EC2 fallback): `/var/log/nginx/error.log`
+- EC2 Ollama: `$HOME/ollama/ollama.log`
 
 ---
 
@@ -226,19 +247,24 @@ Before deploying:
 
 After deploying:
 
-- verify `/health` through nginx
+- run `bash deploy/oracle/scripts/smoke-test.sh` (internal checks always run;
+  public Cloudflare checks run once DNS and the tunnel are ready)
 - verify login and one authenticated page
 - verify a manual scan and webhook event in a non-production project
 - verify WebSocket updates
-- check backend and nginx logs
+- check backend, frontend, and cloudflared logs
 - record the deployed commit
 
-Use `deploy/README.md` for first-time EC2 setup, host verification, DNS/TLS, and
-the operator handoff checklist. The Jenkins pipeline records the last successful
-commit and invokes `scripts/rollback.sh` after a post-publish failure. Rollback
-restores code, services, and frontend assets only; keep a database backup before
-changing production. Verify the rollback path on the EC2 host after pipeline
-changes.
+Use `deploy/oracle/README.md` for Oracle first-time setup, host verification,
+DNS/TLS, backup/restore, and the operator handoff checklist. `deploy.sh`
+automatically rolls back to the previous successful commit after a
+post-start failure; `rollback.sh` is available for manual rollback. Rollback
+restores code and images only, so keep an Atlas/volume backup before changing
+production.
+
+The EC2/Jenkins path remains a dormant fallback and is documented in
+`deploy/README.md`. Only one deployment may run against the Atlas cluster at a
+time. Verify either rollback path on its host after pipeline changes.
 
 ---
 
@@ -247,8 +273,11 @@ changes.
 - Never place secrets in code, docs, logs, or issue reports.
 - Use least-privilege SCM tokens.
 - Rotate `AUTO_FIX_TOKEN` after exposure or team changes.
-- Rotate `WEBHOOK_SECRET` through the admin endpoint, restart the backend, then
-  update the SCM webhook.
+- Rotate `WEBHOOK_SECRET` in the host environment file (`backend.env` for
+  Compose or the systemd `EnvironmentFile`), restart the backend, then update
+  the SCM webhook. The admin rotation endpoint returns HTTP 409 when the
+  environment supplies the secret; it only writes `backend/.env` for
+  dotenv-only local runs.
 - Avoid changing `SECRET_KEY` without a migration plan: it signs JWTs and
   derives the field-encryption key.
 - Treat AI output and fetched repository content as untrusted input.

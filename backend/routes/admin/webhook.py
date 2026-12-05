@@ -2,8 +2,8 @@
 Admin webhook configuration endpoints.
 
 Allows administrators to view the webhook integration status and rotate
-the shared webhook secret. The secret is persisted to backend/.env so it
-survives restarts and deploys.
+the shared webhook secret for dotenv-managed deployments. Deployments that
+inject WEBHOOK_SECRET through the process environment must rotate it host-side.
 """
 import logging
 import secrets
@@ -12,6 +12,7 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 
+import runtime_env
 from config import settings
 from models.user import User
 from routes.dependencies import require_admin
@@ -63,11 +64,27 @@ async def rotate_webhook_secret(
     request: Request,
     current_user: User = Depends(require_admin),
 ) -> Dict[str, Any]:
-    """Generate a new webhook secret and persist it to .env.
+    """Generate a new webhook secret and persist it to backend/.env.
 
-    The new secret takes effect after the backend service restarts, so all
-    gunicorn workers pick it up consistently.
+    When WEBHOOK_SECRET is injected by the process environment (systemd,
+    Docker Compose, Kubernetes), the environment wins over the dotenv file and
+    this endpoint cannot rotate the effective secret. Detect that from the
+    pre-dotenv snapshot: checking os.environ directly would also match values
+    python-dotenv copied out of backend/.env. Any defined value, including an
+    empty string, counts as environment-managed because it still shadows the
+    dotenv file. Fail loudly instead of reporting a rotation that will not
+    take effect.
     """
+    if runtime_env.is_process_managed("WEBHOOK_SECRET"):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "WEBHOOK_SECRET is managed by the deployment environment. "
+                "Rotate it in the host environment file and restart the backend; "
+                "this endpoint only supports dotenv-managed deployments."
+            ),
+        )
+
     new_secret = secrets.token_hex(32)
 
     lines = _load_env_lines()

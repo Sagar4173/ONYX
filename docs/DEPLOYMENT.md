@@ -1,19 +1,24 @@
 # Deployment Guide
 
-ONYX has two supported deployment shapes:
+ONYX has three supported deployment shapes:
 
-1. **Current hosted path:** Jenkins deploys to an EC2 host running the backend
+1. **Primary hosted path:** Oracle Cloud runs the frontend, backend, and optional
+   Ollama in Docker; Cloudflare Tunnel provides public HTTPS; MongoDB Atlas is
+   the only database. See `deploy/oracle/README.md`.
+2. **Fallback hosted path:** Jenkins deploys to an EC2 host running the backend
    under systemd, nginx serving the frontend build, MongoDB, and optional
    Ollama.
-2. **Self-hosted path:** Docker Compose runs the frontend, backend, MongoDB, and
-   optional Ollama on one host.
+3. **Local path:** Docker Compose runs the frontend, backend, MongoDB, and
+   optional Ollama on one host for development.
 
 Reusable systemd, nginx, environment, and bootstrap assets live under `deploy/`.
-The operator runbook is `deploy/README.md`. Credentials are not stored in the
-repository. The `Jenkinsfile` is the source of truth for the current pipeline.
-The configured production hostname `onyx.ajuna.website` did not resolve during
-the October 2026 audit; verify DNS, TLS, and service health before treating that
-instance as live.
+The Oracle runbook is `deploy/oracle/README.md`; the AWS runbook is
+`deploy/README.md`. Credentials are not stored in the repository. The
+`Jenkinsfile` remains the source of truth for the fallback pipeline.
+
+Only one backend may run against the Atlas database at a time. The scheduler
+and WebSocket manager are in-process, so a second live backend would duplicate
+scheduled scans and split socket state.
 
 ---
 
@@ -34,7 +39,44 @@ backups, a least-privilege SCM token, and external monitoring.
 
 ---
 
-## Option A: Current Jenkins/EC2 Deployment
+## Option A: Oracle Cloud (Primary)
+
+Oracle A1.Flex (ARM64, 2 OCPU / 12 GB minimum) runs:
+
+- `frontend` - nginx serving the built SPA and proxying the API
+- `backend` - FastAPI, scan scheduler, and WebSocket manager, one worker
+- `cloudflared` - outbound Cloudflare Tunnel; no public 80/443
+- optional `ollama` - CPU inference, small models only
+
+MongoDB Atlas is external. The stack publishes no host ports.
+
+```bash
+cd /opt/onyx/ONYX
+cp deploy/oracle/.env.example deploy/oracle/.env
+cp deploy/oracle/backend.env.example deploy/oracle/backend.env
+mkdir -p deploy/oracle/secrets
+chmod 700 deploy/oracle/secrets
+read -rsp 'Cloudflare tunnel token: ' TUNNEL_TOKEN && \
+  printf '%s' "$TUNNEL_TOKEN" > deploy/oracle/secrets/tunnel_token && \
+  unset TUNNEL_TOKEN
+chmod 600 deploy/oracle/.env deploy/oracle/backend.env
+# Compose bind-mounts the token with host permissions; cloudflared runs as
+# UID 65532, so the file must be 644 inside a 700 secrets/ directory.
+chmod 644 deploy/oracle/secrets/tunnel_token
+# Fill in ONYX_DOMAIN, SECRET_KEY, WEBHOOK_SECRET, MONGODB_URI, and the three
+# https://<domain> origin values.
+bash deploy/oracle/scripts/preflight.sh
+bash deploy/oracle/scripts/deploy.sh
+bash deploy/oracle/scripts/create-admin.sh \
+  --email admin@example.com --username admin --full-name "ONYX Administrator"
+```
+
+Full setup, Cloudflare Tunnel creation, Atlas allowlisting, backups,
+rollback, and AWS migration steps are in `deploy/oracle/README.md`.
+
+---
+
+## Option B: Fallback Jenkins/EC2 Deployment
 
 ### Reusable host assets
 
@@ -227,7 +269,7 @@ current pipeline performs a plain `git clone` of the public repository.
 
 ---
 
-## Option B: Docker Compose
+## Option C: Docker Compose (Local Development)
 
 ### 1. Configure
 
@@ -318,6 +360,10 @@ Do not use `vite preview` as a production server.
 
 ## TLS and Firewall
 
+The Oracle deployment terminates TLS at Cloudflare and needs no inbound ports
+other than SSH; see `deploy/oracle/README.md`. The certbot steps below apply to
+the AWS fallback.
+
 On Amazon Linux 2023, install packages once:
 
 ```bash
@@ -356,7 +402,7 @@ Restrict SSH to trusted addresses.
 ### Free or evaluation
 
 - 4 GB VM, 2 vCPU, cloud AI keys
-- external or local MongoDB
+- MongoDB Atlas (local MongoDB only for development)
 - Cloudflare or Let's Encrypt for TLS
 - accept slower scans and no high availability
 
@@ -376,7 +422,21 @@ Use cloud AI or a smaller model.
 
 ## Backups
 
-### MongoDB
+### Oracle primary
+
+Use the dedicated script; it stops the backend for a consistent SQLite
+snapshot, streams the volume archive to the host, dumps Atlas, writes a SHA-256
+file, and restarts the backend with a health check:
+
+```bash
+bash deploy/oracle/scripts/backup.sh
+bash deploy/oracle/scripts/restore.sh all <stamp>
+```
+
+See `deploy/oracle/README.md` for retention, downtime, off-instance copies, and
+restore recovery behavior. Atlas M0 has no managed backups.
+
+### Manual or fallback MongoDB
 
 ```bash
 mongodump --uri="$MONGODB_URI" --out="/backup/$(date +%Y%m%d)"
@@ -391,10 +451,9 @@ Example cron entry:
 Also back up:
 
 - `backend/.env` through an approved secrets mechanism
-- `backend/data/knowledge.db`
-- ML state if enabled
+- `backend/data/knowledge.db` and ML state inside the backend data volume
 - the deployed commit SHA
-- host nginx and systemd configuration
+- host nginx and systemd configuration on the EC2 fallback
 
 Restore-test backups. A backup that has never been restored is unverified.
 
@@ -437,11 +496,13 @@ Recommended alerts:
 5. Compose smoke test: starts MongoDB, backend, and frontend, then checks nginx
    health, API docs, security headers, and that backend port 8000 is not
    published on the host
-6. deployment-asset checks: shell syntax, nginx template syntax, and required
-   template placeholders
+6. deployment-asset checks: shell syntax, AWS nginx template syntax, Oracle
+   Compose configuration, Oracle nginx syntax, and required template
+   placeholders
 
-GitHub Actions is verification, not the current deployment mechanism. The
-Jenkins pipeline is the current EC2 deployment path.
+GitHub Actions is verification, not the deployment mechanism. Oracle deploys
+manually with `deploy/oracle/scripts/deploy.sh`; Jenkins remains the fallback
+EC2 pipeline.
 
 Before promoting a release:
 
