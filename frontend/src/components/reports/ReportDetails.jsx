@@ -50,15 +50,15 @@ const TABS = [
 ];
 
 const SEVERITY_PILLS = [
-  { value: "all", label: "All", color: "" },
-  { value: "critical", label: "Critical", color: "bg-red-500/20 text-red-400 border-red-500/30" },
-  { value: "high", label: "High", color: "bg-orange-500/20 text-orange-400 border-orange-500/30" },
+  { value: "all", label: "All", color: "border-brass-500/40 bg-brass-500/10 text-brass-300" },
+  { value: "critical", label: "Critical", color: "border-red-500/30 bg-red-500/10 text-red-300" },
+  { value: "high", label: "High", color: "border-orange-500/30 bg-orange-500/10 text-orange-300" },
   {
     value: "medium",
     label: "Medium",
-    color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
+    color: "border-brass-500/30 bg-brass-500/10 text-brass-300",
   },
-  { value: "low", label: "Low", color: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30" },
+  { value: "low", label: "Low", color: "border-blue-500/30 bg-blue-500/10 text-blue-300" },
 ];
 
 const tabAnim = { hidden: { opacity: 0, y: -5 }, show: { opacity: 1, y: 0 } };
@@ -153,19 +153,19 @@ const ReportDetails = () => {
 
   if (!isValidReportId) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black p-4 sm:p-6 lg:p-8">
-        <div className="max-w-7xl mx-auto">
-          <div className="glass-container rounded-2xl p-8 text-center">
-            <ExclamationTriangleIcon className="h-16 w-16 text-amber-500 mx-auto mb-4" />
-            <h2 className="text-2xl font-bold text-white mb-2">Invalid Report ID</h2>
-            <p className="text-gray-400 mb-6">
+      <div className="min-h-screen bg-[#0b0c0d] p-4 sm:p-6 lg:p-8">
+        <div className="mx-auto max-w-7xl">
+          <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-8 text-center">
+            <ExclamationTriangleIcon className="mx-auto mb-4 h-14 w-14 text-amber-300" />
+            <h2 className="mb-2 font-display text-2xl text-white">Invalid Report ID</h2>
+            <p className="mb-6 text-sm text-gray-500">
               The report ID is missing or invalid. Please select a valid report.
             </p>
             <Link
               to="/"
-              className="inline-flex items-center px-4 py-2 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+              className="inline-flex items-center rounded-onyx bg-brass-400 px-4 py-2 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
             >
-              <ArrowLeftIcon className="h-4 w-4 mr-2" /> Back to Dashboard
+              <ArrowLeftIcon className="mr-2 h-4 w-4" /> Back to Dashboard
             </Link>
           </div>
         </div>
@@ -203,7 +203,7 @@ const ReportDetails = () => {
               icon={DocumentTextIcon}
               breadcrumb={["Reports", report.project_name]}
               actions={
-                <div className="flex items-center space-x-2">
+                <div className="flex items-center gap-2">
                   <ExportDropdown
                     reportId={reportId}
                     onGeneratePDF={handleGenerateViewPDF}
@@ -212,12 +212,12 @@ const ReportDetails = () => {
                   <button
                     onClick={handleGenerateViewPDF}
                     disabled={isGenerating}
-                    className="inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium disabled:opacity-50 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                    className="inline-flex items-center rounded-onyx bg-brass-400 px-4 py-2 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
                   >
                     {isGenerating ? (
-                      <ArrowPathIcon className="h-4 w-4 mr-2 animate-spin" />
+                      <ArrowPathIcon className="mr-2 h-4 w-4 animate-spin" />
                     ) : (
-                      <DocumentTextIcon className="h-4 w-4 mr-2" />
+                      <DocumentTextIcon className="mr-2 h-4 w-4" />
                     )}
                     {isGenerating ? "Generating..." : "Download PDF"}
                   </button>
@@ -226,9 +226,9 @@ const ReportDetails = () => {
             />
           </div>
 
-          <div className="hidden print:block print:mb-8 print:pb-4 print:border-b-2 print:border-cyan-600">
+          <div className="hidden print:mb-8 print:block print:border-b-2 print:border-brass-600 print:pb-4">
             <div className="print:text-center">
-              <h1 className="print:text-2xl print:font-bold print:text-cyan-800 print:mb-2">
+              <h1 className="print:mb-2 print:text-2xl print:font-bold print:text-brass-800">
                 ONYX Security Report
               </h1>
               <p className="print:text-gray-600 print:text-sm">
@@ -247,41 +247,37 @@ const ReportDetails = () => {
           </div>
 
           <div ref={reportRef} className="print:bg-white">
-            <div className="bg-gray-800/40 backdrop-blur-xl border border-gray-700/50 rounded-2xl p-6 mb-8 print:bg-white print:shadow-none print:border print:border-gray-200">
-              <div className="flex items-start justify-between">
-                <div>
-                  <div className="flex items-center space-x-6 text-sm text-gray-400 print:text-gray-600">
-                    <div className="flex items-center">
-                      <ClockIcon className="h-4 w-4 mr-1" /> {utils.formatDate(report.created_at)}
-                    </div>
-                    <div className="flex items-center">
-                      <CodeBracketIcon className="h-4 w-4 mr-1" />{" "}
-                      {report.git_metadata?.repository_url}
-                    </div>
-                    <div className="flex items-center">
-                      <span className="text-xs bg-gray-700 print:bg-gray-200 px-2 py-1 rounded print:text-gray-700">
-                        {report.git_metadata?.branch || "main"}
-                      </span>
-                    </div>
+            <div className="mb-8 rounded-panel border border-gray-800/80 bg-[#0e1011] p-5 print:border print:border-gray-200 print:bg-white print:shadow-none">
+              <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex flex-wrap items-center gap-4 text-xs text-gray-500 print:text-gray-600">
+                  <div className="flex items-center gap-1.5">
+                    <ClockIcon className="h-3.5 w-3.5" /> {utils.formatDate(report.created_at)}
                   </div>
+                  <div className="flex items-center gap-1.5">
+                    <CodeBracketIcon className="h-3.5 w-3.5" />{" "}
+                    {report.git_metadata?.repository_url}
+                  </div>
+                  <span className="rounded border border-gray-800 bg-[#0b0c0d] px-2 py-0.5 font-mono text-[10px] text-gray-500 print:bg-gray-200 print:text-gray-700">
+                    {report.git_metadata?.branch || "main"}
+                  </span>
                 </div>
                 <div className="text-right">
                   <StatusBadge status={report.status} />
-                  <div className="mt-2 text-sm text-gray-400 print:text-gray-600">
-                    Scan ID: {report.scan_id}
+                  <div className="mt-1.5 font-mono text-[10px] uppercase tracking-wider text-gray-600 print:text-gray-600">
+                    Scan {report.scan_id}
                   </div>
                   {report.duration_seconds && (
-                    <div className="text-sm text-gray-400 print:text-gray-600">
-                      Duration: {Math.round(report.duration_seconds)}s
+                    <div className="font-mono text-[10px] text-gray-600 print:text-gray-600">
+                      {Math.round(report.duration_seconds)}s duration
                     </div>
                   )}
                 </div>
               </div>
             </div>
 
-            <div className="mb-8 no-print">
-              <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-1">
-                <nav className="flex space-x-1">
+            <div className="no-print mb-8">
+              <div className="overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">
+                <nav className="flex overflow-x-auto">
                   {TABS.map((tab) => {
                     const Icon = tab.icon;
                     const count =
@@ -294,34 +290,24 @@ const ReportDetails = () => {
                       <button
                         key={tab.id}
                         onClick={() => setActiveTab(tab.id)}
-                        className={`relative flex items-center px-4 py-2.5 text-sm font-medium rounded-xl transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
+                        className={`relative flex items-center whitespace-nowrap border-b-2 px-4 py-3 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass-400/40 ${
                           activeTab === tab.id
-                            ? "text-white"
-                            : "text-gray-400 hover:text-gray-300 hover:bg-gray-800/50"
+                            ? "border-brass-400 text-brass-300"
+                            : "border-transparent text-gray-500 hover:text-gray-200"
                         }`}
                       >
-                        {activeTab === tab.id && (
-                          <motion.div
-                            layoutId="tab-indicator"
-                            className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-500 rounded-xl"
-                            initial={false}
-                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                          />
+                        <Icon className="mr-2 h-4 w-4" /> {tab.name}
+                        {count != null && (
+                          <span
+                            className={`ml-2 rounded px-1.5 py-0.5 font-mono text-[9px] ${
+                              activeTab === tab.id
+                                ? "bg-brass-400/10 text-brass-300"
+                                : "bg-gray-800/60 text-gray-500"
+                            }`}
+                          >
+                            {count}
+                          </span>
                         )}
-                        <span className="relative z-10 flex items-center">
-                          <Icon className="h-4 w-4 mr-2" /> {tab.name}
-                          {count != null && (
-                            <span
-                              className={`ml-1.5 px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                activeTab === tab.id
-                                  ? "bg-white/20 text-white"
-                                  : "bg-gray-700/50 text-gray-400"
-                              }`}
-                            >
-                              {count}
-                            </span>
-                          )}
-                        </span>
                       </button>
                     );
                   })}
@@ -340,16 +326,21 @@ const ReportDetails = () => {
                   <ReportCharts report={report} />
 
                   {aiAnalysis && (
-                    <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6">
-                      <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-                        <SparklesIcon className="h-5 w-5 mr-2 text-purple-400" />
+                    <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6">
+                      <p className="eyebrow">AI assessment</p>
+                      <h3 className="mb-4 mt-1 flex items-center font-display text-xl text-white">
+                        <SparklesIcon className="mr-2 h-5 w-5 text-brass-400" />
                         AI Risk Assessment
                       </h3>
                       <div className="prose prose-invert max-w-none">
-                        <p className="text-gray-300">{aiAnalysis.executive_summary}</p>
+                        <p className="text-sm leading-relaxed text-gray-400">
+                          {aiAnalysis.executive_summary}
+                        </p>
                         {aiAnalysis.risk_assessment && (
-                          <div className="mt-4 p-4 bg-purple-900/20 border border-purple-500/30 rounded-lg">
-                            <p className="text-purple-300">{aiAnalysis.risk_assessment}</p>
+                          <div className="mt-4 rounded-onyx border border-brass-500/20 bg-brass-500/[0.05] p-4">
+                            <p className="text-sm text-brass-200/90">
+                              {aiAnalysis.risk_assessment}
+                            </p>
                           </div>
                         )}
                       </div>
@@ -357,19 +348,22 @@ const ReportDetails = () => {
                   )}
 
                   {report.scan_results && (
-                    <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6">
-                      <h3 className="text-lg font-semibold text-white mb-4">Scanner Results</h3>
-                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                    <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6">
+                      <p className="eyebrow">Execution</p>
+                      <h3 className="mb-4 mt-1 font-display text-xl text-white">Scanner Results</h3>
+                      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
                         {report.scan_results.map((sr, i) => (
                           <div
                             key={sr.scanner || i}
-                            className="bg-gray-800/50 rounded-lg p-4 border border-gray-700"
+                            className="rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4"
                           >
-                            <div className="flex items-center justify-between mb-2">
-                              <span className="font-medium text-white">{sr.scanner}</span>
+                            <div className="mb-2 flex items-center justify-between gap-2">
+                              <span className="font-mono text-xs uppercase tracking-wider text-gray-300">
+                                {sr.scanner}
+                              </span>
                               <StatusBadge status={sr.status} />
                             </div>
-                            <div className="text-sm text-gray-400">
+                            <div className="space-y-1 font-mono text-[10px] uppercase tracking-wider text-gray-600">
                               <div>Findings: {sr.findings_count || 0}</div>
                               {sr.duration_seconds && (
                                 <div>Duration: {Math.round(sr.duration_seconds)}s</div>
@@ -392,18 +386,18 @@ const ReportDetails = () => {
                 >
                   <SecretDetectionSummary filteredFindings={filteredFindings} />
 
-                  <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-4">
-                    <div className="flex items-center justify-between">
-                      <h3 className="text-lg font-semibold text-white">Security Findings</h3>
-                      <div className="flex items-center gap-2">
+                  <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h3 className="font-display text-xl text-white">Security Findings</h3>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         {SEVERITY_PILLS.map((pill) => (
                           <button
                             key={pill.value}
                             onClick={() => setSeverityFilter(pill.value)}
-                            className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                            className={`rounded-onyx border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
                               severityFilter === pill.value
-                                ? pill.color || "bg-gray-700/70 text-white"
-                                : "text-gray-400 hover:text-white hover:bg-gray-700/30"
+                                ? pill.color || "border-brass-500/40 bg-brass-500/10 text-brass-300"
+                                : "border-transparent text-gray-500 hover:bg-white/[0.03] hover:text-gray-200"
                             }`}
                           >
                             {pill.label}
@@ -442,10 +436,10 @@ const ReportDetails = () => {
                         </motion.div>
                       ))
                     ) : (
-                      <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-8 text-center">
-                        <CheckCircleIcon className="h-12 w-12 text-green-400 mx-auto mb-4" />
-                        <h3 className="text-lg font-semibold text-white mb-2">No Findings</h3>
-                        <p className="text-gray-400">
+                      <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-8 text-center">
+                        <CheckCircleIcon className="mx-auto mb-4 h-12 w-12 text-green-400" />
+                        <h3 className="mb-2 font-display text-xl text-white">No Findings</h3>
+                        <p className="text-sm text-gray-500">
                           {severityFilter === "all"
                             ? "No security findings were detected in this scan."
                             : `No ${severityFilter} severity findings found.`}
@@ -480,10 +474,10 @@ const ReportDetails = () => {
                       <ScannerResultCard key={sr.scanner || i} scanResult={sr} index={i} />
                     ))
                   ) : (
-                    <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-8 text-center">
-                      <CpuChipIcon className="h-12 w-12 text-gray-500 mx-auto mb-4" />
-                      <h3 className="text-lg font-semibold text-white mb-2">No Scanner Results</h3>
-                      <p className="text-gray-400">
+                    <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-8 text-center">
+                      <CpuChipIcon className="mx-auto mb-4 h-12 w-12 text-gray-600" />
+                      <h3 className="mb-2 font-display text-xl text-white">No Scanner Results</h3>
+                      <p className="text-sm text-gray-500">
                         No detailed scanner results are available for this report.
                       </p>
                     </div>

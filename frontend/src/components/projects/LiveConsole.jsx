@@ -3,10 +3,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ChevronDownIcon, CodeBracketIcon } from "@heroicons/react/24/outline";
 
 const LEVEL_COLORS = {
-  INFO: "text-cyan-400",
-  WARN: "text-yellow-400",
-  ERROR: "text-red-400",
-  DEBUG: "text-gray-500",
+  INFO: "text-brass-300",
+  WARN: "text-amber-300",
+  ERROR: "text-red-300",
+  DEBUG: "text-gray-600",
   SCAN: "text-green-400",
 };
 
@@ -36,18 +36,21 @@ const LiveConsole = ({
   }, [lines.length, isExpanded]);
 
   return (
-    <div className="mb-6 rounded-xl overflow-hidden border border-gray-700/50">
+    <div className="mb-6 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">
       <button
         onClick={onToggle}
-        className="w-full flex items-center justify-between px-4 py-3 bg-gray-900/80 hover:bg-gray-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+        className="flex w-full items-center justify-between px-4 py-3 transition-colors hover:bg-white/[0.015] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+        aria-expanded={isExpanded}
       >
-        <div className="flex items-center space-x-2">
-          <CodeBracketIcon className="h-4 w-4 text-cyan-400" />
-          <span className="text-sm font-medium text-white">Scan Console</span>
-          <span className="text-xs text-gray-500">({lines.length} lines)</span>
+        <div className="flex items-center gap-2.5">
+          <CodeBracketIcon className="h-4 w-4 text-brass-400" />
+          <span className="text-sm text-white">Scan Console</span>
+          <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+            {lines.length} lines
+          </span>
         </div>
         <motion.div animate={{ rotate: isExpanded ? 180 : 0 }} transition={{ duration: 0.2 }}>
-          <ChevronDownIcon className="h-4 w-4 text-gray-400" />
+          <ChevronDownIcon className="h-4 w-4 text-gray-500" />
         </motion.div>
       </button>
 
@@ -59,24 +62,24 @@ const LiveConsole = ({
             exit={{ height: 0 }}
             className="overflow-hidden"
           >
-            <pre className="bg-gray-950 p-4 text-xs leading-6 font-mono overflow-auto max-h-64 custom-scrollbar">
+            <pre className="custom-scrollbar max-h-64 overflow-auto border-t border-gray-800/80 bg-[#08090a] p-4 font-mono text-[11px] leading-6">
               <code>
                 {lines.length === 0 ? (
                   <span className="text-gray-600">Waiting for scan output...</span>
                 ) : (
                   lines.map((line, i) => (
-                    <div key={i} className="whitespace-pre-wrap break-all">
-                      <span className="text-gray-600">[{line.timestamp}] </span>
+                    <div key={i} className="break-all whitespace-pre-wrap">
+                      <span className="text-gray-700">[{line.timestamp}] </span>
                       <span className={LEVEL_COLORS[line.level] || "text-gray-300"}>
                         [{line.level}]
                       </span>
-                      <span className="text-gray-300"> {line.message}</span>
+                      <span className="text-gray-400"> {line.message}</span>
                     </div>
                   ))
                 )}
                 <div ref={bottomRef} />
                 {lines.length > 0 && (
-                  <span className="inline-block w-2 h-4 bg-cyan-400 animate-pulse ml-1 align-middle" />
+                  <span className="ml-1 inline-block h-3.5 w-1.5 translate-y-0.5 bg-brass-400/80" />
                 )}
               </code>
             </pre>

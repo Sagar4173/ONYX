@@ -6,26 +6,26 @@ import { buildViewerTexts, parseUnifiedDiff } from "../../utils/fixDiff";
 const DARK_STYLES = {
   variables: {
     dark: {
-      diffViewerBackground: "#111827",
-      diffViewerColor: "#c4b5fd",
-      addedBackground: "rgba(6, 182, 212, 0.12)",
-      addedColor: "#a5f3fc",
-      removedBackground: "rgba(239, 68, 68, 0.14)",
-      removedColor: "#fecaca",
-      wordAddedBackground: "rgba(6, 182, 212, 0.3)",
-      wordRemovedBackground: "rgba(239, 68, 68, 0.3)",
-      addedGutterBackground: "rgba(6, 182, 212, 0.18)",
-      removedGutterBackground: "rgba(239, 68, 68, 0.2)",
-      gutterBackground: "#0f172a",
-      gutterBackgroundDark: "#0b1220",
-      gutterColor: "#64748b",
-      codeFoldBackground: "#0f172a",
-      codeFoldGutterBackground: "#0b1220",
-      codeFoldContentColor: "#94a3b8",
-      emptyLineBackground: "#0b1220",
-      diffViewerTitleBackground: "#0f172a",
-      diffViewerTitleColor: "#94a3b8",
-      diffViewerTitleBorderColor: "#334155",
+      diffViewerBackground: "#0b0c0d",
+      diffViewerColor: "#e8e4d9",
+      addedBackground: "rgba(93, 175, 120, 0.1)",
+      addedColor: "#b8d9c2",
+      removedBackground: "rgba(208, 111, 102, 0.12)",
+      removedColor: "#e8b8b3",
+      wordAddedBackground: "rgba(93, 175, 120, 0.24)",
+      wordRemovedBackground: "rgba(208, 111, 102, 0.24)",
+      addedGutterBackground: "rgba(93, 175, 120, 0.14)",
+      removedGutterBackground: "rgba(208, 111, 102, 0.16)",
+      gutterBackground: "#0e1011",
+      gutterBackgroundDark: "#0b0c0d",
+      gutterColor: "#6b6f70",
+      codeFoldBackground: "#0e1011",
+      codeFoldGutterBackground: "#0b0c0d",
+      codeFoldContentColor: "#8b877c",
+      emptyLineBackground: "#0b0c0d",
+      diffViewerTitleBackground: "#0e1011",
+      diffViewerTitleColor: "#a8a49a",
+      diffViewerTitleBorderColor: "#232728",
     },
   },
 };
@@ -84,7 +84,7 @@ export function FixDiffViewer({ diff, maxHunks = 12 }) {
         role="region"
         aria-label="Proposed fix diff"
         tabIndex={0}
-        className="max-h-[32rem] overflow-auto rounded-lg border border-gray-700/60 bg-gray-900/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        className="max-h-[32rem] overflow-auto rounded-onyx border border-gray-800/80 bg-[#0b0c0d] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
       >
         <ReactDiffViewer
           oldValue={view.oldText}

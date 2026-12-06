@@ -7,29 +7,25 @@ const scanTypes = [
     key: "sast",
     label: "Static Analysis",
     icon: CodeBracketIcon,
-    color: "#06b6d4",
-    gradient: "from-blue-500 to-cyan-500",
+    color: "#d3a747",
   },
   {
     key: "secrets",
     label: "Secret Detection",
     icon: EyeIcon,
-    color: "#a855f7",
-    gradient: "from-purple-500 to-pink-500",
+    color: "#ac8562",
   },
   {
     key: "container",
     label: "Container Scan",
     icon: CubeIcon,
-    color: "#10b981",
-    gradient: "from-green-500 to-emerald-500",
+    color: "#5daf78",
   },
   {
     key: "infrastructure",
     label: "Infrastructure",
     icon: ServerIcon,
-    color: "#f97316",
-    gradient: "from-orange-500 to-red-500",
+    color: "#d78a4e",
   },
 ];
 
@@ -71,7 +67,7 @@ const Donut = ({ value, total, color }) => {
     const lw = 5;
     ctx.beginPath();
     ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(255,255,255,0.06)";
+    ctx.strokeStyle = "rgba(244,241,234,0.07)";
     ctx.lineWidth = lw;
     ctx.stroke();
     if (total > 0 && value > 0) {
@@ -83,7 +79,7 @@ const Donut = ({ value, total, color }) => {
       ctx.lineCap = "round";
       ctx.stroke();
       ctx.fillStyle = color;
-      ctx.font = `600 ${Math.round(12 * dpr)}px Inter, sans-serif`;
+      ctx.font = `600 ${Math.round(12 * dpr)}px "Instrument Sans", sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(`${Math.round(pct * 100)}%`, cx, cy);
@@ -110,16 +106,21 @@ const ScanTypeDistribution = ({ data }) => {
               hidden: { opacity: 0, y: 15 },
               show: { opacity: 1, y: 0 },
             }}
-            className="p-4 rounded-xl bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 hover:-translate-y-1 hover:shadow-xl transition-all duration-200"
+            className="rounded-panel border border-gray-800/80 bg-[#0b0c0d] p-4 transition-colors hover:border-gray-700"
           >
-            <div className="flex items-center justify-between mb-3">
-              <div className={`inline-flex p-2.5 rounded-xl bg-gradient-to-r ${type.gradient}`}>
-                <type.icon className="h-5 w-5 text-white" />
+            <div className="mb-3 flex items-center justify-between gap-2">
+              <div
+                className="inline-flex rounded-onyx border p-2.5"
+                style={{ borderColor: `${type.color}33`, backgroundColor: `${type.color}14` }}
+              >
+                <type.icon className="h-4 w-4" style={{ color: type.color }} />
               </div>
               {total > 0 && <Donut value={count} total={total} color={type.color} />}
             </div>
-            <p className="text-2xl font-bold text-white">{count}</p>
-            <p className="text-sm text-gray-400">{type.label}</p>
+            <p className="font-display text-2xl leading-none text-white">{count}</p>
+            <p className="mt-1.5 font-mono text-[9px] uppercase tracking-eyebrow text-gray-500">
+              {type.label}
+            </p>
           </motion.div>
         );
       })}

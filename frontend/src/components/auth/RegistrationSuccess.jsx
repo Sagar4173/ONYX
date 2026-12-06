@@ -4,21 +4,17 @@ import { EnvelopeIcon, CheckCircleIcon, ArrowPathIcon } from "@heroicons/react/2
 import toast from "react-hot-toast";
 
 /**
- * RegistrationSuccess Component
- * Success message displayed after user registration
- * Shows email sent confirmation and provides options to resend or return to login
+ * RegistrationSuccess — email verification handoff.
+ * Keeps the resend cooldown and feedback behavior, restyled flat.
  */
 export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerification }) => {
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
 
-  // Countdown timer effect
   useEffect(() => {
     if (cooldownSeconds > 0) {
-      const timer = setTimeout(() => {
-        setCooldownSeconds(cooldownSeconds - 1);
-      }, 1000);
+      const timer = setTimeout(() => setCooldownSeconds(cooldownSeconds - 1), 1000);
       return () => clearTimeout(timer);
     }
   }, [cooldownSeconds]);
@@ -32,175 +28,144 @@ export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerificati
     try {
       await onResendVerification(email);
       setResendSuccess(true);
-      setCooldownSeconds(60); // 60 second cooldown before next resend
-      toast.success("Verification email resent! Please check your inbox.");
-    } catch (error) {
+      setCooldownSeconds(60);
+      toast.success("Verification email resent. Check your inbox.");
+    } catch {
       toast.error("Failed to resend verification email");
     } finally {
       setIsResending(false);
     }
   };
 
-  const getButtonContent = () => {
+  const isCoolingDown = isResending || cooldownSeconds > 0;
+
+  const resendLabel = () => {
     if (isResending) {
       return (
         <>
-          <ArrowPathIcon className="h-5 w-5 animate-spin mr-2" />
-          Sending...
+          <ArrowPathIcon className="mr-2 h-4 w-4 animate-spin" />
+          Sending…
         </>
       );
     }
-    if (cooldownSeconds > 0) {
-      return `Resend available in ${cooldownSeconds}s`;
-    }
+    if (cooldownSeconds > 0) return `Resend available in ${cooldownSeconds}s`;
     if (resendSuccess) {
       return (
         <>
-          <CheckCircleIcon className="h-5 w-5 mr-2" />
-          Email Sent! Click to Resend Again
+          <CheckCircleIcon className="mr-2 h-4 w-4" />
+          Sent — resend again
         </>
       );
     }
-    return "Resend Verification Email";
+    return "Resend verification email";
   };
 
   return (
     <motion.div
-      className="relative min-h-[500px] p-8"
+      className="p-6 sm:p-8"
       initial="hidden"
       animate="visible"
       variants={{
         hidden: {},
-        visible: { transition: { staggerChildren: 0.06 } },
+        visible: { transition: { staggerChildren: 0.05 } },
       }}
     >
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 10 },
+          hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="relative text-center"
+        className="mb-6 flex h-11 w-11 items-center justify-center rounded-onyx border border-brass-500/25 bg-brass-500/10"
       >
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-          className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-r from-cyan-500 to-violet-600 rounded-full mb-6 animate-bounce"
-        >
-          <CheckCircleIcon className="h-10 w-10 text-white" />
-        </motion.div>
+        <CheckCircleIcon className="h-5 w-5 text-brass-300" />
+      </motion.div>
 
-        <motion.h2
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-          className="text-3xl font-bold text-white mb-3 bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent"
-        >
-          Registration Successful!
-        </motion.h2>
+      <motion.div
+        variants={{
+          hidden: { opacity: 0, y: 8 },
+          visible: { opacity: 1, y: 0 },
+        }}
+        className="mb-6"
+      >
+        <p className="eyebrow mb-3 text-brass-400/80">Account created</p>
+        <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white">
+          Verify your email
+        </h2>
+        <p className="mt-3 text-xs leading-relaxed text-gray-500">
+          Your workspace is ready. Confirm the address below to activate sign-in.
+        </p>
+      </motion.div>
 
-        <motion.p
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-          className="text-gray-300 mb-2"
-        >
-          Your account has been created successfully.
-        </motion.p>
-        <motion.p
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-          className="text-gray-400 mb-6 text-sm"
-        >
-          We've sent a verification email to:
-        </motion.p>
+      <motion.div
+        variants={{
+          hidden: { opacity: 0, y: 8 },
+          visible: { opacity: 1, y: 0 },
+        }}
+        className="mb-6 flex items-center gap-2.5 rounded-onyx border border-gray-800 bg-gray-900/40 px-3.5 py-3"
+      >
+        <EnvelopeIcon className="h-4 w-4 flex-shrink-0 text-brass-400" />
+        <span className="truncate text-[13px] text-gray-200">{email}</span>
+      </motion.div>
 
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-          className="flex items-center justify-center gap-2 bg-gray-800/50 border border-gray-700/50 rounded-xl px-4 py-3 mb-6"
-        >
-          <EnvelopeIcon className="h-5 w-5 text-cyan-400" />
-          <span className="text-white font-medium">{email}</span>
-        </motion.div>
+      <motion.div
+        variants={{
+          hidden: { opacity: 0, y: 8 },
+          visible: { opacity: 1, y: 0 },
+        }}
+        className={`mb-6 rounded-panel border p-4 transition-colors ${
+          resendSuccess
+            ? "border-emerald-500/25 bg-emerald-500/[0.06]"
+            : "border-gray-800/80 bg-transparent"
+        }`}
+      >
+        {resendSuccess ? (
+          <>
+            <div className="mb-2 flex items-center gap-2">
+              <CheckCircleIcon className="h-4 w-4 text-emerald-400" />
+              <span className="text-xs font-medium text-emerald-300">Email resent</span>
+            </div>
+            <p className="text-xs leading-relaxed text-gray-400">
+              Another verification email is on its way. Check your inbox and spam folder.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-xs leading-relaxed text-gray-400">
+              Open the verification link in the email to activate your account. The link remains
+              valid for 24 hours.
+            </p>
+            <p className="mt-2 text-[11px] text-gray-600">
+              Nothing after a few minutes? Check spam, then resend below.
+            </p>
+          </>
+        )}
+      </motion.div>
 
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-          className={`${
-            resendSuccess
-              ? "bg-cyan-500/10 border-cyan-500/30"
-              : "bg-violet-500/10 border-violet-500/30"
-          } border rounded-xl p-4 mb-6 transition-colors duration-300`}
+      <motion.div
+        variants={{
+          hidden: { opacity: 0, y: 8 },
+          visible: { opacity: 1, y: 0 },
+        }}
+      >
+        <button
+          type="button"
+          onClick={handleResendEmail}
+          disabled={isCoolingDown}
+          className={`mb-3 flex w-full items-center justify-center rounded-onyx px-4 py-2.5 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 ${
+            isCoolingDown
+              ? "cursor-not-allowed border border-gray-800 text-gray-600"
+              : "border border-gray-700 text-gray-200 hover:border-brass-500/40 hover:text-white"
+          }`}
         >
-          {resendSuccess ? (
-            <>
-              <div className="flex items-center justify-center gap-2 mb-2">
-                <CheckCircleIcon className="h-5 w-5 text-cyan-400" />
-                <span className="font-semibold text-cyan-400">Email Resent Successfully!</span>
-              </div>
-              <p className="text-sm text-gray-300">
-                We've sent another verification email to your inbox.
-              </p>
-              <p className="text-xs text-gray-400 mt-2">Please check your inbox and spam folder.</p>
-            </>
-          ) : (
-            <>
-              <p className="text-sm text-gray-300">
-                <span className="font-semibold text-violet-400">Important:</span> Please check your
-                email and click the verification link to activate your account.
-              </p>
-              <p className="text-xs text-gray-400 mt-2">
-                Check your spam folder if you don't see the email within a few minutes.
-              </p>
-            </>
-          )}
-        </motion.div>
-
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
+          {resendLabel()}
+        </button>
+        <button
+          type="button"
+          onClick={onSwitchToLogin}
+          className="w-full rounded-sm py-2 text-xs text-gray-500 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
         >
-          <button
-            onClick={handleResendEmail}
-            disabled={isResending || cooldownSeconds > 0}
-            className={`w-full mb-3 py-3 px-4 font-medium rounded-xl transition-all duration-300 shadow-lg flex items-center justify-center
-              ${
-                isResending || cooldownSeconds > 0
-                  ? "bg-gray-600 text-gray-400 cursor-not-allowed"
-                  : resendSuccess
-                    ? "bg-gradient-to-r from-violet-500 to-violet-600 text-white hover:from-violet-600 hover:to-violet-700 transform hover:scale-105 hover:shadow-violet-500/25"
-                    : "bg-gradient-to-r from-cyan-500 to-violet-600 text-white hover:from-cyan-600 hover:to-violet-700 transform hover:scale-105 hover:shadow-cyan-500/25"
-              }`}
-          >
-            {getButtonContent()}
-          </button>
-        </motion.div>
-
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-        >
-          <button
-            onClick={onSwitchToLogin}
-            className="text-gray-400 hover:text-white transition-colors duration-300 text-sm"
-          >
-            Return to Login
-          </button>
-        </motion.div>
+          Return to sign in
+        </button>
       </motion.div>
     </motion.div>
   );

@@ -14,33 +14,30 @@ const EVENT_ICONS = {
 };
 
 const EVENT_COLORS = {
-  scan_started: "text-cyan-400",
+  scan_started: "text-brass-300",
   scan_completed: "text-green-400",
-  scan_failed: "text-red-400",
-  finding_detected: "text-yellow-400",
+  scan_failed: "text-red-300",
+  finding_detected: "text-amber-300",
 };
 
 const ActivityTimeline = ({ events = [], isScanActive = false }) => {
   if (events.length === 0) {
     return (
-      <div className="bg-gray-900/50 rounded-xl p-5 border border-gray-700/50">
-        <h3 className="text-lg font-semibold text-white mb-4">Activity</h3>
-        <div className="flex items-center justify-center py-8">
+      <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+        <p className="eyebrow">Activity</p>
+        <h3 className="mt-1 font-display text-xl text-white">Recent events</h3>
+        <div className="mt-6 flex items-center justify-center rounded-onyx border border-gray-800/60 bg-[#0b0c0d] py-8">
           <div className="text-center">
-            {isScanActive && (
-              <div className="flex space-x-1 justify-center mb-3">
-                {[1, 2, 3].map((i) => (
-                  <div
-                    key={i}
-                    className="w-2 h-2 rounded-full bg-cyan-400 animate-bounce"
-                    style={{ animationDelay: `${i * 0.2}s` }}
-                  />
-                ))}
-              </div>
+            {isScanActive ? (
+              <span className="mb-2 inline-flex items-center gap-2 font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+                <span className="h-1.5 w-1.5 rounded-full bg-brass-400" />
+                Scan in progress
+              </span>
+            ) : (
+              <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                No recent activity
+              </p>
             )}
-            <p className="text-gray-500 text-sm">
-              {isScanActive ? "Scan in progress..." : "No recent activity"}
-            </p>
           </div>
         </div>
       </div>
@@ -48,28 +45,31 @@ const ActivityTimeline = ({ events = [], isScanActive = false }) => {
   }
 
   return (
-    <div className="bg-gray-900/50 rounded-xl p-5 border border-gray-700/50">
-      <h3 className="text-lg font-semibold text-white mb-4">Activity</h3>
-      <div className="relative">
-        <div className="absolute left-4 top-2 bottom-2 w-0.5 bg-gradient-to-b from-cyan-500/40 to-violet-500/40" />
+    <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+      <p className="eyebrow">Activity</p>
+      <h3 className="mt-1 font-display text-xl text-white">Recent events</h3>
+      <div className="relative mt-5">
+        <div className="absolute bottom-2 left-[13px] top-2 w-px bg-gray-800" />
         <div className="space-y-4">
           {events.map((event, i) => {
             const Icon = EVENT_ICONS[event.type] || ArrowPathIcon;
-            const color = EVENT_COLORS[event.type] || "text-gray-400";
+            const color = EVENT_COLORS[event.type] || "text-gray-500";
             return (
               <motion.div
                 key={event.id || i}
-                className="flex items-start space-x-3"
-                initial={{ opacity: 0, x: -10 }}
+                className="flex items-start gap-3"
+                initial={{ opacity: 0, x: -6 }}
                 animate={{ opacity: 1, x: 0 }}
-                transition={{ delay: i * 0.05, type: "spring", damping: 20 }}
+                transition={{ delay: i * 0.04, duration: 0.2 }}
               >
-                <div className={`relative z-10 p-1.5 rounded-full bg-gray-900 ${color}`}>
-                  <Icon className="w-4 h-4" />
+                <div
+                  className={`relative z-10 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full border border-gray-800 bg-[#0b0c0d] ${color}`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
                 </div>
-                <div className="flex-1 min-w-0 pt-0.5">
-                  <p className="text-sm text-white">{event.description}</p>
-                  <p className="text-xs text-gray-500 mt-0.5">{event.timestamp}</p>
+                <div className="min-w-0 flex-1 pt-0.5">
+                  <p className="text-sm text-gray-300">{event.description}</p>
+                  <p className="mt-1 font-mono text-[10px] text-gray-600">{event.timestamp}</p>
                 </div>
               </motion.div>
             );

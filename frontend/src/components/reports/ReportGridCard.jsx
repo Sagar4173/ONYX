@@ -1,61 +1,60 @@
-import { useRef, useEffect } from "react";
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
 import { Badge } from "../ui/StyleComponents";
 
-const scanTypeColors = {
-  sast: "from-cyan-500 to-blue-600",
-  secrets: "from-purple-500 to-pink-600",
-  dependency: "from-amber-500 to-orange-600",
-  container: "from-teal-500 to-emerald-600",
-  iac: "from-violet-500 to-indigo-600",
-  dast: "from-rose-500 to-red-600",
+const scanTypeTones = {
+  sast: "border-brass-500/30 bg-brass-500/[0.07] text-brass-300",
+  secrets: "border-bronze-500/30 bg-bronze-500/[0.07] text-bronze-300",
+  dependency: "border-amber-500/30 bg-amber-500/[0.07] text-amber-300",
+  container: "border-green-500/30 bg-green-500/[0.07] text-green-400",
+  iac: "border-blue-500/30 bg-blue-500/[0.07] text-blue-300",
+  dast: "border-red-500/30 bg-red-500/[0.07] text-red-300",
 };
 
-const donutColors = [
-  { stroke: "#22d3ee", text: "#22d3ee" },
-  { stroke: "#fbbf24", text: "#fbbf24" },
-  { stroke: "#f87171", text: "#f87171" },
-];
+const getScoreTone = (score) => {
+  if (score >= 80) return { stroke: "#5daf78", text: "text-green-400" };
+  if (score >= 60) return { stroke: "#d3a747", text: "text-brass-300" };
+  return { stroke: "#d06f66", text: "text-red-300" };
+};
 
 const MiniDonut = ({ score, size = 64 }) => {
-  const canvasRef = useRef(null);
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const dpr = window.devicePixelRatio || 1;
-    canvas.width = size * dpr;
-    canvas.height = size * dpr;
-    const ctx = canvas.getContext("2d");
-    ctx.scale(dpr, dpr);
-    const cx = size / 2,
-      cy = size / 2,
-      r = size / 2 - 6,
-      lineW = 6;
-    const color = score >= 80 ? donutColors[0] : score >= 60 ? donutColors[1] : donutColors[2];
-    const fraction = Math.min(score, 100) / 100;
-    ctx.clearRect(0, 0, size, size);
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.strokeStyle = "rgba(75, 85, 99, 0.3)";
-    ctx.lineWidth = lineW;
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * fraction);
-    ctx.strokeStyle = color.stroke;
-    ctx.lineWidth = lineW;
-    ctx.lineCap = "round";
-    ctx.stroke();
-    ctx.fillStyle = color.text;
-    ctx.font = `bold ${size * 0.23}px Inter, sans-serif`;
-    ctx.textAlign = "center";
-    ctx.textBaseline = "middle";
-    ctx.fillText(Math.round(score).toString(), cx, cy);
-  }, [score, size]);
-  return <canvas ref={canvasRef} style={{ width: size, height: size }} />;
+  const value = Math.max(0, Math.min(100, Number(score) || 0));
+  const tone = getScoreTone(value);
+  const radius = (size - 12) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="rgba(244, 241, 234, 0.08)"
+          strokeWidth="5"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={tone.stroke}
+          strokeWidth="5"
+          strokeLinecap="round"
+          strokeDasharray={`${(value / 100) * circumference} ${circumference}`}
+        />
+      </svg>
+      <span
+        className={`absolute inset-0 flex items-center justify-center font-display text-lg leading-none ${tone.text}`}
+      >
+        {Math.round(value)}
+      </span>
+    </div>
+  );
 };
 
-const itemAnim = { hidden: { opacity: 0, y: 20 }, show: { opacity: 1, y: 0 } };
+const itemAnim = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } };
 
 const ReportGridCard = ({ report }) => {
   const navigate = useNavigate();
@@ -65,42 +64,42 @@ const ReportGridCard = ({ report }) => {
   const medium = sev.medium || 0;
   const total = critical + high + medium + (sev.low || 0);
   const scanType = report.scan_type || report.type || "sast";
+  const typeTone = scanTypeTones[scanType] || scanTypeTones.sast;
+  const scoreTone = getScoreTone(report.security_score || 0);
 
   return (
     <motion.div
       variants={itemAnim}
       onClick={() => navigate(`/report/${report.id}`)}
-      className="group bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-5 hover:border-cyan-500/40 hover:shadow-lg hover:shadow-cyan-500/5 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+      className="group cursor-pointer rounded-panel border border-gray-800/80 bg-[#0e1011] p-5 transition-colors hover:border-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
         if (e.key === "Enter") navigate(`/report/${report.id}`);
       }}
     >
-      <div className="flex items-center justify-between mb-4">
+      <div className="mb-4 flex items-center justify-between">
         <MiniDonut score={report.security_score || 0} size={64} />
-        <div className="flex flex-col items-end gap-1">
+        <div className="flex flex-col items-end gap-1.5">
           <span
-            className={`inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[10px] font-bold text-white bg-gradient-to-r ${scanTypeColors[scanType] || "from-gray-500 to-gray-600"}`}
+            className={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${typeTone}`}
           >
-            {scanType.toUpperCase()}
+            {scanType}
           </span>
-          <span
-            className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${report.security_score >= 80 ? "bg-emerald-500/20 text-emerald-400" : report.security_score >= 60 ? "bg-amber-500/20 text-amber-400" : "bg-red-500/20 text-red-400"}`}
-          >
-            Score: {report.security_score ?? "—"}
+          <span className={`font-mono text-[10px] ${scoreTone.text}`}>
+            Score {report.security_score ?? "—"}
           </span>
         </div>
       </div>
-      <h3 className="text-sm font-semibold text-white truncate mb-2">
+      <h3 className="mb-1 truncate font-display text-xl leading-tight text-white">
         {report.project_name || "Untitled"}
       </h3>
       {report.created_at && (
-        <p className="text-xs text-gray-500 mb-3">
+        <p className="mb-3 font-mono text-[10px] uppercase tracking-wider text-gray-600">
           {new Date(report.created_at).toLocaleDateString()}
         </p>
       )}
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between border-t border-gray-800/70 pt-3">
         <div className="flex items-center gap-1.5">
           {critical > 0 && (
             <Badge variant="critical" size="xs">
@@ -123,7 +122,9 @@ const ReportGridCard = ({ report }) => {
             </Badge>
           )}
         </div>
-        <span className="text-xs text-gray-500">{total} findings</span>
+        <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600">
+          {total} findings
+        </span>
       </div>
     </motion.div>
   );

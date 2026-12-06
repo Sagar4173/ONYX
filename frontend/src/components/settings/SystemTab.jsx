@@ -1,7 +1,6 @@
 import { motion } from "framer-motion";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
-import { Button } from "../ui/StyleComponents";
 import SettingCard from "./SettingCard";
 import Toggle from "./Toggle";
 import SystemInfo from "./SystemInfo";
@@ -10,15 +9,17 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
 const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } };
 
 const SystemTab = ({ user }) => (
-  <motion.div className="space-y-6" variants={stagger} initial="hidden" animate="show">
-    <h2 className="text-xl font-semibold text-white">System Information</h2>
+  <motion.div className="space-y-5" variants={stagger} initial="hidden" animate="show">
+    <h2 className="font-display text-lg tracking-wide text-white">System Information</h2>
 
     <motion.div variants={item}>
-      <div className="bg-cyan-500/10 backdrop-blur-sm border border-cyan-500/30 rounded-xl p-6">
-        <div className="flex items-start space-x-3">
-          <InformationCircleIcon className="h-5 w-5 text-cyan-400 mt-0.5" />
-          <div className="flex-1">
-            <p className="text-cyan-400 font-medium">Platform Information</p>
+      <div className="rounded-onyx border border-brass-500/25 bg-brass-500/[0.06] p-5">
+        <div className="flex items-start gap-3">
+          <InformationCircleIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-brass-400" />
+          <div className="min-w-0 flex-1">
+            <p className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+              Platform Information
+            </p>
             <SystemInfo />
           </div>
         </div>
@@ -34,7 +35,7 @@ const SystemTab = ({ user }) => (
         <Toggle
           label="Maintenance Mode"
           enabled={false}
-          onChange={() => toast("Maintenance mode requires admin privileges", { icon: "ℹ️" })}
+          onChange={() => toast("Maintenance mode requires admin privileges")}
           disabled={user?.role !== "admin"}
         />
       </SettingCard>
@@ -42,14 +43,14 @@ const SystemTab = ({ user }) => (
 
     <motion.div variants={item}>
       <SettingCard title="Export Data" description="Download your security scan data and reports">
-        <Button
+        <button
           onClick={() =>
             toast.success("Data export initiated! You'll receive an email when ready.")
           }
-          variant="success"
+          className="inline-flex items-center justify-center rounded-onyx border border-gray-800 bg-[#0b0c0d] px-4 py-2 text-sm font-medium text-gray-200 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
         >
           Export Data
-        </Button>
+        </button>
       </SettingCard>
     </motion.div>
   </motion.div>

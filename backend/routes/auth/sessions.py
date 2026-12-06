@@ -4,10 +4,10 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials
 
-from utils.rate_limit import limiter
 from models.user import LoginRequest, RefreshTokenRequest, TokenResponse, User, UserSession
 from services.auth.auth_service import auth_service
 from utils.datetime_utils import utc_now
+from utils.rate_limit import limiter
 
 logger = logging.getLogger(__name__)
 

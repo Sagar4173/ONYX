@@ -10,9 +10,10 @@ from beanie import Document, Indexed
 from pydantic import BaseModel, EmailStr, Field, validator
 from pymongo import IndexModel
 
+from utils.datetime_utils import ensure_utc
+
 # Import shared enums and utilities from the single source of truth
 from .base import UserRole, UserStatus, utc_now
-from utils.datetime_utils import ensure_utc
 
 
 class User(Document):

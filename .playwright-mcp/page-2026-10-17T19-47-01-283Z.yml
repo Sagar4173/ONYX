@@ -1,0 +1,139 @@
+- generic [ref=f2e1]:
+  - link "Skip to main content" [ref=f2e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f2e4]:
+    - link "Skip to content" [ref=f2e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f2e6]:
+      - banner [ref=f2e7]:
+        - generic [ref=f2e9]:
+          - button "Open navigation menu" [ref=f2e11] [cursor=pointer]
+          - generic [ref=f2e14]:
+            - button "Open search" [ref=f2e16] [cursor=pointer]:
+              - generic [ref=f2e19]: Search anything...
+              - generic [ref=f2e20]: K
+            - button "Notifications" [ref=f2e25] [cursor=pointer]
+            - button "Open user menu" [ref=f2e29] [cursor=pointer]:
+              - generic [ref=f2e30]: QL
+      - main [ref=f2e33]:
+        - generic [ref=f2e37]:
+          - generic [ref=f2e39]:
+            - navigation "Breadcrumb" [ref=f2e40]:
+              - link "Home" [ref=f2e41] [cursor=pointer]:
+                - /url: /
+              - generic [ref=f2e46]: Reports
+              - generic [ref=f2e49]: qa-demo-app
+            - generic [ref=f2e50]:
+              - generic [ref=f2e55]:
+                - heading "Security Scan Report" [level=1] [ref=f2e56]
+                - paragraph [ref=f2e57]: qa-demo-app
+              - generic [ref=f2e59]:
+                - button [ref=f2e61] [cursor=pointer]
+                - button "Download PDF" [ref=f2e67] [cursor=pointer]
+          - generic [ref=f2e70]:
+            - generic [ref=f2e72]:
+              - generic [ref=f2e74]:
+                - generic [ref=f2e75]: 10/16/2026 8:22:46 PM
+                - generic [ref=f2e78]: https://github.com/example/qa-demo-app
+                - generic [ref=f2e81]: main
+              - generic [ref=f2e83]:
+                - generic [ref=f2e84]: Completed
+                - generic [ref=f2e85]: "Scan ID: qa-live-check-001"
+                - generic [ref=f2e86]: "Duration: 12s"
+            - navigation [ref=f2e89]:
+              - button "Overview" [ref=f2e90] [cursor=pointer]
+              - button "Findings 3" [ref=f2e95] [cursor=pointer]:
+                - generic [ref=f2e96]:
+                  - text: Findings
+                  - generic [ref=f2e99]: "3"
+              - button "AI Analysis 1" [ref=f2e100] [cursor=pointer]:
+                - generic [ref=f2e101]:
+                  - text: AI Analysis
+                  - generic [ref=f2e104]: "1"
+              - button "Compliance" [ref=f2e105] [cursor=pointer]
+              - button "Scanners" [ref=f2e109] [cursor=pointer]
+              - button "AI Chat" [ref=f2e113] [cursor=pointer]
+              - button "Compare" [ref=f2e117] [cursor=pointer]
+              - button "Triage" [ref=f2e121] [cursor=pointer]
+            - generic [ref=f2e189]:
+              - generic [ref=f2e191]:
+                - heading "Security Findings" [level=3] [ref=f2e192]
+                - generic [ref=f2e193]:
+                  - button "All" [ref=f2e194] [cursor=pointer]
+                  - button "Critical" [ref=f2e195] [cursor=pointer]
+                  - button "High" [ref=f2e196] [cursor=pointer]
+                  - button "Medium" [ref=f2e197] [cursor=pointer]
+                  - button "Low" [ref=f2e198] [cursor=pointer]
+              - generic [ref=f2e199]:
+                - generic [ref=f2e203]:
+                  - generic [ref=f2e205]:
+                    - generic [ref=f2e206]: 🔴
+                    - text: Critical
+                  - heading [level=4] [ref=f2e207]:
+                    - link "SQL injection via string-built query" [active] [ref=f2e208] [cursor=pointer]:
+                      - /url: /report/qa-live-check-001/finding/qa-f-001
+                  - group "Triage label" [ref=f2e210]:
+                    - button "Label as Accept" [ref=f2e211] [cursor=pointer]
+                    - button "Label as False positive" [ref=f2e214] [cursor=pointer]
+                    - button "Label as Dismissed" [ref=f2e217] [cursor=pointer]
+                  - paragraph [ref=f2e220]: User-controlled input is interpolated directly into a SQLAlchemy text() query, allowing arbitrary SQL execution.
+                  - generic [ref=f2e221]:
+                    - generic [ref=f2e224]: app/repository.py
+                    - text: :42
+                  - generic [ref=f2e225]:
+                    - heading "Remediation" [level=5] [ref=f2e226]
+                    - paragraph [ref=f2e229]: "Use parameterized queries: session.execute(text('SELECT * FROM users WHERE id = :id'), {'id': user_id})."
+                - generic [ref=f2e233]:
+                  - generic [ref=f2e235]:
+                    - generic [ref=f2e236]: 🟠
+                    - text: High
+                  - heading [level=4] [ref=f2e237]:
+                    - link "Reflected XSS in error handler" [ref=f2e238] [cursor=pointer]:
+                      - /url: /report/qa-live-check-001/finding/qa-f-002
+                  - group "Triage label" [ref=f2e240]:
+                    - button "Label as Accept" [ref=f2e241] [cursor=pointer]
+                    - button "Label as False positive" [ref=f2e244] [cursor=pointer]
+                    - button "Label as Dismissed" [ref=f2e247] [cursor=pointer]
+                  - paragraph [ref=f2e250]: Request data is echoed into an HTML response without encoding, enabling reflected cross-site scripting.
+                  - generic [ref=f2e251]:
+                    - generic [ref=f2e254]: src/routes/errors.js
+                    - text: :18
+                  - generic [ref=f2e255]:
+                    - heading "Remediation" [level=5] [ref=f2e256]
+                    - paragraph [ref=f2e259]: HTML-encode request data before rendering, or use a templating engine with autoescaping.
+                - generic [ref=f2e263]:
+                  - generic [ref=f2e265]:
+                    - generic [ref=f2e266]: 🟡
+                    - text: Medium
+                  - heading [level=4] [ref=f2e267]:
+                    - link "Use of MD5 for password hashing" [ref=f2e268] [cursor=pointer]:
+                      - /url: /report/qa-live-check-001/finding/qa-f-003
+                  - group "Triage label" [ref=f2e270]:
+                    - button "Label as Accept" [ref=f2e271] [cursor=pointer]
+                    - button "Label as False positive" [ref=f2e274] [cursor=pointer]
+                    - button "Label as Dismissed" [ref=f2e277] [cursor=pointer]
+                  - paragraph [ref=f2e280]: Passwords are hashed with MD5, which is fast to brute-force. Use bcrypt, scrypt, or Argon2 instead.
+                  - generic [ref=f2e281]:
+                    - generic [ref=f2e284]: app/security.py
+                    - text: :7
+                  - generic [ref=f2e285]:
+                    - heading "Remediation" [level=5] [ref=f2e286]
+                    - paragraph [ref=f2e289]: hashlib.sha256(password + salt).digest() is a minimum; prefer passlib bcrypt.
+              - paragraph [ref=f2e290]: J/K move · A accept · F false positive · D dismiss · U untriage · ? shortcuts
+      - contentinfo [ref=f2e153]:
+        - generic [ref=f2e156]:
+          - generic [ref=f2e157]:
+            - generic [ref=f2e158]: ONYX
+            - generic [ref=f2e166]: © 2026 All rights reserved
+          - generic [ref=f2e167]:
+            - link "Documentation" [ref=f2e168] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f2e172] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f2e176] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f2e180] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f2e185]:
+            - generic [ref=f2e186]: Version
+            - generic [ref=f2e187]: 1.0.0

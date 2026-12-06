@@ -8,9 +8,9 @@ const HealthScoreRing = ({ score }) => {
   const strokeDashoffset = circumference - (score / 100) * circumference;
 
   const getColor = () => {
-    if (score >= 80) return { stroke: "#10b981", text: "text-green-400", bg: "bg-green-500/20" };
-    if (score >= 60) return { stroke: "#f59e0b", text: "text-amber-400", bg: "bg-amber-500/20" };
-    return { stroke: "#ef4444", text: "text-red-400", bg: "bg-red-500/20" };
+    if (score >= 80) return { stroke: "#5daf78", text: "text-green-400" };
+    if (score >= 60) return { stroke: "#d3a747", text: "text-brass-300" };
+    return { stroke: "#d06f66", text: "text-red-300" };
   };
 
   const colors = getColor();
@@ -19,7 +19,7 @@ const HealthScoreRing = ({ score }) => {
     <div className="relative inline-flex items-center justify-center">
       <svg height={radius * 2} width={radius * 2} className="transform -rotate-90">
         <circle
-          stroke="#374151"
+          stroke="#2a2b2d"
           fill="transparent"
           strokeWidth={stroke}
           r={normalizedRadius}
@@ -41,8 +41,10 @@ const HealthScoreRing = ({ score }) => {
         />
       </svg>
       <div className="absolute flex flex-col items-center justify-center">
-        <span className={`text-2xl font-bold ${colors.text}`}>{score}</span>
-        <span className="text-xs text-gray-500">Health</span>
+        <span className={`font-display text-3xl leading-none ${colors.text}`}>{score}</span>
+        <span className="mt-1 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Health
+        </span>
       </div>
     </div>
   );

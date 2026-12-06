@@ -13,56 +13,57 @@ const CTASection = () => {
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 40 }}
+      initial={{ opacity: 0, y: 16 }}
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-80px" }}
-      transition={{ duration: 0.6 }}
-      className="py-32 relative overflow-hidden"
+      transition={{ duration: 0.4 }}
+      className="border-b border-gray-800/80 py-24"
     >
-      <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/10 via-violet-500/10 to-purple-500/10" />
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_50%,rgba(34,211,238,0.1),transparent_70%)]" />
+      <div className="mx-auto max-w-7xl px-6">
+        <div className="relative overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011] px-6 py-16 text-center md:px-16">
+          <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brass-500/40 to-transparent" />
+          <div className="mx-auto mb-8 flex h-14 w-14 items-center justify-center rounded-panel border border-brass-500/25 bg-brass-500/[0.07]">
+            <OnyxLogo variant="glow" className="h-8 w-8" />
+          </div>
 
-      <div className="max-w-4xl mx-auto px-6 text-center relative">
-        <OnyxLogo variant="glow" className="w-20 h-20 mx-auto mb-8" />
-        <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">
-          Ready to Secure Your Code?
-        </h2>
-        <p className="text-xl text-gray-400 mb-10 max-w-2xl mx-auto">
-          Start scanning your repositories with AI-powered security analysis. Get started for free —
-          no credit card required.
-        </p>
-        <div className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-12">
-          <button
-            onClick={() => navigate("/register")}
-            className="group relative px-10 py-5 rounded-2xl font-bold text-lg overflow-hidden shadow-lg shadow-cyan-500/25 hover:shadow-cyan-500/40 transition-shadow"
-          >
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-600" />
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-violet-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-            <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-20%,rgba(255,255,255,0.3),transparent_70%)]" />
-            <span className="relative text-white flex items-center gap-3">
-              Start Free Trial
-              <ArrowRightIcon className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-            </span>
-          </button>
-          <button
-            onClick={() => navigate("/login")}
-            className="px-10 py-5 rounded-2xl font-bold text-lg border border-gray-700 hover:border-cyan-500/50 text-gray-300 hover:text-white transition-all"
-          >
-            Sign In
-          </button>
-        </div>
-        <div className="flex items-center justify-center gap-8 text-sm text-gray-500">
-          <div className="flex items-center gap-2">
-            <LockClosedIcon className="w-4 h-4 text-green-500" />
-            <span>Secure API</span>
+          <p className="eyebrow mb-4 text-brass-400/90">Start here</p>
+          <h2 className="mx-auto max-w-2xl font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
+            Know what is exposed before someone else does.
+          </h2>
+          <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-gray-400">
+            Connect a repository, run the first scan, and keep an evidence trail from day one. No
+            credit card required.
+          </p>
+
+          <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
+            <button
+              onClick={() => navigate("/register")}
+              className="group inline-flex items-center justify-center gap-2 rounded-onyx bg-brass-500 px-6 py-3 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-400"
+            >
+              Start free
+              <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+            </button>
+            <button
+              onClick={() => navigate("/login")}
+              className="inline-flex items-center justify-center rounded-onyx border border-gray-700 px-6 py-3 text-sm font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white"
+            >
+              Sign in
+            </button>
           </div>
-          <div className="flex items-center gap-2">
-            <ClockIcon className="w-4 h-4 text-green-500" />
-            <span>30-Day Free Trial</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <CheckCircleIcon className="w-4 h-4 text-green-500" />
-            <span>No Credit Card</span>
+
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 border-t border-gray-800/80 pt-7">
+            {[
+              { icon: LockClosedIcon, label: "Encrypted in transit" },
+              { icon: ClockIcon, label: "First scan in minutes" },
+              { icon: CheckCircleIcon, label: "No credit card" },
+            ].map(({ icon: Icon, label }) => (
+              <div key={label} className="flex items-center gap-2">
+                <Icon className="h-3.5 w-3.5 text-brass-500" />
+                <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
+                  {label}
+                </span>
+              </div>
+            ))}
           </div>
         </div>
       </div>

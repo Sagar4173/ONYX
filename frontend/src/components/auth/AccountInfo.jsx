@@ -9,71 +9,75 @@ import {
   StarIcon,
   ClockIcon,
   CalendarIcon,
-  ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 
 const staggerVariants = {
-  hidden: { opacity: 0, y: 12 },
+  hidden: { opacity: 0, y: 8 },
   visible: (i) => ({
     opacity: 1,
     y: 0,
-    transition: { delay: i * 0.06, duration: 0.3 },
+    transition: { delay: i * 0.04, duration: 0.2 },
   }),
 };
 
 export const AccountInfo = ({ user, handleResendVerification, formatDate, formatDateTime }) => {
+  const isVerified = Boolean(user?.is_email_verified);
+
   return (
     <motion.div
       initial="hidden"
       animate="visible"
-      className="space-y-5"
-      variants={{ visible: { transition: { staggerChildren: 0.05 } } }}
+      className="space-y-4"
+      variants={{ visible: { transition: { staggerChildren: 0.03 } } }}
     >
       <motion.div custom={0} variants={staggerVariants}>
         <div
-          className={`relative overflow-hidden rounded-2xl p-6 border transition-all duration-500 ${
-            user?.is_email_verified
-              ? "bg-gradient-to-br from-emerald-500/10 via-green-500/5 to-teal-500/10 border-emerald-500/20"
-              : "bg-gradient-to-br from-amber-500/10 via-orange-500/5 to-yellow-500/10 border-amber-500/20"
+          className={`rounded-panel border p-5 ${
+            isVerified
+              ? "border-emerald-900/40 bg-emerald-950/[0.06]"
+              : "border-amber-900/40 bg-amber-950/[0.06]"
           }`}
         >
-          <div className="absolute inset-0 opacity-30">
+          <div className="flex items-start gap-4">
             <div
-              className={`absolute inset-0 ${user?.is_email_verified ? "bg-[radial-gradient(circle_at_50%_50%,rgba(16,185,129,0.1),transparent_70%)]" : "bg-[radial-gradient(circle_at_50%_50%,rgba(245,158,11,0.1),transparent_70%)]"}`}
-            />
-          </div>
-          <div className="relative flex items-start gap-4">
-            <div
-              className={`p-3.5 rounded-2xl ${user?.is_email_verified ? "bg-gradient-to-br from-emerald-500/30 to-green-500/20" : "bg-gradient-to-br from-amber-500/30 to-orange-500/20"} shadow-lg`}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-onyx border ${
+                isVerified
+                  ? "border-emerald-900/50 bg-emerald-950/20"
+                  : "border-amber-900/50 bg-amber-950/20"
+              }`}
             >
-              {user?.is_email_verified ? (
-                <CheckCircleIcon className="h-8 w-8 text-emerald-400" />
+              {isVerified ? (
+                <CheckCircleIcon className="h-5 w-5 text-emerald-400" aria-hidden="true" />
               ) : (
-                <ExclamationTriangleIcon className="h-8 w-8 text-amber-400 animate-pulse" />
+                <ExclamationTriangleIcon className="h-5 w-5 text-amber-300" aria-hidden="true" />
               )}
             </div>
-            <div className="flex-1">
-              <h4 className="text-white font-bold text-lg mb-1 flex items-center gap-2">
-                Email Verification
-                {user?.is_email_verified && (
-                  <span className="px-2 py-0.5 text-xs bg-emerald-500/20 text-emerald-400 rounded-full border border-emerald-500/30">
-                    Complete
-                  </span>
-                )}
-              </h4>
-              <p className="text-gray-400 text-sm leading-relaxed">
-                {user?.is_email_verified
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="text-sm font-medium text-white">Email verification</h3>
+                <span
+                  className={`rounded-full border px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] ${
+                    isVerified
+                      ? "border-emerald-900/50 text-emerald-300"
+                      : "border-amber-900/50 text-amber-300"
+                  }`}
+                >
+                  {isVerified ? "Complete" : "Pending"}
+                </span>
+              </div>
+              <p className="mt-2 max-w-xl text-xs leading-relaxed text-gray-500">
+                {isVerified
                   ? "Your email address has been verified."
                   : "Verify your email to unlock all features, improve account security, and receive important notifications."}
               </p>
-              {!user?.is_email_verified && (
+              {!isVerified && (
                 <button
                   onClick={handleResendVerification}
-                  className="mt-4 px-5 py-2.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-300 text-sm font-semibold rounded-xl border border-amber-500/30 hover:border-amber-500/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 flex items-center gap-2 group"
+                  className="mt-4 inline-flex items-center gap-2 rounded-onyx border border-amber-800/60 px-3.5 py-2 text-[12px] font-medium text-amber-300 transition-colors hover:border-amber-700 hover:text-amber-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1011]"
                 >
-                  <EnvelopeIcon className="h-4 w-4 group-hover:scale-110 transition-transform" />
-                  Resend Verification Email
-                  <ChevronRightIcon className="h-4 w-4 group-hover:translate-x-1 transition-transform" />
+                  <EnvelopeIcon className="h-4 w-4" aria-hidden="true" />
+                  Resend verification email
+                  <ChevronRightIcon className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -82,60 +86,66 @@ export const AccountInfo = ({ user, handleResendVerification, formatDate, format
       </motion.div>
 
       <motion.div custom={1} variants={staggerVariants}>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="group bg-gray-800/30 border border-gray-700/50 hover:border-cyan-500/30 rounded-2xl p-5 hover:bg-gray-800/50 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/5">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="p-2.5 bg-gradient-to-br from-cyan-500/20 to-violet-500/20 rounded-xl group-hover:scale-110 transition-transform duration-300">
-                <ShieldCheckIcon className="h-6 w-6 text-cyan-400" />
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-onyx border border-gray-800 bg-[#0b0c0d]">
+                <ShieldCheckIcon className="h-4 w-4 text-brass-300" aria-hidden="true" />
               </div>
-              <h4 className="text-white font-semibold text-lg">Account Status</h4>
+              <h4 className="text-sm font-medium text-white">Account status</h4>
             </div>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-gray-900/40 rounded-xl">
-                <span className="text-gray-400 text-sm flex items-center gap-2">
-                  <CheckBadgeIcon className="h-4 w-4 text-emerald-400" /> Status
-                </span>
-                <span className="px-3 py-1.5 bg-gradient-to-r from-emerald-500/20 to-green-500/20 text-emerald-400 text-xs font-semibold rounded-lg border border-emerald-500/30 flex items-center gap-1">
-                  <span className="w-1.5 h-1.5 bg-emerald-400 rounded-full animate-pulse" />{" "}
-                  {user?.status || "Active"}
-                </span>
+            <dl className="mt-4 space-y-2">
+              <div className="flex items-center justify-between rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5">
+                <dt className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
+                  <CheckBadgeIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Status
+                </dt>
+                <dd>
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-900/50 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] text-emerald-300">
+                    <span className="h-1 w-1 rounded-full bg-emerald-400" aria-hidden="true" />
+                    {user?.status || "Active"}
+                  </span>
+                </dd>
               </div>
-              <div className="flex items-center justify-between p-3 bg-gray-900/40 rounded-xl">
-                <span className="text-gray-400 text-sm flex items-center gap-2">
-                  <StarIcon className="h-4 w-4 text-cyan-400" /> Role
-                </span>
-                <span className="px-3 py-1.5 bg-gradient-to-r from-cyan-500/20 to-violet-500/20 text-cyan-400 text-xs font-semibold rounded-lg border border-cyan-500/30 capitalize">
-                  {user?.role || "User"}
-                </span>
+              <div className="flex items-center justify-between rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5">
+                <dt className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
+                  <StarIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Role
+                </dt>
+                <dd>
+                  <span className="rounded-full border border-brass-500/30 px-2.5 py-1 font-mono text-[9px] uppercase tracking-[0.1em] capitalize text-brass-300">
+                    {user?.role || "User"}
+                  </span>
+                </dd>
               </div>
-            </div>
+            </dl>
           </div>
 
-          <div className="group bg-gray-800/30 border border-gray-700/50 hover:border-violet-500/30 rounded-2xl p-5 hover:bg-gray-800/50 transition-all duration-300 hover:shadow-lg hover:shadow-violet-500/5">
-            <div className="flex items-center gap-3 mb-5">
-              <div className="p-2.5 bg-gradient-to-br from-violet-500/20 to-cyan-500/20 rounded-xl group-hover:scale-110 transition-transform duration-300">
-                <ClockIcon className="h-6 w-6 text-violet-400" />
+          <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+            <div className="flex items-center gap-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-onyx border border-gray-800 bg-[#0b0c0d]">
+                <ClockIcon className="h-4 w-4 text-brass-300" aria-hidden="true" />
               </div>
-              <h4 className="text-white font-semibold text-lg">Activity</h4>
+              <h4 className="text-sm font-medium text-white">Activity</h4>
             </div>
-            <div className="space-y-4">
-              <div className="p-3 bg-gray-900/40 rounded-xl">
-                <div className="flex items-center gap-2 text-gray-400 text-xs mb-1">
-                  <CalendarIcon className="h-3.5 w-3.5" /> Member Since
-                </div>
-                <span className="text-white text-sm font-medium">
-                  {formatDate(user?.created_at)}
-                </span>
+            <dl className="mt-4 space-y-2">
+              <div className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5">
+                <dt className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
+                  <CalendarIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Member since
+                </dt>
+                <dd className="mt-1.5 text-[13px] text-gray-200">{formatDate(user?.created_at)}</dd>
               </div>
-              <div className="p-3 bg-gray-900/40 rounded-xl">
-                <div className="flex items-center gap-2 text-gray-400 text-xs mb-1">
-                  <ArrowPathIcon className="h-3.5 w-3.5" /> Last Login
-                </div>
-                <span className="text-white text-sm font-medium">
+              <div className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5">
+                <dt className="flex items-center gap-2 font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
+                  <ClockIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                  Last login
+                </dt>
+                <dd className="mt-1.5 text-[13px] text-gray-200">
                   {formatDateTime(user?.last_login)}
-                </span>
+                </dd>
               </div>
-            </div>
+            </dl>
           </div>
         </div>
       </motion.div>

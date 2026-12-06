@@ -47,36 +47,40 @@ class ErrorBoundary extends React.Component {
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
-          transition={{ duration: 0.3 }}
-          className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 flex items-center justify-center p-4"
+          transition={{ duration: 0.2 }}
+          className="flex min-h-screen items-center justify-center bg-gray-950 p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            transition={{ duration: 0.3, delay: 0.1, ease: "easeOut" }}
-            className="max-w-md w-full bg-gray-800/50 backdrop-blur-xl rounded-2xl border border-gray-700/50 p-8 text-center"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.2, ease: "easeOut" }}
+            className="w-full max-w-md rounded-panel border border-gray-800/80 bg-[#0e1011] p-6 text-left sm:p-8"
           >
             {/* Error Icon */}
-            <div className="inline-flex items-center justify-center w-16 h-16 bg-red-500/20 rounded-full mb-6">
-              <ExclamationTriangleIcon className="h-8 w-8 text-red-400" />
+            <div className="mb-5 inline-flex h-11 w-11 items-center justify-center rounded-onyx border border-red-900/60 bg-red-950/30">
+              <ExclamationTriangleIcon className="h-5 w-5 text-red-400" />
             </div>
 
             {/* Title */}
-            <h1 className="text-2xl font-bold text-white mb-2">Something went wrong</h1>
+            <p className="eyebrow mb-3 text-gray-500">Unexpected error</p>
+            <h1 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+              Something went wrong
+            </h1>
 
             {/* Description */}
-            <p className="text-gray-400 mb-6">
-              We're sorry, but something unexpected happened. Please try again or reload the page.
+            <p className="mt-3 text-xs leading-relaxed text-gray-500">
+              We're sorry, but something unexpected happened. Try again, or reload the page if it
+              persists.
             </p>
 
             {/* Error Details (Development only) */}
             {this.state.error && (
-              <details className="mb-6 p-4 bg-gray-900/50 rounded-lg text-left overflow-auto max-h-40">
-                <summary className="text-red-400 text-sm font-mono cursor-pointer select-none">
+              <details className="mt-5 max-h-40 overflow-auto rounded-onyx border border-gray-800 bg-[#0b0c0d] p-4 text-left">
+                <summary className="cursor-pointer select-none font-mono text-[11px] text-red-400">
                   {this.state.error.toString()}
                 </summary>
                 {this.state.errorInfo && (
-                  <pre className="text-gray-500 text-xs mt-2 whitespace-pre-wrap">
+                  <pre className="mt-2 whitespace-pre-wrap font-mono text-[10px] leading-relaxed text-gray-600">
                     {this.state.errorInfo.componentStack}
                   </pre>
                 )}
@@ -84,30 +88,30 @@ class ErrorBoundary extends React.Component {
             )}
 
             {/* Action Buttons */}
-            <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <div className="mt-7 flex flex-col justify-center gap-2.5 sm:flex-row">
               <button
                 type="button"
                 onClick={this.handleRetry}
-                className="inline-flex items-center justify-center px-6 py-3 bg-gradient-to-r from-cyan-500 to-violet-600 text-white font-medium rounded-lg hover:from-cyan-600 hover:to-violet-700 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                className="inline-flex items-center justify-center rounded-onyx bg-brass-500 px-5 py-2.5 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
               >
-                <ArrowPathIcon className="h-5 w-5 mr-2" aria-hidden="true" />
-                Try Again
+                <ArrowPathIcon className="mr-2 h-4 w-4" aria-hidden="true" />
+                Try again
               </button>
               <button
                 type="button"
                 onClick={this.handleReload}
-                className="inline-flex items-center justify-center px-6 py-3 bg-gray-700 text-white font-medium rounded-lg hover:bg-gray-600 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-gray-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                className="inline-flex items-center justify-center rounded-onyx border border-gray-700 px-5 py-2.5 text-[13px] font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
               >
-                Reload Page
+                Reload page
               </button>
             </div>
 
             {/* Support Link */}
-            <p className="text-gray-500 text-sm mt-6">
+            <p className="mt-5 border-t border-gray-800/80 pt-4 text-[11px] text-gray-600">
               If the problem persists,{" "}
               <a
                 href="mailto:support@onyx-platform.com"
-                className="text-cyan-400 hover:text-cyan-300 underline"
+                className="text-brass-300 underline-offset-2 hover:text-brass-200 hover:underline"
               >
                 contact support
               </a>

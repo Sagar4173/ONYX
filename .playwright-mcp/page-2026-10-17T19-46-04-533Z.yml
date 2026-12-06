@@ -1,0 +1,35 @@
+- generic [ref=e1]:
+  - link "Skip to main content" [ref=e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=e783]:
+    - generic [ref=e785]:
+      - generic [ref=e786]:
+        - heading "ONYX" [level=1] [ref=e792]
+        - paragraph [ref=e793]: Security Intelligence
+      - generic [ref=e800]:
+        - generic [ref=e801]:
+          - heading "Sign In" [level=2] [ref=e802]
+          - paragraph [ref=e803]: Access your ONYX security dashboard
+        - generic [ref=e804]:
+          - generic [ref=e805]:
+            - generic [ref=e806]: Email or Username
+            - textbox "Enter your email or username" [ref=e814]: qa.live@example.com
+          - generic [ref=e815]:
+            - generic [ref=e816]: Password
+            - generic [ref=e819]:
+              - textbox "Enter your password" [active] [ref=e825]: QaLive!2026x
+              - button "Show password" [ref=e826] [cursor=pointer]
+          - generic [ref=e830]:
+            - generic [ref=e831] [cursor=pointer]:
+              - checkbox "Remember me" [ref=e832]
+              - generic [ref=e833]: Remember me
+            - button "Forgot password?" [ref=e834] [cursor=pointer]
+          - button [disabled] [ref=e859]
+        - generic [ref=e840]:
+          - text: Don't have an account?
+          - button "Create account" [ref=e841] [cursor=pointer]
+        - generic [ref=e843]:
+          - generic [ref=e844]: Secure
+          - generic [ref=e848]: Encrypted
+          - generic [ref=e852]: Verified
+    - button "Close" [ref=e856] [cursor=pointer]

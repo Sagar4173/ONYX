@@ -45,12 +45,16 @@ const DeleteProjectModal = ({
     >
       <div className="text-center">
         <div
-          className={`mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4 ${step === 1 ? "bg-red-500/20" : "bg-orange-500/20"}`}
+          className={`mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full border ${
+            step === 1
+              ? "border-red-500/25 bg-red-500/[0.07]"
+              : "border-orange-500/25 bg-orange-500/[0.07]"
+          }`}
         >
           {step === 1 ? (
-            <ExclamationTriangleIcon className="h-10 w-10 text-red-400" />
+            <ExclamationTriangleIcon className="h-9 w-9 text-red-300" />
           ) : (
-            <ShieldExclamationIcon className="h-10 w-10 text-orange-400 animate-pulse" />
+            <ShieldExclamationIcon className="h-9 w-9 text-orange-300" />
           )}
         </div>
 
@@ -64,7 +68,7 @@ const DeleteProjectModal = ({
               This action is irreversible. Proceed with caution.
             </p>
 
-            <div className="bg-red-900/20 border border-red-800/30 rounded-xl p-4 mb-6 text-left">
+            <div className="mb-6 rounded-onyx border border-red-500/25 bg-red-500/[0.05] p-4 text-left">
               <p className="text-red-300 text-sm font-medium mb-2">This will permanently delete:</p>
               <ul className="text-red-200/80 text-sm space-y-1.5 ml-4">
                 <li>The project and all its configuration</li>
@@ -86,7 +90,7 @@ const DeleteProjectModal = ({
                 type="text"
                 value={nameConfirm}
                 onChange={(e) => setNameConfirm(e.target.value)}
-                className="w-full px-4 py-3 bg-gray-800/50 border border-red-800/30 rounded-xl text-white text-center font-mono text-sm focus:outline-none focus:ring-2 focus:ring-red-500/50 focus:border-red-500/50"
+                className="w-full rounded-onyx border border-red-500/30 bg-[#0b0c0d] px-4 py-3 text-center font-mono text-sm text-white placeholder:text-gray-600 focus:border-red-500/50 focus:outline-none focus:ring-1 focus:ring-red-500/30"
                 placeholder={projectName}
               />
             </div>
@@ -122,7 +126,7 @@ const DeleteProjectModal = ({
                 type="text"
                 value={deleteConfirmText}
                 onChange={(e) => setDeleteConfirmText(e.target.value)}
-                className="w-full px-4 py-3 bg-gray-800/50 border border-orange-800/30 rounded-xl text-white text-center font-mono focus:outline-none focus:ring-2 focus:ring-orange-500/50 focus:border-orange-500/50"
+                className="w-full rounded-onyx border border-orange-500/30 bg-[#0b0c0d] px-4 py-3 text-center font-mono text-white placeholder:text-gray-600 focus:border-orange-500/50 focus:outline-none focus:ring-1 focus:ring-orange-500/30"
                 placeholder="DELETE"
               />
             </div>

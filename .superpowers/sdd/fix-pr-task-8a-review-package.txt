@@ -1,0 +1,27 @@
+# Task 8a review package
+
+Commit under review: df83e02 (base e60489f) — "fix(fix-pr): match fix outcomes by rule_id with path disambiguation"
+
+Brief: .superpowers/sdd/fix-pr-task-8a-brief.md
+Implementer report: .superpowers/sdd/fix-pr-task-8a-report.md
+Constraints: .superpowers/sdd/fix-pr-constraints.md
+
+## Why this change exists (controller-verified evidence)
+
+- Real scans store metadata["findings"] as raw scanner dicts from routes/webhook/scan_operations.py:406,499.
+- DB probe of 8 real reports: 0/87 entries carry an "id" key; keys are rule_id/file_path/etc.
+- VulnerabilityFinding.id == raw rule_id (scan_operations.py:354); frontend uses that value as finding_id.
+- Before this commit, _record_fix_outcome and get_fix_state matched on entry.get("id") only, so PR/verified outcomes never persisted or re-hydrated on real scans (awaiting_approval worked).
+
+## Review focus
+
+1. Correctness of the new join: id-or-rule_id with file_path disambiguation only when both sides have a path (no false negatives when one side lacks file_path).
+2. Back-compat: id-keyed fixture entries still match (existing tests :318/:337 must stay green and meaningful).
+3. Duplicate rule_id behavior: different paths -> only the matching path updated; same path -> all updated. Confirm tests actually pin this (and that updating all same-path duplicates is acceptable/intended).
+4. get_fix_state: still returns none for raw entries lacking fix_status; outcome still wins over pending; no sensitive fields (patched_content/base_sha) leaked.
+5. Test quality: fixtures now mirror production shape (rule_id + file_path, no id); RED evidence in the report is genuine; no tautological assertions.
+6. Scope: nothing outside services/ai/fix_runner.py + tests/test_fix_runner.py touched; no unrelated changes; commit message accurate.
+
+Commands: `git show df83e02`, run `.\\.venv\\Scripts\\python.exe -m pytest tests/test_fix_runner.py tests/test_auto_fix_routes.py -q` in E:\Projects\ONYX\backend (do not edit anything).
+
+Output: verdict (clean / approve with concerns / reject) + findings ranked critical/major/minor with file:line evidence, and explicitly state residual risks for live QA.

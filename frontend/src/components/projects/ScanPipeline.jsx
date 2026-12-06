@@ -1,4 +1,3 @@
-import { motion } from "framer-motion";
 import {
   ShieldCheckIcon,
   CodeBracketIcon,
@@ -29,127 +28,124 @@ const STAGES = [
   { label: "AI Analysis", min: 90, max: 100 },
 ];
 
+const STATUS_TONES = {
+  completed: "border-green-500/30 bg-green-500/10 text-green-300",
+  failed: "border-red-500/30 bg-red-500/10 text-red-300",
+  cancelled: "border-gray-700 bg-gray-800/40 text-gray-400",
+};
+
 const NodeState = ({ stage, idx, progress }) => {
   const isActive = progress >= stage.min && progress < stage.max;
   const isComplete = progress >= stage.max;
   const Icon = STAGE_ICONS[idx];
 
+  const frame = isComplete
+    ? "border-green-500/50 bg-green-500/10 text-green-300"
+    : isActive
+      ? "border-brass-400/70 bg-brass-400/10 text-brass-300"
+      : "border-gray-800 bg-[#0b0c0d] text-gray-600";
+
   return (
-    <motion.div
-      className="flex flex-col items-center"
-      initial={{ opacity: 0, scale: 0.8 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ delay: idx * 0.1, type: "spring", damping: 15 }}
-    >
-      <motion.div
-        className={`relative flex items-center justify-center w-14 h-14 rounded-xl border-2 transition-colors ${
-          isComplete
-            ? "bg-green-900/40 border-green-500 shadow-lg shadow-green-500/20"
-            : isActive
-              ? "bg-cyan-900/40 border-cyan-400 shadow-lg shadow-cyan-500/30"
-              : "bg-gray-800/50 border-gray-700"
-        }`}
-        animate={isActive ? { scale: [1, 1.1, 1] } : {}}
-        transition={{ duration: 1.5, repeat: Infinity }}
+    <div className="flex flex-col items-center">
+      <div
+        className={`relative flex h-11 w-11 items-center justify-center rounded-onyx border transition-colors ${frame}`}
       >
         {isComplete ? (
-          <motion.svg
-            className="w-6 h-6 text-green-400"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            initial={{ pathLength: 0 }}
-            animate={{ pathLength: 1 }}
-            transition={{ duration: 0.5, type: "spring" }}
-          >
+          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
             <path
               strokeLinecap="round"
               strokeLinejoin="round"
-              strokeWidth={2.5}
+              strokeWidth={2.2}
               d="M5 13l4 4L19 7"
             />
-          </motion.svg>
+          </svg>
         ) : (
-          <Icon className={`w-6 h-6 ${isActive ? "text-cyan-400" : "text-gray-500"}`} />
+          <Icon className="h-5 w-5" />
         )}
         {isActive && (
-          <div className="absolute inset-0 rounded-xl animate-ping opacity-20 bg-cyan-400" />
+          <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-brass-400" />
         )}
-      </motion.div>
+      </div>
       <span
-        className={`mt-2 text-xs font-medium ${isComplete ? "text-green-400" : isActive ? "text-cyan-400" : "text-gray-500"}`}
+        className={`mt-2.5 font-mono text-[9px] uppercase tracking-wider ${
+          isComplete ? "text-green-400" : isActive ? "text-brass-300" : "text-gray-600"
+        }`}
       >
         {stage.label}
       </span>
-    </motion.div>
+    </div>
   );
 };
 
-const ScanPipeline = ({ scanProgress = 0, activeScan, projectName }) => {
-  if (!activeScan) return null;
+const ScanPipeline = ({ liveScanData, scanProgress, activeScan, projectName }) => {
+  const scan = activeScan ?? liveScanData?.activeScan;
+  const progress = scanProgress ?? liveScanData?.scanProgress ?? 0;
+  const name = projectName ?? scan?.project_name ?? "Repository";
+
+  if (!scan) return null;
+
+  const status = scan.status || "running";
+  const tone = STATUS_TONES[status] || "border-brass-500/30 bg-brass-500/[0.08] text-brass-300";
 
   return (
-    <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-2xl p-6 mb-6">
-      <div className="flex items-center justify-between mb-6">
+    <div className="mb-6 rounded-panel border border-gray-800/80 bg-[#0e1011] p-6">
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h3 className="text-lg font-semibold text-white">Scan Pipeline</h3>
-          <p className="text-sm text-gray-400">{projectName || "Repository"}</p>
+          <p className="eyebrow">Scan pipeline</p>
+          <h3 className="mt-1 font-display text-xl text-white">{name}</h3>
         </div>
-        <div className="flex items-center space-x-3">
-          <span className="px-3 py-1 bg-cyan-500/20 text-cyan-400 rounded-full text-xs font-medium border border-cyan-500/30 animate-pulse">
-            {activeScan.status?.toUpperCase() || "RUNNING"}
+        <div className="flex items-center gap-4">
+          <span
+            className={`rounded-full border px-3 py-1 font-mono text-[10px] uppercase tracking-eyebrow ${tone}`}
+          >
+            {status}
           </span>
-          <span className="text-2xl font-bold text-cyan-400">{Math.round(scanProgress)}%</span>
+          <span className="font-display text-2xl leading-none text-brass-300">
+            {Math.round(progress)}%
+          </span>
         </div>
       </div>
 
       <div className="relative">
         <svg
-          className="absolute top-7 left-0 w-full h-8 pointer-events-none"
+          className="pointer-events-none absolute left-0 top-[22px] h-2 w-full"
           preserveAspectRatio="none"
+          aria-hidden="true"
         >
-          <defs>
-            <linearGradient id="activeTracer" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#06b6d4" />
-              <stop offset="100%" stopColor="#8b5cf6" />
-            </linearGradient>
-          </defs>
           <line
-            x1="30"
-            y1="4"
+            x1="24"
+            y1="3"
             x2="100%"
-            y2="4"
-            stroke="#374151"
-            strokeWidth="2"
-            strokeDasharray="4 4"
+            y2="3"
+            stroke="#3b3a36"
+            strokeWidth="1.5"
+            strokeDasharray="3 4"
           />
           <line
-            x1="30"
-            y1="4"
-            x2={`${30 + (scanProgress / 100) * 90}%`}
-            y2="4"
-            stroke="url(#activeTracer)"
-            strokeWidth="2.5"
+            x1="24"
+            y1="3"
+            x2={`${24 + (Math.min(progress, 100) / 100) * 90}%`}
+            y2="3"
+            stroke="#d3a747"
+            strokeWidth="2"
             strokeLinecap="round"
           />
         </svg>
 
-        <div className="flex justify-between relative">
+        <div className="relative flex justify-between">
           {STAGES.map((stage, idx) => (
-            <div key={idx} className="flex flex-col items-center relative z-10">
-              <NodeState stage={stage} idx={idx} progress={scanProgress} />
-            </div>
+            <NodeState key={stage.label} stage={stage} idx={idx} progress={progress} />
           ))}
         </div>
       </div>
 
-      {activeScan.current_scanner && (
-        <div className="mt-4 pt-4 border-t border-gray-700/50">
-          <div className="flex items-center space-x-2 text-sm">
-            <div className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse" />
-            <span className="text-gray-400">Current:</span>
-            <span className="text-cyan-300 font-medium">{activeScan.current_scanner}</span>
-          </div>
+      {scan.current_scanner && (
+        <div className="mt-5 flex items-center gap-2 border-t border-gray-800/80 pt-4">
+          <span className="h-1.5 w-1.5 rounded-full bg-brass-400" />
+          <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+            Current
+          </span>
+          <span className="font-mono text-[11px] text-gray-300">{scan.current_scanner}</span>
         </div>
       )}
     </div>

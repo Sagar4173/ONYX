@@ -1,0 +1,141 @@
+﻿382b6da fix: triage shortcuts survive checkbox focus and pause behind help overlay
+ frontend/src/components/reports/ReportDetails.jsx   |  2 +-
+ frontend/src/components/reports/TriageDashboard.jsx |  2 +-
+ frontend/src/hooks/useTriageShortcuts.js            |  5 ++++-
+ frontend/src/hooks/useTriageShortcuts.test.jsx      | 20 ++++++++++++++++++++
+ 4 files changed, 26 insertions(+), 3 deletions(-)
+diff --git a/frontend/src/components/reports/ReportDetails.jsx b/frontend/src/components/reports/ReportDetails.jsx
+index 5e5225b..4f8c03d 100644
+--- a/frontend/src/components/reports/ReportDetails.jsx
++++ b/frontend/src/components/reports/ReportDetails.jsx
+@@ -121,21 +121,21 @@ const ReportDetails = () => {
+   const moveFocus = (delta) => {
+     setFocusIndex((prev) => {
+       const last = filteredFindings.length - 1;
+       if (last < 0) return null;
+       if (prev === null || prev === undefined) return delta > 0 ? 0 : last;
+       return Math.min(Math.max(prev + delta, 0), last);
+     });
+   };
+ 
+   useTriageShortcuts({
+-    enabled: activeTab === "findings" && !!report,
++    enabled: activeTab === "findings" && !!report && !helpOpen,
+     onLabel: (label) => {
+       if (focusIndex === null || !filteredFindings[focusIndex]) {
+         toast.error("No finding focused ΓÇö press J first");
+         return;
+       }
+       const target = filteredFindings[focusIndex];
+       labelFinding({ findingId: target.id, label });
+     },
+     onMove: moveFocus,
+     onToggleHelp: () => setHelpOpen((open) => !open),
+diff --git a/frontend/src/components/reports/TriageDashboard.jsx b/frontend/src/components/reports/TriageDashboard.jsx
+index befbc6b..fda8d5e 100644
+--- a/frontend/src/components/reports/TriageDashboard.jsx
++++ b/frontend/src/components/reports/TriageDashboard.jsx
+@@ -192,21 +192,21 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
+     if (!orderedIds.length) return;
+     setCursorId((prev) => {
+       const idx = prev && orderedIds.includes(prev) ? orderedIds.indexOf(prev) : -1;
+       const base = idx === -1 ? (delta > 0 ? -1 : orderedIds.length) : idx;
+       const next = Math.min(Math.max(base + delta, 0), orderedIds.length - 1);
+       return orderedIds[next];
+     });
+   };
+ 
+   useTriageShortcuts({
+-    enabled: !!data,
++    enabled: !!data && !helpOpen,
+     onLabel: (label) => {
+       if (!cursorId) {
+         toast.error("No row focused ΓÇö press J first");
+         return;
+       }
+       labelFinding({ findingId: cursorId, label });
+     },
+     onMove: moveCursor,
+     onToggleHelp: () => setHelpOpen((open) => !open),
+   });
+diff --git a/frontend/src/hooks/useTriageShortcuts.js b/frontend/src/hooks/useTriageShortcuts.js
+index cba9965..168e17c 100644
+--- a/frontend/src/hooks/useTriageShortcuts.js
++++ b/frontend/src/hooks/useTriageShortcuts.js
+@@ -1,28 +1,31 @@
+ import { useEffect } from "react";
+ 
+ const LABEL_KEYS = {
+   a: "accepted",
+   f: "false_positive",
+   d: "dismissed",
+   u: "untriaged",
+ };
+ 
++const NON_TEXT_INPUT_TYPES = new Set(["checkbox", "radio", "button", "submit"]);
++
+ export function useTriageShortcuts({ enabled, onLabel, onMove, onToggleHelp }) {
+   useEffect(() => {
+     if (!enabled) return undefined;
+ 
+     const handler = (event) => {
+       if (event.metaKey || event.ctrlKey || event.altKey) return;
+       const target = event.target;
+       const tag = target?.tagName?.toLowerCase();
+-      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
++      const suppressForInput = tag === "input" && !NON_TEXT_INPUT_TYPES.has(target.type);
++      if (suppressForInput || tag === "textarea" || tag === "select" || target?.isContentEditable) {
+         return;
+       }
+ 
+       const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
+ 
+       if (key === "?") {
+         event.preventDefault();
+         onToggleHelp?.();
+         return;
+       }
+diff --git a/frontend/src/hooks/useTriageShortcuts.test.jsx b/frontend/src/hooks/useTriageShortcuts.test.jsx
+index 4bae002..1c0b903 100644
+--- a/frontend/src/hooks/useTriageShortcuts.test.jsx
++++ b/frontend/src/hooks/useTriageShortcuts.test.jsx
+@@ -40,19 +40,39 @@ describe("useTriageShortcuts", () => {
+     const { onLabel, onMove } = setup();
+     const input = document.createElement("input");
+     document.body.appendChild(input);
+     fireEvent.keyDown(input, { key: "a" });
+     fireEvent.keyDown(document, { key: "j", ctrlKey: true });
+     fireEvent.keyDown(document, { key: "j", metaKey: true });
+     expect(onLabel).not.toHaveBeenCalled();
+     expect(onMove).not.toHaveBeenCalled();
+   });
+ 
++  it("fires shortcuts while a checkbox input has focus", () => {
++    const { onLabel } = setup();
++    const checkbox = document.createElement("input");
++    checkbox.type = "checkbox";
++    document.body.appendChild(checkbox);
++    fireEvent.keyDown(checkbox, { key: "a" });
++    expect(onLabel).toHaveBeenCalledWith("accepted");
++  });
++
++  it("suppresses keys on a text input", () => {
++    const { onLabel, onMove } = setup();
++    const textInput = document.createElement("input");
++    textInput.type = "text";
++    document.body.appendChild(textInput);
++    fireEvent.keyDown(textInput, { key: "a" });
++    fireEvent.keyDown(textInput, { key: "j" });
++    expect(onLabel).not.toHaveBeenCalled();
++    expect(onMove).not.toHaveBeenCalled();
++  });
++
+   it("does nothing when disabled", () => {
+     const { onLabel, onMove, onToggleHelp } = setup(false);
+     fireEvent.keyDown(document, { key: "a" });
+     fireEvent.keyDown(document, { key: "?" });
+     expect(onLabel).not.toHaveBeenCalled();
+     expect(onMove).not.toHaveBeenCalled();
+     expect(onToggleHelp).not.toHaveBeenCalled();
+   });
+ });

@@ -2,112 +2,99 @@ import { motion } from "framer-motion";
 import { PaperAirplaneIcon, EnvelopeIcon } from "@heroicons/react/24/outline";
 
 /**
- * ForgotPasswordSuccess Component
- * Success message displayed after password reset request
- * Shows email sent confirmation with instructions
+ * ForgotPasswordSuccess — confirms a reset link request without implying the
+ * account exists. Flat surface, single brass accent.
  */
 export const ForgotPasswordSuccess = ({ email, onSwitchToLogin }) => {
   return (
     <motion.div
-      className="relative min-h-[500px] p-8"
+      className="p-6 sm:p-8"
       initial="hidden"
       animate="visible"
       variants={{
         hidden: {},
-        visible: { transition: { staggerChildren: 0.06 } },
+        visible: { transition: { staggerChildren: 0.05 } },
       }}
     >
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 10 },
+          hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-r from-cyan-500 to-violet-600 rounded-full mb-6 animate-bounce"
+        className="mb-6 flex h-11 w-11 items-center justify-center rounded-onyx border border-brass-500/25 bg-brass-500/10"
       >
-        <PaperAirplaneIcon className="h-10 w-10 text-white" />
-      </motion.div>
-
-      <motion.h2
-        variants={{
-          hidden: { opacity: 0, y: 10 },
-          visible: { opacity: 1, y: 0 },
-        }}
-        className="text-3xl font-bold text-white mb-3 bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent"
-      >
-        Check Your Email
-      </motion.h2>
-
-      <motion.p
-        variants={{
-          hidden: { opacity: 0, y: 10 },
-          visible: { opacity: 1, y: 0 },
-        }}
-        className="text-gray-300 mb-2"
-      >
-        Password reset instructions have been sent!
-      </motion.p>
-      <motion.p
-        variants={{
-          hidden: { opacity: 0, y: 10 },
-          visible: { opacity: 1, y: 0 },
-        }}
-        className="text-gray-400 mb-6 text-sm"
-      >
-        We've sent a password reset link to:
-      </motion.p>
-
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, y: 10 },
-          visible: { opacity: 1, y: 0 },
-        }}
-        className="flex items-center justify-center gap-2 bg-gray-800/50 border border-gray-700/50 rounded-xl px-4 py-3 mb-6"
-      >
-        <EnvelopeIcon className="h-5 w-5 text-cyan-400" />
-        <span className="text-white font-medium">{email}</span>
+        <PaperAirplaneIcon className="h-5 w-5 text-brass-300" />
       </motion.div>
 
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 10 },
+          hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="bg-violet-500/10 border border-violet-500/30 rounded-xl p-4 mb-6"
+        className="mb-6"
       >
-        <p className="text-sm text-gray-300 mb-2">
-          <span className="font-semibold text-violet-400">Next Steps:</span>
-        </p>
-        <ul className="text-xs text-gray-400 text-left space-y-1">
-          <li className="flex items-start gap-2">
-            <span className="text-cyan-400 mt-0.5">1.</span>
-            <span>Check your email inbox for the password reset link</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span className="text-cyan-400 mt-0.5">2.</span>
-            <span>Click the link to create a new password</span>
-          </li>
-          <li className="flex items-start gap-2">
-            <span className="text-cyan-400 mt-0.5">3.</span>
-            <span>The link will expire in 1 hour for security reasons</span>
-          </li>
-        </ul>
-        <p className="text-xs text-gray-400 mt-3">
-          <span className="text-violet-400">Note:</span> Check your spam folder if you don't see the
-          email within a few minutes.
+        <p className="eyebrow mb-3 text-brass-400/80">Check your inbox</p>
+        <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white">
+          Reset link sent
+        </h2>
+        <p className="mt-3 text-xs leading-relaxed text-gray-500">
+          If an account exists for this address, a single-use reset link is on its way. The link
+          expires in one hour.
         </p>
       </motion.div>
 
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 10 },
+          hidden: { opacity: 0, y: 8 },
+          visible: { opacity: 1, y: 0 },
+        }}
+        className="mb-6 flex items-center gap-2.5 rounded-onyx border border-gray-800 bg-gray-900/40 px-3.5 py-3"
+      >
+        <EnvelopeIcon className="h-4 w-4 flex-shrink-0 text-brass-400" />
+        <span className="truncate text-[13px] text-gray-200">{email}</span>
+      </motion.div>
+
+      <motion.div
+        variants={{
+          hidden: { opacity: 0, y: 8 },
+          visible: { opacity: 1, y: 0 },
+        }}
+        className="mb-6 rounded-panel border border-gray-800/80 p-4"
+      >
+        <p className="mb-3 font-mono text-[9px] uppercase tracking-eyebrow text-gray-500">
+          Next steps
+        </p>
+        <ol className="space-y-2 text-xs leading-relaxed text-gray-400">
+          <li className="flex gap-3">
+            <span className="font-mono text-[10px] text-brass-500">01</span>
+            Open the reset link from the email.
+          </li>
+          <li className="flex gap-3">
+            <span className="font-mono text-[10px] text-brass-500">02</span>
+            Choose a new password unique to ONYX.
+          </li>
+          <li className="flex gap-3">
+            <span className="font-mono text-[10px] text-brass-500">03</span>
+            Sign in with the new credentials.
+          </li>
+        </ol>
+        <p className="mt-3 border-t border-gray-800/80 pt-3 text-[11px] text-gray-600">
+          No email within a few minutes? Check spam, then request another link.
+        </p>
+      </motion.div>
+
+      <motion.div
+        variants={{
+          hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
       >
         <button
+          type="button"
           onClick={onSwitchToLogin}
-          className="w-full py-3 px-4 bg-gradient-to-r from-cyan-500 to-violet-600 text-white font-medium rounded-xl hover:from-cyan-600 hover:to-violet-700 transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-cyan-500/25"
+          className="w-full rounded-onyx border border-gray-700 px-4 py-2.5 text-sm font-medium text-gray-200 transition-colors hover:border-brass-500/40 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
         >
-          Back to Login
+          Back to sign in
         </button>
       </motion.div>
     </motion.div>

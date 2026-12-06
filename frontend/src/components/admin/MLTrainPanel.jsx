@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Button, AnimatedCounter } from "../ui/StyleComponents";
+import { AnimatedCounter } from "../ui/StyleComponents";
 import { AIStateBlock } from "../common/AIStateBlock";
 import { mlAPI } from "../../services/api";
 import { BeakerIcon } from "@heroicons/react/24/outline";
@@ -40,15 +40,19 @@ const MLTrainPanel = ({ status }) => {
 
   return (
     <div className="space-y-4">
-      <Button
+      <button
         onClick={() => mutation.mutate()}
         disabled={disabled}
-        isLoading={mutation.isPending}
         title={disabledReason}
-        leftIcon={<BeakerIcon className="w-5 h-5" />}
+        className="inline-flex items-center gap-2 rounded-onyx bg-brass-400 px-4 py-2 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 disabled:cursor-not-allowed disabled:opacity-50"
       >
+        {mutation.isPending ? (
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-gray-950/30 border-t-gray-950" />
+        ) : (
+          <BeakerIcon className="h-5 w-5" />
+        )}
         Train Model
-      </Button>
+      </button>
 
       {mutation.isPending && (
         <p className="text-sm text-gray-400">Training model… this may take a few minutes.</p>
@@ -65,28 +69,38 @@ const MLTrainPanel = ({ status }) => {
       )}
 
       {metrics && (
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 bg-gray-800/50 border border-gray-700/50 rounded-xl p-4">
+        <div className="grid grid-cols-2 gap-4 rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4 lg:grid-cols-4">
           <div>
-            <p className="text-xs text-gray-500">Anomaly rate</p>
-            <p className="text-lg font-bold text-white">
+            <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              Anomaly rate
+            </p>
+            <p className="font-display text-2xl leading-none text-white">
               <AnimatedCounter value={metrics.anomaly_rate * 100} decimals={2} suffix="%" />
             </p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Score mean</p>
-            <p className="text-lg font-bold text-white">
+            <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              Score mean
+            </p>
+            <p className="font-display text-2xl leading-none text-white">
               <AnimatedCounter value={metrics.score_mean} decimals={4} />
             </p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Score std</p>
-            <p className="text-lg font-bold text-white">
+            <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              Score std
+            </p>
+            <p className="font-display text-2xl leading-none text-white">
               <AnimatedCounter value={metrics.score_std} decimals={4} />
             </p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Training scans</p>
-            <p className="text-lg font-bold text-white">{metrics.training_data_size}</p>
+            <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              Training scans
+            </p>
+            <p className="font-display text-2xl leading-none text-white">
+              {metrics.training_data_size}
+            </p>
           </div>
         </div>
       )}

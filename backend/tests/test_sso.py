@@ -609,7 +609,6 @@ class TestGoogleSSOEndpoints:
 
         from app import app
         from database import require_beanie
-        from routes.auth.sso import google_sso_login
         from services.auth.auth_service import auth_service
 
         app.dependency_overrides[require_beanie] = lambda: None

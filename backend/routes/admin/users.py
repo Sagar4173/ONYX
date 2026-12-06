@@ -2,7 +2,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status as fastapi_status
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import status as fastapi_status
 
 from models.project import Project
 from models.report import ScanReport

@@ -1,0 +1,254 @@
+﻿ede939c feat: optimistic label mutation hook
+ frontend/src/hooks/useLabelFinding.js       |  91 ++++++++++++++++++++
+ frontend/src/hooks/useLabelFinding.test.jsx | 123 ++++++++++++++++++++++++++++
+ frontend/src/utils/labels.js                |  17 ++++
+ 3 files changed, 231 insertions(+)
+diff --git a/frontend/src/hooks/useLabelFinding.js b/frontend/src/hooks/useLabelFinding.js
+new file mode 100644
+index 0000000..a993902
+--- /dev/null
++++ b/frontend/src/hooks/useLabelFinding.js
+@@ -0,0 +1,91 @@
++import { useMutation, useQueryClient } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { labelsAPI } from "../services/api";
++import { displayLabel, normalizeLabel } from "../utils/labels";
++
++function replaceFindingLabel(report, findingId, label) {
++  if (!report) return report;
++  const next = { ...report };
++  if (Array.isArray(report.findings)) {
++    next.findings = report.findings.map((f) =>
++      f.id === findingId ? { ...f, triage_label: label } : f
++    );
++  }
++  if (Array.isArray(report.scan_results)) {
++    next.scan_results = report.scan_results.map((sr) =>
++      Array.isArray(sr.findings)
++        ? {
++            ...sr,
++            findings: sr.findings.map((f) =>
++              f.id === findingId ? { ...f, triage_label: label } : f
++            ),
++          }
++        : sr
++    );
++  }
++  return next;
++}
++
++function replaceRankedLabel(triage, findingId, label) {
++  if (!triage || !Array.isArray(triage.ranked_findings)) return triage;
++  return {
++    ...triage,
++    ranked_findings: triage.ranked_findings.map((f) =>
++      f.finding_id === findingId ? { ...f, triage_label: label } : f
++    ),
++  };
++}
++
++export function useLabelFinding({ reportId, scanId }) {
++  const queryClient = useQueryClient();
++
++  const mutation = useMutation({
++    mutationFn: ({ findingId, label }) => labelsAPI.setFindingLabel(scanId, findingId, label),
++
++    onMutate: async ({ findingId, label }) => {
++      const normalized = normalizeLabel(label);
++      await queryClient.cancelQueries({ queryKey: ["report", reportId] });
++      await queryClient.cancelQueries({ queryKey: ["triage", scanId] });
++      const prevReport = queryClient.getQueryData(["report", reportId]);
++      const prevTriage = queryClient.getQueriesData({ queryKey: ["triage", scanId] });
++
++      if (prevReport) {
++        queryClient.setQueryData(
++          ["report", reportId],
++          replaceFindingLabel(prevReport, findingId, normalized)
++        );
++      }
++      queryClient.setQueriesData({ queryKey: ["triage", scanId] }, (old) =>
++        replaceRankedLabel(old, findingId, normalized)
++      );
++      return { prevReport, prevTriage };
++    },
++
++    onError: (error, _vars, context) => {
++      if (context?.prevReport) {
++        queryClient.setQueryData(["report", reportId], context.prevReport);
++      }
++      if (context?.prevTriage) {
++        for (const [key, data] of context.prevTriage) {
++          queryClient.setQueryData(key, data);
++        }
++      }
++      toast.error("Couldn't save your label ΓÇö change reverted");
++    },
++
++    onSuccess: (data, { label }) => {
++      toast.success(
++        normalizeLabel(label) === null
++          ? "Label cleared (untriaged)"
++          : `Your label: ${displayLabel(label)}`
++      );
++    },
++
++    onSettled: () => {
++      queryClient.invalidateQueries({ queryKey: ["report", reportId] });
++      queryClient.invalidateQueries({ queryKey: ["triage", scanId] });
++    },
++  });
++
++  return { labelFinding: mutation.mutate, isPending: mutation.isPending };
++}
+diff --git a/frontend/src/hooks/useLabelFinding.test.jsx b/frontend/src/hooks/useLabelFinding.test.jsx
+new file mode 100644
+index 0000000..edd4773
+--- /dev/null
++++ b/frontend/src/hooks/useLabelFinding.test.jsx
+@@ -0,0 +1,123 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { renderHook, waitFor } from "@testing-library/react";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { labelsAPI } from "../services/api";
++import { useLabelFinding } from "./useLabelFinding";
++
++vi.mock("../services/api", () => ({
++  labelsAPI: { setFindingLabel: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), {
++    success: vi.fn(),
++    error: vi.fn(),
++    dismiss: vi.fn(),
++  });
++  return { default: toastMock };
++});
++
++const REPORT = {
++  scan_id: "s1",
++  scan_results: [
++    {
++      findings: [
++        { id: "f1", triage_label: null },
++        { id: "f2", triage_label: "accepted" },
++      ],
++    },
++  ],
++};
++
++const TRIAGE_KEY = ["triage", "s1", { asset_criticality: "medium" }];
++
++const TRIAGE = {
++  ranked_findings: [{ finding_id: "f1", triage_label: null, composite_score: 70 }],
++};
++
++function setup() {
++  const queryClient = new QueryClient({
++    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
++  });
++  queryClient.setQueryData(["report", "r1"], REPORT);
++  queryClient.setQueryData(TRIAGE_KEY, TRIAGE);
++  const wrapper = ({ children }) => (
++    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
++  );
++  const hook = renderHook(() => useLabelFinding({ reportId: "r1", scanId: "s1" }), {
++    wrapper,
++  });
++  return { queryClient, hook };
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++});
++
++describe("useLabelFinding", () => {
++  it("applies the label optimistically to both caches, then settles", async () => {
++    let resolveMutation;
++    labelsAPI.setFindingLabel.mockReturnValue(
++      new Promise((resolve) => {
++        resolveMutation = resolve;
++      })
++    );
++    const { queryClient, hook } = setup();
++
++    hook.result.current.labelFinding({ findingId: "f1", label: "accepted" });
++
++    await waitFor(() =>
++      expect(
++        queryClient.getQueryData(["report", "r1"]).scan_results[0].findings[0].triage_label
++      ).toBe("accepted")
++    );
++    expect(queryClient.getQueryData(TRIAGE_KEY).ranked_findings[0].triage_label).toBe("accepted");
++    expect(hook.result.current.isPending).toBe(true);
++
++    resolveMutation({ scan_id: "s1", finding_id: "f1", triage_label: "accepted" });
++    await waitFor(() => expect(hook.result.current.isPending).toBe(false));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f1", "accepted");
++    expect(toast.success).toHaveBeenCalledWith("Your label: Accepted");
++  });
++
++  it("rolls both caches back and toasts on failure", async () => {
++    labelsAPI.setFindingLabel.mockRejectedValue(new Error("500"));
++    const { queryClient, hook } = setup();
++
++    hook.result.current.labelFinding({ findingId: "f1", label: "dismissed" });
++
++    await waitFor(() => expect(toast.error).toHaveBeenCalled());
++    const reportNow = queryClient.getQueryData(["report", "r1"]);
++    expect(reportNow.scan_results[0].findings[0].triage_label).toBeNull();
++    expect(queryClient.getQueryData(TRIAGE_KEY).ranked_findings[0].triage_label).toBeNull();
++    expect(toast.error).toHaveBeenCalledWith("Couldn't save your label ΓÇö change reverted");
++  });
++
++  it("clears optimistically with untriaged and invalidates both keys", async () => {
++    let resolveMutation;
++    labelsAPI.setFindingLabel.mockReturnValue(
++      new Promise((resolve) => {
++        resolveMutation = resolve;
++      })
++    );
++    const { queryClient, hook } = setup();
++
++    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
++    hook.result.current.labelFinding({ findingId: "f2", label: "untriaged" });
++
++    await waitFor(() =>
++      expect(
++        queryClient.getQueryData(["report", "r1"]).scan_results[0].findings[1].triage_label
++      ).toBeNull()
++    );
++    expect(hook.result.current.isPending).toBe(true);
++
++    resolveMutation({ scan_id: "s1", finding_id: "f2", triage_label: null });
++    await waitFor(() => expect(hook.result.current.isPending).toBe(false));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f2", "untriaged");
++    expect(toast.success).toHaveBeenCalledWith("Label cleared (untriaged)");
++    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["report", "r1"] });
++    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["triage", "s1"] });
++  });
++});
+diff --git a/frontend/src/utils/labels.js b/frontend/src/utils/labels.js
+new file mode 100644
+index 0000000..dcd1be4
+--- /dev/null
++++ b/frontend/src/utils/labels.js
+@@ -0,0 +1,17 @@
++export const LABEL_OPTIONS = [
++  { value: "accepted", label: "Accept", past: "Accepted" },
++  { value: "false_positive", label: "False positive", past: "False positive" },
++  { value: "dismissed", label: "Dismissed", past: "Dismissed" },
++];
++
++export const UNTRIAGE_VALUE = "untriaged";
++
++export function displayLabel(label) {
++  if (!label || label === UNTRIAGE_VALUE) return "Untriaged";
++  const option = LABEL_OPTIONS.find((o) => o.value === label);
++  return option ? option.past : label;
++}
++
++export function normalizeLabel(label) {
++  return !label || label === UNTRIAGE_VALUE ? null : label;
++}

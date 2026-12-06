@@ -8,7 +8,6 @@ Communicates with ZAP daemon via its REST API.
 
 import asyncio
 import logging
-import uuid
 from typing import Any, Dict, List, Optional
 from urllib.parse import urlparse
 

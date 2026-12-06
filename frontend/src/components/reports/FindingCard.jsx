@@ -20,30 +20,32 @@ const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSele
       key={index}
       data-finding-card
       onMouseDown={() => onSelect?.()}
-      initial={{ opacity: 0, y: 15 }}
+      initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: index * 0.03, duration: 0.3 }}
-      className={`glass-container rounded-xl p-4 sm:p-6 ${
+      transition={{ delay: index * 0.03, duration: 0.25 }}
+      className={`rounded-panel border border-gray-800/80 bg-[#0e1011] p-4 sm:p-6 ${
         isSecretFinding && !isLikelyReal
-          ? "border-l-4 border-l-cyan-500 bg-cyan-900/10"
+          ? "border-l-2 border-l-blue-400/70 bg-blue-500/[0.03]"
           : isSecretFinding && isExampleFile && isLikelyReal
-            ? "border-l-4 border-l-orange-500 bg-orange-900/10"
+            ? "border-l-2 border-l-orange-400/70 bg-orange-500/[0.03]"
             : ""
-      }${focused ? " ring-1 ring-cyan-500/50" : ""}`}
+      }${focused ? " ring-1 ring-brass-400/40" : ""}`}
     >
-      <div className="flex items-start justify-between mb-4">
-        <div className="flex-1 min-w-0">
-          <div className="flex items-center gap-2 flex-wrap mb-2">
+      <div className="mb-4 flex items-start justify-between">
+        <div className="min-w-0 flex-1">
+          <div className="mb-2 flex flex-wrap items-center gap-2">
             <SeverityBadge severity={finding.severity} />
-            <span className="text-sm text-gray-400">{finding.scanner}</span>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+              {finding.scanner}
+            </span>
 
             <SecretFindingChips finding={finding} />
           </div>
 
-          <h4 className="text-base sm:text-lg font-semibold mb-2 break-words">
+          <h4 className="mb-2 break-words text-base font-medium sm:text-lg">
             <Link
               to={`/report/${reportId}/finding/${finding.id}`}
-              className="text-white hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+              className="text-white transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
             >
               {finding.title}
             </Link>
@@ -59,48 +61,46 @@ const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSele
           </div>
 
           {isSecretFinding && finding.metadata?.calculated_entropy && (
-            <div className="flex items-center text-xs text-gray-400 mb-2">
-              <span className="mr-2">Entropy:</span>
-              <div className="flex items-center">
-                <div className="w-24 h-1.5 bg-gray-700 rounded-full overflow-hidden mr-2">
-                  <div
-                    className={`h-full ${
-                      finding.metadata.calculated_entropy > 4
-                        ? "bg-red-500"
-                        : finding.metadata.calculated_entropy > 3
-                          ? "bg-yellow-500"
-                          : "bg-green-500"
-                    }`}
-                    style={{
-                      width: `${Math.min(finding.metadata.calculated_entropy * 15, 100)}%`,
-                    }}
-                  />
-                </div>
-                <span
-                  className={
+            <div className="mb-2 flex flex-wrap items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-gray-500">
+              <span>Entropy:</span>
+              <div className="h-1.5 w-24 overflow-hidden rounded-full bg-gray-800">
+                <div
+                  className={`h-full ${
                     finding.metadata.calculated_entropy > 4
-                      ? "text-red-400"
+                      ? "bg-red-500"
                       : finding.metadata.calculated_entropy > 3
-                        ? "text-yellow-400"
-                        : "text-green-400"
-                  }
-                >
-                  {finding.metadata.calculated_entropy.toFixed(2)}
-                  {finding.metadata.calculated_entropy > 4
-                    ? " (High - Likely Real)"
-                    : finding.metadata.calculated_entropy > 3
-                      ? " (Medium)"
-                      : " (Low - Likely Fake)"}
-                </span>
+                        ? "bg-brass-400"
+                        : "bg-green-500"
+                  }`}
+                  style={{
+                    width: `${Math.min(finding.metadata.calculated_entropy * 15, 100)}%`,
+                  }}
+                />
               </div>
+              <span
+                className={
+                  finding.metadata.calculated_entropy > 4
+                    ? "text-red-300"
+                    : finding.metadata.calculated_entropy > 3
+                      ? "text-brass-300"
+                      : "text-green-400"
+                }
+              >
+                {finding.metadata.calculated_entropy.toFixed(2)}
+                {finding.metadata.calculated_entropy > 4
+                  ? " (High - Likely Real)"
+                  : finding.metadata.calculated_entropy > 3
+                    ? " (Medium)"
+                    : " (Low - Likely Fake)"}
+              </span>
             </div>
           )}
 
-          <p className="text-gray-300 mb-3">{finding.description}</p>
+          <p className="mb-3 text-sm leading-relaxed text-gray-400">{finding.description}</p>
 
           {finding.file_path && (
-            <div className="flex items-center text-sm text-gray-400 mb-2 break-all">
-              <DocumentIcon className="h-4 w-4 mr-1 flex-shrink-0" />
+            <div className="mb-2 flex items-center gap-1.5 break-all font-mono text-[10px] text-gray-500">
+              <DocumentIcon className="h-3.5 w-3.5 shrink-0" />
               <span className="min-w-0">{finding.file_path}</span>
               {finding.line_number && `:${finding.line_number}`}
             </div>
@@ -108,25 +108,21 @@ const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSele
 
           {finding.remediation && (
             <div
-              className={`mt-4 p-4 rounded-lg ${
+              className={`mt-4 rounded-onyx border p-4 ${
                 isSecretFinding && !isLikelyReal
-                  ? "bg-cyan-900/20 border border-cyan-500/30"
-                  : "bg-green-900/20 border border-green-500/30"
+                  ? "border-blue-500/25 bg-blue-500/[0.04]"
+                  : "border-green-500/25 bg-green-500/[0.04]"
               }`}
             >
               <h5
-                className={`text-sm font-medium mb-2 flex items-center ${
-                  isSecretFinding && !isLikelyReal ? "text-cyan-400" : "text-green-400"
+                className={`mb-2 flex items-center font-mono text-[10px] uppercase tracking-wider ${
+                  isSecretFinding && !isLikelyReal ? "text-blue-300" : "text-green-400"
                 }`}
               >
-                <LightBulbIcon className="h-4 w-4 mr-1" />
+                <LightBulbIcon className="mr-1 h-3.5 w-3.5" />
                 {isSecretFinding && !isLikelyReal ? "Context" : "Remediation"}
               </h5>
-              <p
-                className={`text-sm whitespace-pre-line ${
-                  isSecretFinding && !isLikelyReal ? "text-cyan-300" : "text-green-300"
-                }`}
-              >
+              <p className="whitespace-pre-line text-sm leading-relaxed text-gray-300">
                 {finding.remediation}
               </p>
             </div>

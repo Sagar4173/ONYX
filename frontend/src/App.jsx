@@ -7,7 +7,7 @@ import { BrowserRouter as Router, Navigate, useLocation } from "react-router-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "react-hot-toast";
-import { ShieldCheckIcon } from "@heroicons/react/24/outline";
+import { OnyxLogo } from "./components/common";
 
 // Core Components
 import { AuthProvider, useAuth, AuthRoutingHandler } from "./components/auth";
@@ -32,12 +32,16 @@ const queryClient = new QueryClient({
  * Loading Screen Component
  */
 const LoadingScreen = () => (
-  <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950 flex items-center justify-center">
-    <div className="text-center">
-      <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-cyan-500 to-violet-600 rounded-2xl mb-4 animate-pulse">
-        <ShieldCheckIcon className="h-8 w-8 text-white" />
+  <div className="onyx-canvas flex min-h-screen items-center justify-center">
+    <div className="flex flex-col items-center">
+      <OnyxLogo className="h-14 w-14" />
+      <p className="mt-5 font-display text-3xl tracking-wide text-white">ONYX</p>
+      <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.24em] text-gray-500">
+        Security Intelligence
+      </p>
+      <div className="mt-7 h-px w-40 overflow-hidden bg-gray-800">
+        <div className="h-full w-1/3 animate-pulse bg-brass-400" />
       </div>
-      <p className="text-white text-lg">Loading ONYX Platform...</p>
     </div>
   </div>
 );
@@ -101,26 +105,25 @@ function App() {
             toastOptions={{
               duration: 4000,
               style: {
-                background:
-                  "linear-gradient(135deg, rgba(17, 24, 39, 0.95) 0%, rgba(31, 41, 55, 0.95) 100%)",
-                color: "#fff",
-                border: "1px solid rgba(75, 85, 99, 0.3)",
-                borderRadius: "1rem",
-                backdropFilter: "blur(16px)",
-                boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
-                maxWidth: "500px",
+                background: "#111314",
+                color: "#f4f1ea",
+                border: "1px solid rgba(244, 241, 234, 0.1)",
+                borderRadius: "10px",
+                boxShadow: "0 24px 48px -24px rgba(0, 0, 0, 0.9)",
+                fontSize: "13px",
+                maxWidth: "480px",
               },
               success: {
                 duration: 3000,
-                iconTheme: { primary: "#10b981", secondary: "#fff" },
+                iconTheme: { primary: "#5daf78", secondary: "#111314" },
               },
               error: {
                 duration: 5000,
-                iconTheme: { primary: "#ef4444", secondary: "#fff" },
+                iconTheme: { primary: "#d06f66", secondary: "#111314" },
               },
               loading: {
                 duration: Infinity,
-                iconTheme: { primary: "#06b6d4", secondary: "#fff" },
+                iconTheme: { primary: "#d3a747", secondary: "#111314" },
               },
             }}
           />

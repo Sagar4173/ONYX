@@ -30,10 +30,10 @@ const itemAnim = {
 };
 
 const cardColors = {
-  scans: "#06b6d4",
-  vulns: "#ef4444",
-  score: "#10b981",
-  projects: "#8b5cf6",
+  scans: "#d3a747",
+  vulns: "#d06f66",
+  score: "#5daf78",
+  projects: "#719fb4",
 };
 
 const Analytics = () => {
@@ -84,7 +84,7 @@ const Analytics = () => {
               <button
                 onClick={() => refetch()}
                 aria-label="Refresh analytics data"
-                className="p-2 rounded-lg bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 text-gray-400 hover:text-white transition-all hover:bg-gray-700/50"
+                className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-2 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
               >
                 <ArrowPathIcon className="h-5 w-5" />
               </button>
@@ -92,8 +92,8 @@ const Analytics = () => {
           </div>
 
           {analytics?.period && (
-            <div className="flex items-center gap-2 text-sm text-gray-500 mb-6 bg-gray-800/20 backdrop-blur-sm border border-gray-700/30 rounded-lg px-4 py-2">
-              <CalendarDaysIcon className="h-4 w-4" />
+            <div className="mb-6 flex items-center gap-2 rounded-onyx border border-gray-800/70 bg-[#0b0c0d] px-4 py-2 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              <CalendarDaysIcon className="h-3.5 w-3.5" />
               <span>
                 Showing data from {new Date(analytics.period.start_date).toLocaleDateString()} to{" "}
                 {new Date(analytics.period.end_date).toLocaleDateString()}
@@ -155,7 +155,7 @@ const Analytics = () => {
                   description="Distribution across severity levels"
                 />
                 {isLoading ? (
-                  <div className="h-[200px] bg-gray-800/30 rounded-xl animate-pulse" />
+                  <div className="h-[200px] bg-gray-800/30 animate-pulse rounded-panel border border-gray-800/70" />
                 ) : (
                   <SeverityDistribution data={vulnSummary} />
                 )}
@@ -165,7 +165,7 @@ const Analytics = () => {
               <GlassCard>
                 <SectionHeader title="Scanner Activity" description="Breakdown by scanner type" />
                 {isLoading ? (
-                  <div className="h-[200px] bg-gray-800/30 rounded-xl animate-pulse" />
+                  <div className="h-[200px] bg-gray-800/30 animate-pulse rounded-panel border border-gray-800/70" />
                 ) : (
                   <ScanTypeDistribution data={scannerPerformance} />
                 )}
@@ -188,7 +188,10 @@ const Analytics = () => {
                 {isLoading ? (
                   <div className="space-y-3">
                     {[...Array(5)].map((_, i) => (
-                      <div key={i} className="h-16 bg-gray-800/30 rounded-xl animate-pulse" />
+                      <div
+                        key={i}
+                        className="h-16 bg-gray-800/30 animate-pulse rounded-panel border border-gray-800/70"
+                      />
                     ))}
                   </div>
                 ) : (
@@ -205,7 +208,10 @@ const Analytics = () => {
                 {isLoading ? (
                   <div className="space-y-3">
                     {[...Array(4)].map((_, i) => (
-                      <div key={i} className="h-16 bg-gray-800/30 rounded-xl animate-pulse" />
+                      <div
+                        key={i}
+                        className="h-16 bg-gray-800/30 animate-pulse rounded-panel border border-gray-800/70"
+                      />
                     ))}
                   </div>
                 ) : (

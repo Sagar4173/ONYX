@@ -24,7 +24,7 @@ const CreateAssessmentModal = ({
         <Button
           type="submit"
           form="assessment-form"
-          gradient
+          variant="primary"
           isLoading={isPending}
           disabled={formData.frameworks.length === 0}
         >
@@ -39,11 +39,13 @@ const CreateAssessmentModal = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25 }}
       >
-        <label className="block text-sm font-medium text-gray-300 mb-2">Select Project *</label>
+        <label className="mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Select Project *
+        </label>
         <select
           value={formData.project_id}
           onChange={(e) => setFormData({ ...formData, project_id: e.target.value })}
-          className="w-full px-4 py-3 bg-gray-800/30 border border-gray-700/50 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 appearance-none cursor-pointer"
+          className="w-full cursor-pointer appearance-none rounded-onyx border border-gray-800/80 bg-[#0b0c0d] px-4 py-3 text-sm text-white transition-colors focus:border-brass-500/50 focus:outline-none focus:ring-1 focus:ring-brass-500/40"
           required
         >
           <option value="" disabled>
@@ -57,7 +59,7 @@ const CreateAssessmentModal = ({
           ))}
         </select>
         {(!projectsData?.projects || projectsData.projects.length === 0) && (
-          <p className="mt-2 text-xs text-yellow-400">
+          <p className="mt-2 text-xs text-orange-300">
             No projects found. Create a project first to run compliance assessments.
           </p>
         )}
@@ -68,7 +70,9 @@ const CreateAssessmentModal = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.25, delay: 0.1 }}
       >
-        <label className="block text-sm font-medium text-gray-300 mb-3">Select Frameworks *</label>
+        <label className="mb-3 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Select Frameworks *
+        </label>
         <motion.div
           initial="hidden"
           animate="visible"
@@ -77,38 +81,42 @@ const CreateAssessmentModal = ({
           }}
           className="grid grid-cols-2 gap-3"
         >
-          {frameworks.map((framework) => (
-            <motion.div
-              key={framework.id}
-              variants={{
-                hidden: { opacity: 0, scale: 0.95 },
-                visible: { opacity: 1, scale: 1 },
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  const newFrameworks = formData.frameworks.includes(framework.id)
-                    ? formData.frameworks.filter((f) => f !== framework.id)
-                    : [...formData.frameworks, framework.id];
-                  setFormData({ ...formData, frameworks: newFrameworks });
+          {frameworks.map((framework) => {
+            const selected = formData.frameworks.includes(framework.id);
+            return (
+              <motion.div
+                key={framework.id}
+                variants={{
+                  hidden: { opacity: 0, scale: 0.95 },
+                  visible: { opacity: 1, scale: 1 },
                 }}
-                className={`w-full p-4 border rounded-xl text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
-                  formData.frameworks.includes(framework.id)
-                    ? `bg-gradient-to-r ${framework.color} border-transparent`
-                    : "bg-gray-800/30 border-gray-700/50 hover:bg-gray-700/50"
-                }`}
               >
-                <div className="flex items-center gap-2 mb-1">
-                  <span className="text-xl">{framework.icon}</span>
-                  <span className="font-medium text-white">{framework.name}</span>
-                </div>
-                <p className="text-xs text-gray-300 opacity-80">{framework.description}</p>
-              </button>
-            </motion.div>
-          ))}
+                <button
+                  type="button"
+                  onClick={() => {
+                    const newFrameworks = selected
+                      ? formData.frameworks.filter((f) => f !== framework.id)
+                      : [...formData.frameworks, framework.id];
+                    setFormData({ ...formData, frameworks: newFrameworks });
+                  }}
+                  className={`w-full rounded-onyx border p-4 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] ${
+                    selected
+                      ? "border-brass-500/50 bg-brass-500/[0.08]"
+                      : "border-gray-800/80 bg-[#0b0c0d] hover:border-gray-700"
+                  }`}
+                >
+                  <div className="mb-1 flex items-center gap-2">
+                    <span className={`font-medium ${selected ? "text-brass-100" : "text-white"}`}>
+                      {framework.name}
+                    </span>
+                  </div>
+                  <p className="text-xs text-gray-500">{framework.description}</p>
+                </button>
+              </motion.div>
+            );
+          })}
         </motion.div>
-        <p className="mt-2 text-sm text-gray-400">Select at least one framework for assessment</p>
+        <p className="mt-2 text-xs text-gray-500">Select at least one framework for assessment</p>
       </motion.div>
     </form>
   </Modal>

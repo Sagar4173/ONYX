@@ -2,10 +2,10 @@ import { motion } from "framer-motion";
 import { FolderIcon } from "@heroicons/react/24/outline";
 import { EmptyState } from "../../layouts";
 
-const rankGradients = [
-  "from-yellow-400 to-yellow-600",
-  "from-gray-300 to-gray-500",
-  "from-amber-600 to-amber-800",
+const rankTones = [
+  "bg-brass-400 text-gray-950",
+  "bg-bronze-500 text-gray-950",
+  "bg-gray-700 text-gray-200",
 ];
 
 const TopProjects = ({ projects = [] }) => {
@@ -21,7 +21,7 @@ const TopProjects = ({ projects = [] }) => {
 
   return (
     <motion.div
-      className="space-y-3"
+      className="space-y-2.5"
       initial="hidden"
       animate="show"
       variants={{ hidden: {}, show: { transition: { staggerChildren: 0.05 } } }}
@@ -38,55 +38,59 @@ const TopProjects = ({ projects = [] }) => {
               hidden: { opacity: 0, x: -15 },
               show: { opacity: 1, x: 0 },
             }}
-            className="flex items-center justify-between p-4 rounded-xl bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 hover:bg-gray-800/60 transition-all"
+            className="flex items-center justify-between gap-4 rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4 transition-colors hover:border-gray-700"
           >
-            <div className="flex items-center space-x-4 flex-1 min-w-0">
+            <div className="flex min-w-0 flex-1 items-center gap-3">
               <div
-                className={`flex-shrink-0 w-8 h-8 rounded-lg bg-gradient-to-r ${
-                  rankGradients[index] || "from-cyan-500 to-violet-500"
-                } flex items-center justify-center text-white font-bold text-sm`}
+                className={`flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-onyx font-mono text-xs font-semibold ${
+                  rankTones[index] || "bg-gray-800 text-gray-400"
+                }`}
               >
                 {index + 1}
               </div>
               <div className="min-w-0">
-                <p className="text-sm font-medium text-white truncate">{project.project_name}</p>
-                <p className="text-xs text-gray-500">{project.scans_count} scans</p>
+                <p className="truncate text-sm font-medium text-white">{project.project_name}</p>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-gray-600">
+                  {project.scans_count} scans
+                </p>
               </div>
             </div>
-            <div className="text-right flex-shrink-0 ml-4">
-              <div className="flex items-center gap-2 justify-end">
+            <div className="ml-2 flex-shrink-0 text-right">
+              <div className="flex items-center justify-end gap-2">
                 {project.critical_findings > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-xs bg-red-500/20 text-red-400">
+                  <span className="rounded-full border border-red-500/25 bg-red-500/[0.07] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-red-300">
                     {project.critical_findings} critical
                   </span>
                 )}
                 {project.high_findings > 0 && (
-                  <span className="px-2 py-0.5 rounded-full text-xs bg-orange-500/20 text-orange-400">
+                  <span className="rounded-full border border-orange-500/25 bg-orange-500/[0.07] px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider text-orange-300">
                     {project.high_findings} high
                   </span>
                 )}
               </div>
-              <div className="mt-1.5 h-1.5 bg-gray-700/50 rounded-full overflow-hidden flex max-w-[120px] ml-auto">
+              <div className="ml-auto mt-1.5 flex h-1.5 max-w-[120px] overflow-hidden rounded-full bg-gray-800">
                 <motion.div
-                  className="h-full bg-red-500 rounded-full"
+                  className="h-full bg-red-500"
                   initial={{ width: 0 }}
                   animate={{ width: `${(totalCritHigh / total) * 100}%` }}
                   transition={{ duration: 0.6, delay: 0.2 }}
                 />
                 <motion.div
-                  className="h-full bg-yellow-500"
+                  className="h-full bg-brass-500"
                   initial={{ width: 0 }}
                   animate={{ width: `${(totalMed / total) * 100}%` }}
                   transition={{ duration: 0.6, delay: 0.3 }}
                 />
                 <motion.div
-                  className="h-full bg-cyan-500"
+                  className="h-full bg-blue-500"
                   initial={{ width: 0 }}
                   animate={{ width: `${(totalLow / total) * 100}%` }}
                   transition={{ duration: 0.6, delay: 0.4 }}
                 />
               </div>
-              <p className="text-xs text-gray-500 mt-1">{project.total_findings} total findings</p>
+              <p className="mt-1 font-mono text-[10px] text-gray-600">
+                {project.total_findings} total findings
+              </p>
             </div>
           </motion.div>
         );

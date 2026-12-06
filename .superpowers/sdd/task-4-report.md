@@ -1,42 +1,79 @@
-# Task 4: Add ARIA roles to canonical components
+# Task 4 Report — `LabelControls` triage primitive (+ story)
 
-## Changes implemented
+**Status:** DONE
+**Commit:** `5d3ab08` feat: LabelControls triage primitive
 
-### IconButton (line 60)
-- Added `console.warn("IconButton requires a \`label\` prop for accessibility")` when `label` prop is falsy
-- Existing `aria-label={label}` and `title={label}` remain unchanged
+## What was implemented
 
-### Modal (line 400)
-- Added `const titleId = React.useId()` for unique title reference
-- Added `role="dialog"` and `aria-modal="true"` to the container div
-- Added `aria-labelledby={title ? titleId : undefined}` to link dialog to title
-- Added `id={titleId}` to the `<h2>` title element
+- `frontend/src/components/triage/LabelControls.jsx` — `LabelControls({ value = null, onChange, compact = false, disabled = false })`:
+  - `role="group"` with `aria-label="Triage label"`.
+  - Three toggle buttons from `LABEL_OPTIONS` with `aria-pressed`, accessible names `Label as X` (idle) / `Your label: X` (active), `title` mirroring the name; active click emits `UNTRIAGE_VALUE` ("untriaged").
+  - Full mode: explicit **Untriage** button + `Badge variant="info"` "Your label: \<past\>" when `value` set; compact mode: icon-only buttons (`h-7 w-7`), no Untriage button/Badge.
+  - `disabled` short-circuits `handle` and sets native `disabled` on all buttons (consumers pass `disabled={isPending}`).
+  - Focus rings: `focus-visible:ring-2 focus-visible:ring-cyan-500` on both button classes; `disabled:opacity-50`.
+- `frontend/src/components/triage/LabelControls.test.jsx` — 4 vitest tests per brief (verbatim).
+- `frontend/src/stories/LabelControls.stories.jsx` — `Triage/LabelControls` with 5 stateful stories (FullUntriaged, FullAccepted, FullFalsePositive, Compact, Disabled).
 
-### ProgressBar (line 521)
-- Added `role="progressbar"`, `aria-valuenow={value}`, `aria-valuemin={0}`, `aria-valuemax={max}` to the inner container div (the one with `className={container}`)
+## TDD evidence
 
-### Tabs (line 702)
-- Added `role="tablist"` and `aria-orientation="horizontal"` to the `<nav>` element
-- Added `role="tab"`, `aria-selected={activeTab === tab.id}`, and `aria-controls={tabpanel-${tab.id}}` to each tab button
+### RED
 
-### Tooltip (line 755)
-- Added `const tooltipId = React.useId()` for unique tooltip reference
-- Added `aria-describedby={isVisible ? tooltipId : undefined}` on the wrapper div
-- Added `id={tooltipId}` and `role="tooltip"` on the tooltip element
+Command: `cmd /c npm test -- src/components/triage/`
+
+```
+ FAIL  src/components/triage/LabelControls.test.jsx
+Error: Failed to resolve import "./LabelControls" from "src/components/triage/LabelControls.test.jsx". Does the file exist?
+ Test Files  1 failed (1)
+      Tests  no tests
+```
+
+### GREEN
+
+Command: `cmd /c npm test -- src/components/triage/` (after implementation)
+
+```
+ Test Files  1 passed (1)
+      Tests  4 passed (4)
+   Duration  3.15s
+```
+
+Re-run after adding story: same result — 1 file, 4 tests passed.
+
+## Full-suite result
+
+Command: `cmd /c npm test`
+
+```
+ Test Files  30 passed (30)
+      Tests  229 passed (229)
+   Duration  21.52s
+```
+
+Baseline was 225/29 → 229/30 (exactly +4 tests, +1 file), all green.
+
+Lint: `cmd /c npm run lint` → `✖ 2961 problems (2951 errors, 10 warnings)` — identical to baseline (2951 errors, 10 warnings), delta = 0. Full output contains zero `LabelControls` mentions; `npx prettier --check` on the three new files: "All matched files use Prettier code style!".
 
 ## Files changed
-- `frontend/src/styles/components.jsx` (all 5 components in one file)
 
-## Testing
-- Ran `npm run build` from `frontend/` — build succeeds
-- No lint or type errors
+| File | Action |
+|---|---|
+| `frontend/src/components/triage/LabelControls.jsx` | create |
+| `frontend/src/components/triage/LabelControls.test.jsx` | create |
+| `frontend/src/stories/LabelControls.stories.jsx` | create |
 
-## Self-review
-- All `useId()` calls use `React.useId()` (React already imported at line 5), so no additional import needed
-- `aria-labelledby` conditionally set to `undefined` when no title exists (so the attribute is omitted, not pointing to nothing)
-- `aria-describedby` conditionally set to `undefined` when tooltip not visible (avoids pointing to a non-existent element)
-- All changes are backward-compatible — no prop signatures changed
-- No regressions in existing behavior
+Staged/committed exactly these 3 files; nothing under `.superpowers/` staged.
+
+## Self-review findings
+
+- **Matches brief:** all three files written verbatim from the brief; no formatting fixes were needed (prettier check passed on first try — deviation note not applicable).
+- **compact + full modes:** verified by tests 2 (full: badge text, Untriage button, aria-pressed, toggle-to-untriaged) and 3 (compact: icon-only, no Untriage button, accessible names via aria-label, active-press state).
+- **disabled/isPending:** `disabled` prop guards `handle` and disables buttons natively; test 4 confirms `onChange` not called. `isPending` is consumed at the consumer level per interface contract (Tasks 8-11).
+- **Focus-visible rings:** `focus-visible:ring-2 focus-visible:ring-cyan-500` present on option buttons and Untriage button.
+- **Interfaces:** consumed `LABEL_OPTIONS`/`UNTRIAGE_VALUE`/`displayLabel` from `../../utils/labels` (verified Task 3 exports match: `{value, label, past}` options, `untriaged` constant) and `Badge` from `../ui/StyleComponents` (`variant="info"` confirmed in `styles/classNames.js` badgeStyles).
+- **Pristine output:** `git status --porcelain -- frontend/src` empty after commit; `git show --stat 5d3ab08` shows only the 3 intended files.
+- **Null → "Untriaged":** `value = null` default means no badge/Untriage shown; wire-level `null`/`"untriaged"` display handled by `displayLabel` (Task 3 unit-tested).
 
 ## Concerns
-None.
+
+- None blocking. Note: passing explicit file paths to `npm run lint --` still lints the whole project (script config), so lint verification relies on the total matching baseline plus per-file prettier check — both confirmed clean.
+- The brief's test-note about `getAllByText` collision did not apply: no duplicate text matches occurred (4/4 tests pass as written).

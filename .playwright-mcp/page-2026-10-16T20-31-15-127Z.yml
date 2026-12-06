@@ -1,0 +1,95 @@
+- generic [active] [ref=f3e1]:
+  - link "Skip to main content" [ref=f3e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f3e4]:
+    - link "Skip to content" [ref=f3e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f3e6]:
+      - banner [ref=f3e7]:
+        - generic [ref=f3e9]:
+          - button "Open navigation menu" [ref=f3e11] [cursor=pointer]
+          - generic [ref=f3e14]:
+            - button "Open search" [ref=f3e16] [cursor=pointer]:
+              - generic [ref=f3e19]: Search anything...
+              - generic [ref=f3e20]: K
+            - button "Notifications" [ref=f3e25] [cursor=pointer]
+            - button "Open user menu" [ref=f3e29] [cursor=pointer]:
+              - generic [ref=f3e30]: QL
+      - main [ref=f3e33]:
+        - generic [ref=f3e37]:
+          - generic [ref=f3e39]:
+            - navigation "Breadcrumb" [ref=f3e40]:
+              - link "Home" [ref=f3e41] [cursor=pointer]:
+                - /url: /
+              - generic [ref=f3e46]: Reports
+              - generic [ref=f3e49]: qa-demo-app
+            - generic [ref=f3e50]:
+              - generic [ref=f3e55]:
+                - heading "Security Scan Report" [level=1] [ref=f3e56]
+                - paragraph [ref=f3e57]: qa-demo-app
+              - generic [ref=f3e59]:
+                - button [ref=f3e61] [cursor=pointer]
+                - button "Download PDF" [ref=f3e67] [cursor=pointer]
+          - generic [ref=f3e70]:
+            - generic [ref=f3e72]:
+              - generic [ref=f3e74]:
+                - generic [ref=f3e75]: 10/16/2026 8:22:46 PM
+                - generic [ref=f3e78]: https://github.com/example/qa-demo-app
+                - generic [ref=f3e81]: main
+              - generic [ref=f3e83]:
+                - generic [ref=f3e84]: Completed
+                - generic [ref=f3e85]: "Scan ID: qa-live-check-001"
+                - generic [ref=f3e86]: "Duration: 12s"
+            - navigation [ref=f3e89]:
+              - button "Overview" [ref=f3e90] [cursor=pointer]
+              - button "Findings 3" [ref=f3e95] [cursor=pointer]:
+                - generic [ref=f3e96]:
+                  - text: Findings
+                  - generic [ref=f3e99]: "3"
+              - button "AI Analysis 1" [ref=f3e100] [cursor=pointer]:
+                - generic [ref=f3e101]:
+                  - text: AI Analysis
+                  - generic [ref=f3e104]: "1"
+              - button "Compliance" [ref=f3e105] [cursor=pointer]
+              - button "Scanners" [ref=f3e109] [cursor=pointer]
+              - button "AI Chat" [ref=f3e113] [cursor=pointer]
+              - button "Compare" [ref=f3e117] [cursor=pointer]
+              - button "Triage" [ref=f3e121] [cursor=pointer]
+            - generic [ref=f3e189]:
+              - generic [ref=f3e195]:
+                - heading "AI Security Chat" [level=3] [ref=f3e196]
+                - paragraph [ref=f3e197]: Ask questions about your scan results
+              - generic [ref=f3e198]:
+                - paragraph [ref=f3e232]: How can I fix the SQL injection vulnerabilities found?
+                - generic [ref=f3e234]:
+                  - generic [ref=f3e247]: gemini/gemini-2.5-flash
+                  - paragraph [ref=f3e235]:
+                    - text: "**Remediation steps for the critical SQL‑injection finding (app/repository.py)** 1. **Replace string‑built queries with parameterized statements** - Do not concatenate or interpolate user‑controlled values into the SQL string. - Use SQLAlchemy’s `text()` with named bind parameters (or the ORM query API) so the driver handles escaping. [python] from sqlalchemy import text def get_user_by_id(user_id): # Safe, parameterized query stmt = text('SELECT * FROM users WHERE id = :id') result = session.execute(stmt, {'id': user_id}) return result.fetchone() [/python] - The same pattern applies to any other dynamic queries in the file: replace `f\"...{user_input}...\"` or `\"...\".format(user_input)` with a bound parameter. 2. **Prefer the ORM query interface when possible** - Example using the mapped `User` model eliminates raw SQL entirely: [python] def get_user_by_id(user_id): return session.query(User).filter(User.id == user_id).one_or_none() [/python] 3. **Validate and sanitize input at the API boundary** - Ensure `user_id` (or any other input) conforms to the expected type/format (e.g., integer, UUID). Reject malformed values before they reach the data layer. 4. **Apply least‑privilege database credentials** - The application account should have only the SELECT/INSERT/UPDATE rights it needs; it should not have administrative privileges that could amplify an injection impact. 5. **Add automated tests** - Write unit/ integration tests that attempt to inject malicious payloads (e.g., `'1; DROP TABLE users;--'`) and verify they are rejected or safely parameterized. **Why this matters** A successful injection could let an attacker run arbitrary SQL, leading to data exfiltration, modification, or complete database compromise – a direct breach of confidentiality, integrity, and compliance (PCI/DSS, GDPR). Parameterized queries remove the attack surface by separating code from data"
+                    - 'button "Citation 2: CWE-89: Remediation" [ref=f3e251] [cursor=pointer]':
+                      - generic [ref=f3e252]: "CWE-89: Remediation"
+                    - text: . The code snippet follows the safe pattern shown in the reference snippet for Python
+                    - 'button "Citation 3: snip-sql_injection-python: Remediation" [ref=f3e253] [cursor=pointer]':
+                      - generic [ref=f3e254]: "snip-sql_injection-python: Remediation"
+                    - text: . Implement the changes, run the test suite, and re‑scan the repository to confirm the critical finding is resolved.
+                - generic [ref=f3e218]: "Answer: **Remediation steps for the critical SQL‑injection finding (app/repository.py)** 1. **Replace string‑built queries with parameterized statements** - Do not concatenate or interpolate user‑controlled values into the SQL string. - Use SQLAlchemy’s `text()` with named bind parameters (or the ORM query API) so the driver handles escaping. [python] from sqlalchemy import text def get_user_by_id(user_id): # Safe, parameterized query stmt = text('SELECT * FROM users WHERE id = :id') result = session.execute(stmt, {'id': user_id}) return result.fetchone() [/python] - The same pattern applies to any other dynamic queries in the file: replace `f\"...{user_input}...\"` or `\"...\".format(user_input)` with a bound parameter. 2. **Prefer the ORM query interface when possible** - Example using the mapped `User` model eliminates raw SQL entirely: [python] def get_user_by_id(user_id): return session.query(User).filter(User.id == user_id).one_or_none() [/python] 3. **Validate and sanitize input at the API boundary** - Ensure `user_id` (or any other input) conforms to the expected type/format (e.g., integer, UUID). Reject malformed values before they reach the data layer. 4. **Apply least‑privilege database credentials** - The application account should have only the SELECT/INSERT/UPDATE rights it needs; it should not have administrative privileges that could amplify an injection impact. 5. **Add automated tests** - Write unit/ integration tests that attempt to inject malicious payloads (e.g., `'1; DROP TABLE users;--'`) and verify they are rejected or safely parameterized. **Why this matters** A successful injection could let an attacker run arbitrary SQL, leading to data exfiltration, modification, or complete database compromise – a direct breach of confidentiality, integrity, and compliance (PCI/DSS, GDPR). Parameterized queries remove the attack surface by separating code from data [2]. The code snippet follows the safe pattern shown in the reference snippet for Python [3]. Implement the changes, run the test suite, and re‑scan the repository to confirm the critical finding is resolved."
+              - generic [ref=f3e220]:
+                - textbox "Chat message" [ref=f3e223]:
+                  - /placeholder: Ask about vulnerabilities, fixes, compliance...
+                - button "Send message" [disabled] [ref=f3e255]
+      - contentinfo [ref=f3e153]:
+        - generic [ref=f3e156]:
+          - generic [ref=f3e157]:
+            - generic [ref=f3e158]: ONYX
+            - generic [ref=f3e166]: © 2026 All rights reserved
+          - generic [ref=f3e167]:
+            - link "Documentation" [ref=f3e168] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f3e172] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f3e176] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f3e180] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f3e185]:
+            - generic [ref=f3e186]: Version
+            - generic [ref=f3e187]: 1.0.0

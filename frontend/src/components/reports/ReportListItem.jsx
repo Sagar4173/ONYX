@@ -6,41 +6,60 @@ import { Badge } from "../ui/StyleComponents";
 const statusConfig = {
   completed: {
     icon: CheckCircleIcon,
-    color: "text-emerald-400",
-    bg: "bg-emerald-500/10",
+    color: "text-green-400",
+    bg: "border-green-500/25 bg-green-500/[0.06]",
     label: "Completed",
   },
-  running: { icon: ClockIcon, color: "text-blue-400", bg: "bg-blue-500/10", label: "Running" },
-  in_progress: { icon: ClockIcon, color: "text-blue-400", bg: "bg-blue-500/10", label: "Running" },
-  pending: { icon: ClockIcon, color: "text-amber-400", bg: "bg-amber-500/10", label: "Pending" },
-  failed: { icon: XCircleIcon, color: "text-red-400", bg: "bg-red-500/10", label: "Failed" },
+  running: {
+    icon: ClockIcon,
+    color: "text-brass-300",
+    bg: "border-brass-500/25 bg-brass-500/[0.06]",
+    label: "Running",
+  },
+  in_progress: {
+    icon: ClockIcon,
+    color: "text-brass-300",
+    bg: "border-brass-500/25 bg-brass-500/[0.06]",
+    label: "Running",
+  },
+  pending: {
+    icon: ClockIcon,
+    color: "text-amber-300",
+    bg: "border-amber-500/25 bg-amber-500/[0.06]",
+    label: "Pending",
+  },
+  failed: {
+    icon: XCircleIcon,
+    color: "text-red-300",
+    bg: "border-red-500/25 bg-red-500/[0.06]",
+    label: "Failed",
+  },
   cancelled: {
     icon: XCircleIcon,
-    color: "text-gray-400",
-    bg: "bg-gray-500/10",
+    color: "text-gray-500",
+    bg: "border-gray-700 bg-gray-800/40",
     label: "Cancelled",
   },
 };
 
-const scanTypeColors = {
-  sast: "from-cyan-500 to-blue-600",
-  secrets: "from-purple-500 to-pink-600",
-  dependency: "from-amber-500 to-orange-600",
-  container: "from-teal-500 to-emerald-600",
-  iac: "from-violet-500 to-indigo-600",
-  dast: "from-rose-500 to-red-600",
+const scanTypeTones = {
+  sast: "border-brass-500/30 bg-brass-500/[0.07] text-brass-300",
+  secrets: "border-bronze-500/30 bg-bronze-500/[0.07] text-bronze-300",
+  dependency: "border-amber-500/30 bg-amber-500/[0.07] text-amber-300",
+  container: "border-green-500/30 bg-green-500/[0.07] text-green-400",
+  iac: "border-blue-500/30 bg-blue-500/[0.07] text-blue-300",
+  dast: "border-red-500/30 bg-red-500/[0.07] text-red-300",
 };
 
-const itemAnim = { hidden: { opacity: 0, x: -10 }, show: { opacity: 1, x: 0 } };
+const itemAnim = { hidden: { opacity: 0, y: 6 }, show: { opacity: 1, y: 0 } };
 
 const ScanTypeBadge = ({ type }) => {
-  const color = scanTypeColors[type] || "from-gray-500 to-gray-600";
-  const label = (type || "sast").toUpperCase();
+  const tone = scanTypeTones[type] || scanTypeTones.sast;
   return (
     <span
-      className={`inline-flex items-center justify-center px-2 py-0.5 rounded-md text-[10px] font-bold text-white bg-gradient-to-r ${color}`}
+      className={`inline-flex items-center rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${tone}`}
     >
-      {label}
+      {(type || "sast").toUpperCase()}
     </span>
   );
 };
@@ -56,11 +75,18 @@ const ReportListItem = ({ report }) => {
   const low = sev.low || 0;
   const total = critical + high + medium + low;
 
+  const scoreTone =
+    report.security_score >= 80
+      ? "text-green-400"
+      : report.security_score >= 60
+        ? "text-brass-300"
+        : "text-red-300";
+
   return (
     <motion.div
       variants={itemAnim}
       onClick={() => navigate(`/report/${report.id}`)}
-      className="group relative flex items-center gap-4 p-4 rounded-xl bg-gray-800/20 hover:bg-gray-800/40 border border-transparent hover:border-gray-700/50 transition-all cursor-pointer overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+      className="group relative flex cursor-pointer items-center gap-4 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011] p-4 transition-colors hover:border-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
       role="button"
       tabIndex={0}
       onKeyDown={(e) => {
@@ -68,39 +94,43 @@ const ReportListItem = ({ report }) => {
       }}
     >
       <div
-        className={`absolute left-0 top-0 bottom-0 w-1 ${critical > 0 ? "bg-red-500" : high > 0 ? "bg-orange-500" : medium > 0 ? "bg-yellow-500" : "bg-transparent"}`}
+        className={`absolute bottom-0 left-0 top-0 w-0.5 ${
+          critical > 0
+            ? "bg-red-400"
+            : high > 0
+              ? "bg-orange-400"
+              : medium > 0
+                ? "bg-brass-400"
+                : "bg-transparent"
+        }`}
       />
-      <div className={`p-2.5 rounded-xl ${status.bg} flex-shrink-0`}>
-        <StatusIcon
-          className={`h-5 w-5 ${status.color} ${status.label === "Running" || status.label === "Pending" ? "animate-pulse" : ""}`}
-        />
+      <div
+        className={`flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-onyx border ${status.bg}`}
+      >
+        <StatusIcon className={`h-5 w-5 ${status.color}`} />
       </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          <h3 className="text-sm font-semibold text-white truncate">
+      <div className="min-w-0 flex-1">
+        <div className="mb-1 flex flex-wrap items-center gap-2">
+          <h3 className="truncate text-sm font-medium text-white">
             {report.project_name ||
               report.repository_url?.replace(/^https?:\/\//, "") ||
               "Untitled"}
           </h3>
           <ScanTypeBadge type={report.scan_type || report.type} />
           {report.security_score != null && (
-            <span
-              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${report.security_score >= 80 ? "bg-emerald-500/20 text-emerald-400" : report.security_score >= 60 ? "bg-amber-500/20 text-amber-400" : "bg-red-500/20 text-red-400"}`}
-            >
-              {report.security_score}
-            </span>
+            <span className={`font-mono text-[10px] ${scoreTone}`}>{report.security_score}</span>
           )}
         </div>
-        <div className="flex items-center gap-3 text-xs text-gray-500">
-          <span className="flex items-center gap-1">
-            <StatusIcon className={`w-3 h-3 ${status.color}`} />
+        <div className="flex flex-wrap items-center gap-3 font-mono text-[10px] uppercase tracking-wider text-gray-600">
+          <span className="flex items-center gap-1.5">
+            <StatusIcon className={`h-3 w-3 ${status.color}`} />
             {status.label}
           </span>
           {report.created_at && <span>{new Date(report.created_at).toLocaleDateString()}</span>}
           {total > 0 && <span>{total} findings</span>}
         </div>
       </div>
-      <div className="flex items-center gap-1 flex-shrink-0">
+      <div className="flex flex-shrink-0 items-center gap-1">
         {critical > 0 && (
           <Badge variant="critical" size="xs">
             {critical}

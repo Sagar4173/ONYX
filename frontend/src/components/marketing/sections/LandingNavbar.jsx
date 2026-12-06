@@ -15,85 +15,86 @@ const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) =>
 
   return (
     <nav
-      className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
-        scrollY > 50
-          ? "bg-gray-950/90 backdrop-blur-xl border-b border-gray-800/50 shadow-2xl"
-          : "bg-transparent"
+      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
+        scrollY > 40
+          ? "border-b border-gray-800/80 bg-[#0b0c0d]/95"
+          : "border-b border-transparent bg-transparent"
       }`}
     >
-      <div className="max-w-7xl mx-auto px-6 py-4">
-        <div className="flex items-center justify-between">
-          <Link to="/" className="flex items-center space-x-3 group">
-            <div className="relative">
-              <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-600 rounded-xl blur-lg opacity-50 group-hover:opacity-75 transition-opacity" />
-              <OnyxLogo variant="glow" className="w-10 h-10 relative" />
-            </div>
-            <div>
-              <span className="text-2xl font-bold bg-gradient-to-r from-cyan-400 via-violet-400 to-cyan-400 bg-clip-text text-transparent">
+      <div className="mx-auto max-w-7xl px-6">
+        <div className="flex h-[72px] items-center justify-between">
+          <Link
+            to="/"
+            className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+            aria-label="ONYX home"
+          >
+            <OnyxLogo className="h-8 w-8" />
+            <span className="flex flex-col">
+              <span className="font-display text-2xl leading-none tracking-wide text-white">
                 ONYX
               </span>
-              <span className="hidden sm:block text-[10px] text-gray-500 uppercase tracking-[0.2em] -mt-1">
+              <span className="mt-1 font-mono text-[8px] uppercase tracking-[0.22em] text-gray-600">
                 Security Intelligence
               </span>
-            </div>
+            </span>
           </Link>
 
-          <div className="hidden md:flex items-center space-x-8">
+          <div className="hidden items-center gap-8 md:flex">
             {navLinks.map((item) => (
               <button
                 key={item.id}
                 onClick={() => scrollToSection(item.id)}
-                className="text-gray-400 hover:text-white transition-colors text-sm font-medium relative group"
+                className="group relative py-2 text-[13px] text-gray-400 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
               >
                 {item.name}
-                <span className="absolute -bottom-1 left-0 w-0 h-0.5 bg-gradient-to-r from-cyan-500 to-violet-500 group-hover:w-full transition-all duration-300" />
+                <span className="absolute inset-x-0 -bottom-px h-px scale-x-0 bg-brass-400 transition-transform duration-200 group-hover:scale-x-100" />
               </button>
             ))}
+          </div>
+
+          <div className="hidden items-center gap-5 md:flex">
+            <button
+              onClick={() => navigate("/login")}
+              className="text-[13px] text-gray-400 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+            >
+              Sign in
+            </button>
+            <button
+              onClick={() => navigate("/register")}
+              className="group inline-flex items-center gap-2 rounded-onyx bg-white px-4 py-2 text-[13px] font-semibold text-gray-950 transition-colors hover:bg-brass-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
+            >
+              Start free trial
+              <ArrowRightIcon
+                className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
+            </button>
           </div>
 
           <button
             onClick={() => setIsNavOpen(!isNavOpen)}
             aria-label={isNavOpen ? "Close navigation menu" : "Open navigation menu"}
-            className="md:hidden p-2 text-gray-400 hover:text-white"
+            aria-expanded={isNavOpen}
+            className="rounded-onyx border border-gray-800 p-2 text-gray-400 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 md:hidden"
           >
-            <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               {isNavOpen ? (
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  strokeWidth={2}
+                  strokeWidth={1.75}
                   d="M6 18L18 6M6 6l12 12"
                 />
               ) : (
                 <path
                   strokeLinecap="round"
                   strokeLinejoin="round"
-                  strokeWidth={2}
+                  strokeWidth={1.75}
                   d="M4 6h16M4 12h16M4 18h16"
                 />
               )}
             </svg>
           </button>
-
-          <div className="hidden md:flex items-center space-x-4">
-            <button
-              onClick={() => navigate("/login")}
-              className="hidden sm:block text-gray-300 hover:text-white transition-colors text-sm font-medium"
-            >
-              Sign In
-            </button>
-            <button
-              onClick={() => navigate("/register")}
-              className="relative group px-5 py-2.5 rounded-xl font-semibold text-sm overflow-hidden"
-            >
-              <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-600 transition-transform group-hover:scale-105" />
-              <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-violet-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-              <span className="relative text-white flex items-center gap-2">
-                Start Free Trial
-                <ArrowRightIcon className="w-4 h-4 group-hover:translate-x-0.5 transition-transform" />
-              </span>
-            </button>
-          </div>
         </div>
 
         <AnimatePresence>
@@ -103,33 +104,37 @@ const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) =>
               animate={{ opacity: 1, height: "auto" }}
               exit={{ opacity: 0, height: 0 }}
               transition={{ duration: 0.2, ease: "easeInOut" }}
-              className="md:hidden overflow-hidden"
+              className="overflow-hidden md:hidden"
             >
-              <div className="mt-4 pb-4 border-t border-gray-800/50 pt-4">
-                <div className="flex flex-col space-y-3">
-                  {navLinks.map((item) => (
-                    <button
-                      key={item.id}
-                      onClick={() => scrollToSection(item.id)}
-                      className="text-gray-400 hover:text-white transition-colors text-sm font-medium text-left py-2"
-                    >
-                      {item.name}
-                    </button>
-                  ))}
-                  <div className="flex gap-3 pt-2">
-                    <button
-                      onClick={() => navigate("/login")}
-                      className="flex-1 py-2 text-gray-300 hover:text-white transition-colors text-sm font-medium border border-gray-700 rounded-lg"
-                    >
-                      Sign In
-                    </button>
-                    <button
-                      onClick={() => navigate("/register")}
-                      className="flex-1 py-2 bg-gradient-to-r from-cyan-500 to-violet-600 text-white text-sm font-medium rounded-lg"
-                    >
-                      Start Free
-                    </button>
-                  </div>
+              <div className="flex flex-col gap-1 border-t border-gray-800/80 py-4">
+                {navLinks.map((item) => (
+                  <button
+                    key={item.id}
+                    onClick={() => scrollToSection(item.id)}
+                    className="py-2.5 text-left text-sm text-gray-400 transition-colors hover:text-white"
+                  >
+                    {item.name}
+                  </button>
+                ))}
+                <div className="mt-3 flex gap-3 border-t border-gray-800/80 pt-4">
+                  <button
+                    onClick={() => {
+                      setIsNavOpen(false);
+                      navigate("/login");
+                    }}
+                    className="flex-1 rounded-onyx border border-gray-700 py-2.5 text-sm font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white"
+                  >
+                    Sign in
+                  </button>
+                  <button
+                    onClick={() => {
+                      setIsNavOpen(false);
+                      navigate("/register");
+                    }}
+                    className="flex-1 rounded-onyx bg-white py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-100"
+                  >
+                    Start free
+                  </button>
                 </div>
               </div>
             </motion.div>

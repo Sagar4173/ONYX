@@ -53,7 +53,7 @@ function PrCard({ run }) {
           href={run.pr_url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+          className="inline-flex items-center gap-1 rounded text-brass-300 transition-colors hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
         >
           {run.pr_number != null ? `PR #${run.pr_number}` : "View PR"}
           <ArrowTopRightOnSquareIcon className="w-4 h-4" />
@@ -190,7 +190,9 @@ export function FixReviewSection({ fix, scanId, findingId, filePath }) {
             )}
 
             {run.model_used && (
-              <p className="text-xs text-gray-500 pt-1">🤖 Fix by {run.model_used}</p>
+              <p className="pt-1 font-mono text-[10px] uppercase tracking-wider text-gray-600">
+                Fix by {run.model_used}
+              </p>
             )}
           </>
         )}

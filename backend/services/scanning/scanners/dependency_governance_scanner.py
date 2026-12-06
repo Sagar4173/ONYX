@@ -13,7 +13,7 @@ import json
 import logging
 import re
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Dict, List, Optional
 
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity
@@ -410,8 +410,8 @@ class DependencyGovernanceScanner(BaseScanner):
                         "file": rel_path,
                         "license": disallowed,
                     },
-                    recommendation=f"Replace this dependency with an alternative that uses a permissive "
-                                  f"license (MIT, Apache-2.0, BSD, ISC, etc.) or seek legal approval.",
+                    recommendation="Replace this dependency with an alternative that uses a permissive "
+                                  "license (MIT, Apache-2.0, BSD, ISC, etc.) or seek legal approval.",
                     scan_type=ScanType.SCA,
                 ))
         return findings

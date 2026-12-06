@@ -3,8 +3,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from services.notifications.notification_service import (
-    NotificationService,
     NotificationChannel,
+    NotificationService,
 )
 
 

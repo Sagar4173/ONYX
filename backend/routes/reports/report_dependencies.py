@@ -34,6 +34,7 @@ async def get_accessible_scan_report(scan_id: str, user_id: str) -> Optional[obj
     Returns None when the report does not exist or the user has no access.
     """
     from bson import ObjectId
+
     from models.report import ScanReport
 
     report = None

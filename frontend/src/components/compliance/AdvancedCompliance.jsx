@@ -90,7 +90,7 @@ const AdvancedCompliance = () => {
           actions={
             <button
               onClick={() => setShowCreateModal(true)}
-              className="flex items-center gap-2 px-4 lg:px-6 py-2.5 lg:py-3 bg-gradient-to-r from-cyan-500 to-violet-500 hover:from-cyan-600 hover:to-violet-600 rounded-xl text-white text-sm lg:text-base font-semibold shadow-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+              className="flex items-center gap-2 rounded-onyx bg-brass-400 px-4 py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] lg:px-6 lg:py-3 lg:text-base"
             >
               <PlusIcon className="w-4 h-4 lg:w-5 lg:h-5" />
               <span>New Assessment</span>

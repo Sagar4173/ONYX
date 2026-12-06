@@ -24,63 +24,70 @@ import {
   ArrowDownTrayIcon,
 } from "@heroicons/react/24/outline";
 
-import { Card } from "@styles";
 import { enterpriseAPI, reportsAPI } from "@services/api";
 
-// Severity badge component
-const SeverityBadge = ({ severity }) => {
-  const colors = {
-    critical: "bg-red-900/30 text-red-400 border-red-700/50",
-    high: "bg-orange-900/30 text-orange-400 border-orange-700/50",
-    medium: "bg-yellow-900/30 text-yellow-400 border-yellow-700/50",
-    low: "bg-cyan-900/30 text-cyan-400 border-cyan-700/50",
-    info: "bg-gray-700/30 text-gray-300 border-gray-700/50",
-  };
+const PANEL = "rounded-panel border border-gray-800/80 bg-[#0e1011]";
+const WELL = "rounded-onyx border border-gray-800/70 bg-[#0b0c0d]";
 
-  return (
-    <span
-      className={`px-2 py-0.5 text-xs font-medium rounded-full border ${
-        colors[severity] || colors.info
-      }`}
-    >
-      {severity?.toUpperCase()}
-    </span>
-  );
+const SELECT_CLASSES =
+  "w-full cursor-pointer rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 text-sm text-gray-200 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30 [&>option]:bg-[#0e1011]";
+
+const SEVERITY_TONES = {
+  critical: "border-red-500/25 bg-red-500/[0.07] text-red-300",
+  high: "border-orange-500/25 bg-orange-500/[0.07] text-orange-300",
+  medium: "border-brass-500/25 bg-brass-500/[0.07] text-brass-300",
+  low: "border-blue-500/25 bg-blue-500/[0.07] text-blue-300",
+  info: "border-gray-700 bg-gray-800/40 text-gray-400",
+};
+
+// Severity badge component
+const SeverityBadge = ({ severity }) => (
+  <span
+    className={`rounded border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
+      SEVERITY_TONES[severity] || SEVERITY_TONES.info
+    }`}
+  >
+    {severity?.toUpperCase()}
+  </span>
+);
+
+const CHANGE_CONFIG = {
+  fixed: {
+    color: "border-green-500/25 bg-green-500/[0.07] text-green-400",
+    icon: CheckCircleIcon,
+    label: "Fixed",
+  },
+  new: {
+    color: "border-red-500/25 bg-red-500/[0.07] text-red-300",
+    icon: XCircleIcon,
+    label: "New",
+  },
+  reintroduced: {
+    color: "border-bronze-500/25 bg-bronze-500/[0.07] text-bronze-300",
+    icon: ArrowPathIcon,
+    label: "Reintroduced",
+  },
+  modified: {
+    color: "border-brass-500/25 bg-brass-500/[0.07] text-brass-300",
+    icon: ArrowsUpDownIcon,
+    label: "Modified",
+  },
+  unchanged: {
+    color: "border-gray-700 bg-gray-800/40 text-gray-400",
+    icon: MinusIcon,
+    label: "Unchanged",
+  },
 };
 
 // Change type badge
 const ChangeTypeBadge = ({ type }) => {
-  const config = {
-    fixed: {
-      color: "bg-green-900/30 text-green-400",
-      icon: CheckCircleIcon,
-      label: "Fixed",
-    },
-    new: { color: "bg-red-900/30 text-red-400", icon: XCircleIcon, label: "New" },
-    reintroduced: {
-      color: "bg-purple-900/30 text-purple-400",
-      icon: ArrowPathIcon,
-      label: "Reintroduced",
-    },
-    modified: {
-      color: "bg-yellow-900/30 text-yellow-400",
-      icon: ArrowsUpDownIcon,
-      label: "Modified",
-    },
-    unchanged: {
-      color: "bg-gray-700/30 text-gray-400",
-      icon: MinusIcon,
-      label: "Unchanged",
-    },
-  };
-
-  const { color, icon: Icon, label } = config[type] || config.unchanged;
+  const { color, icon: Icon, label } = CHANGE_CONFIG[type] || CHANGE_CONFIG.unchanged;
 
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${color}`}
+      className={`inline-flex shrink-0 items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${color}`}
     >
-      <Icon className="w-3 h-3" />
+      <Icon className="h-3 w-3" />
       {label}
     </span>
   );
@@ -91,47 +98,55 @@ const FindingRow = ({ finding, changeType, severityChange }) => {
   const [expanded, setExpanded] = useState(false);
 
   return (
-    <div className="border-b border-gray-700/50 last:border-0">
-      <div
-        className="flex items-center justify-between p-3 hover:bg-gray-800/30 cursor-pointer"
+    <div className="border-b border-gray-800/70 last:border-0">
+      <button
+        type="button"
         onClick={() => setExpanded(!expanded)}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between gap-3 p-3 text-left transition-colors hover:bg-white/[0.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass-400/40"
       >
-        <div className="flex items-center gap-3 flex-1 min-w-0">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
           {expanded ? (
-            <ChevronDownIcon className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <ChevronDownIcon className="h-4 w-4 shrink-0 text-gray-500" />
           ) : (
-            <ChevronRightIcon className="w-4 h-4 text-gray-400 flex-shrink-0" />
+            <ChevronRightIcon className="h-4 w-4 shrink-0 text-gray-500" />
           )}
           <ChangeTypeBadge type={changeType} />
           <SeverityBadge severity={finding.severity} />
-          <span className="font-medium text-white truncate">{finding.title}</span>
+          <span className="truncate text-sm font-medium text-white">{finding.title}</span>
         </div>
-        <div className="flex items-center gap-3 text-sm text-gray-400">
+        <div className="flex items-center gap-3 font-mono text-[10px] tracking-wide text-gray-500">
           <span className="hidden md:inline">{finding.scanner}</span>
-          <span className="hidden lg:inline truncate max-w-[200px]">{finding.file_path}</span>
+          <span className="hidden max-w-[200px] truncate lg:inline">{finding.file_path}</span>
           {severityChange && (
-            <span className="text-xs text-yellow-400 bg-yellow-900/30 px-2 py-0.5 rounded">
+            <span className="rounded border border-brass-500/25 bg-brass-500/[0.07] px-2 py-0.5 uppercase text-brass-300">
               {severityChange.from} → {severityChange.to}
             </span>
           )}
         </div>
-      </div>
+      </button>
 
       {expanded && (
-        <div className="px-10 pb-3 space-y-2 bg-gray-800/30">
+        <div className={`${WELL} mx-3 mb-3 space-y-2 p-4`}>
           <div className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <span className="text-gray-400">Rule ID:</span>
-              <span className="ml-2 font-mono text-gray-200">{finding.rule_id}</span>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                Rule ID:
+              </span>
+              <span className="ml-2 font-mono text-gray-300">{finding.rule_id}</span>
             </div>
             <div>
-              <span className="text-gray-400">Line:</span>
-              <span className="ml-2">{finding.line}</span>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                Line:
+              </span>
+              <span className="ml-2 text-gray-300">{finding.line}</span>
             </div>
           </div>
           <div className="text-sm">
-            <span className="text-gray-400">File:</span>
-            <span className="ml-2 font-mono text-gray-200">{finding.file_path}</span>
+            <span className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+              File:
+            </span>
+            <span className="ml-2 break-all font-mono text-gray-300">{finding.file_path}</span>
           </div>
         </div>
       )}
@@ -139,30 +154,63 @@ const FindingRow = ({ finding, changeType, severityChange }) => {
   );
 };
 
+const SUMMARY_TONES = {
+  green: "border-green-500/25 bg-green-500/[0.05] text-green-400",
+  red: "border-red-500/25 bg-red-500/[0.05] text-red-300",
+  purple: "border-bronze-500/25 bg-bronze-500/[0.05] text-bronze-300",
+  yellow: "border-brass-500/25 bg-brass-500/[0.05] text-brass-300",
+  gray: "border-gray-800 bg-[#0b0c0d] text-gray-400",
+  blue: "border-blue-500/25 bg-blue-500/[0.05] text-blue-300",
+};
+
 // Summary card component
 const SummaryCard = ({ label, value, icon: Icon, color, description }) => {
-  const colorClasses = {
-    green: "bg-green-900/30 text-green-400 border-green-700/50",
-    red: "bg-red-900/30 text-red-400 border-red-700/50",
-    purple: "bg-violet-900/30 text-violet-400 border-violet-700/50",
-    yellow: "bg-yellow-900/30 text-yellow-400 border-yellow-700/50",
-    gray: "bg-gray-800/30 text-gray-400 border-gray-700/50",
-    blue: "bg-cyan-900/30 text-cyan-400 border-cyan-700/50",
-  };
-
+  const tone = SUMMARY_TONES[color] || SUMMARY_TONES.gray;
   return (
-    <div className={`p-4 rounded-xl border ${colorClasses[color]}`}>
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm opacity-80">{label}</p>
-          <p className="text-2xl font-bold">{value}</p>
-          {description && <p className="text-xs opacity-60 mt-1">{description}</p>}
+    <div className={`rounded-onyx border p-4 ${tone}`}>
+      <div className="flex items-start justify-between gap-2">
+        <div className="min-w-0">
+          <p className="truncate font-mono text-[9px] uppercase tracking-eyebrow opacity-80">
+            {label}
+          </p>
+          <p className="mt-1 font-display text-2xl leading-none">{value}</p>
+          {description && (
+            <p className="mt-1.5 text-[10px] leading-snug text-gray-500">{description}</p>
+          )}
         </div>
-        <Icon className="w-8 h-8 opacity-50" />
+        <Icon className="h-6 w-6 shrink-0 opacity-50" />
       </div>
     </div>
   );
 };
+
+const ScanInfoCard = ({ title, scan }) => (
+  <div className={`${PANEL} p-5`}>
+    <h4 className="mb-3 flex items-center gap-2 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+      <DocumentTextIcon className="h-4 w-4 text-brass-300" />
+      {title}
+    </h4>
+    <div className="space-y-2 text-sm">
+      <div className="flex justify-between gap-3">
+        <span className="text-gray-500">Date:</span>
+        <span className="text-right text-gray-300">
+          {scan?.timestamp ? new Date(scan.timestamp).toLocaleString() : "N/A"}
+        </span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-gray-500">Branch:</span>
+        <span className="flex items-center gap-1 text-gray-300">
+          <ArrowsRightLeftIcon className="h-3 w-3" />
+          {scan?.branch || "N/A"}
+        </span>
+      </div>
+      <div className="flex justify-between gap-3">
+        <span className="text-gray-500">Findings:</span>
+        <span className="font-mono text-gray-200">{scan?.total_findings || 0}</span>
+      </div>
+    </div>
+  </div>
+);
 
 // Main component
 const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName = null }) => {
@@ -281,33 +329,35 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
       variants={{ visible: { transition: { staggerChildren: 0.05 } } }}
     >
       <motion.div custom={0} variants={staggerVariants}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-white">Scan Comparison</h2>
-            <p className="text-gray-400">Compare security scans to track remediation progress</p>
+            <h2 className="font-display text-2xl text-white">Scan Comparison</h2>
+            <p className="mt-1 text-sm text-gray-500">
+              Compare security scans to track remediation progress
+            </p>
           </div>
           <button
             onClick={() => refetch()}
             disabled={!selectedBaseScan || !selectedCompareScan}
-            className="flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+            className="inline-flex items-center gap-2 rounded-onyx bg-brass-400 px-4 py-2 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
           >
-            <ArrowPathIcon className="w-4 h-4" />
+            <ArrowPathIcon className="h-4 w-4" />
             Compare
           </button>
         </div>
       </motion.div>
 
       <motion.div custom={1} variants={staggerVariants}>
-        <Card padding="lg">
-          <div className="flex items-center gap-4">
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-200 mb-2">
+        <div className={`${PANEL} p-5`}>
+          <div className="flex items-end gap-4">
+            <div className="min-w-0 flex-1">
+              <label className="mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                 Base Scan (Older)
               </label>
               <select
                 value={selectedBaseScan || ""}
                 onChange={(e) => setSelectedBaseScan(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-700/50 rounded-lg focus:ring-2 focus:ring-cyan-500 bg-gray-800 text-white"
+                className={SELECT_CLASSES}
               >
                 <option value="">Select base scan...</option>
                 {scansData?.scans?.map((scan) => (
@@ -319,16 +369,16 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
               </select>
             </div>
 
-            <ArrowRightIcon className="w-6 h-6 text-gray-400 flex-shrink-0 mt-6" />
+            <ArrowRightIcon className="mb-2.5 h-5 w-5 shrink-0 text-gray-600" />
 
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-200 mb-2">
+            <div className="min-w-0 flex-1">
+              <label className="mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                 Compare Scan (Newer)
               </label>
               <select
                 value={selectedCompareScan || ""}
                 onChange={(e) => setSelectedCompareScan(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-700/50 rounded-lg focus:ring-2 focus:ring-cyan-500 bg-gray-800 text-white"
+                className={SELECT_CLASSES}
               >
                 <option value="">Select compare scan...</option>
                 {scansData?.scans?.map((scan) => (
@@ -340,7 +390,7 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
               </select>
             </div>
           </div>
-        </Card>
+        </div>
       </motion.div>
 
       <AnimatePresence mode="wait">
@@ -350,9 +400,12 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="flex items-center justify-center h-64"
+            className="flex h-64 flex-col items-center justify-center gap-3"
           >
-            <ArrowPathIcon className="w-8 h-8 text-cyan-500 animate-spin" />
+            <div className="h-8 w-8 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
+            <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              Comparing scans
+            </span>
           </motion.div>
         )}
 
@@ -362,18 +415,18 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0 }}
-            className="bg-red-900/30 border border-red-700/50 rounded-lg p-4 text-red-400"
+            className="flex items-start gap-2 rounded-onyx border border-red-500/25 bg-red-500/[0.06] p-4 text-sm text-red-300"
           >
-            <ExclamationTriangleIcon className="w-5 h-5 inline mr-2" />
-            Error comparing scans: {error.message}
+            <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" />
+            <span>Error comparing scans: {error.message}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
       {data.summary && (
-        <motion.div custom={2} variants={staggerVariants}>
+        <motion.div custom={2} variants={staggerVariants} className="space-y-6">
           {/* Summary Cards */}
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4">
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
             <SummaryCard
               label="Fixed"
               value={summary.fixed || 0}
@@ -419,73 +472,22 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
           </div>
 
           {/* Scan Info */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card>
-              <h4 className="font-medium text-gray-200 mb-3 flex items-center gap-2">
-                <DocumentTextIcon className="w-4 h-4" />
-                Base Scan
-              </h4>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Date:</span>
-                  <span>
-                    {data.base_scan?.timestamp
-                      ? new Date(data.base_scan.timestamp).toLocaleString()
-                      : "N/A"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Branch:</span>
-                  <span className="flex items-center gap-1">
-                    <ArrowsRightLeftIcon className="w-3 h-3" />
-                    {data.base_scan?.branch || "N/A"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Findings:</span>
-                  <span className="font-medium">{data.base_scan?.total_findings || 0}</span>
-                </div>
-              </div>
-            </Card>
-
-            <Card>
-              <h4 className="font-medium text-gray-200 mb-3 flex items-center gap-2">
-                <DocumentTextIcon className="w-4 h-4" />
-                Compare Scan
-              </h4>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Date:</span>
-                  <span>
-                    {data.compare_scan?.timestamp
-                      ? new Date(data.compare_scan.timestamp).toLocaleString()
-                      : "N/A"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Branch:</span>
-                  <span className="flex items-center gap-1">
-                    <ArrowsRightLeftIcon className="w-3 h-3" />
-                    {data.compare_scan?.branch || "N/A"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-gray-400">Findings:</span>
-                  <span className="font-medium">{data.compare_scan?.total_findings || 0}</span>
-                </div>
-              </div>
-            </Card>
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+            <ScanInfoCard title="Base Scan" scan={data.base_scan} />
+            <ScanInfoCard title="Compare Scan" scan={data.compare_scan} />
           </div>
 
           {/* Analysis Insights */}
           {data.analysis && (
-            <div className="bg-cyan-900/30 border border-cyan-700/50 rounded-xl p-4">
-              <h4 className="font-medium text-cyan-300 mb-2">{data.analysis.summary}</h4>
+            <div className="rounded-panel border border-brass-500/25 bg-brass-500/[0.04] p-5">
+              <h4 className="mb-3 font-display text-lg text-brass-200">{data.analysis.summary}</h4>
 
               {data.analysis.highlights?.length > 0 && (
                 <div className="mb-3">
-                  <p className="text-sm text-cyan-300 font-medium mb-1">Highlights:</p>
-                  <ul className="text-sm text-cyan-300 space-y-1">
+                  <p className="mb-1 font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+                    Highlights:
+                  </p>
+                  <ul className="space-y-1 text-sm text-gray-300">
                     {data.analysis.highlights.map((h, i) => (
                       <li key={i}>{h}</li>
                     ))}
@@ -495,11 +497,13 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
 
               {data.analysis.recommendations?.length > 0 && (
                 <div>
-                  <p className="text-sm text-cyan-300 font-medium mb-1">Recommendations:</p>
-                  <ul className="text-sm text-cyan-300 space-y-1">
+                  <p className="mb-1 font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+                    Recommendations:
+                  </p>
+                  <ul className="space-y-1 text-sm text-gray-300">
                     {data.analysis.recommendations.map((r, i) => (
                       <li key={i} className="flex items-start gap-2">
-                        <ArrowRightIcon className="w-3 h-3 mt-1 flex-shrink-0" />
+                        <ArrowRightIcon className="mt-1 h-3 w-3 shrink-0 text-brass-300" />
                         {r}
                       </li>
                     ))}
@@ -510,9 +514,9 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
           )}
 
           {/* Findings List */}
-          <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl">
+          <div className="overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">
             {/* Tabs */}
-            <div className="flex items-center gap-2 p-4 border-b border-gray-700/50 overflow-x-auto">
+            <div className="flex items-center gap-2 overflow-x-auto border-b border-gray-800/80 p-3">
               {[
                 {
                   key: "all",
@@ -535,25 +539,25 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
                 <button
                   key={tab.key}
                   onClick={() => setActiveTab(tab.key)}
-                  className={`px-4 py-2 text-sm font-medium rounded-lg whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
+                  className={`flex items-center gap-2 whitespace-nowrap rounded-onyx border px-3 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
                     activeTab === tab.key
-                      ? "bg-cyan-900/30 text-cyan-400"
-                      : "text-gray-400 hover:bg-gray-800/30"
+                      ? "border-brass-500/35 bg-brass-500/10 text-brass-200"
+                      : "border-transparent text-gray-500 hover:bg-white/[0.03] hover:text-gray-300"
                   }`}
                 >
                   {tab.label}
-                  <span className="ml-2 px-2 py-0.5 text-xs bg-gray-700/50 rounded-full">
+                  <span className="rounded border border-gray-800 bg-[#0b0c0d] px-1.5 py-0.5 font-mono text-[9px] text-gray-500">
                     {tab.count}
                   </span>
                 </button>
               ))}
 
-              <div className="ml-auto flex items-center gap-2">
-                <FunnelIcon className="w-4 h-4 text-gray-400" />
+              <div className="ml-auto flex shrink-0 items-center gap-2">
+                <FunnelIcon className="h-4 w-4 text-gray-600" />
                 <select
                   value={severityFilter}
                   onChange={(e) => setSeverityFilter(e.target.value)}
-                  className="text-sm border border-gray-700/50 rounded-lg px-2 py-1 bg-gray-800 text-white"
+                  className="cursor-pointer rounded-onyx border border-gray-800 bg-[#0b0c0d] px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-gray-300 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30 [&>option]:bg-[#0e1011]"
                 >
                   <option value="all">All Severities</option>
                   <option value="critical">Critical</option>
@@ -567,7 +571,7 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
             {/* Findings */}
             <div className="max-h-[500px] overflow-y-auto">
               {filteredFindings.length === 0 ? (
-                <div className="text-center text-gray-400 py-12">
+                <div className="py-12 text-center text-sm text-gray-500">
                   No findings match the current filters
                 </div>
               ) : (
@@ -585,8 +589,8 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
 
           {/* Export Button */}
           <div className="flex justify-end">
-            <button className="flex items-center gap-2 px-4 py-2 border border-gray-700/50 rounded-lg hover:bg-gray-800/30 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900">
-              <ArrowDownTrayIcon className="w-4 h-4" />
+            <button className="flex items-center gap-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-4 py-2 text-sm text-gray-300 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40">
+              <ArrowDownTrayIcon className="h-4 w-4 text-brass-300" />
               Export Comparison Report
             </button>
           </div>
@@ -599,10 +603,10 @@ const ScanComparison = ({ baseScanId = null, compareScanId = null, projectName =
           animate={{ opacity: 1 }}
           custom={3}
           variants={staggerVariants}
-          className="text-center py-12 bg-gray-800/30 rounded-xl"
+          className="rounded-panel border border-gray-800/80 bg-[#0e1011] py-12 text-center"
         >
-          <ArrowsUpDownIcon className="w-12 h-12 text-gray-600 mx-auto mb-4" />
-          <p className="text-gray-400">Select two scans to compare</p>
+          <ArrowsUpDownIcon className="mx-auto mb-4 h-12 w-12 text-gray-600" />
+          <p className="text-sm text-gray-500">Select two scans to compare</p>
         </motion.div>
       )}
     </motion.div>

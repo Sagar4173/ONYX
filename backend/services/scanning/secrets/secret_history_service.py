@@ -2,8 +2,8 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
+from models.report import ScannerType, ScanReport
 from models.secret_history import SecretRecord, SecretTrendPoint
-from models.report import ScanReport, ScannerType
 
 logger = logging.getLogger(__name__)
 

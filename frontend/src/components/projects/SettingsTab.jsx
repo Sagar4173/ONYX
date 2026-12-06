@@ -5,23 +5,28 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { projectsAPI } from "../../services/api";
 
+const inputClasses =
+  "w-full rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30";
+
 const Panel = ({ title, description, children, defaultExpanded = true }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   return (
-    <div className="bg-gray-900/50 rounded-xl border border-gray-700/50 overflow-hidden">
+    <div className="overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">
       <button
         onClick={() => setExpanded(!expanded)}
-        className="w-full flex items-center justify-between px-5 py-4 hover:bg-gray-800/30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+        className="flex w-full items-center justify-between px-5 py-4 text-left transition-colors hover:bg-white/[0.015] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+        aria-expanded={expanded}
       >
-        <div className="text-left">
-          <h4 className="text-white font-medium">{title}</h4>
-          {description && <p className="text-gray-400 text-sm">{description}</p>}
+        <div>
+          <h4 className="font-display text-lg text-white">{title}</h4>
+          {description && <p className="mt-0.5 text-sm text-gray-500">{description}</p>}
         </div>
         <svg
-          className={`w-5 h-5 text-gray-400 transition-transform ${expanded ? "rotate-180" : ""}`}
+          className={`h-4 w-4 text-gray-600 transition-transform ${expanded ? "rotate-180" : ""}`}
           fill="none"
           viewBox="0 0 24 24"
           stroke="currentColor"
+          aria-hidden="true"
         >
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
         </svg>
@@ -36,7 +41,7 @@ const Panel = ({ title, description, children, defaultExpanded = true }) => {
             transition={{ duration: 0.2 }}
             className="overflow-hidden"
           >
-            <div className="px-5 pb-5 border-t border-gray-700/50 pt-4">{children}</div>
+            <div className="border-t border-gray-800/80 px-5 pb-5 pt-4">{children}</div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -83,24 +88,26 @@ const SettingsTab = () => {
   if (!project) return null;
 
   return (
-    <div className="space-y-4 max-w-2xl">
+    <div className="max-w-2xl space-y-4">
       <Panel title="General" description="Basic project information" defaultExpanded={true}>
-        <div className="grid grid-cols-2 gap-4 mb-4">
+        <div className="mb-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
           {["name", "category", "priority", "status"].map((field) => (
             <div key={field}>
-              <label className="block text-sm text-gray-300 mb-1.5 capitalize">{field}</label>
+              <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                {field}
+              </label>
               {field === "name" ? (
                 <input
                   type="text"
                   value={form.name}
                   onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                  className="w-full px-3 py-2 bg-gray-800/50 border border-gray-700/50 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                  className={inputClasses}
                 />
               ) : (
                 <select
                   value={form[field]}
                   onChange={(e) => setForm((f) => ({ ...f, [field]: e.target.value }))}
-                  className="w-full px-3 py-2 bg-gray-800/50 border border-gray-700/50 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/50"
+                  className={`${inputClasses} cursor-pointer [&>option]:bg-[#0e1011]`}
                 >
                   {(field === "category"
                     ? [
@@ -126,12 +133,14 @@ const SettingsTab = () => {
           ))}
         </div>
         <div className="mb-4">
-          <label className="block text-sm text-gray-300 mb-1.5">Description</label>
+          <label className="mb-1.5 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+            Description
+          </label>
           <textarea
             value={form.description}
             onChange={(e) => setForm((f) => ({ ...f, description: e.target.value }))}
-            rows={2}
-            className="w-full px-3 py-2 bg-gray-800/50 border border-gray-700/50 rounded-lg text-white text-sm focus:outline-none focus:ring-2 focus:ring-cyan-500/50 resize-none"
+            rows={3}
+            className={`${inputClasses} resize-none`}
           />
         </div>
         <button
@@ -145,9 +154,9 @@ const SettingsTab = () => {
             })
           }
           disabled={updateMutation.isPending}
-          className="px-4 py-2 bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white text-sm font-medium rounded-lg hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 transition-all disabled:opacity-50"
+          className="rounded-onyx bg-brass-400 px-4 py-2 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 disabled:opacity-50"
         >
-          {updateMutation.isPending ? "Saving..." : "Save"}
+          {updateMutation.isPending ? "Saving..." : "Save changes"}
         </button>
       </Panel>
 
@@ -156,14 +165,14 @@ const SettingsTab = () => {
         description="Irreversible destructive actions"
         defaultExpanded={false}
       >
-        <div className="bg-red-900/20 border border-red-800/30 rounded-lg p-4">
-          <p className="text-red-300 text-sm font-medium mb-2">Delete this project</p>
-          <p className="text-red-200/70 text-sm mb-3">
+        <div className="rounded-onyx border border-red-500/25 bg-red-500/[0.05] p-4">
+          <p className="text-sm font-medium text-red-300">Delete this project</p>
+          <p className="mt-1 text-sm text-red-200/60">
             Permanently remove this project and all associated scans, reports, and data.
           </p>
           <button
             onClick={() => document.dispatchEvent(new CustomEvent("open-delete-modal"))}
-            className="px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-all"
+            className="mt-4 rounded-onyx border border-red-500/40 bg-red-500/10 px-4 py-2 text-sm text-red-300 transition-colors hover:bg-red-500/15"
           >
             Delete Project
           </button>

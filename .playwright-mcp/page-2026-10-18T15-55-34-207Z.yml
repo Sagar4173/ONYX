@@ -1,0 +1,35 @@
+- generic [active] [ref=f18e1]:
+  - link "Skip to main content" [ref=f18e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f18e4]:
+    - link "Skip to content" [ref=f18e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f18e6]:
+      - banner [ref=f18e7]:
+        - generic [ref=f18e9]:
+          - button "Open navigation menu" [ref=f18e11] [cursor=pointer]
+          - generic [ref=f18e14]:
+            - button "Open search" [ref=f18e16] [cursor=pointer]:
+              - generic [ref=f18e19]: Search anything...
+              - generic [ref=f18e20]: K
+            - button "Notifications" [ref=f18e25] [cursor=pointer]
+            - button "Open user menu" [ref=f18e29] [cursor=pointer]:
+              - generic [ref=f18e30]: QL
+      - main [ref=f18e33]
+      - contentinfo [ref=f18e34]:
+        - generic [ref=f18e37]:
+          - generic [ref=f18e38]:
+            - generic [ref=f18e39]: ONYX
+            - generic [ref=f18e47]: © 2026 All rights reserved
+          - generic [ref=f18e48]:
+            - link "Documentation" [ref=f18e49] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f18e53] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f18e57] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f18e61] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f18e66]:
+            - generic [ref=f18e67]: Version
+            - generic [ref=f18e68]: 1.0.0

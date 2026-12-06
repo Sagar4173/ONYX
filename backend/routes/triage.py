@@ -3,7 +3,7 @@ import logging
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from models.triage import BusinessContext, TriageResult
-from models.user import User, UserRole
+from models.user import User
 from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_accessible_scan_report
 from services.triage import triage_service

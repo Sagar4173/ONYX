@@ -23,35 +23,35 @@ import {
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 
-// Import centralized styles
-import { Card, statusStyles } from "@styles";
-
 // API Configuration - Production ready with environment variable support
 const API_BASE_URL = import.meta.env.DEV
   ? "http://127.0.0.1:8000/api"
   : import.meta.env.VITE_API_URL || "/api";
 
-// Trend direction indicator - using centralized status styles
+const PANEL = "rounded-panel border border-gray-800/80 bg-[#0e1011] p-5";
+const WELL = "rounded-onyx border border-gray-800/70 bg-[#0b0c0d]";
+
+const TREND_TONES = {
+  improving: "border-green-500/25 bg-green-500/[0.07] text-green-400",
+  stable: "border-brass-500/25 bg-brass-500/[0.07] text-brass-300",
+  degrading: "border-red-500/25 bg-red-500/[0.07] text-red-300",
+};
+
+// Trend direction indicator - Obsidian & Brass status tones
 const TrendIndicator = ({ direction, value }) => {
   const icons = {
-    improving: <ArrowTrendingUpIcon className="w-4 h-4 text-green-500" />,
-    stable: <MinusIcon className="w-4 h-4 text-yellow-500" />,
-    degrading: <ArrowTrendingDownIcon className="w-4 h-4 text-red-500" />,
-  };
-
-  const colors = {
-    improving: statusStyles.indicator.success,
-    stable: statusStyles.indicator.warning,
-    degrading: statusStyles.indicator.danger,
+    improving: <ArrowTrendingUpIcon className="h-4 w-4" />,
+    stable: <MinusIcon className="h-4 w-4" />,
+    degrading: <ArrowTrendingDownIcon className="h-4 w-4" />,
   };
 
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium ${
-        colors[direction] || colors.stable
+      className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
+        TREND_TONES[direction] || TREND_TONES.stable
       }`}
     >
-      {icons[direction]}
+      {icons[direction] || icons.stable}
       {value !== undefined && (
         <span>
           {value > 0 ? "+" : ""}
@@ -70,22 +70,22 @@ const CircularProgress = ({ value, label, color = "blue", size = 120 }) => {
   const offset = circumference - (value / 100) * circumference;
 
   const colorClasses = {
-    blue: "stroke-cyan-500",
+    blue: "stroke-blue-400",
     green: "stroke-green-500",
     red: "stroke-red-500",
-    yellow: "stroke-yellow-500",
+    yellow: "stroke-brass-400",
   };
 
   return (
     <div className="relative" style={{ width: size, height: size }}>
-      <svg className="transform -rotate-90" width={size} height={size}>
+      <svg className="-rotate-90" width={size} height={size}>
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           strokeWidth={strokeWidth}
           fill="none"
-          className="stroke-gray-700"
+          className="stroke-gray-800"
         />
         <circle
           cx={size / 2}
@@ -100,8 +100,10 @@ const CircularProgress = ({ value, label, color = "blue", size = 120 }) => {
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className="text-2xl font-bold">{value.toFixed(0)}</span>
-        <span className="text-xs text-gray-400">{label}</span>
+        <span className="font-display text-2xl leading-none text-white">{value.toFixed(0)}</span>
+        <span className="mt-1 font-mono text-[9px] uppercase tracking-wider text-gray-600">
+          {label}
+        </span>
       </div>
     </div>
   );
@@ -109,92 +111,77 @@ const CircularProgress = ({ value, label, color = "blue", size = 120 }) => {
 
 // Metric card component
 const MetricCard = ({ title, value, change, icon: Icon, trend, subtitle }) => (
-  <Card className="hover:shadow-md transition-shadow">
-    <div className="flex items-start justify-between">
-      <div>
-        <p className="text-sm text-gray-400">{title}</p>
-        <div className="flex items-baseline gap-2 mt-1">
-          <span className="text-2xl font-bold text-white">{value}</span>
+  <div className={PANEL}>
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="font-mono text-[10px] uppercase tracking-wider text-gray-500">{title}</p>
+        <div className="mt-1 flex items-baseline gap-2">
+          <span className="font-display text-3xl leading-none text-white">{value}</span>
           {change !== undefined && (
-            <span className={`text-sm ${change >= 0 ? "text-green-400" : "text-red-400"}`}>
+            <span
+              className={`flex items-center font-mono text-[10px] ${
+                change >= 0 ? "text-green-400" : "text-red-300"
+              }`}
+            >
               {change >= 0 ? (
-                <ArrowUpIcon className="w-3 h-3 inline" />
+                <ArrowUpIcon className="inline h-3 w-3" />
               ) : (
-                <ArrowDownIcon className="w-3 h-3 inline" />
+                <ArrowDownIcon className="inline h-3 w-3" />
               )}
               {Math.abs(change)}%
             </span>
           )}
         </div>
-        {subtitle && <p className="text-xs text-gray-400 mt-1">{subtitle}</p>}
+        {subtitle && <p className="mt-1 text-xs text-gray-500">{subtitle}</p>}
       </div>
       {Icon && (
-        <div className="p-2 bg-gray-800/30 rounded-lg">
-          <Icon className="w-5 h-5 text-gray-300" />
+        <div className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-2">
+          <Icon className="h-5 w-5 text-brass-300" />
         </div>
       )}
     </div>
     {trend && (
-      <div className="mt-3 pt-3 border-t border-gray-700/50">
+      <div className="mt-3 border-t border-gray-800/80 pt-3">
         <TrendIndicator direction={trend.direction} value={trend.value} />
       </div>
     )}
-  </Card>
+  </div>
 );
-
-// Simple bar chart component
-const _SimpleBarChart = ({ data, height = 200 }) => {
-  if (!data || data.length === 0) return null;
-
-  const maxValue = Math.max(...data.map((d) => d.value));
-  const _barWidth = 100 / data.length;
-
-  return (
-    <div className="relative" style={{ height }}>
-      <div className="absolute inset-0 flex items-end gap-1">
-        {data.map((item, index) => (
-          <div key={index} className="flex-1 flex flex-col items-center gap-1">
-            <div
-              className="w-full bg-cyan-500 rounded-t transition-all duration-300 hover:bg-cyan-600"
-              style={{
-                height: `${(item.value / maxValue) * 100}%`,
-                minHeight: 4,
-              }}
-              title={`${item.label}: ${item.value}`}
-            />
-            <span className="text-xs text-gray-400 truncate max-w-full">{item.label}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  );
-};
 
 // Severity trend chart
 const SeverityTrendChart = ({ data }) => {
   if (!data || data.length === 0) {
-    return <div className="text-center text-gray-400 py-8">No trend data available</div>;
+    return <div className="py-8 text-center text-sm text-gray-500">No trend data available</div>;
   }
+
+  const scoreTone = (score) => {
+    if (score >= 80) return "border-green-500/25 bg-green-500/[0.07] text-green-400";
+    if (score >= 60) return "border-brass-500/25 bg-brass-500/[0.07] text-brass-300";
+    return "border-red-500/25 bg-red-500/[0.07] text-red-300";
+  };
 
   return (
     <div className="overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
-          <tr className="text-left text-gray-400 border-b">
-            <th className="pb-2">Date</th>
-            <th className="pb-2 text-center">Score</th>
-            <th className="pb-2 text-center text-red-400">Critical</th>
-            <th className="pb-2 text-center text-orange-600">High</th>
-            <th className="pb-2 text-center text-yellow-600">Medium</th>
-            <th className="pb-2 text-center text-cyan-600">Low</th>
-            <th className="pb-2 text-center text-green-400">Fixed</th>
-            <th className="pb-2 text-center text-violet-400">New</th>
+          <tr className="border-b border-gray-800/80 text-left font-mono text-[9px] uppercase tracking-wider text-gray-500">
+            <th className="pb-2 font-normal">Date</th>
+            <th className="pb-2 text-center font-normal">Score</th>
+            <th className="pb-2 text-center font-normal text-red-300/80">Critical</th>
+            <th className="pb-2 text-center font-normal text-orange-300/80">High</th>
+            <th className="pb-2 text-center font-normal text-brass-300/80">Medium</th>
+            <th className="pb-2 text-center font-normal text-blue-300/80">Low</th>
+            <th className="pb-2 text-center font-normal text-green-400/80">Fixed</th>
+            <th className="pb-2 text-center font-normal text-bronze-300/80">New</th>
           </tr>
         </thead>
         <tbody>
           {data.slice(-8).map((point, index) => (
-            <tr key={index} className="border-b border-gray-700/50 hover:bg-gray-800/30">
-              <td className="py-2">
+            <tr
+              key={index}
+              className="border-b border-gray-800/60 transition-colors hover:bg-white/[0.02]"
+            >
+              <td className="py-2 text-gray-300">
                 {new Date(point.date).toLocaleDateString("en-US", {
                   month: "short",
                   day: "numeric",
@@ -202,26 +189,22 @@ const SeverityTrendChart = ({ data }) => {
               </td>
               <td className="py-2 text-center">
                 <span
-                  className={`px-2 py-0.5 rounded-full text-xs font-medium ${
-                    point.security_score >= 80
-                      ? "bg-green-900/30 text-green-400"
-                      : point.security_score >= 60
-                        ? "bg-yellow-900/30 text-yellow-400"
-                        : "bg-red-900/30 text-red-400"
-                  }`}
+                  className={`inline-block rounded border px-2 py-0.5 font-mono text-[10px] ${scoreTone(
+                    point.security_score
+                  )}`}
                 >
                   {point.security_score?.toFixed(0)}
                 </span>
               </td>
-              <td className="py-2 text-center text-red-400 font-medium">{point.critical || 0}</td>
-              <td className="py-2 text-center text-orange-600 font-medium">{point.high || 0}</td>
-              <td className="py-2 text-center text-yellow-600">{point.medium || 0}</td>
-              <td className="py-2 text-center text-cyan-600">{point.low || 0}</td>
-              <td className="py-2 text-center">
+              <td className="py-2 text-center font-mono text-red-300">{point.critical || 0}</td>
+              <td className="py-2 text-center font-mono text-orange-300">{point.high || 0}</td>
+              <td className="py-2 text-center font-mono text-brass-300">{point.medium || 0}</td>
+              <td className="py-2 text-center font-mono text-blue-300">{point.low || 0}</td>
+              <td className="py-2 text-center font-mono">
                 {point.fixed > 0 && <span className="text-green-400">+{point.fixed}</span>}
               </td>
-              <td className="py-2 text-center">
-                {point.new > 0 && <span className="text-violet-400">+{point.new}</span>}
+              <td className="py-2 text-center font-mono">
+                {point.new > 0 && <span className="text-bronze-300">+{point.new}</span>}
               </td>
             </tr>
           ))}
@@ -265,9 +248,12 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        className="flex items-center justify-center h-64"
+        className="flex h-64 flex-col items-center justify-center gap-3"
       >
-        <ArrowPathIcon className="w-8 h-8 text-cyan-500 animate-spin" />
+        <div className="h-8 w-8 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Loading trends
+        </span>
       </motion.div>
     );
   }
@@ -277,10 +263,10 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
       <motion.div
         initial={{ opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-red-900/30 border border-red-700/50 rounded-lg p-4 text-red-400"
+        className="flex items-start gap-2 rounded-onyx border border-red-500/25 bg-red-500/[0.06] p-4 text-sm text-red-300"
       >
-        <ExclamationTriangleIcon className="w-5 h-5 inline mr-2" />
-        Error loading trends data: {error.message}
+        <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" />
+        <span>Error loading trends data: {error.message}</span>
       </motion.div>
     );
   }
@@ -308,16 +294,16 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
       variants={{ visible: { transition: { staggerChildren: 0.05 } } }}
     >
       <motion.div custom={0} variants={staggerVariants}>
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h2 className="text-2xl font-bold text-white">Security Trends</h2>
-            <p className="text-gray-400">Track your security posture over time</p>
+            <h2 className="font-display text-2xl text-white">Security Trends</h2>
+            <p className="mt-1 text-sm text-gray-500">Track your security posture over time</p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2">
             <select
               value={period}
               onChange={(e) => setPeriod(e.target.value)}
-              className="px-3 py-2 border border-gray-700/50 rounded-lg text-sm focus:ring-2 focus:ring-cyan-500 bg-gray-800 text-white"
+              className="cursor-pointer rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-gray-300 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30 [&>option]:bg-[#0e1011]"
             >
               <option value="daily">Daily</option>
               <option value="weekly">Weekly</option>
@@ -325,23 +311,28 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
             </select>
             <button
               onClick={() => refetch()}
-              className="p-2 text-gray-400 hover:text-white hover:bg-gray-700/50 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+              aria-label="Refresh trends"
+              className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-2 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
             >
-              <ArrowPathIcon className="w-5 h-5" />
+              <ArrowPathIcon className="h-4 w-4" />
             </button>
           </div>
         </div>
       </motion.div>
 
       <motion.div custom={1} variants={staggerVariants}>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <Card className="flex items-center justify-between">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
+          <div className={`${PANEL} flex items-center justify-between`}>
             <div>
-              <p className="text-sm text-gray-400">Security Score</p>
-              <p className="text-3xl font-bold text-white">
+              <p className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                Security Score
+              </p>
+              <p className="mt-1 font-display text-3xl leading-none text-white">
                 {current.security_score?.toFixed(0) || 0}
               </p>
-              <TrendIndicator direction={trends.direction} value={trends.improvement_pct} />
+              <div className="mt-2">
+                <TrendIndicator direction={trends.direction} value={trends.improvement_pct} />
+              </div>
             </div>
             <CircularProgress
               value={current.security_score || 0}
@@ -355,25 +346,29 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
               }
               size={80}
             />
-          </Card>
+          </div>
 
-          <Card>
-            <p className="text-sm text-gray-400">Risk Score</p>
-            <p className="text-3xl font-bold text-white">{current.risk_score?.toFixed(0) || 0}</p>
-            <p className="text-xs text-gray-400 mt-1">Lower is better</p>
-            <div className="mt-2 w-full bg-gray-700 rounded-full h-2">
+          <div className={PANEL}>
+            <p className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+              Risk Score
+            </p>
+            <p className="mt-1 font-display text-3xl leading-none text-white">
+              {current.risk_score?.toFixed(0) || 0}
+            </p>
+            <p className="mt-1 text-xs text-gray-500">Lower is better</p>
+            <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-gray-800">
               <div
-                className={`h-2 rounded-full ${
+                className={`h-full rounded-full transition-all ${
                   current.risk_score <= 30
-                    ? "bg-green-900/300"
+                    ? "bg-green-500"
                     : current.risk_score <= 60
-                      ? "bg-yellow-500"
+                      ? "bg-brass-400"
                       : "bg-red-500"
                 }`}
                 style={{ width: `${current.risk_score || 0}%` }}
               />
             </div>
-          </Card>
+          </div>
 
           <MetricCard
             title="Open Findings"
@@ -393,155 +388,165 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
       </motion.div>
 
       <motion.div custom={2} variants={staggerVariants}>
-        <Card padding="lg">
-          <h3 className="font-semibold text-white mb-4">Current Severity Breakdown</h3>
-          <div className="grid grid-cols-5 gap-4">
+        <div className={PANEL}>
+          <h3 className="mb-4 font-display text-xl text-white">Current Severity Breakdown</h3>
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
             {[
               {
                 label: "Critical",
                 key: "critical",
                 color: "bg-red-500",
-                textColor: "text-red-400",
+                textColor: "text-red-300",
               },
               {
                 label: "High",
                 key: "high",
                 color: "bg-orange-500",
-                textColor: "text-orange-400",
+                textColor: "text-orange-300",
               },
               {
                 label: "Medium",
                 key: "medium",
-                color: "bg-yellow-500",
-                textColor: "text-yellow-400",
+                color: "bg-brass-400",
+                textColor: "text-brass-300",
               },
               {
                 label: "Low",
                 key: "low",
-                color: "bg-cyan-500",
-                textColor: "text-cyan-400",
+                color: "bg-blue-400",
+                textColor: "text-blue-300",
               },
               {
                 label: "Info",
                 key: "info",
-                color: "bg-gray-400",
+                color: "bg-gray-500",
                 textColor: "text-gray-300",
               },
             ].map(({ label, key, color, textColor }) => (
-              <div key={key} className="text-center">
-                <div className={`w-full h-2 ${color} rounded-full mb-2`} />
-                <p className={`text-2xl font-bold ${textColor}`}>
+              <div key={key} className={`${WELL} p-3 text-center`}>
+                <div className={`mx-auto mb-2 h-1 w-8 rounded-full ${color}`} />
+                <p className={`font-display text-2xl leading-none ${textColor}`}>
                   {current.severity_counts?.[key] || 0}
                 </p>
-                <p className="text-sm text-gray-400">{label}</p>
+                <p className="mt-1 font-mono text-[9px] uppercase tracking-wider text-gray-500">
+                  {label}
+                </p>
               </div>
             ))}
           </div>
-        </Card>
+        </div>
       </motion.div>
 
       <motion.div custom={3} variants={staggerVariants}>
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           {/* Weekly Trends */}
-          <Card padding="lg">
-            <h3 className="font-semibold text-white mb-4">Weekly Severity Trends</h3>
+          <div className={PANEL}>
+            <h3 className="mb-4 font-display text-xl text-white">Weekly Severity Trends</h3>
             <SeverityTrendChart data={charts.weekly} />
-          </Card>
+          </div>
 
           {/* Quick Stats */}
-          <Card padding="lg">
-            <h3 className="font-semibold text-white mb-4">Quick Stats</h3>
-            <div className="space-y-4">
-              <div className="flex items-center justify-between p-3 bg-gray-800/30 rounded-lg">
+          <div className={PANEL}>
+            <h3 className="mb-4 font-display text-xl text-white">Quick Stats</h3>
+            <div className="space-y-2.5">
+              <div className={`${WELL} flex items-center justify-between p-3`}>
                 <div className="flex items-center gap-3">
-                  <ClockIcon className="w-5 h-5 text-cyan-500" />
-                  <span className="text-gray-200">Mean Time to Remediate</span>
+                  <ClockIcon className="h-5 w-5 text-brass-300" />
+                  <span className="text-sm text-gray-300">Mean Time to Remediate</span>
                 </div>
-                <span className="font-semibold">
+                <span className="font-mono text-sm text-white">
                   {current.mttr_hours ? `${(current.mttr_hours / 24).toFixed(1)} days` : "N/A"}
                 </span>
               </div>
 
-              <div className="flex items-center justify-between p-3 bg-gray-800/30 rounded-lg">
+              <div className={`${WELL} flex items-center justify-between p-3`}>
                 <div className="flex items-center gap-3">
-                  <CheckCircleIcon className="w-5 h-5 text-green-500" />
-                  <span className="text-gray-200">Compliance Rate</span>
+                  <CheckCircleIcon className="h-5 w-5 text-green-400" />
+                  <span className="text-sm text-gray-300">Compliance Rate</span>
                 </div>
-                <span className="font-semibold">
+                <span className="font-mono text-sm text-white">
                   {((current.compliance_rate || 0) * 100).toFixed(0)}%
                 </span>
               </div>
 
-              <div className="flex items-center justify-between p-3 bg-gray-800/30 rounded-lg">
+              <div className={`${WELL} flex items-center justify-between p-3`}>
                 <div className="flex items-center gap-3">
-                  <ShieldCheckIcon className="w-5 h-5 text-violet-500" />
-                  <span className="text-gray-200">Coverage</span>
+                  <ShieldCheckIcon className="h-5 w-5 text-bronze-300" />
+                  <span className="text-sm text-gray-300">Coverage</span>
                 </div>
-                <span className="font-semibold">{((current.coverage || 0) * 100).toFixed(0)}%</span>
+                <span className="font-mono text-sm text-white">
+                  {((current.coverage || 0) * 100).toFixed(0)}%
+                </span>
               </div>
 
-              <div className="flex items-center justify-between p-3 bg-gray-800/30 rounded-lg">
+              <div className={`${WELL} flex items-center justify-between p-3`}>
                 <div className="flex items-center gap-3">
-                  <ViewfinderCircleIcon className="w-5 h-5 text-cyan-500" />
-                  <span className="text-gray-200">Projected Score (30d)</span>
+                  <ViewfinderCircleIcon className="h-5 w-5 text-brass-300" />
+                  <span className="text-sm text-gray-300">Projected Score (30d)</span>
                 </div>
-                <span className="font-semibold text-cyan-400">
+                <span className="font-mono text-sm text-brass-300">
                   {trends.projected_score_30d?.toFixed(0) || "N/A"}
                 </span>
               </div>
 
               {trends.time_to_target && (
-                <div className="flex items-center justify-between p-3 bg-green-900/30 rounded-lg">
+                <div className="flex items-center justify-between rounded-onyx border border-green-500/25 bg-green-500/[0.04] p-3">
                   <div className="flex items-center gap-3">
-                    <CalendarIcon className="w-5 h-5 text-green-500" />
-                    <span className="text-gray-200">Days to Target Score (90)</span>
+                    <CalendarIcon className="h-5 w-5 text-green-400" />
+                    <span className="text-sm text-gray-300">Days to Target Score (90)</span>
                   </div>
-                  <span className="font-semibold text-green-400">
+                  <span className="font-mono text-sm text-green-400">
                     ~{trends.time_to_target} days
                   </span>
                 </div>
               )}
             </div>
-          </Card>
+          </div>
         </div>
       </motion.div>
 
       {comparison.current_period && (
         <motion.div custom={4} variants={staggerVariants}>
-          <Card padding="lg">
-            <h3 className="font-semibold text-white mb-4">Period-over-Period Comparison</h3>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              <div className="text-center p-4 bg-gray-800/30 rounded-lg">
-                <p className="text-sm text-gray-400 mb-2">Security Score Change</p>
+          <div className={PANEL}>
+            <h3 className="mb-4 font-display text-xl text-white">Period-over-Period Comparison</h3>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              <div className={`${WELL} p-4 text-center`}>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                  Security Score Change
+                </p>
                 <p
-                  className={`text-3xl font-bold ${
-                    comparison.changes?.security_score >= 0 ? "text-green-400" : "text-red-400"
+                  className={`mt-2 font-display text-3xl leading-none ${
+                    comparison.changes?.security_score >= 0 ? "text-green-400" : "text-red-300"
                   }`}
                 >
                   {comparison.changes?.security_score >= 0 ? "+" : ""}
                   {comparison.changes?.security_score?.toFixed(1) || 0}
                 </p>
-                <p className="text-xs text-gray-400 mt-1">vs previous 30 days</p>
+                <p className="mt-1 text-xs text-gray-500">vs previous 30 days</p>
               </div>
 
-              <div className="text-center p-4 bg-gray-800/30 rounded-lg">
-                <p className="text-sm text-gray-400 mb-2">Finding Change</p>
+              <div className={`${WELL} p-4 text-center`}>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                  Finding Change
+                </p>
                 <p
-                  className={`text-3xl font-bold ${
-                    comparison.changes?.findings_pct <= 0 ? "text-green-400" : "text-red-400"
+                  className={`mt-2 font-display text-3xl leading-none ${
+                    comparison.changes?.findings_pct <= 0 ? "text-green-400" : "text-red-300"
                   }`}
                 >
                   {comparison.changes?.findings_pct > 0 ? "+" : ""}
                   {comparison.changes?.findings_pct?.toFixed(1) || 0}%
                 </p>
-                <p className="text-xs text-gray-400 mt-1">vulnerability count</p>
+                <p className="mt-1 text-xs text-gray-500">vulnerability count</p>
               </div>
 
-              <div className="text-center p-4 bg-gray-800/30 rounded-lg">
-                <p className="text-sm text-gray-400 mb-2">Trend Direction</p>
-                <div className="flex items-center justify-center gap-2">
+              <div className={`${WELL} p-4 text-center`}>
+                <p className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                  Trend Direction
+                </p>
+                <div className="mt-3 flex items-center justify-center gap-2">
                   <TrendIndicator direction={comparison.changes?.direction || "stable"} />
-                  <span className="text-lg font-medium capitalize">
+                  <span className="text-sm font-medium capitalize text-gray-200">
                     {comparison.changes?.direction || "Stable"}
                   </span>
                 </div>
@@ -550,19 +555,21 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
 
             {/* Insights */}
             {comparison.insights && comparison.insights.length > 0 && (
-              <div className="mt-4 pt-4 border-t border-gray-700/50">
-                <h4 className="text-sm font-medium text-gray-200 mb-2">Key Insights</h4>
-                <ul className="space-y-1">
+              <div className="mt-4 border-t border-gray-800/80 pt-4">
+                <h4 className="mb-2 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                  Key Insights
+                </h4>
+                <ul className="space-y-1.5">
                   {comparison.insights.map((insight, index) => (
-                    <li key={index} className="text-sm text-gray-300 flex items-start gap-2">
-                      <ChartBarSquareIcon className="w-4 h-4 text-cyan-500 mt-0.5 flex-shrink-0" />
+                    <li key={index} className="flex items-start gap-2 text-sm text-gray-300">
+                      <ChartBarSquareIcon className="mt-0.5 h-4 w-4 shrink-0 text-brass-300" />
                       {insight}
                     </li>
                   ))}
                 </ul>
               </div>
             )}
-          </Card>
+          </div>
         </motion.div>
       )}
 
@@ -573,13 +580,16 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
           animate={{ opacity: 1, y: 0 }}
           custom={5}
           variants={staggerVariants}
-          className="bg-cyan-900/30 border border-cyan-700/50 rounded-lg p-4"
+          className="rounded-panel border border-brass-500/25 bg-brass-500/[0.04] p-5"
         >
-          <h4 className="font-medium text-cyan-300 mb-2">Notable Changes</h4>
-          <ul className="space-y-1">
+          <h4 className="mb-3 flex items-center gap-2 font-display text-lg text-brass-200">
+            <ChartBarIcon className="h-5 w-5 text-brass-300" />
+            Notable Changes
+          </h4>
+          <ul className="space-y-1.5">
             {data.notable_changes.map((change, index) => (
-              <li key={index} className="text-sm text-cyan-300 flex items-center gap-2">
-                <ChartBarIcon className="w-4 h-4" />
+              <li key={index} className="flex items-start gap-2 text-sm text-gray-300">
+                <ChartBarIcon className="mt-0.5 h-4 w-4 shrink-0 text-brass-300" />
                 {change}
               </li>
             ))}

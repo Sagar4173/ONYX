@@ -2,6 +2,9 @@ import { motion } from "framer-motion";
 import { Button, Modal } from "../ui/StyleComponents";
 import { policyTypes, retentionActions } from "./retentionHelpers";
 
+const inputClass =
+  "w-full rounded-onyx border border-gray-800/80 bg-[#0b0c0d] px-4 py-3 text-sm text-white transition-colors placeholder:text-gray-600 focus:border-brass-500/50 focus:outline-none focus:ring-1 focus:ring-brass-500/40";
+
 const RetentionFormModal = ({
   isOpen,
   onClose,
@@ -21,7 +24,7 @@ const RetentionFormModal = ({
         <Button variant="ghost" onClick={onClose}>
           Cancel
         </Button>
-        <Button type="submit" form="retention-form" gradient isLoading={isPending}>
+        <Button type="submit" form="retention-form" variant="primary" isLoading={isPending}>
           {editingPolicy ? "Update" : "Create"} Policy
         </Button>
       </>
@@ -33,11 +36,13 @@ const RetentionFormModal = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2 }}
       >
-        <label className="block text-sm font-medium text-gray-300 mb-2">Policy Type *</label>
+        <label className="mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Policy Type *
+        </label>
         <select
           value={formData.policy_type}
           onChange={(e) => setFormData({ ...formData, policy_type: e.target.value })}
-          className="w-full px-4 py-3 bg-gray-800 border border-gray-700/50 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+          className={inputClass}
           required
         >
           {policyTypes.map((type) => (
@@ -53,7 +58,7 @@ const RetentionFormModal = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, delay: 0.05 }}
       >
-        <label className="block text-sm font-medium text-gray-300 mb-2">
+        <label className="mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
           Retention Period (Days) *
         </label>
         <input
@@ -62,10 +67,10 @@ const RetentionFormModal = ({
           onChange={(e) => setFormData({ ...formData, retention_days: parseInt(e.target.value) })}
           min="1"
           max="3650"
-          className="w-full px-4 py-3 bg-gray-800/30 border border-gray-700/50 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 transition-all"
+          className={inputClass}
           required
         />
-        <p className="mt-2 text-sm text-gray-400">
+        <p className="mt-2 text-xs text-gray-500">
           Common periods: 30 days, 90 days, 1 year (365), 7 years (2555)
         </p>
       </motion.div>
@@ -75,7 +80,9 @@ const RetentionFormModal = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, delay: 0.1 }}
       >
-        <label className="block text-sm font-medium text-gray-300 mb-2">Retention Action *</label>
+        <label className="mb-3 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Retention Action *
+        </label>
         <motion.div
           initial="hidden"
           animate="visible"
@@ -84,28 +91,31 @@ const RetentionFormModal = ({
           }}
           className="grid grid-cols-2 gap-3"
         >
-          {retentionActions.map((action) => (
-            <motion.div
-              key={action.value}
-              variants={{
-                hidden: { opacity: 0, scale: 0.95 },
-                visible: { opacity: 1, scale: 1 },
-              }}
-            >
-              <button
-                type="button"
-                onClick={() => setFormData({ ...formData, action: action.value })}
-                className={`w-full p-4 border rounded-xl text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
-                  formData.action === action.value
-                    ? "bg-cyan-500/20 border-cyan-500/50"
-                    : "bg-gray-800/30 border-gray-700/50 hover:bg-gray-700/50"
-                }`}
+          {retentionActions.map((action) => {
+            const selected = formData.action === action.value;
+            return (
+              <motion.div
+                key={action.value}
+                variants={{
+                  hidden: { opacity: 0, scale: 0.95 },
+                  visible: { opacity: 1, scale: 1 },
+                }}
               >
-                <p className={`font-medium ${action.color}`}>{action.label}</p>
-                <p className="text-xs text-gray-400 mt-1">{action.description}</p>
-              </button>
-            </motion.div>
-          ))}
+                <button
+                  type="button"
+                  onClick={() => setFormData({ ...formData, action: action.value })}
+                  className={`w-full rounded-onyx border p-4 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] ${
+                    selected
+                      ? "border-brass-500/50 bg-brass-500/[0.08]"
+                      : "border-gray-800/80 bg-[#0b0c0d] hover:border-gray-700"
+                  }`}
+                >
+                  <p className={`text-sm font-medium ${action.color}`}>{action.label}</p>
+                  <p className="mt-1 text-xs text-gray-500">{action.description}</p>
+                </button>
+              </motion.div>
+            );
+          })}
         </motion.div>
       </motion.div>
 
@@ -114,7 +124,7 @@ const RetentionFormModal = ({
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, delay: 0.15 }}
       >
-        <label className="block text-sm font-medium text-gray-300 mb-2">
+        <label className="mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
           Compliance Requirement (Optional)
         </label>
         <input
@@ -122,7 +132,7 @@ const RetentionFormModal = ({
           value={formData.compliance_requirement}
           onChange={(e) => setFormData({ ...formData, compliance_requirement: e.target.value })}
           placeholder="e.g., SOX, HIPAA, GDPR"
-          className="w-full px-4 py-3 bg-gray-800/30 border border-gray-700/50 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-cyan-500/50 transition-all"
+          className={inputClass}
         />
       </motion.div>
 
@@ -130,20 +140,20 @@ const RetentionFormModal = ({
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.2, delay: 0.2 }}
-        className="flex items-center justify-between p-4 bg-gray-800/30 border border-gray-700/50 rounded-xl"
+        className="flex items-center justify-between rounded-onyx border border-gray-800/80 bg-[#0b0c0d] p-4"
       >
         <div>
-          <p className="font-medium text-white">Enable Policy</p>
-          <p className="text-sm text-gray-400">Activate this retention policy immediately</p>
+          <p className="text-sm font-medium text-white">Enable Policy</p>
+          <p className="text-xs text-gray-500">Activate this retention policy immediately</p>
         </div>
-        <label className="relative inline-flex items-center cursor-pointer">
+        <label className="relative inline-flex cursor-pointer items-center">
           <input
             type="checkbox"
             checked={formData.enabled}
             onChange={(e) => setFormData({ ...formData, enabled: e.target.checked })}
-            className="sr-only peer"
+            className="peer sr-only"
           />
-          <div className="w-11 h-6 bg-gray-600 peer-focus:outline-none peer-focus:ring-4 peer-focus:ring-cyan-800 rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-cyan-500" />
+          <div className="peer h-6 w-11 rounded-full bg-gray-700 after:absolute after:left-[2px] after:top-[2px] after:h-5 after:w-5 after:rounded-full after:border after:border-gray-500 after:bg-white after:transition-all after:content-[''] peer-checked:bg-brass-500 peer-checked:after:translate-x-full peer-checked:after:border-white peer-focus:outline-none peer-focus:ring-2 peer-focus:ring-brass-500/40" />
         </label>
       </motion.div>
     </form>

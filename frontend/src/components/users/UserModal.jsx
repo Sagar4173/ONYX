@@ -19,6 +19,10 @@ const listAnim = {
 };
 const listItem = { hidden: { opacity: 0, x: -5 }, show: { opacity: 1, x: 0 } };
 
+const listRow =
+  "rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4 transition-colors hover:border-gray-700";
+const statWell = "rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4";
+
 const UserModal = ({ user, isOpen, onClose }) => {
   const [activeTab, setActiveTab] = useState("profile");
   const [userSessions, setUserSessions] = useState([]);
@@ -47,62 +51,66 @@ const UserModal = ({ user, isOpen, onClose }) => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4"
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            initial={{ opacity: 0, scale: 0.97, y: 10 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
+            exit={{ opacity: 0, scale: 0.97, y: 10 }}
             transition={{ duration: 0.2 }}
-            className="bg-gray-900/90 backdrop-blur-xl border border-gray-700/50 rounded-2xl w-full max-w-4xl max-h-[90vh] overflow-hidden shadow-2xl"
+            className="max-h-[90vh] w-full max-w-4xl overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011] shadow-raised"
           >
-            <div className="p-6 border-b border-gray-700/50">
+            <div className="border-b border-gray-800/80 p-6">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-4">
-                  <div className="w-12 h-12 bg-gradient-to-br from-cyan-500 to-violet-600 rounded-xl flex items-center justify-center">
-                    <UserCircleIcon className="w-6 h-6 text-white" />
+                  <div className="flex h-12 w-12 items-center justify-center rounded-onyx border border-brass-500/25 bg-brass-500/[0.07]">
+                    <UserCircleIcon className="h-6 w-6 text-brass-300" />
                   </div>
                   <div>
-                    <h2 className="text-xl font-bold text-white">{user.full_name}</h2>
-                    <p className="text-gray-400">@{user.username}</p>
+                    <h2 className="text-xl font-semibold text-white">{user.full_name}</h2>
+                    <p className="text-sm text-gray-500">@{user.username}</p>
                   </div>
                 </div>
                 <button
                   onClick={onClose}
-                  className="p-2 hover:bg-gray-800 rounded-lg transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                  aria-label="Close user details"
+                  className="rounded-onyx p-2 text-gray-500 transition-colors hover:bg-[#0b0c0d] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
                 >
-                  <XCircleIcon className="w-6 h-6 text-gray-400 hover:text-white transition-colors" />
+                  <XCircleIcon className="h-6 w-6" />
                 </button>
               </div>
 
-              <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-1 mt-6">
+              <div className="mt-6 rounded-onyx border border-gray-800/80 bg-[#0b0c0d] p-1">
                 <nav className="flex space-x-1">
-                  {MODAL_TABS.map((tab) => (
-                    <button
-                      key={tab}
-                      onClick={() => setActiveTab(tab)}
-                      className={`relative flex-1 py-2 rounded-lg text-sm font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
-                        activeTab === tab ? "text-white" : "text-gray-400 hover:text-gray-300"
-                      }`}
-                    >
-                      {activeTab === tab && (
-                        <motion.div
-                          layoutId="modal-tab"
-                          className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-500 rounded-lg"
-                          initial={false}
-                          transition={{ type: "spring", stiffness: 500, damping: 30 }}
-                        />
-                      )}
-                      <span className="relative z-10">
-                        {tab.charAt(0).toUpperCase() + tab.slice(1)}
-                      </span>
-                    </button>
-                  ))}
+                  {MODAL_TABS.map((tab) => {
+                    const active = activeTab === tab;
+                    return (
+                      <button
+                        key={tab}
+                        onClick={() => setActiveTab(tab)}
+                        className={`relative flex-1 rounded-onyx py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] ${
+                          active ? "text-brass-100" : "text-gray-400 hover:text-gray-200"
+                        }`}
+                      >
+                        {active && (
+                          <motion.div
+                            layoutId="modal-tab"
+                            className="absolute inset-0 rounded-onyx border border-brass-500/30 bg-brass-500/[0.08]"
+                            initial={false}
+                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
+                          />
+                        )}
+                        <span className="relative z-10">
+                          {tab.charAt(0).toUpperCase() + tab.slice(1)}
+                        </span>
+                      </button>
+                    );
+                  })}
                 </nav>
               </div>
             </div>
 
-            <div className="p-6 overflow-y-auto max-h-[60vh]">
+            <div className="max-h-[60vh] overflow-y-auto p-6">
               <motion.div
                 key={activeTab}
                 variants={tabAnim}
@@ -113,36 +121,38 @@ const UserModal = ({ user, isOpen, onClose }) => {
                 {activeTab === "profile" && (
                   <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
-                      <div className="bg-gray-800/30 rounded-xl p-4 border border-gray-700/30">
-                        <label className="text-gray-400 text-sm flex items-center gap-2">
-                          <EyeIcon className="w-3.5 h-3.5" /> Email
+                      <div className={statWell}>
+                        <label className="mb-1 flex items-center gap-2 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                          <EyeIcon className="h-3.5 w-3.5" /> Email
                         </label>
-                        <p className="text-white mt-1">{user.email}</p>
+                        <p className="text-white">{user.email}</p>
                       </div>
-                      <div className="bg-gray-800/30 rounded-xl p-4 border border-gray-700/30">
-                        <label className="text-gray-400 text-sm">Role</label>
-                        <div className="mt-1">
-                          <span
-                            className={`inline-block px-2 py-1 rounded-lg text-xs font-medium border ${getRoleColor(user.role)}`}
-                          >
-                            {user.role.replace("_", " ").toUpperCase()}
-                          </span>
-                        </div>
+                      <div className={statWell}>
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                          Role
+                        </label>
+                        <span
+                          className={`inline-block rounded-onyx border px-2 py-1 font-mono text-[10px] uppercase tracking-eyebrow ${getRoleColor(user.role)}`}
+                        >
+                          {user.role.replace("_", " ")}
+                        </span>
                       </div>
-                      <div className="bg-gray-800/30 rounded-xl p-4 border border-gray-700/30">
-                        <label className="text-gray-400 text-sm">Status</label>
-                        <div className="mt-1">
-                          <span
-                            className={`inline-flex items-center space-x-1 px-2 py-1 rounded-lg text-xs font-medium border ${getStatusColor(user.status)}`}
-                          >
-                            {getStatusIcon(user.status)}
-                            <span>{user.status.replace("_", " ").toUpperCase()}</span>
-                          </span>
-                        </div>
+                      <div className={statWell}>
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                          Status
+                        </label>
+                        <span
+                          className={`inline-flex items-center space-x-1 rounded-onyx border px-2 py-1 font-mono text-[10px] uppercase tracking-eyebrow ${getStatusColor(user.status)}`}
+                        >
+                          {getStatusIcon(user.status)}
+                          <span>{user.status.replace("_", " ")}</span>
+                        </span>
                       </div>
-                      <div className="bg-gray-800/30 rounded-xl p-4 border border-gray-700/30">
-                        <label className="text-gray-400 text-sm">Organization</label>
-                        <p className="text-white mt-1">{user.organization || "Not specified"}</p>
+                      <div className={statWell}>
+                        <label className="mb-1 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                          Organization
+                        </label>
+                        <p className="text-white">{user.organization || "Not specified"}</p>
                       </div>
                     </div>
                   </div>
@@ -156,22 +166,18 @@ const UserModal = ({ user, isOpen, onClose }) => {
                     animate="show"
                   >
                     {userSessions.map((session) => (
-                      <motion.div
-                        key={session.session_id}
-                        variants={listItem}
-                        className="p-4 bg-gray-800/40 backdrop-blur-sm rounded-xl border border-gray-700/50"
-                      >
+                      <motion.div key={session.session_id} variants={listItem} className={listRow}>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-3">
-                            <ComputerDesktopIcon className="w-5 h-5 text-cyan-400" />
+                            <ComputerDesktopIcon className="h-5 w-5 text-brass-300" />
                             <div>
-                              <p className="text-white text-sm">{session.ip_address}</p>
-                              <p className="text-gray-400 text-xs truncate max-w-xs">
+                              <p className="text-sm text-white">{session.ip_address}</p>
+                              <p className="max-w-xs truncate text-xs text-gray-500">
                                 {session.user_agent}
                               </p>
                             </div>
                           </div>
-                          <button className="text-red-400 hover:text-red-300 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900">
+                          <button className="text-sm font-medium text-red-300 transition-colors hover:text-red-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]">
                             Revoke
                           </button>
                         </div>
@@ -188,20 +194,16 @@ const UserModal = ({ user, isOpen, onClose }) => {
                     animate="show"
                   >
                     {userTokens.map((token) => (
-                      <motion.div
-                        key={token.token_id}
-                        variants={listItem}
-                        className="p-4 bg-gray-800/40 backdrop-blur-sm rounded-xl border border-gray-700/50"
-                      >
+                      <motion.div key={token.token_id} variants={listItem} className={listRow}>
                         <div className="flex items-center justify-between">
                           <div className="flex items-center space-x-3">
-                            <KeyIcon className="w-5 h-5 text-cyan-400" />
+                            <KeyIcon className="h-5 w-5 text-brass-300" />
                             <div>
-                              <p className="text-white text-sm">{token.name}</p>
-                              <p className="text-gray-400 text-xs font-mono">{token.prefix}...</p>
+                              <p className="text-sm text-white">{token.name}</p>
+                              <p className="font-mono text-xs text-gray-500">{token.prefix}...</p>
                             </div>
                           </div>
-                          <button className="text-red-400 hover:text-red-300 text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900">
+                          <button className="text-sm font-medium text-red-300 transition-colors hover:text-red-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]">
                             Revoke
                           </button>
                         </div>
@@ -218,14 +220,10 @@ const UserModal = ({ user, isOpen, onClose }) => {
                     animate="show"
                   >
                     {userActivity.map((activity) => (
-                      <motion.div
-                        key={activity.id}
-                        variants={listItem}
-                        className="p-4 bg-gray-800/40 backdrop-blur-sm rounded-xl border border-gray-700/50"
-                      >
+                      <motion.div key={activity.id} variants={listItem} className={listRow}>
                         <div className="flex items-center space-x-3">
                           <span
-                            className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                            className={`h-2 w-2 flex-shrink-0 rounded-full ${
                               activity.type === "login"
                                 ? "bg-green-400"
                                 : activity.type === "logout"
@@ -234,10 +232,10 @@ const UserModal = ({ user, isOpen, onClose }) => {
                             }`}
                           />
                           <div>
-                            <p className="text-white text-sm">
+                            <p className="text-sm text-white">
                               {activity.type} from {activity.ip_address}
                             </p>
-                            <p className="text-gray-400 text-xs">
+                            <p className="text-xs text-gray-500">
                               {new Date(activity.timestamp).toLocaleString()}
                             </p>
                           </div>

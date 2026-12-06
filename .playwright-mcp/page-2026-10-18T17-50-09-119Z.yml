@@ -1,0 +1,60 @@
+- generic [active] [ref=f13e1]:
+  - link "Skip to main content" [ref=f13e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f13e4]:
+    - link "Skip to content" [ref=f13e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - complementary [ref=f13e6]:
+      - generic [ref=f13e8]:
+        - generic [ref=f13e21]:
+          - heading "ONYX" [level=1] [ref=f13e22]
+          - paragraph [ref=f13e23]: Security Intelligence
+        - navigation [ref=f13e24]:
+          - link "Dashboard" [ref=f13e26] [cursor=pointer]:
+            - /url: /dashboard
+          - link "Projects" [ref=f13e33] [cursor=pointer]:
+            - /url: /projects
+          - link "Reports" [ref=f13e40] [cursor=pointer]:
+            - /url: /reports
+          - link "Analytics" [ref=f13e47] [cursor=pointer]:
+            - /url: /analytics
+          - link "Compliance" [ref=f13e54] [cursor=pointer]:
+            - /url: /compliance
+          - link "Scheduled Scans" [ref=f13e61] [cursor=pointer]:
+            - /url: /scheduled-scans
+          - link "Secret History" [ref=f13e68] [cursor=pointer]:
+            - /url: /secret-history
+          - link "Settings" [ref=f13e75] [cursor=pointer]:
+            - /url: /settings
+        - button "Collapse sidebar" [expanded] [ref=f13e83] [cursor=pointer]:
+          - generic [ref=f13e86]: Collapse
+    - generic [ref=f13e87]:
+      - banner [ref=f13e88]:
+        - generic [ref=f13e91]:
+          - button "Open search" [ref=f13e93] [cursor=pointer]:
+            - generic [ref=f13e96]: Search anything...
+            - generic [ref=f13e97]: K
+          - button "Notifications" [ref=f13e102] [cursor=pointer]
+          - button "Open user menu" [ref=f13e106] [cursor=pointer]:
+            - generic [ref=f13e107]: QL
+            - generic [ref=f13e108]:
+              - paragraph [ref=f13e109]: QA Live
+              - paragraph [ref=f13e110]: viewer
+      - main [ref=f13e113]
+      - contentinfo [ref=f13e125]:
+        - generic [ref=f13e128]:
+          - generic [ref=f13e129]:
+            - generic [ref=f13e130]: ONYX
+            - generic [ref=f13e138]: © 2026 All rights reserved
+          - generic [ref=f13e139]:
+            - link "Documentation" [ref=f13e140] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f13e144] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f13e148] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f13e152] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f13e157]:
+            - generic [ref=f13e158]: Version
+            - generic [ref=f13e159]: 1.0.0

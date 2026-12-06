@@ -1,7 +1,7 @@
 /**
- * Enhanced Login Form Component
- * Modern UI with animations and glassmorphism
- * Supports Two-Factor Authentication flow
+ * Login Form Component
+ * Obsidian & Brass: flat stone surfaces, bone type, one brass accent.
+ * Supports Two-Factor Authentication flow.
  */
 import { useState, useEffect, useRef, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -251,24 +251,26 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      className="p-8 md:p-10"
+      className="p-6 sm:p-8"
     >
       <div className="mb-8 text-center">
-        <div className="mx-auto w-16 h-16 bg-gradient-to-br from-violet-500/20 to-cyan-500/20 rounded-2xl flex items-center justify-center mb-4">
-          <DevicePhoneMobileIcon className="w-8 h-8 text-violet-400" />
-        </div>
-        <h2 className="text-2xl font-bold text-white mb-2">Two-Factor Authentication</h2>
-        <p className="text-gray-400 text-sm">
-          Enter the 6-digit code from your authenticator app for{" "}
-          <span className="text-cyan-400">{twoFAEmail}</span>
+        <span className="mx-auto mb-4 flex h-11 w-11 items-center justify-center rounded-onyx border border-brass-500/25 bg-brass-500/10">
+          <DevicePhoneMobileIcon className="h-5 w-5 text-brass-300" />
+        </span>
+        <h2 className="font-display text-3xl leading-none tracking-tight text-white">
+          Verify it's you
+        </h2>
+        <p className="mt-3 text-xs leading-relaxed text-gray-500">
+          Enter the six-digit code from your authenticator app for{" "}
+          <span className="text-brass-300">{twoFAEmail}</span>
         </p>
       </div>
 
       <form onSubmit={handle2FASubmit} className="space-y-6">
         <div className="group">
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-300 mb-2">
-            <ShieldCheckIcon className="w-4 h-4 text-violet-400" />
-            Authentication Code
+          <label className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <ShieldCheckIcon className="h-3.5 w-3.5 text-brass-400" />
+            Authentication code
           </label>
           <Input
             type="text"
@@ -296,27 +298,27 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
         <Button
           type="submit"
           disabled={isLoading || formData.two_factor_code.length < 6}
-          gradient
-          leftIcon={<ShieldCheckIcon className="w-5 h-5" />}
+          size="lg"
+          leftIcon={<ShieldCheckIcon className="w-4 h-4" />}
           isLoading={isLoading}
           className="w-full"
         >
-          Verify & Sign In
+          Verify and sign in
         </Button>
 
         <Button type="button" variant="ghost" onClick={handleBack} className="w-full">
-          ← Back to login
+          ← Back to sign in
         </Button>
       </form>
 
-      <div className="mt-6 p-4 bg-violet-500/10 border border-violet-500/20 rounded-xl">
+      <div className="mt-6 rounded-panel border border-brass-500/20 bg-brass-500/[0.06] p-4">
         <div className="flex items-start gap-3">
-          <ShieldCheckSolid className="w-5 h-5 text-violet-400 flex-shrink-0 mt-0.5" />
-          <div className="text-sm text-gray-300">
-            <p className="font-medium text-violet-300 mb-1">Your account is protected</p>
-            <p className="text-gray-400 text-xs">
-              Two-factor authentication adds an extra layer of security to your account by requiring
-              a code from your authenticator app.
+          <ShieldCheckSolid className="mt-0.5 h-4 w-4 flex-shrink-0 text-brass-400" />
+          <div className="text-xs leading-relaxed text-gray-400">
+            <p className="mb-1 font-medium text-brass-200">Your account is protected</p>
+            <p>
+              Two-factor authentication requires a code from your authenticator app in addition to
+              your password.
             </p>
           </div>
         </div>
@@ -331,11 +333,16 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, y: -10 }}
-      className="p-8 md:p-10"
+      className="p-6 sm:p-8"
     >
-      <div className="mb-8">
-        <h2 className="text-3xl font-bold text-white mb-2">Sign In</h2>
-        <p className="text-gray-400">Access your ONYX security dashboard</p>
+      <div className="mb-7">
+        <p className="eyebrow mb-4 text-brass-400/80">Sign in</p>
+        <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white">
+          Return to your workspace
+        </h2>
+        <p className="mt-3 text-xs leading-relaxed text-gray-500">
+          Continue reviewing findings, evidence, and posture.
+        </p>
       </div>
 
       <motion.form
@@ -355,9 +362,9 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
           }}
           className="group"
         >
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-300 mb-2">
-            <EnvelopeIcon className="w-4 h-4 text-cyan-400" />
-            Email or Username
+          <label className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <EnvelopeIcon className="h-3.5 w-3.5 text-brass-400" />
+            Email or username
           </label>
           <Input
             type="text"
@@ -383,8 +390,8 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
           }}
           className="group"
         >
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-300 mb-2">
-            <LockClosedIcon className="w-4 h-4 text-violet-400" />
+          <label className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <LockClosedIcon className="h-3.5 w-3.5 text-brass-400" />
             Password
           </label>
           <div className="relative">
@@ -431,7 +438,7 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
                   remember_me: e.target.checked,
                 }))
               }
-              className="w-4 h-4 rounded border-gray-600 bg-gray-700 text-cyan-500 focus:ring-cyan-500/50 focus:ring-offset-0 transition-all cursor-pointer"
+              className="h-4 w-4 cursor-pointer rounded border-gray-600 bg-gray-800 text-brass-500 transition-colors focus:ring-brass-500/40 focus:ring-offset-0"
             />
             <span className="ml-2 text-sm text-gray-300 group-hover:text-white transition-colors">
               Remember me
@@ -441,7 +448,7 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
           <button
             type="button"
             onClick={onSwitchToForgotPassword}
-            className="text-sm text-cyan-400 hover:text-cyan-300 transition-colors font-medium hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 rounded"
+            className="rounded-sm text-xs font-medium text-brass-300 transition-colors hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
           >
             Forgot password?
           </button>
@@ -456,12 +463,12 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
           <Button
             type="submit"
             disabled={isLoading}
-            gradient
-            rightIcon={isLoading ? undefined : <ArrowRightIcon className="w-5 h-5" />}
+            size="lg"
+            rightIcon={isLoading ? undefined : <ArrowRightIcon className="w-4 h-4" />}
             isLoading={isLoading}
             className="w-full"
           >
-            Sign In
+            Sign in
           </Button>
         </motion.div>
       </motion.form>
@@ -473,21 +480,23 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
             visible: { opacity: 1, y: 0 },
           }}
         >
-          <div className="flex items-center gap-3 my-6">
-            <div className="flex-1 h-px bg-gray-700/50" />
-            <span className="text-xs text-gray-500 uppercase tracking-wider">or</span>
-            <div className="flex-1 h-px bg-gray-700/50" />
+          <div className="my-6 flex items-center gap-3">
+            <div className="h-px flex-1 bg-gray-800" />
+            <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-gray-600">
+              or
+            </span>
+            <div className="h-px flex-1 bg-gray-800" />
           </div>
 
           <div className="relative">
             <div
               ref={googleButtonRef}
-              className="overflow-hidden rounded-xl"
+              className="overflow-hidden rounded-onyx"
               aria-label="Sign in with Google"
             />
             {isGoogleLoading && (
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-900/70 rounded-xl">
-                <div className="w-5 h-5 border-2 border-cyan-400 border-t-transparent rounded-full animate-spin" />
+              <div className="absolute inset-0 flex items-center justify-center rounded-onyx bg-gray-900/70">
+                <div className="loading-spinner" />
               </div>
             )}
             {!googleReady && (
@@ -499,7 +508,7 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
                   }
                 }}
                 disabled={!window.google?.accounts}
-                className="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-gray-800 hover:bg-gray-700 border border-gray-700/50 text-white text-sm font-medium transition-all"
+                className="flex w-full items-center justify-center gap-3 rounded-onyx border border-gray-700 bg-transparent px-4 py-2.5 text-[13px] font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
               >
                 <GoogleLogo />
                 Continue with Google
@@ -514,13 +523,13 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="mt-8 text-center"
+        className="mt-7 text-center"
       >
-        <span className="text-gray-400">Don't have an account? </span>
+        <span className="text-xs text-gray-500">Don't have an account? </span>
         <button
           type="button"
           onClick={onSwitchToRegister}
-          className="font-semibold text-transparent bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text hover:from-cyan-300 hover:to-violet-300 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 rounded"
+          className="rounded-sm text-xs font-medium text-brass-300 transition-colors hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
         >
           Create account
         </button>
@@ -531,19 +540,19 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="mt-8 pt-6 border-t border-gray-700/50"
+        className="mt-7 border-t border-gray-800/80 pt-5"
       >
-        <div className="flex items-center justify-center gap-6 text-gray-500 text-xs">
-          <div className="flex items-center gap-1">
-            <ShieldCheckIcon className="w-4 h-4 text-cyan-400" />
+        <div className="flex items-center justify-center gap-6 font-mono text-[9px] uppercase tracking-[0.12em] text-gray-600">
+          <div className="flex items-center gap-1.5">
+            <ShieldCheckIcon className="h-3.5 w-3.5 text-brass-500" />
             <span>Secure</span>
           </div>
-          <div className="flex items-center gap-1">
-            <LockClosedIcon className="w-4 h-4 text-violet-400" />
+          <div className="flex items-center gap-1.5">
+            <LockClosedIcon className="h-3.5 w-3.5 text-brass-500" />
             <span>Encrypted</span>
           </div>
-          <div className="flex items-center gap-1">
-            <CheckCircleIcon className="w-4 h-4 text-cyan-300" />
+          <div className="flex items-center gap-1.5">
+            <CheckCircleIcon className="h-3.5 w-3.5 text-brass-500" />
             <span>Verified</span>
           </div>
         </div>

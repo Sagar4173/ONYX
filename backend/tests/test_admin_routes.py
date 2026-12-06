@@ -30,8 +30,9 @@ class TestAdminDashboard:
             assert True
 
     def test_ensure_tz_aware_naive(self):
-        from routes.admin.dashboard import ensure_tz_aware
         from datetime import datetime, timezone
+
+        from routes.admin.dashboard import ensure_tz_aware
 
         naive = datetime(2026, 1, 1, 12, 0, 0)
         aware = ensure_tz_aware(naive)
@@ -39,8 +40,9 @@ class TestAdminDashboard:
         assert aware.tzinfo == timezone.utc
 
     def test_ensure_tz_aware_already_aware(self):
-        from routes.admin.dashboard import ensure_tz_aware
         from datetime import datetime, timezone
+
+        from routes.admin.dashboard import ensure_tz_aware
 
         aware = datetime(2026, 1, 1, 12, 0, 0, tzinfo=timezone.utc)
         result = ensure_tz_aware(aware)
@@ -95,8 +97,8 @@ class TestAdminUsers:
 
     @pytest.mark.asyncio
     async def test_update_user_role(self):
-        from models.user import User, UserRole
-        from datetime import datetime, timezone
+
+        from models.user import UserRole
 
         mock_user = MagicMock()
         mock_user.configure_mock(id="user-1")
@@ -111,7 +113,7 @@ class TestAdminUsers:
 
     @pytest.mark.asyncio
     async def test_update_user_status(self):
-        from models.user import User, UserStatus
+        from models.user import UserStatus
 
         mock_user = MagicMock()
         mock_user.configure_mock(id="user-1")
@@ -213,7 +215,6 @@ class TestAdminActivity:
 
     @pytest.mark.asyncio
     async def test_recent_activity_aggregation(self):
-        from datetime import datetime, timezone, timedelta
 
         mock_users_find = MagicMock()
         mock_users_find.to_list = AsyncMock(return_value=[MagicMock()])

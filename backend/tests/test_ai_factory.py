@@ -11,8 +11,8 @@ def test_create_returns_unified_processor(monkeypatch):
     monkeypatch.setattr(settings, "groq_api_key", "k" * 20)
     monkeypatch.setattr(settings, "openai_api_key", None)
 
-    from services.ai.factory import create_ai_processor
     from services.ai.ai_processor import VulnerabilityAIProcessor
+    from services.ai.factory import create_ai_processor
 
     processor = create_ai_processor()
     assert isinstance(processor, VulnerabilityAIProcessor)

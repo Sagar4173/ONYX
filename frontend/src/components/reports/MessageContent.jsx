@@ -51,7 +51,7 @@ export const MessageContent = ({ text, citations = null, streaming = false, onCi
       )}
       {streaming && (
         <span
-          className="inline-block w-2 h-4 ml-0.5 bg-cyan-400 align-middle animate-pulse"
+          className="ml-0.5 inline-block h-4 w-2 animate-pulse bg-brass-400 align-middle"
           aria-hidden="true"
         />
       )}

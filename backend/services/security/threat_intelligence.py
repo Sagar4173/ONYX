@@ -11,12 +11,11 @@ import json
 import logging
 import re
 import sqlite3
+import ssl
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-
-import ssl
 
 import aiohttp
 

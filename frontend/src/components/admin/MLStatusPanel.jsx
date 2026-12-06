@@ -1,6 +1,9 @@
 import { MetricCard, EmptyState } from "../ui/StyleComponents";
 import { BeakerIcon, CpuChipIcon, ServerStackIcon } from "@heroicons/react/24/outline";
 
+const valueClass = "font-mono text-sm font-medium text-white";
+const labelClass = "font-mono text-[10px] uppercase tracking-eyebrow text-gray-500";
+
 const MLStatusPanel = ({ status }) => {
   const model = status.active_model;
 
@@ -33,24 +36,22 @@ const MLStatusPanel = ({ status }) => {
       </p>
 
       {model ? (
-        <div className="bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 gap-4 rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4 lg:grid-cols-4">
           <div>
-            <p className="text-xs text-gray-500">Model ID</p>
-            <p className="text-sm text-white font-medium break-all">{model.model_id}</p>
+            <p className={labelClass}>Model ID</p>
+            <p className={`${valueClass} break-all`}>{model.model_id}</p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Training data</p>
-            <p className="text-sm text-white font-medium">{model.training_data_size} scans</p>
+            <p className={labelClass}>Training data</p>
+            <p className={valueClass}>{model.training_data_size} scans</p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Anomaly rate</p>
-            <p className="text-sm text-white font-medium">
-              {(model.anomaly_rate * 100).toFixed(2)}%
-            </p>
+            <p className={labelClass}>Anomaly rate</p>
+            <p className={valueClass}>{(model.anomaly_rate * 100).toFixed(2)}%</p>
           </div>
           <div>
-            <p className="text-xs text-gray-500">Last trained</p>
-            <p className="text-sm text-white font-medium">
+            <p className={labelClass}>Last trained</p>
+            <p className={valueClass}>
               {model.last_trained ? new Date(model.last_trained).toLocaleString() : "—"}
             </p>
           </div>

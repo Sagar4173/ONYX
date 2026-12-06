@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { SparklesIcon, CheckCircleIcon } from "@heroicons/react/24/outline";
+import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { pricingPlans } from "../landingPageData";
 
 const PricingSection = () => {
@@ -8,83 +8,80 @@ const PricingSection = () => {
 
   return (
     <motion.section
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
+      initial={{ opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.4 }}
       id="pricing"
-      className="py-32 bg-gradient-to-b from-gray-950 via-gray-900 to-gray-950"
+      className="border-b border-gray-800/80 py-24"
     >
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="text-center mb-16">
-          <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 mb-6">
-            <SparklesIcon className="w-4 h-4 text-emerald-400" />
-            <span className="text-sm text-emerald-400">Pricing</span>
-          </div>
-          <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">
-            Simple, Transparent Pricing
+      <div className="mx-auto max-w-7xl px-6">
+        <div className="mb-12 max-w-2xl">
+          <p className="eyebrow mb-4 text-brass-400/90">Pricing</p>
+          <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
+            Priced for the work, not the seat count.
           </h2>
-          <p className="text-xl text-gray-400 max-w-2xl mx-auto">
-            Start free, scale as you grow. No hidden fees, no surprises.
+          <p className="mt-4 text-sm leading-relaxed text-gray-400">
+            Start free, then scale scans and seats when the evidence demands it.
           </p>
         </div>
 
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={{
-            visible: { transition: { staggerChildren: 0.1 } },
-          }}
-          className="grid md:grid-cols-3 gap-8 max-w-6xl mx-auto"
-        >
+        <div className="grid gap-4 md:grid-cols-3">
           {pricingPlans.map((plan) => (
-            <motion.div
+            <div
               key={plan.name}
-              variants={{
-                hidden: { opacity: 0, y: 20 },
-                visible: { opacity: 1, y: 0 },
-              }}
-              className={`relative p-8 rounded-3xl transition-all ${
+              className={`relative flex flex-col rounded-panel border p-6 ${
                 plan.popular
-                  ? "bg-gradient-to-br from-gray-800/80 to-gray-900/80 border-2 border-cyan-500/50 scale-105 shadow-2xl shadow-cyan-500/20"
-                  : "bg-gray-900/30 border border-gray-800/50 hover:border-gray-700/50"
+                  ? "border-brass-500/40 bg-brass-500/[0.04]"
+                  : "border-gray-800/80 bg-[#0e1011]"
               }`}
             >
               {plan.popular && (
-                <div className="absolute -top-4 left-1/2 -translate-x-1/2">
-                  <div className="px-4 py-1 rounded-full bg-gradient-to-r from-cyan-500 to-violet-500 text-white text-sm font-semibold">
-                    Most Popular
-                  </div>
-                </div>
+                <span className="absolute -top-2.5 left-6 rounded-full border border-brass-500/40 bg-[#0b0c0d] px-2.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-brass-300">
+                  Recommended
+                </span>
               )}
-              <div className="text-center mb-8">
-                <h3 className="text-xl font-bold text-white mb-2">{plan.name}</h3>
-                <div className="flex items-baseline justify-center gap-2 mb-2">
-                  <span className="text-4xl font-black text-white">{plan.price}</span>
-                  <span className="text-gray-500">/{plan.period}</span>
+
+              <div className="mb-7 border-b border-gray-800/80 pb-6">
+                <div className="mb-4 flex items-baseline justify-between">
+                  <h3 className="text-sm font-medium text-gray-200">{plan.name}</h3>
+                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-600">
+                    {plan.period}
+                  </span>
                 </div>
-                <p className="text-sm text-gray-400">{plan.description}</p>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-5xl leading-none tracking-tight text-white">
+                    {plan.price}
+                  </span>
+                  {plan.price !== "Custom" && (
+                    <span className="text-xs text-gray-500">/{plan.period}</span>
+                  )}
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-gray-500">{plan.description}</p>
               </div>
-              <ul className="space-y-4 mb-8">
+
+              <ul className="mb-8 flex-1 space-y-2.5">
                 {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-center gap-3">
-                    <CheckCircleIcon className="w-5 h-5 text-cyan-400 flex-shrink-0" />
-                    <span className="text-gray-300 text-sm">{feature}</span>
+                  <li key={feature} className="flex items-start gap-2.5">
+                    <CheckCircleIcon className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-brass-500" />
+                    <span className="text-xs leading-relaxed text-gray-400">{feature}</span>
                   </li>
                 ))}
               </ul>
+
               <button
                 onClick={() => navigate("/register")}
-                className={`w-full py-3 rounded-xl font-semibold transition-all ${
+                className={`w-full rounded-onyx px-4 py-2.5 text-[13px] font-medium transition-colors ${
                   plan.popular
-                    ? "bg-gradient-to-r from-cyan-500 to-violet-600 text-white hover:shadow-lg hover:shadow-cyan-500/25"
-                    : "bg-gray-800 text-gray-300 hover:bg-gray-700 border border-gray-700"
+                    ? "bg-brass-500 text-gray-950 hover:bg-brass-400"
+                    : "border border-gray-700 text-gray-300 hover:border-gray-600 hover:text-white"
                 }`}
               >
                 {plan.cta}
               </button>
-            </motion.div>
+            </div>
           ))}
-        </motion.div>
+        </div>
       </div>
     </motion.section>
   );

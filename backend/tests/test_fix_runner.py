@@ -22,9 +22,9 @@ from models.report import (
 from services.ai.fix_agent import FixAgentError, FixAgentResult, PatchProposal
 from services.ai.fix_gates import GateReport
 from services.ai.fix_runner import (
+    _MAX_CAS_ATTEMPTS,
     FixConflictError,
     FixRunResult,
-    _MAX_CAS_ATTEMPTS,
     _cas_pending_map,
     _record_fix_outcome,
     _refresh_report,

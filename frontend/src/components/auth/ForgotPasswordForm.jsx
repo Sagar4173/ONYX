@@ -25,7 +25,7 @@ export const ForgotPasswordForm = ({ onSuccess, onSwitchToLogin }) => {
 
   return (
     <motion.div
-      className="p-10"
+      className="p-6 sm:p-8"
       initial="hidden"
       animate="visible"
       variants={{
@@ -38,10 +38,15 @@ export const ForgotPasswordForm = ({ onSuccess, onSwitchToLogin }) => {
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="text-center mb-8"
+        className="mb-7"
       >
-        <h2 className="text-3xl font-bold text-white mb-2">Reset Password</h2>
-        <p className="text-sm text-gray-400">Enter your email to receive reset instructions</p>
+        <p className="eyebrow mb-3 text-brass-400/80">Account recovery</p>
+        <h2 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+          Reset your password
+        </h2>
+        <p className="mt-2 text-xs leading-relaxed text-gray-500">
+          Enter the email on your account and we'll send a single-use reset link.
+        </p>
       </motion.div>
 
       <motion.form
@@ -60,9 +65,9 @@ export const ForgotPasswordForm = ({ onSuccess, onSwitchToLogin }) => {
             visible: { opacity: 1, y: 0 },
           }}
         >
-          <label className="flex items-center gap-2 text-sm font-medium text-gray-300 mb-2">
-            <EnvelopeIcon className="w-4 h-4 text-cyan-400" />
-            Email Address
+          <label className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <EnvelopeIcon className="h-3.5 w-3.5 text-brass-400" />
+            Email address
           </label>
           <Input
             type="email"
@@ -84,12 +89,12 @@ export const ForgotPasswordForm = ({ onSuccess, onSwitchToLogin }) => {
           <Button
             type="submit"
             disabled={isLoading}
-            gradient
-            rightIcon={isLoading ? undefined : <ArrowRightIcon className="w-5 h-5" />}
+            size="lg"
+            rightIcon={isLoading ? undefined : <ArrowRightIcon className="w-4 h-4" />}
             isLoading={isLoading}
             className="w-full"
           >
-            Send Reset Link
+            Send reset link
           </Button>
         </motion.div>
       </motion.form>
@@ -99,12 +104,12 @@ export const ForgotPasswordForm = ({ onSuccess, onSwitchToLogin }) => {
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="mt-8 text-center"
+        className="mt-7 text-center"
       >
         <button
           type="button"
           onClick={onSwitchToLogin}
-          className="font-semibold text-transparent bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text hover:from-cyan-300 hover:to-violet-300 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 rounded"
+          className="rounded-sm text-xs font-medium text-brass-300 transition-colors hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
         >
           ← Back to sign in
         </button>

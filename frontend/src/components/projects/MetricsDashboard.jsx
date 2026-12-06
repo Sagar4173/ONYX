@@ -18,7 +18,7 @@ const MetricsDashboard = ({
     {
       icon: ChartBarIcon,
       label: "Total Scans",
-      color: "#06b6d4",
+      color: "#d3a747",
       value:
         (scanCompleted ? (stats.total_scans || 0) + 1 : stats.total_scans) ||
         (scanCompleted ? 1 : 0),
@@ -26,19 +26,19 @@ const MetricsDashboard = ({
     {
       icon: ExclamationTriangleIcon,
       label: "Vulnerabilities",
-      color: "#ef4444",
+      color: "#d06f66",
       value: totalVulns,
     },
     {
       icon: ShieldCheckIcon,
       label: "Security Score",
-      color: "#22c55e",
+      color: "#5daf78",
       value: Math.round(liveSecurityScore ?? stats.security_score ?? 0),
     },
     {
       icon: ClockIcon,
       label: "Last Scan",
-      color: "#a78bfa",
+      color: "#ac8562",
       value: scanCompleted ? "Just now" : lastScanDate ? "View History" : "Never",
       formatter: (v) => v,
     },

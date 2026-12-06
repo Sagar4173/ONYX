@@ -1,6 +1,5 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
-import { GlassCard } from "../../layouts";
 
 const ROLE_OPTIONS = ["admin", "security_manager", "developer", "viewer"];
 const STATUS_OPTIONS = ["active", "inactive", "suspended", "pending_verification"];
@@ -12,15 +11,18 @@ const formatLabel = (value) => {
 };
 
 const pillColors = {
-  active: "border-green-500/30 bg-green-500/20 text-green-400",
-  inactive: "border-gray-500/30 bg-gray-500/20 text-gray-400",
-  suspended: "border-red-500/30 bg-red-500/20 text-red-400",
-  pending_verification: "border-yellow-500/30 bg-yellow-500/20 text-yellow-400",
-  admin: "border-red-500/30 bg-red-500/20 text-red-400",
-  security_manager: "border-orange-500/30 bg-orange-500/20 text-orange-400",
-  developer: "border-cyan-500/30 bg-cyan-500/20 text-cyan-400",
-  viewer: "border-gray-500/30 bg-gray-500/20 text-gray-400",
+  active: "border-green-500/30 bg-green-500/[0.08] text-green-300",
+  inactive: "border-gray-700 bg-gray-800/40 text-gray-300",
+  suspended: "border-red-500/30 bg-red-500/[0.08] text-red-300",
+  pending_verification: "border-orange-500/30 bg-orange-500/[0.08] text-orange-300",
+  admin: "border-red-500/30 bg-red-500/[0.08] text-red-300",
+  security_manager: "border-orange-500/30 bg-orange-500/[0.08] text-orange-300",
+  developer: "border-brass-500/30 bg-brass-500/[0.08] text-brass-200",
+  viewer: "border-gray-700 bg-gray-800/40 text-gray-300",
 };
+
+const idlePill = "border-transparent text-gray-400 hover:text-gray-200";
+const activePill = "border-brass-500/30 bg-brass-500/[0.08] text-brass-200";
 
 const UserFilters = ({
   searchQuery,
@@ -30,29 +32,27 @@ const UserFilters = ({
   selectedUsers,
   setSelectedUsers,
 }) => (
-  <GlassCard>
-    <div className="flex flex-col lg:flex-row gap-4">
+  <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-4">
+    <div className="flex flex-col gap-4 lg:flex-row">
       <div className="flex-1">
         <div className="relative">
-          <MagnifyingGlassIcon className="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" />
+          <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-gray-500" />
           <input
             type="text"
             placeholder="Search users..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            className="w-full rounded-onyx border border-gray-800/80 bg-[#0b0c0d] py-2.5 pl-10 pr-4 text-sm text-white transition-colors placeholder:text-gray-600 focus:border-brass-500/50 focus:outline-none focus:ring-1 focus:ring-brass-500/40"
           />
         </div>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-gray-500 uppercase tracking-wider">Role</span>
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">Role</span>
         <div className="flex gap-1">
           <button
             onClick={() => setFilters((prev) => ({ ...prev, role: "" }))}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all border ${
-              !filters.role
-                ? "bg-gray-700/70 text-white border-gray-600/50"
-                : "text-gray-400 hover:text-white border-transparent"
+            className={`rounded-onyx border px-2.5 py-1 text-xs font-medium transition-colors ${
+              !filters.role ? activePill : idlePill
             }`}
           >
             All
@@ -61,24 +61,22 @@ const UserFilters = ({
             <button
               key={role}
               onClick={() => setFilters((prev) => ({ ...prev, role }))}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all border ${
-                filters.role === role
-                  ? pillColors[role]
-                  : "text-gray-400 hover:text-white border-transparent"
+              className={`rounded-onyx border px-2.5 py-1 text-xs font-medium transition-colors ${
+                filters.role === role ? pillColors[role] : idlePill
               }`}
             >
               {formatLabel(role)}
             </button>
           ))}
         </div>
-        <span className="text-xs text-gray-500 uppercase tracking-wider ml-2">Status</span>
+        <span className="ml-2 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Status
+        </span>
         <div className="flex gap-1">
           <button
             onClick={() => setFilters((prev) => ({ ...prev, status: "" }))}
-            className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all border ${
-              !filters.status
-                ? "bg-gray-700/70 text-white border-gray-600/50"
-                : "text-gray-400 hover:text-white border-transparent"
+            className={`rounded-onyx border px-2.5 py-1 text-xs font-medium transition-colors ${
+              !filters.status ? activePill : idlePill
             }`}
           >
             All
@@ -87,10 +85,8 @@ const UserFilters = ({
             <button
               key={status}
               onClick={() => setFilters((prev) => ({ ...prev, status }))}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-all border ${
-                filters.status === status
-                  ? pillColors[status]
-                  : "text-gray-400 hover:text-white border-transparent"
+              className={`rounded-onyx border px-2.5 py-1 text-xs font-medium transition-colors ${
+                filters.status === status ? pillColors[status] : idlePill
               }`}
             >
               {formatLabel(status)}
@@ -108,16 +104,18 @@ const UserFilters = ({
           exit={{ opacity: 0, height: 0 }}
           className="mt-4 overflow-hidden"
         >
-          <div className="p-3 bg-cyan-500/10 border border-cyan-500/30 rounded-lg">
+          <div className="rounded-onyx border border-brass-500/30 bg-brass-500/[0.06] p-3">
             <div className="flex items-center justify-between">
-              <span className="text-cyan-400 text-sm">{selectedUsers.length} user(s) selected</span>
+              <span className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-200">
+                {selectedUsers.length} user(s) selected
+              </span>
               <div className="flex space-x-2">
-                <button className="px-3 py-1 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white text-sm font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900">
+                <button className="rounded-onyx bg-brass-400 px-3 py-1 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]">
                   Bulk Actions
                 </button>
                 <button
                   onClick={() => setSelectedUsers([])}
-                  className="px-3 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded-lg text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                  className="rounded-onyx border border-gray-800/80 bg-[#0b0c0d] px-3 py-1 text-sm text-gray-300 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
                 >
                   Clear
                 </button>
@@ -127,7 +125,7 @@ const UserFilters = ({
         </motion.div>
       )}
     </AnimatePresence>
-  </GlassCard>
+  </div>
 );
 
 export default UserFilters;

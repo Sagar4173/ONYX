@@ -14,9 +14,9 @@ const LoadingList = () => (
     {Array.from({ length: 5 }).map((_, i) => (
       <div
         key={i}
-        className="flex items-center gap-4 bg-gray-800/30 border border-gray-800/50 rounded-xl p-4"
+        className="flex items-center gap-4 rounded-panel border border-gray-800/80 bg-[#0e1011] p-4"
       >
-        <Skeleton className="!w-12 !h-12 !rounded-2xl" />
+        <Skeleton className="!h-10 !w-10 !rounded-onyx" />
         <div className="flex-1 space-y-2">
           <Skeleton variant="title" className="!w-1/3" />
           <Skeleton variant="text" className="!w-1/2" />
@@ -29,15 +29,15 @@ const LoadingList = () => (
 );
 
 const LoadingGrid = () => (
-  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+  <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
     {Array.from({ length: 6 }).map((_, i) => (
-      <div key={i} className="bg-gray-800/30 border border-gray-800/50 rounded-xl p-5">
-        <div className="flex items-center justify-between mb-4">
-          <Skeleton className="!w-16 !h-16 !rounded-full" />
-          <Skeleton className="!w-16 !h-6 !rounded-md" />
+      <div key={i} className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+        <div className="mb-4 flex items-center justify-between">
+          <Skeleton className="!h-16 !w-16 !rounded-full" />
+          <Skeleton className="!h-5 !w-16 !rounded-full" />
         </div>
-        <Skeleton variant="title" className="!w-2/3 mb-2" />
-        <Skeleton variant="text" className="!w-1/2 mb-3" />
+        <Skeleton variant="title" className="mb-2 !w-2/3" />
+        <Skeleton variant="text" className="mb-3 !w-1/2" />
         <Skeleton variant="text" className="!w-1/4" />
       </div>
     ))}
@@ -56,12 +56,12 @@ const ReportList = ({
 }) => {
   if (error) {
     return (
-      <div className="text-center py-12">
-        <div className="inline-flex p-4 rounded-2xl bg-red-500/10 border border-red-500/20 mb-4">
-          <DocumentTextIcon className="w-10 h-10 text-red-400" />
+      <div className="py-12 text-center">
+        <div className="mb-4 inline-flex rounded-onyx border border-red-500/25 bg-red-500/[0.06] p-4">
+          <DocumentTextIcon className="h-10 w-10 text-red-300" />
         </div>
-        <h3 className="text-lg font-semibold text-white mb-2">Failed to load reports</h3>
-        <p className="text-gray-400 text-sm mb-4">{error.message || "An error occurred."}</p>
+        <h3 className="mb-2 font-display text-xl text-white">Failed to load reports</h3>
+        <p className="mb-4 text-sm text-gray-500">{error.message || "An error occurred."}</p>
         <Button variant="primary" onClick={onRetry}>
           Try Again
         </Button>
@@ -85,7 +85,7 @@ const ReportList = ({
     <div>
       {viewMode === "grid" ? (
         <motion.div
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
+          className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3"
           variants={container}
           initial="hidden"
           animate="show"
@@ -95,7 +95,7 @@ const ReportList = ({
           ))}
         </motion.div>
       ) : (
-        <motion.div className="space-y-3" variants={container} initial="hidden" animate="show">
+        <motion.div className="space-y-2.5" variants={container} initial="hidden" animate="show">
           {reports.map((report) => (
             <ReportListItem key={report.id} report={report} />
           ))}
@@ -103,9 +103,9 @@ const ReportList = ({
       )}
 
       {pagination && pagination.totalPages > 1 && (
-        <div className="flex items-center justify-between mt-6 pt-4 border-t border-gray-800/50">
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-gray-800/70 pt-4">
           <div className="flex items-center gap-2">
-            <span className="text-sm text-gray-500">
+            <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600">
               Showing {(pagination.page - 1) * pagination.perPage + 1}–
               {Math.min(pagination.page * pagination.perPage, pagination.total)} of{" "}
               {pagination.total}
@@ -113,7 +113,7 @@ const ReportList = ({
             <select
               value={pagination.perPage}
               onChange={(e) => onPerPageChange?.(Number(e.target.value))}
-              className="px-2 py-1 bg-gray-800 border border-gray-700/50 rounded-lg text-xs text-gray-300 focus:outline-none focus:ring-1 focus:ring-cyan-500/50 [&>option]:bg-gray-800"
+              className="cursor-pointer rounded-onyx border border-gray-800 bg-[#0b0c0d] px-2 py-1 font-mono text-[10px] text-gray-400 focus:border-brass-400/50 focus:outline-none [&>option]:bg-[#0e1011]"
             >
               <option value={12}>12 / page</option>
               <option value={24}>24 / page</option>
@@ -125,9 +125,10 @@ const ReportList = ({
             <button
               onClick={() => onPageChange?.(pagination.page - 1)}
               disabled={pagination.page <= 1}
-              className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 disabled:opacity-30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              aria-label="Previous page"
+              className="rounded-onyx p-2 text-gray-500 transition-colors hover:bg-white/[0.04] hover:text-white disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
             >
-              <ChevronLeftIcon className="w-4 h-4" />
+              <ChevronLeftIcon className="h-4 w-4" />
             </button>
             {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
               .filter(
@@ -136,14 +137,14 @@ const ReportList = ({
               .map((p, idx, arr) => (
                 <span key={p} className="flex items-center">
                   {idx > 0 && arr[idx - 1] !== p - 1 && (
-                    <span className="px-1 text-gray-600 text-xs">...</span>
+                    <span className="px-1 font-mono text-[10px] text-gray-700">...</span>
                   )}
                   <button
                     onClick={() => onPageChange?.(p)}
-                    className={`w-8 h-8 rounded-lg text-sm font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                    className={`h-8 w-8 rounded-onyx font-mono text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
                       p === pagination.page
-                        ? "bg-cyan-500/10 text-cyan-400 border border-cyan-500/20"
-                        : "text-gray-400 hover:text-white hover:bg-gray-800"
+                        ? "border border-brass-500/30 bg-brass-500/10 text-brass-300"
+                        : "text-gray-500 hover:bg-white/[0.04] hover:text-white"
                     }`}
                   >
                     {p}
@@ -153,9 +154,10 @@ const ReportList = ({
             <button
               onClick={() => onPageChange?.(pagination.page + 1)}
               disabled={pagination.page >= pagination.totalPages}
-              className="p-2 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 disabled:opacity-30 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              aria-label="Next page"
+              className="rounded-onyx p-2 text-gray-500 transition-colors hover:bg-white/[0.04] hover:text-white disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
             >
-              <ChevronRightIcon className="w-4 h-4" />
+              <ChevronRightIcon className="h-4 w-4" />
             </button>
           </div>
         </div>

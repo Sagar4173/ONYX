@@ -1,0 +1,149 @@
+- generic [ref=e1]:
+  - link "Skip to main content" [ref=e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=e4]:
+    - link "Skip to content" [ref=e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=e6]:
+      - banner [ref=e7]:
+        - generic [ref=e9]:
+          - button "Open navigation menu" [ref=e11] [cursor=pointer]
+          - generic [ref=e14]:
+            - button "Open search" [ref=e16] [cursor=pointer]:
+              - generic [ref=e19]: Search anything...
+              - generic [ref=e20]: K
+            - button "Notifications" [ref=e25] [cursor=pointer]
+            - button "Open user menu" [ref=e29] [cursor=pointer]:
+              - generic [ref=e30]: QL
+      - main [ref=e33]:
+        - generic [ref=e83]:
+          - generic [ref=e85]:
+            - navigation "Breadcrumb" [ref=e86]:
+              - link "Home" [ref=e87] [cursor=pointer]:
+                - /url: /
+              - generic [ref=e92]: Reports
+              - generic [ref=e95]: qa-demo-app
+            - generic [ref=e96]:
+              - generic [ref=e101]:
+                - heading "Security Scan Report" [level=1] [ref=e102]
+                - paragraph [ref=e103]: qa-demo-app
+              - generic [ref=e105]:
+                - button [ref=e107] [cursor=pointer]
+                - button "Download PDF" [ref=e113] [cursor=pointer]
+          - generic [ref=e116]:
+            - generic [ref=e118]:
+              - generic [ref=e120]:
+                - generic [ref=e121]: 10/16/2026 8:22:46 PM
+                - generic [ref=e124]: https://github.com/example/qa-demo-app
+                - generic [ref=e127]: main
+              - generic [ref=e129]:
+                - generic [ref=e130]: Completed
+                - generic [ref=e131]: "Scan ID: qa-live-check-001"
+                - generic [ref=e132]: "Duration: 12s"
+            - navigation [ref=e135]:
+              - button "Overview" [ref=e136] [cursor=pointer]
+              - button "Findings 3" [ref=e141] [cursor=pointer]:
+                - generic [ref=e142]:
+                  - text: Findings
+                  - generic [ref=e145]: "3"
+              - button "AI Analysis 1" [ref=e146] [cursor=pointer]:
+                - generic [ref=e147]:
+                  - text: AI Analysis
+                  - generic [ref=e150]: "1"
+              - button "Compliance" [ref=e151] [cursor=pointer]
+              - button "Scanners" [ref=e155] [cursor=pointer]
+              - button "AI Chat" [ref=e159] [cursor=pointer]
+              - button "Compare" [ref=e163] [cursor=pointer]
+              - button "Triage" [active] [ref=e167] [cursor=pointer]
+            - generic [ref=e200]:
+              - generic [ref=e201]:
+                - generic [ref=e202]:
+                  - heading "Intelligent Triage" [level=3] [ref=e203]
+                  - paragraph [ref=e204]: 3 findings ranked by business impact
+                - button "Business Context" [ref=e205] [cursor=pointer]
+              - paragraph [ref=e207]: The triage of the **qa‑demo‑app** shows a generally healthy security posture, with only one low‑severity vulnerability and two informational findings identified. The most critical risk is the low‑severity issue, which—while not immediately exploitable—represents the only actionable weakness that could be leveraged by an attacker if left unaddressed. We recommend promptly remediating this low‑severity finding, reviewing and resolving the informational items to close any gaps in visibility, and instituting regular scanning and a lightweight hardening checklist to maintain the current low‑risk baseline.
+              - generic [ref=e209]:
+                - generic [ref=e210]:
+                  - heading "Priority Distribution" [level=4] [ref=e211]
+                  - generic [ref=e212]:
+                    - generic [ref=e213]:
+                      - generic [ref=e215]: immediate
+                      - generic [ref=e217]: "0"
+                    - generic [ref=e218]:
+                      - generic [ref=e220]: high
+                      - generic [ref=e222]: "0"
+                    - generic [ref=e223]:
+                      - generic [ref=e225]: medium
+                      - generic [ref=e227]: "0"
+                    - generic [ref=e228]:
+                      - generic [ref=e230]: low
+                      - generic [ref=e233]: "1"
+                    - generic [ref=e234]:
+                      - generic [ref=e236]: informational
+                      - generic [ref=e239]: "2"
+                - generic [ref=e240]:
+                  - generic [ref=e242]:
+                    - checkbox "Select SQL injection via string-built query" [ref=e243]
+                    - generic [ref=e244]:
+                      - text: "#1"
+                      - generic [ref=e245]: AI rank
+                    - 'generic "AI score — rank #1" [ref=e246]':
+                      - generic [ref=e247]: "23.9"
+                      - generic [ref=e248]: AI score
+                    - generic [ref=e249]: LOW
+                    - generic [ref=e250]:
+                      - paragraph [ref=e251]:
+                        - link "SQL injection via string-built query" [ref=e252] [cursor=pointer]:
+                          - /url: /report/qa-live-check-001/finding/qa-f-001
+                      - paragraph [ref=e253]: app/repository.py
+                    - generic [ref=e254]: "Your label: Accepted"
+                    - generic [ref=e255]: "SLA: 90d"
+                    - button "Expand details for SQL injection via string-built query" [ref=e256] [cursor=pointer]
+                  - generic [ref=e260]:
+                    - checkbox "Select Reflected XSS in error handler" [ref=e261]
+                    - generic [ref=e262]:
+                      - text: "#2"
+                      - generic [ref=e263]: AI rank
+                    - 'generic "AI score — rank #2" [ref=e264]':
+                      - generic [ref=e265]: "18.8"
+                      - generic [ref=e266]: AI score
+                    - generic [ref=e267]: INFORMATIONAL
+                    - generic [ref=e268]:
+                      - paragraph [ref=e269]:
+                        - link "Reflected XSS in error handler" [ref=e270] [cursor=pointer]:
+                          - /url: /report/qa-live-check-001/finding/qa-f-002
+                      - paragraph [ref=e271]: src/routes/errors.js
+                    - button "Expand details for Reflected XSS in error handler" [ref=e272] [cursor=pointer]
+                  - generic [ref=e276]:
+                    - checkbox "Select Use of MD5 for password hashing" [ref=e277]
+                    - generic [ref=e278]:
+                      - text: "#3"
+                      - generic [ref=e279]: AI rank
+                    - 'generic "AI score — rank #3" [ref=e280]':
+                      - generic [ref=e281]: "13.9"
+                      - generic [ref=e282]: AI score
+                    - generic [ref=e283]: INFORMATIONAL
+                    - generic [ref=e284]:
+                      - paragraph [ref=e285]:
+                        - link "Use of MD5 for password hashing" [ref=e286] [cursor=pointer]:
+                          - /url: /report/qa-live-check-001/finding/qa-f-003
+                      - paragraph [ref=e287]: app/security.py
+                    - button "Expand details for Use of MD5 for password hashing" [ref=e288] [cursor=pointer]
+              - paragraph [ref=e291]: J/K move · A accept · F false positive · D dismiss · U untriage · ? shortcuts
+      - contentinfo [ref=e45]:
+        - generic [ref=e48]:
+          - generic [ref=e49]:
+            - generic [ref=e50]: ONYX
+            - generic [ref=e58]: © 2026 All rights reserved
+          - generic [ref=e59]:
+            - link "Documentation" [ref=e60] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=e64] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=e68] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=e72] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=e77]:
+            - generic [ref=e78]: Version
+            - generic [ref=e79]: 1.0.0

@@ -1,14 +1,10 @@
 /**
- * UIComponents - Shared UI Components Library
- * Reusable components used across all pages:
- * - PageContainer: Full-page wrapper with gradient background
- * - PageHeader: Page title, description, breadcrumb, and actions
- * - GlassCard: Glass morphism card container
- * - SectionHeader: Section title with optional action button
- * - EmptyState, LoadingState, ErrorState: State indicators
+ * UIComponents — shared page furniture for ONYX.
+ *
+ * PageContainer / PageHeader / GlassCard (legacy name, flat stone surface) /
+ * SectionHeader / EmptyState / LoadingState / ErrorState / LiveIndicator.
  */
 import React from "react";
-import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import {
   HomeIcon,
@@ -89,24 +85,27 @@ export const pageConfig = {
   },
 };
 
-// Breadcrumb Component
 export const Breadcrumb = ({ items = [] }) => {
   if (items.length === 0) return null;
 
   return (
-    <nav className="flex items-center space-x-2 text-sm mb-4" aria-label="Breadcrumb">
+    <nav className="flex items-center gap-2 text-xs mb-5" aria-label="Breadcrumb">
       <Link
         to="/"
-        className="text-gray-400 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+        className="text-gray-500 hover:text-gray-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 rounded-sm"
         aria-label="Home"
       >
-        <HomeIcon className="h-4 w-4" />
+        <HomeIcon className="h-3.5 w-3.5" />
       </Link>
       {items.map((item, index) => (
         <React.Fragment key={index}>
-          <ChevronRightIcon className="h-4 w-4 text-gray-600" />
+          <ChevronRightIcon className="h-3 w-3 text-gray-700" aria-hidden="true" />
           <span
-            className={index === items.length - 1 ? "text-white font-medium" : "text-gray-400"}
+            className={
+              index === items.length - 1
+                ? "text-gray-300 font-medium"
+                : "text-gray-500 uppercase tracking-eyebrow text-[10px]"
+            }
             aria-current={index === items.length - 1 ? "page" : undefined}
           >
             {item}
@@ -117,255 +116,146 @@ export const Breadcrumb = ({ items = [] }) => {
   );
 };
 
-// Page Header Component
 export const PageHeader = ({ title, description, icon: Icon, actions, breadcrumb = [] }) => {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: -10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="mb-6 lg:mb-8"
-    >
+    <header className="mb-8 lg:mb-10">
       <Breadcrumb items={breadcrumb} />
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={{
-            visible: { transition: { staggerChildren: 0.08 } },
-          }}
-          className="flex items-center space-x-4"
-        >
+      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+        <div className="flex items-start gap-4 min-w-0">
           {Icon && (
-            <motion.div
-              variants={{
-                hidden: { opacity: 0, scale: 0.8 },
-                visible: { opacity: 1, scale: 1 },
-              }}
-              className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-violet-600 shadow-lg"
-            >
-              <Icon className="h-6 w-6 text-white" />
-            </motion.div>
+            <span className="mt-1 hidden sm:flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-onyx border border-gray-800 text-brass-400">
+              <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
           )}
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, x: -10 },
-              visible: { opacity: 1, x: 0 },
-            }}
-          >
-            <h1 className="text-2xl sm:text-3xl font-bold text-white">{title}</h1>
+          <div className="min-w-0">
+            <h1 className="font-display text-[2rem] leading-[1.05] tracking-tight text-white sm:text-[2.6rem]">
+              {title}
+            </h1>
             {description && (
-              <p className="text-gray-400 mt-1 text-sm sm:text-base">{description}</p>
+              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-gray-400">{description}</p>
             )}
-          </motion.div>
-        </motion.div>
+          </div>
+        </div>
         {actions && (
-          <motion.div
-            initial={{ opacity: 0, x: 10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ duration: 0.3, delay: 0.15 }}
-            className="flex items-center gap-3"
-          >
-            {actions}
-          </motion.div>
+          <div className="flex flex-wrap items-center gap-3 sm:justify-end">{actions}</div>
         )}
       </div>
-    </motion.div>
+      <div className="onyx-rule mt-6" />
+    </header>
   );
 };
 
-// Page Container Component - Wraps page content with consistent styling and entrance animation
-export const PageContainer = ({ children, className = "" }) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: "easeOut" }}
-      className={`min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black p-4 sm:p-6 lg:p-8 ${className}`}
-    >
-      {children}
-    </motion.div>
-  );
-};
+export const PageContainer = ({ children, className = "" }) => (
+  <div className={`mx-auto w-full max-w-[1480px] px-4 py-6 sm:px-6 lg:px-9 lg:py-9 ${className}`}>
+    {children}
+  </div>
+);
 
-// Glass Card Component - Consistent card styling
-export const GlassCard = ({ children, className = "", noPadding = false }) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="relative"
-    >
-      <div className="absolute inset-0 bg-gradient-to-r from-gray-800/30 to-gray-700/30 rounded-2xl lg:rounded-3xl blur-xl" />
-      <div
-        className={`relative ${
-          noPadding ? "" : "p-4 sm:p-6 lg:p-8"
-        } rounded-2xl lg:rounded-3xl border border-gray-800/50 bg-gray-900/50 backdrop-blur-xl ${className}`}
-      >
-        {children}
-      </div>
-    </motion.div>
-  );
-};
+/**
+ * Legacy name retained for compatibility. Renders a flat stone panel with a
+ * hairline border — no glass, blur, or decorative glow.
+ */
+export const GlassCard = ({ children, className = "", noPadding = false }) => (
+  <section className={`onyx-card ${noPadding ? "" : "p-5 sm:p-6"} ${className}`}>
+    {children}
+  </section>
+);
 
-// Section Header Component
-export const SectionHeader = ({ title, description, action }) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: -5 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.25, ease: "easeOut" }}
-      className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-6"
-    >
-      <div>
-        <h2 className="text-lg lg:text-xl font-bold text-white">{title}</h2>
-        {description && <p className="text-sm text-gray-400 mt-1">{description}</p>}
-      </div>
-      {action}
-    </motion.div>
-  );
-};
-
-// Empty State Component — Enhanced with gradient icon and entrance animation
-export const EmptyState = ({ icon: Icon, title, description, action }) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="text-center py-12 lg:py-16"
-    >
-      {Icon && (
-        <div className="inline-flex p-5 rounded-2xl bg-gradient-to-br from-gray-800/80 to-gray-700/40 border border-gray-700/30 mb-5 shadow-lg shadow-black/20">
-          <Icon className="h-12 w-12 text-gray-300" />
-        </div>
-      )}
-      <h3 className="text-lg font-semibold text-white mb-2">{title}</h3>
-      <p className="text-gray-400 max-w-sm mx-auto mb-6 leading-relaxed">{description}</p>
-      {action}
-    </motion.div>
-  );
-};
-
-// Skeleton Card Component — Shimmer loading placeholder
-export const SkeletonCard = ({ className = "", lines = 3 }) => {
-  return (
-    <div className={`skeleton-card p-5 lg:p-6 ${className}`}>
-      <div className="flex items-center justify-between mb-4">
-        <div className="skeleton w-10 h-10 rounded-xl" />
-        <div className="skeleton w-16 h-6 rounded-lg" />
-      </div>
-      <div className="skeleton w-24 h-8 rounded-lg mb-2" />
-      <div className="skeleton w-32 h-4 rounded mb-1" />
-      {lines > 2 && <div className="skeleton w-20 h-3 rounded mt-2" />}
+export const SectionHeader = ({ title, description, action }) => (
+  <div className="mb-5 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+    <div>
+      <h2 className="text-[15px] font-semibold tracking-tight text-white">{title}</h2>
+      {description && <p className="mt-1 text-xs leading-relaxed text-gray-500">{description}</p>}
     </div>
-  );
-};
+    {action}
+  </div>
+);
 
-// Loading State Component — Branded skeleton shimmer
-export const LoadingState = ({ message = "Loading...", cards = 4 }) => {
-  return (
-    <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.3 }}>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
-        {Array.from({ length: cards }).map((_, i) => (
-          <motion.div
-            key={i}
-            initial={{ opacity: 0, y: 15 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.25, delay: i * 0.08 }}
-          >
-            <SkeletonCard />
-          </motion.div>
-        ))}
-      </div>
-      <div className="flex items-center justify-center py-6 gap-3">
-        <div className="relative">
-          <div className="w-8 h-8 rounded-full border-2 border-gray-700 border-t-cyan-500 animate-spin" />
-          <div
-            className="absolute inset-0 w-8 h-8 rounded-full border-2 border-transparent border-b-purple-500 animate-spin"
-            style={{ animationDirection: "reverse", animationDuration: "1.5s" }}
-          />
-        </div>
-        <p className="text-gray-400 text-sm">{message}</p>
-      </div>
-    </motion.div>
-  );
-};
+export const EmptyState = ({ icon: Icon, title, description, action }) => (
+  <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+    {Icon && (
+      <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full border border-gray-800 bg-gray-900/60">
+        <Icon className="h-5 w-5 text-gray-500" aria-hidden="true" />
+      </span>
+    )}
+    <h3 className="text-sm font-semibold text-gray-200">{title}</h3>
+    {description && (
+      <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-gray-500">{description}</p>
+    )}
+    {action && <div className="mt-5">{action}</div>}
+  </div>
+);
 
-// Live Indicator Component — Real-time status display
+export const SkeletonCard = ({ className = "", lines = 3 }) => (
+  <div className={`skeleton-card p-5 ${className}`}>
+    <div className="mb-5 flex items-center justify-between">
+      <div className="skeleton h-8 w-8 rounded-md" />
+      <div className="skeleton h-4 w-14 rounded-sm" />
+    </div>
+    <div className="skeleton mb-2 h-7 w-24 rounded-sm" />
+    <div className="skeleton mb-1 h-3 w-32 rounded-sm" />
+    {lines > 2 && <div className="skeleton mt-2 h-2.5 w-20 rounded-sm" />}
+  </div>
+);
+
+export const LoadingState = ({ message = "Loading…", cards = 4 }) => (
+  <div>
+    <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {Array.from({ length: cards }).map((_, i) => (
+        <SkeletonCard key={i} />
+      ))}
+    </div>
+    <div className="flex items-center justify-center gap-3 py-6">
+      <div className="loading-spinner" />
+      <p className="text-xs uppercase tracking-eyebrow text-gray-500">{message}</p>
+    </div>
+  </div>
+);
+
 export const LiveIndicator = ({ status = "connected", label }) => {
   const config = {
-    connected: {
-      color: "bg-emerald-500",
-      shadow: "shadow-emerald-500/50",
-      text: "text-emerald-400",
-      label: label || "Live",
-    },
-    scanning: {
-      color: "bg-amber-500",
-      shadow: "shadow-amber-500/50",
-      text: "text-amber-400",
-      label: label || "Scanning",
-    },
-    disconnected: {
-      color: "bg-red-500",
-      shadow: "shadow-red-500/50",
-      text: "text-red-400",
-      label: label || "Offline",
-    },
-    idle: {
-      color: "bg-gray-500",
-      shadow: "shadow-gray-500/50",
-      text: "text-gray-400",
-      label: label || "Idle",
-    },
+    connected: { color: "bg-emerald-500", text: "text-emerald-400", label: label || "Live" },
+    scanning: { color: "bg-brass-400", text: "text-brass-300", label: label || "Scanning" },
+    disconnected: { color: "bg-red-500", text: "text-red-400", label: label || "Offline" },
+    idle: { color: "bg-gray-600", text: "text-gray-400", label: label || "Idle" },
   };
   const c = config[status] || config.idle;
 
   return (
     <div className="flex items-center gap-2">
-      <span className={`relative flex h-2.5 w-2.5`}>
+      <span className={`relative flex h-1.5 w-1.5`}>
         {status === "connected" && (
           <span
-            className={`animate-ping absolute inline-flex h-full w-full rounded-full ${c.color} opacity-75`}
+            className={`absolute inline-flex h-full w-full animate-ping rounded-full ${c.color} opacity-40`}
           />
         )}
-        <span
-          className={`relative inline-flex rounded-full h-2.5 w-2.5 ${c.color} shadow-lg ${c.shadow}`}
-        />
+        <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${c.color}`} />
       </span>
-      <span className={`text-xs font-medium ${c.text} uppercase tracking-wider`}>{c.label}</span>
+      <span className={`text-[10px] font-medium uppercase tracking-eyebrow ${c.text}`}>
+        {c.label}
+      </span>
     </div>
   );
 };
 
-// Error State Component — Enhanced with gradient background
-export const ErrorState = ({ title = "Error", message, onRetry }) => {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 15 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="text-center py-12"
-    >
-      <div className="inline-flex p-5 rounded-2xl bg-gradient-to-br from-red-500/20 to-red-900/10 border border-red-500/20 mb-5">
-        <ShieldCheckIcon className="h-12 w-12 text-red-400" />
-      </div>
-      <h3 className="text-lg font-semibold text-white mb-2">{title}</h3>
-      <p className="text-gray-400 max-w-sm mx-auto mb-6 leading-relaxed">{message}</p>
-      {onRetry && (
-        <button
-          type="button"
-          onClick={onRetry}
-          className="px-5 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 hover:-translate-y-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
-        >
-          Try Again
-        </button>
-      )}
-    </motion.div>
-  );
-};
+export const ErrorState = ({ title = "Something went wrong", message, onRetry }) => (
+  <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
+    <span className="mb-5 flex h-12 w-12 items-center justify-center rounded-full border border-red-900/60 bg-red-950/30">
+      <ShieldCheckIcon className="h-5 w-5 text-red-400" aria-hidden="true" />
+    </span>
+    <h3 className="text-sm font-semibold text-gray-200">{title}</h3>
+    <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-gray-500">{message}</p>
+    {onRetry && (
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-5 inline-flex items-center gap-2 rounded-onyx border border-gray-700 px-4 py-2 text-xs font-medium text-gray-200 transition-colors hover:border-brass-400/50 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+      >
+        Try again
+      </button>
+    )}
+  </div>
+);
 
 export default {
   PageContainer,

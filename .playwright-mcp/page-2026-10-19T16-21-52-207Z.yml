@@ -1,0 +1,58 @@
+- generic [active] [ref=e1]:
+  - link "Skip to main content" [ref=e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=e964]:
+    - generic [ref=e965]:
+      - generic [ref=e970]:
+        - generic [ref=e971]:
+          - generic [ref=e980]:
+            - heading "Welcome Back!" [level=1] [ref=e981]
+            - paragraph [ref=e982]: Continue Your Security Journey
+          - paragraph [ref=e983]: Secure your applications with AI-powered vulnerability detection
+        - generic [ref=e984]:
+          - generic [ref=e989] [cursor=pointer]:
+            - heading "Instant Access" [level=3] [ref=e990]
+            - paragraph [ref=e991]: Resume scanning and monitoring your projects
+          - generic [ref=e996] [cursor=pointer]:
+            - heading "Real-time Analytics" [level=3] [ref=e997]
+            - paragraph [ref=e998]: View latest security insights and reports
+          - generic [ref=e1003] [cursor=pointer]:
+            - heading "Active Protection" [level=3] [ref=e1004]
+            - paragraph [ref=e1005]: Your projects are continuously monitored
+        - generic [ref=e1006]:
+          - generic [ref=e1007]:
+            - generic [ref=e1008]: 99.9%
+            - generic [ref=e1009]: Uptime
+          - generic [ref=e1010]:
+            - generic [ref=e1011]: 10K+
+            - generic [ref=e1012]: Scans Daily
+          - generic [ref=e1013]:
+            - generic [ref=e1014]: 500+
+            - generic [ref=e1015]: Enterprises
+      - generic [ref=e1023]:
+        - generic [ref=e1024]:
+          - heading "Sign In" [level=2] [ref=e1025]
+          - paragraph [ref=e1026]: Access your ONYX security dashboard
+        - generic [ref=e1027]:
+          - generic [ref=e1028]:
+            - generic [ref=e1029]: Email or Username
+            - textbox "Enter your email or username" [ref=e1037]: qa.admin@example.com
+          - generic [ref=e1038]:
+            - generic [ref=e1039]: Password
+            - generic [ref=e1042]:
+              - textbox "Enter your password" [ref=e1048]: QaAdmin!2026x
+              - button "Show password" [ref=e1049] [cursor=pointer]
+          - generic [ref=e1053]:
+            - generic [ref=e1054] [cursor=pointer]:
+              - checkbox "Remember me" [ref=e1055]
+              - generic [ref=e1056]: Remember me
+            - button "Forgot password?" [ref=e1057] [cursor=pointer]
+          - button [disabled] [ref=e1082]
+        - generic [ref=e1063]:
+          - text: Don't have an account?
+          - button "Create account" [ref=e1064] [cursor=pointer]
+        - generic [ref=e1066]:
+          - generic [ref=e1067]: Secure
+          - generic [ref=e1071]: Encrypted
+          - generic [ref=e1075]: Verified
+    - button "Close" [ref=e1079] [cursor=pointer]

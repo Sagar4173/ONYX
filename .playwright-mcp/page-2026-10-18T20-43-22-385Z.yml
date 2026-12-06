@@ -1,0 +1,62 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to main content" [ref=f1e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f1e3]:
+    - generic [ref=f1e193]:
+      - generic [ref=f1e194]:
+        - generic [ref=f1e199]:
+          - generic [ref=f1e200]:
+            - generic [ref=f1e209]:
+              - heading "Welcome Back!" [level=1] [ref=f1e210]
+              - paragraph [ref=f1e211]: Continue Your Security Journey
+            - paragraph [ref=f1e212]: Secure your applications with AI-powered vulnerability detection
+          - generic [ref=f1e213]:
+            - generic [ref=f1e218] [cursor=pointer]:
+              - heading "Instant Access" [level=3] [ref=f1e219]
+              - paragraph [ref=f1e220]: Resume scanning and monitoring your projects
+            - generic [ref=f1e225] [cursor=pointer]:
+              - heading "Real-time Analytics" [level=3] [ref=f1e226]
+              - paragraph [ref=f1e227]: View latest security insights and reports
+            - generic [ref=f1e232] [cursor=pointer]:
+              - heading "Active Protection" [level=3] [ref=f1e233]
+              - paragraph [ref=f1e234]: Your projects are continuously monitored
+          - generic [ref=f1e235]:
+            - generic [ref=f1e236]:
+              - generic [ref=f1e237]: 99.9%
+              - generic [ref=f1e238]: Uptime
+            - generic [ref=f1e239]:
+              - generic [ref=f1e240]: 10K+
+              - generic [ref=f1e241]: Scans Daily
+            - generic [ref=f1e242]:
+              - generic [ref=f1e243]: 500+
+              - generic [ref=f1e244]: Enterprises
+        - generic [ref=f1e252]:
+          - generic [ref=f1e253]:
+            - heading "Sign In" [level=2] [ref=f1e254]
+            - paragraph [ref=f1e255]: Access your ONYX security dashboard
+          - generic [ref=f1e256]:
+            - generic [ref=f1e257]:
+              - generic [ref=f1e258]: Email or Username
+              - textbox "Enter your email or username" [ref=f1e266]
+            - generic [ref=f1e267]:
+              - generic [ref=f1e268]: Password
+              - generic [ref=f1e271]:
+                - textbox "Enter your password" [ref=f1e277]
+                - button "Show password" [ref=f1e278] [cursor=pointer]
+            - generic [ref=f1e282]:
+              - generic [ref=f1e283] [cursor=pointer]:
+                - checkbox "Remember me" [ref=f1e284]
+                - generic [ref=f1e285]: Remember me
+              - button "Forgot password?" [ref=f1e286] [cursor=pointer]
+            - button [ref=f1e288] [cursor=pointer]
+          - generic [ref=f1e292]:
+            - text: Don't have an account?
+            - button "Create account" [ref=f1e293] [cursor=pointer]
+          - generic [ref=f1e295]:
+            - generic [ref=f1e296]: Secure
+            - generic [ref=f1e300]: Encrypted
+            - generic [ref=f1e304]: Verified
+      - button "Close" [ref=f1e308] [cursor=pointer]
+    - generic:
+      - status [ref=f1e316]: 🔴 Connection lost
+      - status [ref=f1e322]: Logged out successfully

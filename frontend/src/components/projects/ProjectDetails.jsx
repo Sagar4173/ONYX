@@ -318,11 +318,13 @@ const ProjectDetails = () => {
 
   if (projectLoading) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black p-4 sm:p-6 lg:p-8">
-        <div className="flex items-center justify-center min-h-[60vh]">
+      <div className="min-h-screen bg-[#0b0c0d] p-4 sm:p-6 lg:p-8">
+        <div className="flex min-h-[60vh] items-center justify-center">
           <div className="text-center">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-500 mx-auto mb-4" />
-            <p className="text-gray-400">Loading project details...</p>
+            <div className="mx-auto mb-4 h-10 w-10 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
+            <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              Loading project details
+            </p>
           </div>
         </div>
       </div>
@@ -331,17 +333,19 @@ const ProjectDetails = () => {
 
   if (projectError || !project) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black p-4 sm:p-6 lg:p-8">
-        <div className="flex items-center justify-center min-h-[60vh]">
-          <div className="text-center">
-            <ExclamationCircleIcon className="h-12 w-12 text-red-400 mx-auto mb-4" />
-            <h2 className="text-xl font-semibold text-white mb-2">Project Not Found</h2>
-            <p className="text-gray-400 mb-6">
+      <div className="min-h-screen bg-[#0b0c0d] p-4 sm:p-6 lg:p-8">
+        <div className="flex min-h-[60vh] items-center justify-center">
+          <div className="max-w-md text-center">
+            <div className="mx-auto mb-4 inline-flex rounded-onyx border border-red-500/25 bg-red-500/[0.06] p-4">
+              <ExclamationCircleIcon className="h-10 w-10 text-red-300" />
+            </div>
+            <h2 className="mb-2 font-display text-2xl text-white">Project Not Found</h2>
+            <p className="mb-6 text-sm text-gray-500">
               The project you're looking for doesn't exist or you don't have access to it.
             </p>
             <button
               onClick={() => navigate("/projects")}
-              className="px-6 py-3 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+              className="rounded-onyx bg-brass-400 px-6 py-3 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
             >
               Back to Projects
             </button>
@@ -412,31 +416,31 @@ const ProjectDetails = () => {
   };
 
   return (
-    <div className="relative min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black">
+    <div className="relative min-h-screen bg-[#0b0c0d]">
       <ParticleBackground />
       <PageContainer>
-        <div className="max-w-7xl mx-auto relative z-10">
+        <div className="relative z-10 mx-auto max-w-7xl">
           <PageHeader
             title={project.name}
             description={project.description || "No description provided"}
             icon={ShieldCheckIcon}
             breadcrumb={["Projects", project.name]}
             actions={
-              <div className="flex items-center space-x-3">
+              <div className="flex items-center gap-3">
                 {isScanActive ? (
-                  <div className="flex items-center space-x-2">
+                  <div className="flex items-center gap-2">
                     <button
                       onClick={handleStopScan}
                       disabled={stopScanMutation.isPending}
-                      className="px-6 py-3 bg-gradient-to-r from-red-500 to-rose-600 text-white font-medium rounded-xl hover:from-red-600 hover:to-rose-700 disabled:opacity-50 transition-all flex items-center space-x-2 animate-pulse focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                      className="flex items-center gap-2 rounded-onyx border border-red-500/30 bg-red-500/10 px-5 py-2.5 text-sm font-medium text-red-300 transition-colors hover:bg-red-500/15 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
                     >
-                      <StopIcon className="h-5 w-5" />
+                      <StopIcon className="h-4 w-4" />
                       <span>{stopScanMutation.isPending ? "Stopping..." : "Stop Scan"}</span>
                     </button>
-                    <div className="px-4 py-2 bg-cyan-500/20 rounded-xl flex items-center space-x-2">
-                      <ArrowPathIcon className="h-4 w-4 text-cyan-400 animate-spin" />
-                      <span className="text-cyan-400 text-sm font-medium">
-                        {activeScan?.status === "running" ? "Scanning..." : "Pending..."}
+                    <div className="flex items-center gap-2 rounded-onyx border border-brass-500/25 bg-brass-500/[0.07] px-3.5 py-2.5">
+                      <ArrowPathIcon className="h-4 w-4 animate-spin text-brass-300" />
+                      <span className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+                        {activeScan?.status === "running" ? "Scanning" : "Pending"}
                       </span>
                     </div>
                   </div>
@@ -444,9 +448,9 @@ const ProjectDetails = () => {
                   <button
                     onClick={handleStartScan}
                     disabled={startScanMutation.isPending}
-                    className="px-6 py-3 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium rounded-xl hover:from-green-600 hover:to-emerald-700 disabled:opacity-50 transition-all flex items-center space-x-2 group focus:outline-none focus-visible:ring-2 focus-visible:ring-green-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                    className="flex items-center gap-2 rounded-onyx bg-brass-400 px-5 py-2.5 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
                   >
-                    <PlayIcon className="h-5 w-5 group-hover:scale-110 transition-transform" />
+                    <PlayIcon className="h-4 w-4" />
                     <span>{startScanMutation.isPending ? "Starting..." : "Start Scan"}</span>
                   </button>
                 )}
@@ -501,7 +505,7 @@ const ProjectDetails = () => {
                 visible: { opacity: 1, y: 0 },
               }}
             >
-              <div className="flex space-x-6">
+              <div className="flex flex-col gap-6 xl:flex-row">
                 <ProjectSidebar
                   project={project}
                   vulnCounts={vulnCounts}
@@ -511,17 +515,17 @@ const ProjectDetails = () => {
                   onDelete={() => setShowDeleteModal(true)}
                 />
 
-                <div className="flex-1 min-w-0">
-                  <div className="bg-gray-800/50 backdrop-blur-sm border border-gray-700/50 rounded-2xl mb-6">
-                    <div className="flex border-b border-gray-700/50">
+                <div className="min-w-0 flex-1">
+                  <div className="mb-6 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">
+                    <div className="flex overflow-x-auto border-b border-gray-800/80">
                       {TABS.map((tab) => (
                         <button
                           key={tab.key}
                           onClick={() => setActiveTab(tab.key)}
-                          className={`flex items-center space-x-2 px-6 py-4 text-sm font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
+                          className={`flex items-center gap-2 whitespace-nowrap px-5 py-3.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass-400/40 ${
                             activeTab === tab.key
-                              ? "text-cyan-400 border-b-2 border-cyan-400"
-                              : "text-gray-400 hover:text-white"
+                              ? "border-b-2 border-brass-400 text-brass-300"
+                              : "border-b-2 border-transparent text-gray-500 hover:text-gray-200"
                           }`}
                         >
                           <tab.icon className="h-4 w-4" />
@@ -529,7 +533,7 @@ const ProjectDetails = () => {
                         </button>
                       ))}
                     </div>
-                    <div className="p-6">
+                    <div className="p-5 sm:p-6">
                       {activeTab === "overview" && (
                         <OverviewTab
                           project={project}

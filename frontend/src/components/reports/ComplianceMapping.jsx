@@ -1,10 +1,53 @@
 import { motion } from "framer-motion";
 import {
   ShieldCheckIcon,
+  BuildingLibraryIcon,
+  DocumentCheckIcon,
   CheckCircleIcon,
   XCircleIcon,
   LightBulbIcon,
 } from "@heroicons/react/24/outline";
+
+const STANDARD_ICONS = {
+  OWASP: ShieldCheckIcon,
+  NIST: BuildingLibraryIcon,
+  ISO27001: DocumentCheckIcon,
+};
+
+const SEVERITY_DOTS = {
+  critical: "bg-red-400",
+  high: "bg-orange-400",
+  medium: "bg-brass-400",
+  low: "bg-blue-400",
+  info: "bg-gray-500",
+};
+
+const getComplianceTone = (rate) => {
+  if (rate >= 80)
+    return {
+      text: "text-green-400",
+      bar: "bg-green-500",
+      track: "bg-green-500/10",
+    };
+  if (rate >= 50)
+    return {
+      text: "text-brass-300",
+      bar: "bg-brass-400",
+      track: "bg-brass-500/10",
+    };
+  return {
+    text: "text-red-300",
+    bar: "bg-red-500",
+    track: "bg-red-500/10",
+  };
+};
+
+const RECOMMENDATION_TONES = {
+  red: "border-red-500/20 bg-red-500/[0.05] text-red-300",
+  orange: "border-orange-500/20 bg-orange-500/[0.05] text-orange-300",
+  brass: "border-brass-500/20 bg-brass-500/[0.05] text-brass-300",
+  blue: "border-blue-500/20 bg-blue-500/[0.05] text-blue-300",
+};
 
 export const ComplianceMapping = ({
   COMPLIANCE_STANDARDS,
@@ -19,53 +62,58 @@ export const ComplianceMapping = ({
       initial="hidden"
       animate="visible"
       variants={{
-        visible: { transition: { staggerChildren: 0.08 } },
+        visible: { transition: { staggerChildren: 0.06 } },
       }}
     >
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="glass-container rounded-xl p-6 bg-gradient-to-r from-cyan-900/30 to-violet-900/30 border border-cyan-500/30"
+        className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6"
       >
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <ShieldCheckIcon className="h-6 w-6 text-cyan-400" />
+            <h3 className="flex items-center gap-2 font-display text-2xl text-white">
+              <ShieldCheckIcon className="h-6 w-6 text-brass-400" />
               Compliance Analysis
             </h3>
-            <p className="text-gray-400 mt-1">
+            <p className="mt-1 text-sm text-gray-500">
               Map security findings against industry compliance frameworks
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
-            {Object.keys(COMPLIANCE_STANDARDS).map((std) => (
-              <button
-                key={std}
-                onClick={() => onToggleStandard(std)}
-                className={`px-3 py-1.5 rounded-lg text-sm font-medium transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
-                  selectedStandards.includes(std)
-                    ? "rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
-                    : "bg-gray-700/50 text-gray-400 hover:bg-gray-700 hover:text-white"
-                }`}
-              >
-                {COMPLIANCE_STANDARDS[std].icon} {std}
-              </button>
-            ))}
+            {Object.keys(COMPLIANCE_STANDARDS).map((std) => {
+              const selected = selectedStandards.includes(std);
+              return (
+                <button
+                  key={std}
+                  onClick={() => onToggleStandard(std)}
+                  className={`rounded-onyx border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] ${
+                    selected
+                      ? "border-brass-500/40 bg-brass-500/10 text-brass-200"
+                      : "border-gray-800 bg-[#0b0c0d] text-gray-500 hover:border-gray-700 hover:text-gray-300"
+                  }`}
+                >
+                  {std}
+                </button>
+              );
+            })}
           </div>
         </div>
       </motion.div>
 
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
         id="compliance-section"
+        className="space-y-5"
       >
         {selectedStandards.map((standardKey) => {
           const standard = COMPLIANCE_STANDARDS[standardKey];
+          const StandardIcon = STANDARD_ICONS[standardKey] || ShieldCheckIcon;
           const allFindings = getFilteredFindings();
 
           const categoryCompliance = {};
@@ -96,56 +144,43 @@ export const ComplianceMapping = ({
             (c) => c.compliant
           ).length;
           const complianceRate = ((compliantCategories / totalCategories) * 100).toFixed(0);
+          const rateValue = Number(complianceRate);
+          const rateTone = getComplianceTone(rateValue);
 
           return (
-            <div key={standardKey} className="glass-container rounded-xl overflow-hidden">
-              <div
-                className={`p-6 border-b border-gray-700/50 bg-gradient-to-r ${
-                  standardKey === "OWASP"
-                    ? "from-orange-900/30 to-red-900/30"
-                    : standardKey === "NIST"
-                      ? "from-cyan-900/30 to-violet-900/30"
-                      : "from-purple-900/30 to-pink-900/30"
-                }`}
-              >
-                <div className="flex items-center justify-between">
+            <div
+              key={standardKey}
+              className="overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]"
+            >
+              <div className="border-b border-gray-800/80 p-6">
+                <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex items-center gap-4">
-                    <span className="text-4xl">{standard.icon}</span>
+                    <div className="flex h-12 w-12 items-center justify-center rounded-onyx border border-brass-500/20 bg-brass-500/[0.05]">
+                      <StandardIcon className="h-6 w-6 text-brass-300" />
+                    </div>
                     <div>
-                      <h4 className="text-lg font-bold text-white">{standard.name}</h4>
-                      <p className="text-sm text-gray-400">{standard.description}</p>
+                      <h4 className="font-display text-xl text-white">{standard.name}</h4>
+                      <p className="text-sm text-gray-500">{standard.description}</p>
                     </div>
                   </div>
                   <div className="text-right">
-                    <div
-                      className={`text-3xl font-bold ${
-                        complianceRate >= 80
-                          ? "text-green-400"
-                          : complianceRate >= 50
-                            ? "text-yellow-400"
-                            : "text-red-400"
-                      }`}
-                    >
+                    <div className={`font-display text-3xl leading-none ${rateTone.text}`}>
                       {complianceRate}%
                     </div>
-                    <div className="text-sm text-gray-400">Compliance Rate</div>
+                    <div className="mt-1 font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                      Compliance Rate
+                    </div>
                   </div>
                 </div>
 
-                <div className="mt-4">
-                  <div className="h-2 bg-gray-700 rounded-full overflow-hidden">
+                <div className="mt-5">
+                  <div className={`h-1.5 overflow-hidden rounded-full ${rateTone.track}`}>
                     <div
-                      className={`h-full transition-all duration-500 ${
-                        complianceRate >= 80
-                          ? "bg-green-500"
-                          : complianceRate >= 50
-                            ? "bg-yellow-500"
-                            : "bg-red-500"
-                      }`}
+                      className={`h-full rounded-full transition-all duration-500 ${rateTone.bar}`}
                       style={{ width: `${complianceRate}%` }}
                     />
                   </div>
-                  <div className="flex justify-between mt-2 text-xs text-gray-500">
+                  <div className="mt-2 flex justify-between font-mono text-[10px] uppercase tracking-wider text-gray-600">
                     <span>
                       {compliantCategories}/{totalCategories} Controls Compliant
                     </span>
@@ -154,8 +189,8 @@ export const ComplianceMapping = ({
                 </div>
               </div>
 
-              <div className="p-6">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="p-5">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   {Object.entries(standard.categories).map(([catKey, catName]) => {
                     const catData = categoryCompliance[catKey];
                     const isCompliant = catData.compliant;
@@ -164,38 +199,42 @@ export const ComplianceMapping = ({
                     return (
                       <div
                         key={catKey}
-                        className={`p-4 rounded-lg border transition-all duration-200 ${
+                        className={`rounded-onyx border p-4 transition-colors ${
                           isCompliant
-                            ? "bg-green-900/10 border-green-500/30 hover:border-green-500/50"
-                            : "bg-red-900/10 border-red-500/30 hover:border-red-500/50"
+                            ? "border-green-500/20 bg-green-500/[0.03] hover:border-green-500/35"
+                            : "border-red-500/20 bg-red-500/[0.03] hover:border-red-500/35"
                         }`}
                       >
-                        <div className="flex items-start justify-between">
+                        <div className="flex items-start justify-between gap-2">
                           <div className="flex items-start gap-3">
                             <div
-                              className={`p-1.5 rounded-lg ${
-                                isCompliant ? "bg-green-500/20" : "bg-red-500/20"
+                              className={`flex h-8 w-8 items-center justify-center rounded-onyx border ${
+                                isCompliant
+                                  ? "border-green-500/25 bg-green-500/[0.07]"
+                                  : "border-red-500/25 bg-red-500/[0.07]"
                               }`}
                             >
                               {isCompliant ? (
-                                <CheckCircleIcon className="h-5 w-5 text-green-400" />
+                                <CheckCircleIcon className="h-4 w-4 text-green-400" />
                               ) : (
-                                <XCircleIcon className="h-5 w-5 text-red-400" />
+                                <XCircleIcon className="h-4 w-4 text-red-300" />
                               )}
                             </div>
                             <div>
-                              <div className="font-medium text-white">{catKey}</div>
-                              <div className="text-sm text-gray-400">{catName}</div>
+                              <div className="font-mono text-[10px] uppercase tracking-wider text-gray-400">
+                                {catKey}
+                              </div>
+                              <div className="text-sm text-gray-300">{catName}</div>
                             </div>
                           </div>
                           {!isCompliant && (
                             <span
-                              className={`px-2 py-1 rounded text-xs font-medium ${
+                              className={`rounded border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${
                                 catData.riskLevel === "critical"
-                                  ? "bg-red-500/20 text-red-400"
+                                  ? "border-red-500/30 bg-red-500/10 text-red-300"
                                   : catData.riskLevel === "high"
-                                    ? "bg-orange-500/20 text-orange-400"
-                                    : "bg-yellow-500/20 text-yellow-400"
+                                    ? "border-orange-500/30 bg-orange-500/10 text-orange-300"
+                                    : "border-brass-500/30 bg-brass-500/10 text-brass-300"
                               }`}
                             >
                               {findingCount} issue{findingCount > 1 ? "s" : ""}
@@ -204,32 +243,24 @@ export const ComplianceMapping = ({
                         </div>
 
                         {!isCompliant && catData.findings.length > 0 && (
-                          <div className="mt-3 pt-3 border-t border-gray-700/50">
-                            <div className="space-y-2">
-                              {catData.findings.slice(0, 3).map((finding, idx) => (
-                                <div key={idx} className="flex items-start gap-2 text-sm">
-                                  <span
-                                    className={`mt-0.5 w-2 h-2 rounded-full flex-shrink-0 ${
-                                      finding.severity === "critical"
-                                        ? "bg-red-500"
-                                        : finding.severity === "high"
-                                          ? "bg-orange-500"
-                                          : finding.severity === "medium"
-                                            ? "bg-yellow-500"
-                                            : "bg-cyan-500"
-                                    }`}
-                                  />
-                                  <span className="text-gray-300 truncate">
-                                    {finding.title || finding.message}
-                                  </span>
-                                </div>
-                              ))}
-                              {catData.findings.length > 3 && (
-                                <div className="text-xs text-gray-500 pl-4">
-                                  +{catData.findings.length - 3} more findings
-                                </div>
-                              )}
-                            </div>
+                          <div className="mt-3 space-y-2 border-t border-gray-800/70 pt-3">
+                            {catData.findings.slice(0, 3).map((finding, idx) => (
+                              <div key={idx} className="flex items-start gap-2 text-sm">
+                                <span
+                                  className={`mt-1 h-1.5 w-1.5 shrink-0 rounded-full ${
+                                    SEVERITY_DOTS[finding.severity] || SEVERITY_DOTS.info
+                                  }`}
+                                />
+                                <span className="truncate text-gray-400">
+                                  {finding.title || finding.message}
+                                </span>
+                              </div>
+                            ))}
+                            {catData.findings.length > 3 && (
+                              <div className="pl-3.5 font-mono text-[10px] text-gray-600">
+                                +{catData.findings.length - 3} more findings
+                              </div>
+                            )}
                           </div>
                         )}
                       </div>
@@ -244,80 +275,52 @@ export const ComplianceMapping = ({
 
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="glass-container rounded-xl p-6"
+        className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6"
       >
-        <h4 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-          <LightBulbIcon className="h-5 w-5 text-yellow-400" />
+        <h4 className="mb-4 flex items-center gap-2 font-display text-xl text-white">
+          <LightBulbIcon className="h-5 w-5 text-brass-400" />
           Compliance Recommendations
         </h4>
-        <div className="space-y-3">
+        <div className="space-y-2.5">
           {[
             {
               priority: "Critical",
-              color: "red",
+              tone: "red",
               text: "Address all critical and high severity findings to meet baseline compliance requirements.",
             },
             {
               priority: "High",
-              color: "orange",
+              tone: "orange",
               text: "Implement secure coding practices and code review processes to prevent injection vulnerabilities.",
             },
             {
               priority: "Medium",
-              color: "yellow",
+              tone: "brass",
               text: "Enable comprehensive security logging and monitoring for NIST DE (Detect) compliance.",
             },
             {
               priority: "Low",
-              color: "blue",
+              tone: "blue",
               text: "Document security procedures and conduct regular compliance assessments.",
             },
-          ].map((rec, idx) => {
-            const colorClasses = {
-              red: {
-                bg: "bg-red-500/10",
-                border: "border-red-500/20",
-                badge: "bg-red-500/20 text-red-400",
-              },
-              orange: {
-                bg: "bg-orange-500/10",
-                border: "border-orange-500/20",
-                badge: "bg-orange-500/20 text-orange-400",
-              },
-              amber: {
-                bg: "bg-amber-500/10",
-                border: "border-amber-500/20",
-                badge: "bg-amber-500/20 text-amber-400",
-              },
-              blue: {
-                bg: "bg-cyan-500/10",
-                border: "border-cyan-500/20",
-                badge: "bg-cyan-500/20 text-cyan-400",
-              },
-              green: {
-                bg: "bg-green-500/10",
-                border: "border-green-500/20",
-                badge: "bg-green-500/20 text-green-400",
-              },
-            };
-            const cc = colorClasses[rec.color] || colorClasses.blue;
-            return (
-              <div
-                key={idx}
-                className={`flex items-start gap-3 p-3 rounded-lg ${cc.bg} border ${cc.border}`}
-              >
-                <span
-                  className={`flex-shrink-0 px-2 py-0.5 rounded text-xs font-semibold ${cc.badge}`}
-                >
-                  {rec.priority}
-                </span>
-                <span className="text-gray-300 text-sm print:text-gray-700">{rec.text}</span>
-              </div>
-            );
-          })}
+          ].map((rec) => (
+            <div
+              key={rec.priority}
+              className={`flex items-start gap-3 rounded-onyx border p-3 ${
+                RECOMMENDATION_TONES[rec.tone]
+              }`}
+            >
+              <span className="shrink-0 rounded border border-current px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider">
+                {rec.priority}
+              </span>
+              <span className="text-sm leading-relaxed text-gray-300 print:text-gray-700">
+                {rec.text}
+              </span>
+            </div>
+          ))}
         </div>
       </motion.div>
     </motion.div>

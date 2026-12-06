@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 from config import settings
-from models.base import CVSSScore, ScanStatus, ScannerType, SeverityLevel
+from models.base import CVSSScore, ScannerType, ScanStatus, SeverityLevel
 from models.report import ScanReport, ScanResult, VulnerabilityFinding
 from services.ai.ml_anomaly_detection_engine import (
     FEATURE_NAMES,

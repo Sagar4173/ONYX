@@ -1,0 +1,112 @@
+- generic [active] [ref=f13e1]:
+  - link "Skip to main content" [ref=f13e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f13e4]:
+    - link "Skip to content" [ref=f13e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f13e6]:
+      - banner [ref=f13e7]:
+        - generic [ref=f13e9]:
+          - button "Open navigation menu" [ref=f13e11] [cursor=pointer]
+          - generic [ref=f13e14]:
+            - button "Open search" [ref=f13e16] [cursor=pointer]:
+              - generic [ref=f13e19]: Search anything...
+              - generic [ref=f13e20]: K
+            - button "Notifications" [ref=f13e25] [cursor=pointer]
+            - button "Open user menu" [ref=f13e29] [cursor=pointer]:
+              - generic [ref=f13e30]: QL
+      - main [ref=f13e33]:
+        - generic [ref=f13e81]:
+          - link "Back to report" [ref=f13e82] [cursor=pointer]:
+            - /url: /report/qa-live-check-001
+          - generic [ref=f13e85]:
+            - generic [ref=f13e86]:
+              - generic [ref=f13e87]:
+                - generic [ref=f13e89]:
+                  - generic [ref=f13e90]: 🔴
+                  - text: Critical
+                - heading "SQL injection via string-built query" [level=1] [ref=f13e91]
+                - generic [ref=f13e92]:
+                  - generic [ref=f13e93]: CWE-89
+                  - generic [ref=f13e94]: app/repository.py:42
+              - generic [ref=f13e95]:
+                - heading "Description" [level=2] [ref=f13e96]
+                - paragraph [ref=f13e97]: User-controlled input is interpolated directly into a SQLAlchemy text() query, allowing arbitrary SQL execution.
+              - generic [ref=f13e98]:
+                - heading "Remediation" [level=2] [ref=f13e99]
+                - paragraph [ref=f13e100]: "Use parameterized queries: session.execute(text('SELECT * FROM users WHERE id = :id'), {'id': user_id})."
+            - complementary [ref=f13e101]:
+              - generic [ref=f13e102]:
+                - heading "Triage" [level=2] [ref=f13e103]
+                - paragraph [ref=f13e104]: Your label is human truth for ML — AI rank stays separate.
+                - group "Triage label" [ref=f13e105]:
+                  - button "Label as Accept" [ref=f13e106] [cursor=pointer]: Accept
+                  - button "Label as False positive" [ref=f13e109] [cursor=pointer]: False positive
+                  - button "Label as Dismissed" [ref=f13e112] [cursor=pointer]: Dismissed
+              - generic [ref=f13e115]:
+                - generic [ref=f13e116]:
+                  - heading "Investigate" [level=3] [ref=f13e117]
+                  - paragraph [ref=f13e118]: Read-only agent analysis of this finding.
+                - generic [ref=f13e119]:
+                  - textbox "Investigation question" [ref=f13e121]:
+                    - /placeholder: "Optional: ask a specific question (e.g. “Is this reachable from untrusted input?”)"
+                  - generic [ref=f13e122]:
+                    - paragraph [ref=f13e123]: 0/2000
+                    - button "Investigate" [ref=f13e124] [cursor=pointer]
+                  - region "Investigation report" [ref=f13e125]:
+                    - generic [ref=f13e126]: "Confidence: low"
+                    - generic [ref=f13e128]:
+                      - heading "Blast radius" [level=3] [ref=f13e130]
+                      - generic [ref=f13e131]:
+                        - paragraph [ref=f13e132]: A critical‑severity SQL injection finding (CWE‑89) was flagged in app/repository.py where user input is directly interpolated into a SQLAlchemy text() query. The issue is likely exploitable and should be mitigated by using parameterized queries as shown in the remediation guidance.
+                        - generic [ref=f13e133]:
+                          - heading "Exploitability" [level=4] [ref=f13e134]
+                          - paragraph [ref=f13e135]: If user-controlled input reaches the SQLAlchemy text() call without validation, an attacker can inject arbitrary SQL, leading to data exfiltration or modification. Exploitability is considered high in typical web applications.
+                    - generic [ref=f13e136]:
+                      - heading "Evidence" [level=3] [ref=f13e138]
+                      - list [ref=f13e140]:
+                        - listitem [ref=f13e141]:
+                          - generic [ref=f13e142]:
+                            - text: Finding ID
+                            - link "qa-f-001" [ref=f13e143] [cursor=pointer]:
+                              - /url: /report/qa-live-check-001/finding/qa-f-001
+                            - text: reported by semgrep
+                        - listitem [ref=f13e144]:
+                          - generic [ref=f13e145]: "Title: SQL injection via string-built query"
+                        - listitem [ref=f13e146]:
+                          - generic [ref=f13e147]: "Rule ID: python.sqlalchemy.sql-injection"
+                        - listitem [ref=f13e148]:
+                          - generic [ref=f13e149]: "CWE ID: 89 (SQL Injection)"
+                        - listitem [ref=f13e150]:
+                          - generic [ref=f13e151]: "Severity: critical"
+                        - listitem [ref=f13e152]:
+                          - generic [ref=f13e153]: "File: app/repository.py lines 42-44"
+                        - listitem [ref=f13e154]:
+                          - generic [ref=f13e155]: "Scan context total findings: 3"
+                    - generic [ref=f13e156]:
+                      - heading "False-positive indicators" [level=3] [ref=f13e158]
+                      - paragraph [ref=f13e160]: No false-positive indicators identified.
+                    - generic [ref=f13e161]:
+                      - heading "Recommended actions" [level=3] [ref=f13e163]
+                      - paragraph [ref=f13e165]: "Replace string interpolation with parameterized queries. Example: session.execute(text('SELECT * FROM users WHERE id = :id'), {'id': user_id}). Ensure all user inputs are passed as parameters, not concatenated into the SQL string."
+                    - paragraph [ref=f13e166]:
+                      - text: 🤖 Investigation by
+                      - generic [ref=f13e167]: groq/openai/gpt-oss-120b
+                      - text: · 3808 tokens
+      - contentinfo [ref=f13e45]:
+        - generic [ref=f13e48]:
+          - generic [ref=f13e49]:
+            - generic [ref=f13e50]: ONYX
+            - generic [ref=f13e58]: © 2026 All rights reserved
+          - generic [ref=f13e59]:
+            - link "Documentation" [ref=f13e60] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f13e64] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f13e68] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f13e72] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f13e77]:
+            - generic [ref=f13e78]: Version
+            - generic [ref=f13e79]: 1.0.0

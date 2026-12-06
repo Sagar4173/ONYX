@@ -8,13 +8,14 @@ import {
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 
-import ParticleBackground from "../projects/ParticleBackground";
 import { authAPI } from "../../services/api";
 
+const panelClass =
+  "mx-auto w-full max-w-md rounded-panel border border-gray-800/80 bg-[#0e1011] p-6 sm:p-8";
+
 /**
- * EmailVerification Component
- * Handles email verification after user clicks the verification link
- * Shows loading, success, or error states
+ * EmailVerification — handles the post-registration verification link.
+ * Flat obsidian panel; loading, success, already-verified, and error states.
  */
 export const EmailVerification = ({ token, onSuccess, onError }) => {
   const [isVerifying, setIsVerifying] = useState(false);
@@ -24,25 +25,15 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [alreadyVerified, setAlreadyVerified] = useState(false);
-  useEffect(() => {
-    if (token) {
-      handleVerifyEmail(token);
-    }
-  }, [token, handleVerifyEmail]);
 
   const handleVerifyEmail = useCallback(
     async (verificationToken) => {
       setIsVerifying(true);
       try {
-        // Call the API directly without going through context to avoid auth issues
         await authAPI.verifyEmail(verificationToken);
         setVerificationStatus("success");
-        // Don't show toast here - the success component will handle the message
         onSuccess && onSuccess();
       } catch (error) {
-        setVerificationStatus("error");
-
-        // Check if it's an "already verified" error
         const errorMsg =
           error.response?.data?.detail ||
           error.response?.data?.message ||
@@ -51,9 +42,9 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
 
         if (errorMsg.toLowerCase().includes("already verified")) {
           setVerificationStatus("success");
-          // Don't show toast - success component will handle it
           onSuccess && onSuccess();
         } else {
+          setVerificationStatus("error");
           setErrorMessage(errorMsg);
           console.error("Email verification error:", errorMsg);
         }
@@ -63,6 +54,12 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
     },
     [onSuccess]
   );
+
+  useEffect(() => {
+    if (token) {
+      handleVerifyEmail(token);
+    }
+  }, [token, handleVerifyEmail]);
 
   const resendVerification = async () => {
     if (!email || !email.includes("@")) {
@@ -74,13 +71,12 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
     setAlreadyVerified(false);
     try {
       const response = await authAPI.resendVerificationEmail(email);
-      // Check if already verified
       if (response.message?.toLowerCase().includes("already verified")) {
         setAlreadyVerified(true);
-        toast.success("Your email is already verified! You can log in now.");
+        toast.success("Your email is already verified. You can sign in now.");
       } else {
         setResendSuccess(true);
-        toast.success("Verification email sent! Please check your inbox.");
+        toast.success("Verification email sent. Check your inbox.");
       }
     } catch (error) {
       const errorMsg = error.response?.data?.detail || "Failed to resend verification email";
@@ -90,185 +86,154 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
     }
   };
 
-  // Loading State
+  const iconShell = "mb-5 inline-flex h-11 w-11 items-center justify-center rounded-onyx border";
+
   const loadingView = (
     <motion.div
       key="verifying"
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      className="max-w-md mx-auto bg-gray-800/50 backdrop-blur-xl rounded-2xl p-8 border border-gray-700/50 text-center"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className={panelClass}
     >
-      <ParticleBackground />
-      <div className="relative">
-        <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-cyan-500 to-violet-600 rounded-2xl mb-4">
-          <ArrowPathIcon className="h-8 w-8 text-white animate-spin" />
-        </div>
-        <h2 className="text-2xl font-bold text-white mb-2">Verifying Email</h2>
-        <p className="text-gray-400">Please wait while we verify your email address...</p>
+      <div className={`${iconShell} border-brass-500/25 bg-brass-500/10`}>
+        <ArrowPathIcon className="h-5 w-5 animate-spin text-brass-300" />
       </div>
+      <p className="eyebrow mb-3 text-brass-400/80">Verification</p>
+      <h2 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+        Verifying your email
+      </h2>
+      <p className="mt-3 text-xs leading-relaxed text-gray-500">
+        This takes a moment. Keep this tab open while the link is checked.
+      </p>
     </motion.div>
   );
 
-  // Success State
   const successView = (
     <motion.div
       key="success"
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      className="max-w-md mx-auto bg-gray-800/50 backdrop-blur-xl rounded-2xl p-8 border border-gray-700/50 text-center"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className={panelClass}
     >
-      <ParticleBackground />
-      <div className="relative">
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
-          className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl mb-4 animate-bounce"
-        >
-          <CheckCircleIcon className="h-8 w-8 text-white" />
-        </motion.div>
-        <motion.h2
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="text-2xl font-bold text-white mb-2"
-        >
-          Email Verified Successfully!
-        </motion.h2>
-        <motion.p
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="text-gray-400 mb-6"
-        >
-          Your account has been verified. You can now log in to access all features.
-        </motion.p>
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-        >
-          <button
-            onClick={onSuccess}
-            className="w-full py-3 px-4 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium rounded-xl hover:from-green-600 hover:to-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-green-500/25"
-          >
-            Continue to Login
-          </button>
-        </motion.div>
+      <div className={`${iconShell} border-brass-500/25 bg-brass-500/10`}>
+        <CheckCircleIcon className="h-5 w-5 text-brass-300" />
       </div>
+      <p className="eyebrow mb-3 text-brass-400/80">Verified</p>
+      <h2 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+        Email confirmed
+      </h2>
+      <p className="mt-3 text-xs leading-relaxed text-gray-500">
+        Your account is active. Sign in to reach your workspace.
+      </p>
+      <button
+        onClick={onSuccess}
+        className="mt-7 w-full rounded-onyx bg-brass-500 px-4 py-2.5 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+      >
+        Continue to sign in
+      </button>
     </motion.div>
   );
 
-  // Error State — sub-views
   const alreadyVerifiedView = (
     <motion.div
       key="already-verified"
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      className="max-w-md mx-auto bg-gray-800/50 backdrop-blur-xl rounded-2xl p-8 border border-gray-700/50 text-center"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className={panelClass}
     >
-      <ParticleBackground />
-      <div className="relative">
-        <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-green-500 to-emerald-600 rounded-2xl mb-4">
-          <CheckCircleIcon className="h-8 w-8 text-white" />
-        </div>
-        <h2 className="text-2xl font-bold text-white mb-2">Already Verified!</h2>
-        <p className="text-gray-400 mb-6">
-          Your email <span className="text-white font-medium">{email}</span> is already verified.
-          You can log in to your account now.
-        </p>
-        <button
-          onClick={onError}
-          className="w-full py-3 px-4 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-medium rounded-xl hover:from-green-600 hover:to-emerald-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 transform hover:scale-105 shadow-lg hover:shadow-green-500/25"
-        >
-          Go to Login
-        </button>
+      <div className={`${iconShell} border-brass-500/25 bg-brass-500/10`}>
+        <CheckCircleIcon className="h-5 w-5 text-brass-300" />
       </div>
+      <p className="eyebrow mb-3 text-brass-400/80">Already verified</p>
+      <h2 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+        Nothing left to confirm
+      </h2>
+      <p className="mt-3 text-xs leading-relaxed text-gray-500">
+        <span className="text-gray-300">{email}</span> is already verified. You can sign in now.
+      </p>
+      <button
+        onClick={onError}
+        className="mt-7 w-full rounded-onyx border border-gray-700 px-4 py-2.5 text-[13px] font-medium text-gray-200 transition-colors hover:border-brass-500/40 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+      >
+        Go to sign in
+      </button>
     </motion.div>
   );
 
   const errorView = (
     <motion.div
       key="error"
-      initial={{ opacity: 0, scale: 0.95 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.95 }}
-      className="max-w-md mx-auto bg-gray-800/50 backdrop-blur-xl rounded-2xl p-8 border border-gray-700/50 text-center"
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      className={panelClass}
     >
-      <ParticleBackground />
-      <div className="relative">
-        <div className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-red-500 to-pink-600 rounded-2xl mb-4">
-          <ExclamationTriangleIcon className="h-8 w-8 text-white" />
-        </div>
-        <h2 className="text-2xl font-bold text-white mb-2">Verification Failed</h2>
-        <p className="text-gray-400 mb-4">
-          {errorMessage || "The verification link is invalid or has expired."}
-        </p>
-
-        {resendSuccess ? (
-          <div className="bg-green-500/10 border border-green-500/30 rounded-xl p-4 mb-4">
-            <div className="flex items-center justify-center gap-2 mb-2">
-              <CheckCircleIcon className="h-5 w-5 text-green-400" />
-              <span className="font-semibold text-green-400">Email Sent!</span>
-            </div>
-            <p className="text-sm text-gray-300">
-              We've sent a new verification email to{" "}
-              <span className="text-white font-medium">{email}</span>
-            </p>
-            <p className="text-xs text-gray-400 mt-2">Please check your inbox and spam folder.</p>
-          </div>
-        ) : (
-          <>
-            <p className="text-sm text-gray-500 mb-4">
-              Enter your email to receive a new verification link:
-            </p>
-
-            <div className="relative mb-4">
-              <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-                <EnvelopeIcon className="h-5 w-5 text-gray-400" />
-              </div>
-              <input
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="Enter your email address"
-                className="w-full pl-10 pr-4 py-3 bg-gray-700/50 border border-gray-600 rounded-xl text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500 focus:border-transparent"
-                onKeyDown={(e) => e.key === "Enter" && resendVerification()}
-              />
-            </div>
-
-            <button
-              onClick={resendVerification}
-              disabled={isResending || !email}
-              className={`w-full py-3 px-4 font-medium rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 shadow-lg flex items-center justify-center
-                ${
-                  isResending || !email
-                    ? "bg-gray-600 text-gray-400 cursor-not-allowed"
-                    : "rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 transform hover:scale-105"
-                }`}
-            >
-              {isResending ? (
-                <>
-                  <ArrowPathIcon className="h-5 w-5 animate-spin mr-2" />
-                  Sending...
-                </>
-              ) : (
-                "Resend Verification Email"
-              )}
-            </button>
-          </>
-        )}
-
-        <button
-          onClick={onError}
-          className="mt-4 text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-colors duration-300 text-sm"
-        >
-          Return to Login
-        </button>
+      <div className={`${iconShell} border-red-900/60 bg-red-950/30`}>
+        <ExclamationTriangleIcon className="h-5 w-5 text-red-400" />
       </div>
+      <p className="eyebrow mb-3 text-red-400/80">Verification failed</p>
+      <h2 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+        That link didn't work
+      </h2>
+      <p className="mt-3 text-xs leading-relaxed text-gray-500">
+        {errorMessage || "The verification link is invalid or has expired."}
+      </p>
+
+      {resendSuccess ? (
+        <div className="mt-6 rounded-onyx border border-emerald-900/60 bg-emerald-950/20 p-4">
+          <div className="mb-1.5 flex items-center gap-2">
+            <CheckCircleIcon className="h-4 w-4 text-emerald-400" />
+            <span className="text-xs font-medium text-emerald-300">Email sent</span>
+          </div>
+          <p className="text-xs leading-relaxed text-gray-400">
+            A new verification link is on its way to <span className="text-gray-200">{email}</span>.
+            Check your inbox and spam folder.
+          </p>
+        </div>
+      ) : (
+        <div className="mt-6">
+          <label className="mb-2 flex items-center gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <EnvelopeIcon className="h-3.5 w-3.5 text-brass-400" />
+            Email address
+          </label>
+          <input
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder="you@company.com"
+            className="w-full rounded-onyx border border-gray-700 bg-gray-900/60 px-3.5 py-2.5 text-sm text-gray-100 placeholder-gray-600 transition-colors focus:border-brass-500/60 focus:outline-none focus:ring-1 focus:ring-brass-500/30"
+            onKeyDown={(e) => e.key === "Enter" && resendVerification()}
+          />
+          <button
+            onClick={resendVerification}
+            disabled={isResending || !email}
+            className="mt-3 flex w-full items-center justify-center gap-2 rounded-onyx bg-brass-500 px-4 py-2.5 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 disabled:cursor-not-allowed disabled:bg-gray-800 disabled:text-gray-600"
+          >
+            {isResending ? (
+              <>
+                <ArrowPathIcon className="h-4 w-4 animate-spin" />
+                Sending…
+              </>
+            ) : (
+              "Resend verification email"
+            )}
+          </button>
+        </div>
+      )}
+
+      <button
+        onClick={onError}
+        className="mt-4 w-full rounded-sm py-1 text-xs text-gray-500 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+      >
+        Return to sign in
+      </button>
     </motion.div>
   );
 
@@ -286,3 +251,5 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
     </AnimatePresence>
   );
 };
+
+export default EmailVerification;

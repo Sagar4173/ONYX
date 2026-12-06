@@ -2,91 +2,73 @@ import { motion } from "framer-motion";
 import { complianceFrameworks } from "../landingPageData";
 
 const complianceStandards = [
-  { name: "OWASP Top 10", icon: "🛡️", desc: "Mapping" },
-  { name: "NIST 800-53", icon: "🏛️", desc: "Controls" },
-  { name: "ISO 27001", icon: "📋", desc: "Framework" },
-  { name: "PCI-DSS", icon: "💳", desc: "Checks" },
-  { name: "HIPAA", icon: "🏥", desc: "Rules" },
-  { name: "SOC 2", icon: "🔒", desc: "Controls" },
+  { name: "OWASP Top 10", desc: "Mapping" },
+  { name: "NIST 800-53", desc: "Controls" },
+  { name: "ISO 27001", desc: "Framework" },
+  { name: "PCI-DSS", desc: "Checks" },
+  { name: "HIPAA", desc: "Rules" },
+  { name: "SOC 2", desc: "Controls" },
 ];
+
+const reveal = {
+  initial: { opacity: 0, y: 12 },
+  whileInView: { opacity: 1, y: 0 },
+  viewport: { once: true, margin: "-60px" },
+  transition: { duration: 0.35 },
+};
 
 const ComplianceSection = () => (
   <>
-    <motion.section
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      className="py-16 border-b border-gray-800/50 bg-gray-900/20"
-    >
-      <div className="max-w-7xl mx-auto px-6">
-        <p className="text-center text-gray-500 text-sm uppercase tracking-widest mb-10">
-          Compliance Frameworks We Support
-        </p>
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={{
-            visible: { transition: { staggerChildren: 0.05 } },
-          }}
-          className="flex flex-wrap items-center justify-center gap-x-12 gap-y-8"
-        >
-          {complianceStandards.map((standard) => (
-            <motion.div
+    <motion.section {...reveal} className="border-b border-gray-800/80 bg-[#0e1011] py-14">
+      <div className="mx-auto max-w-7xl px-6">
+        <p className="eyebrow mb-8 text-gray-500">Compliance frameworks supported</p>
+        <div className="grid grid-cols-2 gap-px overflow-hidden rounded-onyx border border-gray-800/80 bg-gray-800/50 sm:grid-cols-3 lg:grid-cols-6">
+          {complianceStandards.map((standard, index) => (
+            <div
               key={standard.name}
-              variants={{
-                hidden: { opacity: 0, y: 10 },
-                visible: { opacity: 1, y: 0 },
-              }}
-              className="flex flex-col items-center gap-2 p-4 rounded-xl bg-gray-800/30 border border-gray-700/30 hover:border-cyan-500/30 hover:bg-gray-800/50 transition-all group cursor-default"
+              className="group flex flex-col gap-1.5 bg-[#0f1112] px-4 py-4 transition-colors hover:bg-[#141617]"
             >
-              <span className="text-3xl group-hover:scale-110 transition-transform">
-                {standard.icon}
+              <span className="font-mono text-[9px] tracking-[0.14em] text-gray-600">
+                {String(index + 1).padStart(2, "0")}
               </span>
-              <span className="text-sm font-semibold text-white tracking-wide">
+              <span className="text-[13px] font-medium leading-tight text-gray-200">
                 {standard.name}
               </span>
-              <span className="text-xs text-cyan-400 font-medium">{standard.desc}</span>
-            </motion.div>
+              <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-brass-500">
+                {standard.desc}
+              </span>
+            </div>
           ))}
-        </motion.div>
+        </div>
       </div>
     </motion.section>
 
-    <motion.section
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: 0.1 }}
-      className="py-24 border-y border-gray-800/50"
-    >
-      <div className="max-w-7xl mx-auto px-6">
-        <div className="text-center mb-12">
-          <h3 className="text-2xl font-bold text-white mb-4">Automated Compliance</h3>
-          <p className="text-gray-400">
-            Meet regulatory requirements with automated checks and reports
+    <motion.section {...reveal} className="border-b border-gray-800/80 py-24">
+      <div className="mx-auto max-w-7xl px-6">
+        <div className="mb-12 max-w-2xl">
+          <p className="eyebrow mb-4 text-brass-400/90">Automated compliance</p>
+          <h3 className="font-display text-3xl leading-[1.05] tracking-tight text-white md:text-4xl">
+            Audit-ready from the first scan.
+          </h3>
+          <p className="mt-4 text-sm leading-relaxed text-gray-400">
+            Findings are mapped to the frameworks your customers and auditors already ask about.
+            Reports export with evidence, not just a score.
           </p>
         </div>
-        <motion.div
-          initial="hidden"
-          animate="visible"
-          variants={{
-            visible: { transition: { staggerChildren: 0.05 } },
-          }}
-          className="flex flex-wrap items-center justify-center gap-6"
-        >
-          {complianceFrameworks.map((framework) => (
-            <motion.div
+
+        <div className="flex flex-wrap gap-2">
+          {complianceFrameworks.map((framework, index) => (
+            <div
               key={framework.name}
-              variants={{
-                hidden: { opacity: 0, y: 10 },
-                visible: { opacity: 1, y: 0 },
-              }}
-              className="flex items-center gap-3 px-6 py-3 rounded-xl bg-gray-900/50 border border-gray-800/50 hover:border-gray-700/50 transition-all"
+              className="flex items-center gap-3 rounded-onyx border border-gray-800/80 bg-gray-900/30 px-3.5 py-2.5 transition-colors hover:border-gray-700"
             >
-              <span className="text-2xl">{framework.icon}</span>
-              <span className="font-medium text-gray-300">{framework.name}</span>
-            </motion.div>
+              <span className="font-mono text-[9px] tracking-[0.14em] text-brass-500">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+              <span className="text-xs font-medium text-gray-300">{framework.name}</span>
+            </div>
           ))}
-        </motion.div>
+        </div>
       </div>
     </motion.section>
   </>

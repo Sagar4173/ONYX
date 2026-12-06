@@ -1,6 +1,34 @@
 import { motion } from "framer-motion";
 import { ShieldCheckIcon, FireIcon, ChartBarIcon } from "@heroicons/react/24/outline";
-import { utils } from "../../services/api";
+
+const SEVERITY_TONES = {
+  critical: "#d06f66",
+  high: "#d78a4e",
+  medium: "#d3a747",
+  low: "#719fb4",
+  info: "#8b877c",
+};
+
+const getScoreTone = (score) => {
+  if (score >= 80) return "#5daf78";
+  if (score >= 50) return "#d3a747";
+  return "#d06f66";
+};
+
+const getRiskTone = (risk) => {
+  switch (risk) {
+    case "critical":
+      return { border: "border-red-500/50", text: "text-red-300" };
+    case "high":
+      return { border: "border-orange-500/50", text: "text-orange-300" };
+    case "medium":
+      return { border: "border-brass-500/50", text: "text-brass-300" };
+    default:
+      return { border: "border-green-500/50", text: "text-green-400" };
+  }
+};
+
+const panel = "rounded-panel border border-gray-800/80 bg-[#0e1011] p-5";
 
 export const ReportCharts = ({ report, aiAnalysis }) => {
   return (
@@ -9,38 +37,53 @@ export const ReportCharts = ({ report, aiAnalysis }) => {
       initial="hidden"
       animate="visible"
       variants={{
-        visible: { transition: { staggerChildren: 0.08 } },
+        visible: { transition: { staggerChildren: 0.06 } },
       }}
     >
       {report && (
         <motion.div
           variants={{
-            hidden: { opacity: 0, y: 15 },
+            hidden: { opacity: 0, y: 10 },
             visible: { opacity: 1, y: 0 },
           }}
-          className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
+          className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4"
         >
-          <div className="glass-container rounded-xl p-6">
-            <div className="flex items-center">
-              <div className="p-2 rounded-lg bg-cyan-500/20">
-                <ShieldCheckIcon className="h-6 w-6 text-cyan-400" />
+          <div className={panel}>
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 items-center justify-center rounded-onyx border border-brass-500/25 bg-brass-500/[0.06]">
+                <ShieldCheckIcon className="h-5 w-5 text-brass-300" />
               </div>
-              <div className="ml-4">
-                <p className="text-sm text-gray-400">Total Findings</p>
-                <p className="text-2xl font-bold text-white">{report.total_findings || 0}</p>
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-eyebrow text-gray-600">
+                  Total findings
+                </p>
+                <p className="font-display text-2xl leading-none text-white">
+                  {report.total_findings || 0}
+                </p>
               </div>
             </div>
           </div>
 
           {Object.entries(report.findings_by_severity || {}).map(([severity, count]) => (
-            <div key={severity} className="glass-container rounded-xl p-6">
-              <div className="flex items-center">
-                <div className={`p-2 rounded-lg ${utils.getSeverityBgColor(severity)}`}>
-                  <FireIcon className={`h-6 w-6 ${utils.getSeverityTextColor(severity)}`} />
+            <div key={severity} className={panel}>
+              <div className="flex items-center gap-3">
+                <div
+                  className="flex h-9 w-9 items-center justify-center rounded-onyx border"
+                  style={{
+                    borderColor: `${SEVERITY_TONES[severity] || "#8b877c"}40`,
+                    backgroundColor: `${SEVERITY_TONES[severity] || "#8b877c"}10`,
+                  }}
+                >
+                  <FireIcon
+                    className="h-5 w-5"
+                    style={{ color: SEVERITY_TONES[severity] || "#8b877c" }}
+                  />
                 </div>
-                <div className="ml-4">
-                  <p className="text-sm text-gray-400 capitalize">{severity}</p>
-                  <p className="text-2xl font-bold text-white">{count}</p>
+                <div>
+                  <p className="font-mono text-[9px] uppercase tracking-eyebrow text-gray-600">
+                    {severity}
+                  </p>
+                  <p className="font-display text-2xl leading-none text-white">{count}</p>
                 </div>
               </div>
             </div>
@@ -50,96 +93,90 @@ export const ReportCharts = ({ report, aiAnalysis }) => {
 
       {aiAnalysis && (
         <>
-          {/* Security Score Dashboard */}
           <motion.div
             variants={{
-              hidden: { opacity: 0, y: 15 },
+              hidden: { opacity: 0, y: 10 },
               visible: { opacity: 1, y: 0 },
             }}
-            className="grid grid-cols-1 md:grid-cols-3 gap-6"
+            className="grid grid-cols-1 gap-4 md:grid-cols-3"
           >
-            <div className="glass-container rounded-xl p-6 text-center">
-              <h4 className="text-sm font-medium text-gray-400 mb-3">Security Score</h4>
-              <div className="relative inline-flex items-center justify-center">
-                <svg className="w-24 h-24 transform -rotate-90">
+            <div className={`${panel} text-center`}>
+              <p className="eyebrow">Security score</p>
+              <div className="relative mt-3 inline-flex items-center justify-center">
+                <svg className="h-24 w-24 -rotate-90" aria-hidden="true">
                   <circle
                     cx="48"
                     cy="48"
                     r="40"
-                    stroke="currentColor"
-                    strokeWidth="8"
+                    stroke="rgba(244, 241, 234, 0.08)"
+                    strokeWidth="6"
                     fill="transparent"
-                    className="text-gray-700"
                   />
                   <circle
                     cx="48"
                     cy="48"
                     r="40"
-                    stroke="currentColor"
-                    strokeWidth="8"
+                    stroke={getScoreTone(aiAnalysis.security_score || 0)}
+                    strokeWidth="6"
                     fill="transparent"
-                    className={
-                      (aiAnalysis.security_score || 0) >= 80
-                        ? "text-green-500"
-                        : (aiAnalysis.security_score || 0) >= 50
-                          ? "text-yellow-500"
-                          : "text-red-500"
-                    }
                     strokeDasharray={`${(aiAnalysis.security_score || 0) * 2.51} 251`}
                     strokeLinecap="round"
                   />
                 </svg>
-                <span className="absolute text-2xl font-bold text-white">
+                <span className="absolute font-display text-3xl leading-none text-white">
                   {aiAnalysis.security_score || "N/A"}
                 </span>
               </div>
-              <p className="text-xs text-gray-500 mt-2">out of 100</p>
+              <p className="mt-2 font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                out of 100
+              </p>
             </div>
 
-            <div className="glass-container rounded-xl p-6 text-center">
-              <h4 className="text-sm font-medium text-gray-400 mb-3">Risk Level</h4>
-              <div
-                className={`inline-flex items-center justify-center w-24 h-24 rounded-full border-4 ${
-                  aiAnalysis.risk_level === "critical"
-                    ? "border-red-500 text-red-400"
-                    : aiAnalysis.risk_level === "high"
-                      ? "border-orange-500 text-orange-400"
-                      : aiAnalysis.risk_level === "medium"
-                        ? "border-yellow-500 text-yellow-400"
-                        : "border-green-500 text-green-400"
-                }`}
-              >
-                <span className="text-lg font-bold capitalize">
-                  {aiAnalysis.risk_level || "Unknown"}
-                </span>
+            <div className={`${panel} text-center`}>
+              <p className="eyebrow">Risk level</p>
+              <div className="mt-3 flex justify-center">
+                <div
+                  className={`flex h-24 w-24 items-center justify-center rounded-full border-2 ${
+                    getRiskTone(aiAnalysis.risk_level).border
+                  }`}
+                >
+                  <span
+                    className={`font-mono text-sm uppercase tracking-wider ${
+                      getRiskTone(aiAnalysis.risk_level).text
+                    }`}
+                  >
+                    {aiAnalysis.risk_level || "Unknown"}
+                  </span>
+                </div>
               </div>
               {aiAnalysis.risk_score && (
-                <p className="text-xs text-gray-500 mt-2">Risk Score: {aiAnalysis.risk_score}</p>
+                <p className="mt-2 font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                  Risk score {aiAnalysis.risk_score}
+                </p>
               )}
             </div>
           </motion.div>
 
-          {/* Threat Categories */}
           {aiAnalysis.threat_categories && Object.keys(aiAnalysis.threat_categories).length > 0 && (
             <motion.div
               variants={{
-                hidden: { opacity: 0, y: 15 },
+                hidden: { opacity: 0, y: 10 },
                 visible: { opacity: 1, y: 0 },
               }}
-              className="glass-container rounded-xl p-6"
+              className={panel}
             >
-              <h3 className="text-lg font-semibold text-white mb-4 flex items-center">
-                <ChartBarIcon className="h-5 w-5 mr-2 text-orange-400" />
+              <h3 className="mb-4 flex items-center font-display text-xl text-white">
+                <ChartBarIcon className="mr-2 h-5 w-5 text-brass-400" />
                 Threat Categories
               </h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+              <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                 {Object.entries(aiAnalysis.threat_categories).map(([category, count]) => (
                   <div
                     key={category}
-                    className="bg-gray-800/50 rounded-xl p-4 text-center border border-gray-700/30"
+                    className="rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4 text-center"
                   >
-                    <p className="text-2xl font-bold text-white">{count}</p>
-                    <p className="text-sm text-gray-400 capitalize mt-1">
+                    <p className="font-display text-2xl leading-none text-white">{count}</p>
+                    <p className="mt-1.5 font-mono text-[9px] uppercase tracking-wider text-gray-500">
                       {category.replace(/_/g, " ")}
                     </p>
                   </div>

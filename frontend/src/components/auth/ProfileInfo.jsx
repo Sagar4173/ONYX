@@ -14,25 +14,41 @@ import {
   ArrowPathIcon,
   ChevronRightIcon,
   InformationCircleIcon,
-  FireIcon,
   CheckCircleIcon,
   CommandLineIcon,
 } from "@heroicons/react/24/outline";
 
 const staggerVariants = {
-  hidden: { opacity: 0, y: 12 },
+  hidden: { opacity: 0, y: 8 },
   visible: (i) => ({
     opacity: 1,
     y: 0,
-    transition: { delay: i * 0.06, duration: 0.3 },
+    transition: { delay: i * 0.04, duration: 0.2 },
   }),
 };
+
+const inputClass =
+  "w-full rounded-onyx border border-gray-700 bg-[#0b0c0d] px-3 py-2 text-sm text-white placeholder-gray-600 transition-colors focus:border-brass-500 focus:outline-none focus:ring-1 focus:ring-brass-500/30";
+
+const FieldCard = ({ icon: Icon, label, trailing, children }) => (
+  <div className="rounded-onyx border border-gray-800 bg-[#111214] p-4">
+    <div className="flex items-center gap-2">
+      <Icon className="h-3.5 w-3.5 text-brass-300/80" aria-hidden="true" />
+      <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
+        {label}
+      </span>
+      {trailing}
+    </div>
+    <div className="mt-3">{children}</div>
+  </div>
+);
+
+const valueClass = "text-sm font-medium text-gray-100";
 
 export const ProfileInfo = ({
   user,
   securityScore,
   getSecurityScoreColor,
-  setHoveredCard,
   isEditing,
   formData,
   handleInputChange,
@@ -41,84 +57,78 @@ export const ProfileInfo = ({
   handleCancel,
   setIsEditing,
   formatDate,
-  formatDateTime: _formatDateTime,
   timezones,
 }) => {
+  const scoreTone = getSecurityScoreColor(securityScore.score);
+
   return (
     <motion.div
       initial="hidden"
       animate="visible"
-      className="space-y-5"
-      variants={{ visible: { transition: { staggerChildren: 0.05 } } }}
+      className="space-y-4"
+      variants={{ visible: { transition: { staggerChildren: 0.03 } } }}
     >
       <motion.div custom={0} variants={staggerVariants}>
-        <div
-          className="relative overflow-hidden rounded-2xl p-5 bg-gradient-to-br from-gray-800/40 to-gray-900/40 border border-gray-700/50 group hover:border-cyan-500/20 transition-all duration-500"
-          onMouseEnter={() => setHoveredCard("security")}
-          onMouseLeave={() => setHoveredCard(null)}
-        >
-          <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/5 via-violet-500/5 to-cyan-500/5 opacity-0 group-hover:opacity-100 transition-opacity duration-500" />
-          <div className="relative flex items-center justify-between">
+        <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-5">
             <div className="flex items-center gap-4">
               <div className="relative">
-                <svg className="w-16 h-16 -rotate-90">
+                <svg viewBox="0 0 80 80" className="h-20 w-20 -rotate-90">
                   <circle
-                    cx="32"
-                    cy="32"
-                    r="28"
+                    cx="40"
+                    cy="40"
+                    r="34"
                     fill="none"
                     stroke="currentColor"
-                    strokeWidth="4"
-                    className="text-gray-700"
+                    strokeWidth="5"
+                    className="text-gray-800"
                   />
                   <circle
-                    cx="32"
-                    cy="32"
-                    r="28"
+                    cx="40"
+                    cy="40"
+                    r="34"
                     fill="none"
-                    stroke="url(#scoreGradient)"
-                    strokeWidth="4"
+                    stroke="currentColor"
+                    strokeWidth="5"
                     strokeLinecap="round"
-                    strokeDasharray={`${(securityScore.score / 100) * 176} 176`}
-                    className="transition-all duration-1000 ease-out"
+                    strokeDasharray={`${(securityScore.score / 100) * 213.63} 213.63`}
+                    className={`${scoreTone.text} transition-all duration-700 ease-out`}
                   />
-                  <defs>
-                    <linearGradient id="scoreGradient" x1="0%" y1="0%" x2="100%" y2="0%">
-                      <stop offset="0%" stopColor="#22d3ee" />
-                      <stop offset="50%" stopColor="#8b5cf6" />
-                      <stop offset="100%" stopColor="#22d3ee" />
-                    </linearGradient>
-                  </defs>
                 </svg>
                 <div className="absolute inset-0 flex items-center justify-center">
-                  <span
-                    className={`text-lg font-bold ${getSecurityScoreColor(securityScore.score).text}`}
-                  >
-                    {securityScore.score}
-                  </span>
+                  <span className="data-num text-xl text-white">{securityScore.score}</span>
                 </div>
               </div>
               <div>
-                <h3 className="text-white font-semibold flex items-center gap-2">
-                  Security Score
-                  {securityScore.score >= 80 && <FireIcon className="h-4 w-4 text-orange-400" />}
+                <p className="eyebrow text-gray-500">Security posture</p>
+                <h3 className="mt-1 font-display text-xl leading-none tracking-tight text-white">
+                  Account security
                 </h3>
-                <p className="text-gray-400 text-sm">
+                <p className="mt-1.5 text-xs text-gray-500">
                   {securityScore.score >= 80
                     ? "Excellent protection"
                     : securityScore.score >= 60
-                      ? "Good, but can improve"
+                      ? "Good, with room to improve"
                       : "Needs attention"}
                 </p>
               </div>
             </div>
-            <div className="hidden md:flex flex-wrap gap-2 max-w-xs">
-              {securityScore.factors.slice(0, 4).map((factor, i) => (
+
+            <div className="hidden max-w-xs flex-wrap gap-1.5 md:flex">
+              {securityScore.factors.map((factor, i) => (
                 <span
                   key={i}
-                  className={`px-2 py-1 text-xs rounded-lg border ${factor.completed ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400" : "bg-gray-700/50 border-gray-600/50 text-gray-400"}`}
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-1 font-mono text-[9px] uppercase tracking-[0.08em] ${
+                    factor.completed
+                      ? "border-emerald-900/50 text-emerald-300/90"
+                      : "border-gray-800 text-gray-600"
+                  }`}
                 >
-                  {factor.completed ? "✓" : "○"} {factor.name}
+                  <span
+                    className={`h-1 w-1 rounded-full ${factor.completed ? "bg-emerald-400" : "bg-gray-700"}`}
+                    aria-hidden="true"
+                  />
+                  {factor.name}
                 </span>
               ))}
             </div>
@@ -127,229 +137,191 @@ export const ProfileInfo = ({
       </motion.div>
 
       <motion.div custom={1} variants={staggerVariants}>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
           {[
             {
-              label: "Member Since",
-              value: formatDate(user?.created_at)?.split(",")[0]?.split(" ")[0] || "N/A",
+              label: "Member since",
+              value: formatDate(user?.created_at) || "N/A",
               icon: CalendarIcon,
-              gradient: "from-cyan-500/10 to-violet-500/10",
-              border: "border-cyan-500/20",
-              iconBg: "bg-cyan-500/20",
-              iconColor: "text-cyan-400",
             },
             {
-              label: "Account Role",
+              label: "Account role",
               value: user?.role || "User",
               icon: ShieldCheckIcon,
-              gradient: "from-emerald-500/10 to-teal-500/10",
-              border: "border-emerald-500/20",
-              iconBg: "bg-emerald-500/20",
-              iconColor: "text-emerald-400",
             },
             {
-              label: user?.is_email_verified ? "Verified" : "Unverified",
-              value: user?.is_email_verified ? "✓" : "○",
+              label: "Email status",
+              value: user?.is_email_verified ? "Verified" : "Pending",
               icon: CheckBadgeIcon,
-              gradient: user?.is_email_verified
-                ? "from-green-500/10 to-emerald-500/10"
-                : "from-amber-500/10 to-orange-500/10",
-              border: user?.is_email_verified ? "border-green-500/20" : "border-amber-500/20",
-              iconBg: user?.is_email_verified ? "bg-green-500/20" : "bg-amber-500/20",
-              iconColor: user?.is_email_verified ? "text-green-400" : "text-amber-400",
             },
-          ].map((stat, i) => (
+          ].map((stat) => (
             <div
-              key={i}
-              className={`bg-gradient-to-br ${stat.gradient} border ${stat.border} rounded-2xl p-4 text-center group hover:scale-[1.02] transition-all duration-300 cursor-default`}
+              key={stat.label}
+              className="rounded-onyx border border-gray-800 bg-[#111214] px-4 py-3.5"
             >
-              <div
-                className={`inline-flex p-2 ${stat.iconBg} rounded-xl mb-2 group-hover:scale-110 transition-transform duration-300`}
-              >
-                <stat.icon className={`h-5 w-5 ${stat.iconColor}`} />
+              <div className="flex items-center gap-2">
+                <stat.icon className="h-3.5 w-3.5 text-gray-500" aria-hidden="true" />
+                <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
+                  {stat.label}
+                </span>
               </div>
-              <p className="text-xl font-bold text-white capitalize">{stat.value}</p>
-              <p className="text-xs text-gray-400 mt-1">{stat.label}</p>
+              <p className="mt-2 text-[13px] font-medium capitalize leading-snug text-gray-100">
+                {stat.value}
+              </p>
             </div>
           ))}
         </div>
       </motion.div>
 
       <motion.div custom={2} variants={staggerVariants}>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="group bg-gray-800/30 hover:bg-gray-800/50 border border-gray-700/50 hover:border-cyan-500/30 rounded-2xl p-4 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/5">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="p-1.5 bg-cyan-500/20 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                <UserCircleIcon className="h-4 w-4 text-cyan-400" />
-              </div>
-              <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                Username
-              </span>
-              <span className="ml-auto px-2 py-0.5 text-[10px] bg-gray-700/50 text-gray-400 rounded-full">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+          <FieldCard
+            icon={UserCircleIcon}
+            label="Username"
+            trailing={
+              <span className="ml-auto rounded-full border border-gray-800 px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.12em] text-gray-600">
                 Read-only
               </span>
-            </div>
-            <p className="text-white font-medium pl-9 font-mono">@{user?.username}</p>
-          </div>
+            }
+          >
+            <p className="font-mono text-sm text-gray-200">@{user?.username}</p>
+          </FieldCard>
 
-          <div className="group bg-gray-800/30 hover:bg-gray-800/50 border border-gray-700/50 hover:border-cyan-500/30 rounded-2xl p-4 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/5">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2">
-                <div className="p-1.5 bg-cyan-500/20 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                  <EnvelopeIcon className="h-4 w-4 text-cyan-400" />
-                </div>
-                <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Email
-                </span>
-              </div>
-              {user?.is_email_verified ? (
-                <span className="flex items-center gap-1 text-xs text-green-400 bg-green-500/10 px-2.5 py-1 rounded-full border border-green-500/20 animate-pulse-subtle">
-                  <CheckBadgeIcon className="h-3.5 w-3.5" /> Verified
+          <FieldCard
+            icon={EnvelopeIcon}
+            label="Email"
+            trailing={
+              user?.is_email_verified ? (
+                <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-emerald-900/50 px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-emerald-300">
+                  <CheckBadgeIcon className="h-3 w-3" aria-hidden="true" />
+                  Verified
                 </span>
               ) : (
-                <span className="flex items-center gap-1 text-xs text-amber-400 bg-amber-500/10 px-2.5 py-1 rounded-full border border-amber-500/20">
-                  <ClockIcon className="h-3.5 w-3.5" /> Pending
+                <span className="ml-auto inline-flex items-center gap-1 rounded-full border border-amber-900/50 px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-amber-300">
+                  <ClockIcon className="h-3 w-3" aria-hidden="true" />
+                  Pending
                 </span>
-              )}
-            </div>
-            <p className="text-white font-medium pl-9 truncate">{user?.email}</p>
-          </div>
+              )
+            }
+          >
+            <p className={`${valueClass} truncate`}>{user?.email}</p>
+          </FieldCard>
         </div>
       </motion.div>
 
       <motion.div custom={3} variants={staggerVariants}>
-        <div className="space-y-4">
-          <div className="group bg-gray-800/30 hover:bg-gray-800/50 border border-gray-700/50 hover:border-cyan-500/30 rounded-2xl p-4 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/5">
-            <div className="flex items-center gap-2 mb-2">
-              <div className="p-1.5 bg-cyan-500/20 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                <UserCircleIcon className="h-4 w-4 text-cyan-400" />
-              </div>
-              <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                Full Name
-              </span>
-              {isEditing && (
-                <span className="ml-auto text-xs text-cyan-400 animate-pulse">Editing...</span>
-              )}
-            </div>
+        <div className="space-y-3">
+          <FieldCard
+            icon={UserCircleIcon}
+            label="Full name"
+            trailing={
+              isEditing && (
+                <span className="ml-auto font-mono text-[9px] uppercase tracking-[0.12em] text-brass-300">
+                  Editing
+                </span>
+              )
+            }
+          >
             {isEditing ? (
               <input
                 type="text"
                 name="full_name"
                 value={formData.full_name}
                 onChange={handleInputChange}
-                className="w-full pl-9 pr-4 py-2.5 bg-gray-900/70 border border-cyan-500/30 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 transition-all duration-300"
+                className={inputClass}
                 placeholder="Enter your full name"
               />
             ) : (
-              <p className="text-white font-medium pl-9">
+              <p className={valueClass}>
                 {user?.full_name || (
-                  <span className="text-gray-500 italic flex items-center gap-1">
-                    <InformationCircleIcon className="h-4 w-4" /> Not provided
+                  <span className="inline-flex items-center gap-1.5 text-xs font-normal italic text-gray-600">
+                    <InformationCircleIcon className="h-3.5 w-3.5" aria-hidden="true" />
+                    Not provided
                   </span>
                 )}
               </p>
             )}
-          </div>
+          </FieldCard>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="group bg-gray-800/30 hover:bg-gray-800/50 border border-gray-700/50 hover:border-cyan-500/30 rounded-2xl p-4 transition-all duration-300 hover:shadow-lg hover:shadow-cyan-500/5">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="p-1.5 bg-cyan-500/20 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                  <BuildingOfficeIcon className="h-4 w-4 text-cyan-400" />
-                </div>
-                <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Organization
-                </span>
-              </div>
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <FieldCard icon={BuildingOfficeIcon} label="Organization">
               {isEditing ? (
                 <input
                   type="text"
                   name="organization"
                   value={formData.organization}
                   onChange={handleInputChange}
-                  className="w-full pl-9 pr-4 py-2.5 bg-gray-900/70 border border-cyan-500/30 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/30 transition-all duration-300"
+                  className={inputClass}
                   placeholder="Your organization"
                 />
               ) : (
-                <p className="text-white font-medium pl-9">
-                  {user?.organization || <span className="text-gray-500 italic">Not provided</span>}
+                <p className={valueClass}>
+                  {user?.organization || (
+                    <span className="text-xs font-normal italic text-gray-600">Not provided</span>
+                  )}
                 </p>
               )}
-            </div>
+            </FieldCard>
 
-            <div className="group bg-gray-800/30 hover:bg-gray-800/50 border border-gray-700/50 hover:border-violet-500/30 rounded-2xl p-4 transition-all duration-300 hover:shadow-lg hover:shadow-violet-500/5">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="p-1.5 bg-violet-500/20 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                  <CommandLineIcon className="h-4 w-4 text-violet-400" />
-                </div>
-                <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Department
-                </span>
-              </div>
+            <FieldCard icon={CommandLineIcon} label="Department">
               {isEditing ? (
                 <input
                   type="text"
                   name="department"
                   value={formData.department}
                   onChange={handleInputChange}
-                  className="w-full pl-9 pr-4 py-2.5 bg-gray-900/70 border border-violet-500/30 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-violet-500 focus:ring-2 focus:ring-violet-500/30 transition-all duration-300"
+                  className={inputClass}
                   placeholder="Your department"
                 />
               ) : (
-                <p className="text-white font-medium pl-9">
-                  {user?.department || <span className="text-gray-500 italic">Not provided</span>}
+                <p className={valueClass}>
+                  {user?.department || (
+                    <span className="text-xs font-normal italic text-gray-600">Not provided</span>
+                  )}
                 </p>
               )}
-            </div>
+            </FieldCard>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="group bg-gray-800/30 hover:bg-gray-800/50 border border-gray-700/50 hover:border-green-500/30 rounded-2xl p-4 transition-all duration-300 hover:shadow-lg hover:shadow-green-500/5">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="p-1.5 bg-green-500/20 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                  <PhoneIcon className="h-4 w-4 text-green-400" />
-                </div>
-                <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Phone
-                </span>
-                {!user?.phone && !isEditing && (
-                  <span className="ml-auto px-2 py-0.5 text-[10px] bg-amber-500/10 border border-amber-500/20 text-amber-400 rounded-full">
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <FieldCard
+              icon={PhoneIcon}
+              label="Phone"
+              trailing={
+                !user?.phone &&
+                !isEditing && (
+                  <span className="ml-auto rounded-full border border-amber-900/50 px-2 py-0.5 font-mono text-[8px] uppercase tracking-[0.1em] text-amber-300">
                     +15 security
                   </span>
-                )}
-              </div>
+                )
+              }
+            >
               {isEditing ? (
                 <input
                   type="tel"
                   name="phone"
                   value={formData.phone}
                   onChange={handleInputChange}
-                  className="w-full pl-9 pr-4 py-2.5 bg-gray-900/70 border border-green-500/30 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:border-green-500 focus:ring-2 focus:ring-green-500/30 transition-all duration-300"
+                  className={inputClass}
                   placeholder="+1 (555) 000-0000"
                 />
               ) : (
-                <p className="text-white font-medium pl-9">
-                  {user?.phone || <span className="text-gray-500 italic">Not provided</span>}
+                <p className={valueClass}>
+                  {user?.phone || (
+                    <span className="text-xs font-normal italic text-gray-600">Not provided</span>
+                  )}
                 </p>
               )}
-            </div>
+            </FieldCard>
 
-            <div className="group bg-gray-800/30 hover:bg-gray-800/50 border border-gray-700/50 hover:border-orange-500/30 rounded-2xl p-4 transition-all duration-300 hover:shadow-lg hover:shadow-orange-500/5">
-              <div className="flex items-center gap-2 mb-2">
-                <div className="p-1.5 bg-orange-500/20 rounded-lg group-hover:scale-110 transition-transform duration-300">
-                  <GlobeAltIcon className="h-4 w-4 text-orange-400" />
-                </div>
-                <span className="text-xs font-medium text-gray-500 uppercase tracking-wide">
-                  Timezone
-                </span>
-              </div>
+            <FieldCard icon={GlobeAltIcon} label="Timezone">
               {isEditing ? (
                 <div className="relative">
                   <select
                     name="timezone"
                     value={formData.timezone}
                     onChange={handleInputChange}
-                    className="w-full pl-9 pr-10 py-2.5 bg-gray-900/70 border border-orange-500/30 rounded-xl text-white focus:outline-none focus:border-orange-500 focus:ring-2 focus:ring-orange-500/30 transition-all duration-300 appearance-none cursor-pointer"
+                    className={`${inputClass} cursor-pointer appearance-none pr-9`}
                   >
                     {timezones.map((tz) => (
                       <option key={tz} value={tz} className="bg-gray-900">
@@ -357,55 +329,57 @@ export const ProfileInfo = ({
                       </option>
                     ))}
                   </select>
-                  <ChevronRightIcon className="absolute right-3 top-1/2 -translate-y-1/2 h-5 w-5 text-gray-400 rotate-90 pointer-events-none" />
+                  <ChevronRightIcon
+                    className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 rotate-90 text-gray-500"
+                    aria-hidden="true"
+                  />
                 </div>
               ) : (
-                <p className="text-white font-medium pl-9">
-                  {(user?.timezone || "UTC").replace(/_/g, " ")}
-                </p>
+                <p className={valueClass}>{(user?.timezone || "UTC").replace(/_/g, " ")}</p>
               )}
-            </div>
+            </FieldCard>
           </div>
         </div>
       </motion.div>
 
       <motion.div custom={4} variants={staggerVariants}>
-        <div className="pt-5">
+        <div className="pt-2">
           {isEditing ? (
-            <div className="flex gap-3">
+            <div className="flex gap-2.5">
               <button
                 onClick={handleSaveProfile}
                 disabled={isUpdating}
-                className="flex-1 py-3.5 px-6 bg-gradient-to-r from-cyan-500 via-violet-500 to-cyan-500 text-white font-semibold rounded-xl hover:from-cyan-600 hover:via-violet-600 hover:to-cyan-600 shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none flex items-center justify-center gap-2 group"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-onyx bg-brass-500 px-5 py-3 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1011] disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {isUpdating ? (
                   <>
-                    <ArrowPathIcon className="w-5 h-5 animate-spin" /> Saving...
+                    <ArrowPathIcon className="h-4 w-4 animate-spin" aria-hidden="true" />
+                    Saving...
                   </>
                 ) : (
                   <>
-                    <CheckCircleIcon className="h-5 w-5 group-hover:scale-110 transition-transform" />{" "}
-                    Save Changes
+                    <CheckCircleIcon className="h-4 w-4" aria-hidden="true" />
+                    Save changes
                   </>
                 )}
               </button>
               <button
                 onClick={handleCancel}
                 disabled={isUpdating}
-                className="flex-1 py-3.5 px-6 bg-gray-700/50 hover:bg-gray-700 text-white font-semibold rounded-xl border border-gray-600/50 hover:border-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-onyx border border-gray-700 px-5 py-3 text-[13px] font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1011] disabled:cursor-not-allowed disabled:opacity-50"
               >
-                <XMarkIcon className="h-5 w-5" /> Cancel
+                <XMarkIcon className="h-4 w-4" aria-hidden="true" />
+                Cancel
               </button>
             </div>
           ) : (
             <button
               onClick={() => setIsEditing(true)}
-              className="w-full py-4 px-6 bg-gradient-to-r from-cyan-500 via-violet-500 to-cyan-500 text-white font-semibold rounded-xl hover:from-cyan-600 hover:via-violet-600 hover:to-cyan-600 shadow-lg shadow-violet-500/25 hover:shadow-violet-500/40 hover:scale-[1.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 flex items-center justify-center gap-3 group relative overflow-hidden"
+              className="inline-flex w-full items-center justify-center gap-2 rounded-onyx bg-brass-500 px-5 py-3 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0e1011]"
             >
-              <div className="absolute inset-0 bg-gradient-to-r from-white/0 via-white/20 to-white/0 translate-x-[-100%] group-hover:translate-x-[100%] transition-transform duration-700" />
-              <PencilIcon className="h-5 w-5 group-hover:rotate-12 transition-transform duration-300" />
-              <span>Edit Profile</span>
-              <ChevronRightIcon className="h-5 w-5 group-hover:translate-x-1 transition-transform duration-300" />
+              <PencilIcon className="h-4 w-4" aria-hidden="true" />
+              Edit profile
+              <ChevronRightIcon className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
         </div>

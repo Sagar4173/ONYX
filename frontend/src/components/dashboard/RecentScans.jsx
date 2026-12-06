@@ -16,8 +16,13 @@ const statusConfig = {
     bg: "bg-emerald-500/10",
     label: "Completed",
   },
-  in_progress: { icon: ClockIcon, color: "text-blue-400", bg: "bg-blue-500/10", label: "Running" },
-  running: { icon: ClockIcon, color: "text-blue-400", bg: "bg-blue-500/10", label: "Running" },
+  in_progress: {
+    icon: ClockIcon,
+    color: "text-brass-300",
+    bg: "bg-brass-500/10",
+    label: "Running",
+  },
+  running: { icon: ClockIcon, color: "text-brass-300", bg: "bg-brass-500/10", label: "Running" },
   failed: { icon: XCircleIcon, color: "text-red-400", bg: "bg-red-500/10", label: "Failed" },
   cancelled: {
     icon: XCircleIcon,
@@ -25,14 +30,14 @@ const statusConfig = {
     bg: "bg-gray-500/10",
     label: "Cancelled",
   },
-  pending: { icon: ClockIcon, color: "text-amber-400", bg: "bg-amber-500/10", label: "Pending" },
+  pending: { icon: ClockIcon, color: "text-gray-400", bg: "bg-gray-500/10", label: "Pending" },
 };
 
 const container = {
   hidden: {},
-  show: { transition: { staggerChildren: 0.06 } },
+  show: { transition: { staggerChildren: 0.05 } },
 };
-const itemAnim = { hidden: { opacity: 0, x: -10 }, show: { opacity: 1, x: 0 } };
+const itemAnim = { hidden: { opacity: 0, x: -6 }, show: { opacity: 1, x: 0 } };
 
 const RecentScanItem = ({ report, onClick }) => {
   const status = statusConfig[report.status] || statusConfig.pending;
@@ -48,37 +53,33 @@ const RecentScanItem = ({ report, onClick }) => {
     <motion.div
       variants={itemAnim}
       onClick={onClick}
-      className="group relative flex items-center gap-4 p-4 rounded-xl bg-gray-800/20 hover:bg-gray-800/40 border border-transparent hover:border-gray-700/50 transition-all cursor-pointer overflow-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+      className="group flex cursor-pointer items-center gap-3 border-b border-gray-800/60 px-1 py-3 transition-colors last:border-b-0 hover:bg-white/[0.02] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
     >
-      <div
-        className={`absolute left-0 top-0 bottom-0 w-1 ${critical > 0 ? "bg-red-500" : high > 0 ? "bg-orange-500" : medium > 0 ? "bg-yellow-500" : "bg-transparent"}`}
-      />
-      <div className={`p-2.5 rounded-xl ${status.bg} flex-shrink-0`}>
-        <StatusIcon className={`h-5 w-5 ${status.color}`} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <div className="flex items-center gap-2 mb-1">
-          <h4 className="text-sm font-medium text-white truncate">
+      <StatusIcon className={`h-4 w-4 flex-shrink-0 ${status.color}`} aria-hidden="true" />
+      <div className="min-w-0 flex-1">
+        <div className="mb-0.5 flex items-center gap-2">
+          <h4 className="truncate text-[13px] font-medium text-gray-200 group-hover:text-white">
             {report.project_name || "Unknown Project"}
           </h4>
           {critical > 0 && (
-            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-red-500/20 text-red-400">
-              {critical} CRIT
-            </span>
+            <span className="font-mono text-[10px] font-medium text-red-400">{critical} CRIT</span>
           )}
           {high > 0 && (
-            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded bg-orange-500/20 text-orange-400">
-              {high} HIGH
-            </span>
+            <span className="font-mono text-[10px] font-medium text-orange-400">{high} HIGH</span>
           )}
         </div>
-        <div className="flex items-center gap-3 text-xs text-gray-500">
-          <span>{report.scan_type || "Security"} Scan</span>
+        <div className="flex items-center gap-2.5 font-mono text-[10px] text-gray-600">
+          <span>{report.scan_type || "Security"} scan</span>
+          <span className="h-2 w-px bg-gray-800" aria-hidden="true" />
           <span>{total} findings</span>
+          <span className="h-2 w-px bg-gray-800" aria-hidden="true" />
           <span>{new Date(report.created_at).toLocaleDateString()}</span>
         </div>
       </div>
-      <ArrowRightIcon className="w-4 h-4 text-gray-500 group-hover:text-white group-hover:translate-x-1 transition-all flex-shrink-0" />
+      <ArrowRightIcon
+        className="h-3.5 w-3.5 flex-shrink-0 text-gray-700 transition-colors group-hover:text-brass-300"
+        aria-hidden="true"
+      />
     </motion.div>
   );
 };
@@ -88,9 +89,9 @@ const RecentScans = ({ scans = [], isLoading, error, onRetry }) => {
 
   if (isLoading) {
     return (
-      <div className="space-y-2">
+      <div className="space-y-px">
         {Array.from({ length: 4 }).map((_, i) => (
-          <div key={i} className="h-[72px] bg-gray-800/20 rounded-xl animate-pulse" />
+          <div key={i} className="skeleton h-[54px] rounded-none first:rounded-t last:rounded-b" />
         ))}
       </div>
     );
@@ -98,13 +99,14 @@ const RecentScans = ({ scans = [], isLoading, error, onRetry }) => {
 
   if (error) {
     return (
-      <div className="text-center py-6">
-        <p className="text-red-400 text-sm mb-3">Failed to load recent scans</p>
+      <div className="py-6 text-center">
+        <p className="mb-3 text-xs text-red-400">Failed to load recent scans</p>
         <button
+          type="button"
           onClick={onRetry}
-          className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors underline underline-offset-2"
+          className="text-[11px] text-brass-300 underline underline-offset-2 transition-colors hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
         >
-          Try Again
+          Try again
         </button>
       </div>
     );
@@ -121,7 +123,7 @@ const RecentScans = ({ scans = [], isLoading, error, onRetry }) => {
   }
 
   return (
-    <motion.div className="space-y-2" variants={container} initial="hidden" animate="show">
+    <motion.div variants={container} initial="hidden" animate="show">
       {scans.slice(0, 4).map((report) => (
         <RecentScanItem
           key={report.id || report._id}

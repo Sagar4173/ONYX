@@ -1,0 +1,117 @@
+- generic [ref=e2]:
+  - generic [ref=e3]:
+    - link "Skip to content" [ref=e4] [cursor=pointer]:
+      - /url: "#start-of-content"
+    - banner [ref=e9]:
+      - heading "Navigation Menu" [level=2] [ref=e10]
+      - generic [ref=e11]:
+        - link "Homepage" [ref=e14] [cursor=pointer]:
+          - /url: /
+        - generic [ref=e17]:
+          - navigation "Global" [ref=e18]:
+            - list [ref=e19]:
+              - listitem [ref=e20]:
+                - button "Products" [ref=e22] [cursor=pointer]
+              - listitem [ref=e25]:
+                - button "Developers" [ref=e27] [cursor=pointer]
+              - listitem [ref=e30]:
+                - button "Businesses" [ref=e32] [cursor=pointer]
+              - listitem [ref=e35]:
+                - button "Resources" [ref=e37] [cursor=pointer]
+              - listitem [ref=e40]:
+                - link "Pricing" [ref=e41] [cursor=pointer]:
+                  - /url: https://github.com/pricing
+          - generic [ref=e42]:
+            - button "Search or jump to, type / to search" [ref=e44] [cursor=pointer]:
+              - generic [ref=e47]:
+                - generic [ref=e48]: Search
+                - generic [aria-hidden] [ref=e49]: /
+            - generic [ref=e50]:
+              - link "Sign in" [ref=e52] [cursor=pointer]:
+                - /url: /login?return_to=https%3A%2F%2Fgithub.com%2FSagar4173%2FONYX%2Factions%2Fruns%2F47524233260%2Fjob%2F145687031830
+              - link "Sign up" [ref=e55] [cursor=pointer]:
+                - /url: /signup?ref_cta=Sign+up&ref_loc=header+logged+out&ref_page=%2F%3Cuser-name%3E%2F%3Crepo-name%3E%2Factions%2Fjob%2Findex&source=header-repo&source_repo=Sagar4173%2FONYX
+              - button "Appearance settings" [ref=e58] [cursor=pointer]
+  - main [ref=e65]:
+    - generic [ref=e66]:
+      - generic "Global navigation menu" [ref=e69]:
+        - navigation "Breadcrumbs" [ref=e72]:
+          - list [ref=e73]:
+            - listitem [ref=e74]:
+              - link "Sagar4173" [ref=e75] [cursor=pointer]:
+                - /url: /Sagar4173
+            - listitem [ref=e77]:
+              - link "ONYX" [ref=e78] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX
+        - heading "Repository navigation" [level=2] [ref=e81]
+        - navigation "Repository" [ref=e82]:
+          - list [ref=e83]:
+            - listitem [ref=e84]:
+              - link "Code" [ref=e85] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX
+            - listitem [ref=e90]:
+              - link "Issues" [ref=e91] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX/issues
+            - listitem [ref=e97]:
+              - link "Pull requests" [ref=e98] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX/pulls
+            - listitem [ref=e103]:
+              - link "Actions" [ref=e104] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX/actions
+            - listitem [ref=e109]:
+              - link "Projects" [ref=e110] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX/projects
+            - listitem [ref=e115]:
+              - link "Security and quality" [ref=e116] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX/security
+            - listitem [ref=e121]:
+              - link "Insights" [ref=e122] [cursor=pointer]:
+                - /url: /Sagar4173/ONYX/pulse
+      - generic [ref=e131]:
+        - generic [ref=e134]:
+          - link "CI" [ref=e137] [cursor=pointer]:
+            - /url: /Sagar4173/ONYX/actions/workflows/ci.yml
+          - generic [ref=e141]:
+            - generic [ref=e142]:
+              - img "failed:" [ref=e146]
+              - 'heading "feat(deploy): add Oracle Cloud primary deployment stack #10" [level=1] [ref=e148]'
+            - link "Sign in to view logs" [ref=e152] [cursor=pointer]:
+              - /url: /login?return_to=https%3A%2F%2Fgithub.com%2FSagar4173%2FONYX%2Factions%2Fruns%2F47524233260%2Fjob%2F145687031830
+        - region "Check run summary" [ref=e156]:
+          - generic [ref=e157]:
+            - region "Annotations" [ref=e159]:
+              - generic [ref=e163]:
+                - button "Open job annotations" [ref=e165] [cursor=pointer]
+                - generic [ref=e170]:
+                  - heading "Annotations" [level=2] [ref=e171]
+                  - generic [ref=e172]: 1 error
+            - generic [ref=e174]:
+              - generic [ref=e176]:
+                - link "Backend Tests" [ref=e179] [cursor=pointer]:
+                  - /url: "#logs"
+                - generic [ref=e181]: failed 4 hours ago in 1m 6s
+              - generic [ref=e183]:
+                - generic [ref=e184]:
+                  - group:
+                    - generic "Set up job"
+                - generic [ref=e185]:
+                  - group:
+                    - generic "Run actions/checkout@v7"
+                - generic [ref=e186]:
+                  - group:
+                    - generic "Set up Python 3.13"
+                - generic [ref=e187]:
+                  - group:
+                    - generic "Install dependencies"
+                - generic [ref=e188]:
+                  - group:
+                    - generic "Run tests"
+                - generic [ref=e189]:
+                  - group:
+                    - generic "Post Set up Python 3.13"
+                - generic [ref=e190]:
+                  - group:
+                    - generic "Post Run actions/checkout@v7"
+                - generic [ref=e191]:
+                  - group:
+                    - generic "Complete job"

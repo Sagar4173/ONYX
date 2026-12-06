@@ -1,0 +1,107 @@
+- generic [active] [ref=f2e1]:
+  - link "Skip to main content" [ref=f2e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f2e4]:
+    - link "Skip to content" [ref=f2e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - complementary [ref=f2e6]:
+      - generic [ref=f2e8]:
+        - generic [ref=f2e21]:
+          - heading "ONYX" [level=1] [ref=f2e22]
+          - paragraph [ref=f2e23]: Security Intelligence
+        - navigation [ref=f2e24]:
+          - link "Dashboard" [ref=f2e26] [cursor=pointer]:
+            - /url: /dashboard
+          - link "Projects" [ref=f2e33] [cursor=pointer]:
+            - /url: /projects
+          - link "Reports" [ref=f2e40] [cursor=pointer]:
+            - /url: /reports
+          - link "Analytics" [ref=f2e47] [cursor=pointer]:
+            - /url: /analytics
+          - link "Compliance" [ref=f2e54] [cursor=pointer]:
+            - /url: /compliance
+          - link "Scheduled Scans" [ref=f2e61] [cursor=pointer]:
+            - /url: /scheduled-scans
+          - link "Secret History" [ref=f2e68] [cursor=pointer]:
+            - /url: /secret-history
+          - generic [ref=f2e74]:
+            - generic [ref=f2e75]: Administration
+            - link "Admin Panel" [ref=f2e78] [cursor=pointer]:
+              - /url: /admin
+          - link "Users" [ref=f2e85] [cursor=pointer]:
+            - /url: /users
+          - link "Audit Logs" [ref=f2e92] [cursor=pointer]:
+            - /url: /audit-logs
+          - link "Data Retention" [ref=f2e99] [cursor=pointer]:
+            - /url: /retention-policies
+          - link "ML Dashboard" [ref=f2e106] [cursor=pointer]:
+            - /url: /admin/ml
+          - link "Settings" [ref=f2e115] [cursor=pointer]:
+            - /url: /settings
+        - button "Collapse sidebar" [expanded] [ref=f2e123] [cursor=pointer]:
+          - generic [ref=f2e126]: Collapse
+    - generic [ref=f2e127]:
+      - banner [ref=f2e128]:
+        - generic [ref=f2e131]:
+          - button "Open search" [ref=f2e133] [cursor=pointer]:
+            - generic [ref=f2e136]: Search anything...
+            - generic [ref=f2e137]: K
+          - button "Notifications" [ref=f2e142] [cursor=pointer]
+          - button "Open user menu" [ref=f2e146] [cursor=pointer]:
+            - generic [ref=f2e147]: QA
+            - generic [ref=f2e148]:
+              - paragraph [ref=f2e149]: QA Admin
+              - paragraph [ref=f2e150]: admin
+      - main [ref=f2e153]:
+        - generic [ref=f2e202]:
+          - generic [ref=f2e203]:
+            - navigation "Breadcrumb" [ref=f2e204]:
+              - link "Home" [ref=f2e205] [cursor=pointer]:
+                - /url: /
+              - generic [ref=f2e210]: Admin
+              - generic [ref=f2e213]: ML Dashboard
+            - generic [ref=f2e219]:
+              - heading "ML Dashboard" [level=1] [ref=f2e220]
+              - paragraph [ref=f2e221]: Anomaly detection model status, training, and recent alerts
+          - generic [ref=f2e222]:
+            - heading "Model Status & Training" [level=2] [ref=f2e223]
+            - generic [ref=f2e224]:
+              - generic [ref=f2e225]:
+                - generic [ref=f2e226]:
+                  - generic [ref=f2e227]:
+                    - paragraph [ref=f2e232]: Disabled
+                    - paragraph [ref=f2e233]: Isolation Forest
+                  - generic [ref=f2e234]:
+                    - paragraph [ref=f2e239]: Available
+                    - paragraph [ref=f2e240]: scikit-learn
+                  - generic [ref=f2e241]:
+                    - paragraph [ref=f2e246]: Not trained
+                    - paragraph [ref=f2e247]: Model
+                - paragraph [ref=f2e248]: Minimum 30 scans within the last 90 days required to train.
+                - generic [ref=f2e249]:
+                  - heading "No model trained yet" [level=3] [ref=f2e256]
+                  - paragraph [ref=f2e257]: Train a model to enable anomaly detection.
+                - paragraph [ref=f2e258]: Model state is in-memory and resets on backend restart until retrained.
+              - button [disabled] [ref=f2e261]
+          - generic [ref=f2e265]:
+            - heading "Recent Anomalies" [level=2] [ref=f2e266]
+            - generic [ref=f2e267]:
+              - heading "No model trained yet" [level=3] [ref=f2e274]
+              - paragraph [ref=f2e275]: Train a model to enable anomaly alerts.
+      - contentinfo [ref=f2e165]:
+        - generic [ref=f2e168]:
+          - generic [ref=f2e169]:
+            - generic [ref=f2e170]: ONYX
+            - generic [ref=f2e178]: © 2026 All rights reserved
+          - generic [ref=f2e179]:
+            - link "Documentation" [ref=f2e180] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f2e184] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f2e188] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f2e192] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f2e197]:
+            - generic [ref=f2e198]: Version
+            - generic [ref=f2e199]: 1.0.0

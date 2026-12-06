@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent, ModelRetry, UsageLimits, UsageLimitExceeded
+from pydantic_ai import Agent, ModelRetry, UsageLimitExceeded, UsageLimits
 
 from config import settings
 from models.report import VulnerabilityFinding

@@ -1,0 +1,3278 @@
+﻿3af3c0b docs: UX Track plan 2 gates
+dcc1f42 style: prettier pass on plan-2 files
+1ecf3a0 feat: findings tab keyboard triage and focus cursor
+2dbab72 feat: triage rows integrate labels keyboard bulk and motion
+9406c09 feat: FindingCard deep links and compact labels
+3aa426f feat: finding detail route with action rail
+618223b test: prove bulk label applies sequentially
+136c637 feat: row selection and bulk labeling with undo
+cd92cd6 feat: triage keyboard shortcuts overlay and hint strip
+e8fbc05 feat: AnimatedCounter decimals with reduced-motion swap
+5d3ab08 feat: LabelControls triage primitive
+ede939c feat: optimistic label mutation hook
+c145b5d feat: labels API client
+e4cffcc feat: expose cvss_score in report detail payload
+ backend/routes/reports/detail.py                   |   1 +
+ backend/tests/test_finding_labels.py               |  29 +-
+ .../2026-10-17-ai-surfaces-ux-phase02-gates.md     |  33 +++
+ frontend/src/components/reports/FindingCard.jsx    |  51 ++--
+ .../src/components/reports/FindingCard.test.jsx    |  83 ++++++
+ .../ReportDetails.findings-keyboard.test.jsx       | 144 ++++++++++
+ frontend/src/components/reports/ReportDetails.jsx  | 129 ++++++---
+ .../src/components/reports/SecretFindingChips.jsx  |  34 +++
+ .../src/components/reports/TriageDashboard.jsx     | 319 ++++++++++++++++++---
+ .../components/reports/TriageDashboard.test.jsx    | 156 ++++++++++
+ frontend/src/components/triage/LabelControls.jsx   |  71 +++++
+ .../src/components/triage/LabelControls.test.jsx   |  58 ++++
+ frontend/src/components/triage/ShortcutOverlay.jsx |  38 +++
+ .../src/components/triage/ShortcutOverlay.test.jsx |  35 +++
+ .../src/components/ui/AnimatedCounter.test.jsx     |  47 +++
+ frontend/src/components/ui/StyleComponents.jsx     |  38 ++-
+ frontend/src/hooks/useBulkLabel.jsx                | 103 +++++++
+ frontend/src/hooks/useBulkLabel.test.jsx           | 206 +++++++++++++
+ frontend/src/hooks/useLabelFinding.js              |  91 ++++++
+ frontend/src/hooks/useLabelFinding.test.jsx        | 123 ++++++++
+ frontend/src/hooks/useRowSelection.js              |  41 +++
+ frontend/src/hooks/useRowSelection.test.jsx        |  32 +++
+ frontend/src/hooks/useTriageShortcuts.js           |  48 ++++
+ frontend/src/hooks/useTriageShortcuts.test.jsx     |  58 ++++
+ frontend/src/layouts/MainLayout.jsx                |  11 +-
+ frontend/src/pages/FindingDetail.jsx               | 168 +++++++++++
+ frontend/src/pages/FindingDetail.test.jsx          | 117 ++++++++
+ frontend/src/services/api.js                       |  34 ++-
+ frontend/src/services/labelsAPI.test.js            |  34 +++
+ frontend/src/stories/LabelControls.stories.jsx     |  18 ++
+ frontend/src/utils/labels.js                       |  17 ++
+ 31 files changed, 2247 insertions(+), 120 deletions(-)
+diff --git a/backend/routes/reports/detail.py b/backend/routes/reports/detail.py
+index 94cd024..65a27d0 100644
+--- a/backend/routes/reports/detail.py
++++ b/backend/routes/reports/detail.py
+@@ -127,20 +127,21 @@ async def get_report(
+                             "file_path": getattr(finding, "file_path", "") or (finding.location.file_path if hasattr(finding, "location") and finding.location else ""),
+                             "line_number": getattr(finding, "line_start", None) or (finding.location.line_number if hasattr(finding, "location") and finding.location else None),
+                             "column_number": getattr(finding, "column_start", None) or (finding.location.column_number if hasattr(finding, "location") and finding.location else None),
+                             "code_snippet": getattr(finding, "code_snippet", "") or (finding.location.code_snippet if hasattr(finding, "location") and finding.location else ""),
+                             "remediation": getattr(finding, "remediation", None),
+                             "cwe_id": getattr(finding, "cwe_id", None),
+                             "cve_id": getattr(finding, "cve_id", None),
+                             "owasp_category": getattr(finding, "owasp_category", None),
+                             "references": getattr(finding, "references", []),
+                             "triage_label": getattr(finding, "triage_label", None),
++                            "cvss_score": finding.cvss_score.model_dump() if getattr(finding, "cvss_score", None) else None,
+                         }
+                         scanner_data["findings"].append(finding_data)
+ 
+                 response_data["scan_results"].append(scanner_data)
+ 
+         return response_data
+ 
+     except HTTPException:
+         raise
+     except Exception as e:
+diff --git a/backend/tests/test_finding_labels.py b/backend/tests/test_finding_labels.py
+index 8279118..931e68b 100644
+--- a/backend/tests/test_finding_labels.py
++++ b/backend/tests/test_finding_labels.py
+@@ -1,19 +1,19 @@
+ """Tests for per-finding triage labels (spec 5.1 P4)."""
+ from unittest.mock import AsyncMock, MagicMock, patch
+ 
+ import pytest
+ from fastapi.testclient import TestClient
+ from pydantic import ValidationError
+ 
+ from app import app
+-from models.base import ScannerType, ScanStatus, SeverityLevel
++from models.base import ScannerType, ScanStatus, SeverityLevel, CVSSScore
+ from models.report import GitMetadata, ScanReport, ScanResult, VulnerabilityFinding
+ from models.user import User, UserRole
+ from routes.dependencies import get_current_user
+ 
+ # Valid ObjectId -> detail route resolves via ScanReport.get (patched in tests).
+ SCAN_ID = "64b7f1a2c3d4e5f6a7b8c9d0"
+ 
+ 
+ def _make_mock_user(role=UserRole.DEVELOPER):
+     user = MagicMock(spec=User)
+@@ -156,33 +156,58 @@ class TestFindingLabelEndpoint:
+             f"/api/reports/{SCAN_ID}/findings/f-1/label",
+             json={"label": "accepted"},
+         )
+ 
+         assert resp.status_code == 401
+ 
+ 
+ class TestReportDetailExposesLabel:
+     async def test_report_detail_includes_label(self):
+         client = _setup_client()
+-        report = _make_report(finding=_make_finding(triage_label="accepted"))
++        report = _make_report(
++            finding=_make_finding(
++                triage_label="accepted",
++                cvss_score=CVSSScore(
++                    base_score=9.8,
++                    vector_string="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
++                ),
++            )
++        )
+ 
+         with patch.object(
+             ScanReport, "get", AsyncMock(return_value=report)
+         ), patch(
+             "routes.reports.detail.get_user_project_ids", AsyncMock(return_value=[])
+         ):
+             resp = client.get(f"/api/reports/{SCAN_ID}")
+ 
+         assert resp.status_code == 200
+         findings = resp.json()["scan_results"][0]["findings"]
+         assert findings[0]["id"] == "f-1"
+         assert "triage_label" in findings[0]
+         assert findings[0]["triage_label"] == "accepted"
++        assert findings[0]["cvss_score"]["base_score"] == 9.8
++        assert findings[0]["cvss_score"]["vector_string"].startswith("CVSS:3.1")
++
++    async def test_report_detail_cvss_null_when_absent(self):
++        client = _setup_client()
++        report = _make_report(finding=_make_finding())
++
++        with patch.object(
++            ScanReport, "get", AsyncMock(return_value=report)
++        ), patch(
++            "routes.reports.detail.get_user_project_ids", AsyncMock(return_value=[])
++        ):
++            resp = client.get(f"/api/reports/{SCAN_ID}")
++
++        assert resp.status_code == 200
++        findings = resp.json()["scan_results"][0]["findings"]
++        assert findings[0]["cvss_score"] is None
+ 
+ 
+ class TestVulnerabilityFindingTriageLabelSchema:
+     def test_vulnerability_finding_accepts_label(self):
+         f = _make_finding(triage_label="accepted")
+         assert f.triage_label == "accepted"
+ 
+         with pytest.raises(ValidationError):
+             _make_finding(triage_label="banana")
+diff --git a/docs/superpowers/plans/2026-10-17-ai-surfaces-ux-phase02-gates.md b/docs/superpowers/plans/2026-10-17-ai-surfaces-ux-phase02-gates.md
+new file mode 100644
+index 0000000..d5aa977
+--- /dev/null
++++ b/docs/superpowers/plans/2026-10-17-ai-surfaces-ux-phase02-gates.md
+@@ -0,0 +1,33 @@
++# UX Track Plan 2 ΓÇö Gates & Visual QA
++
++Date: 2026-10-18 ┬╖ branch: master ┬╖ commits: e4cffcc c145b5d ede939c 5d3ab08 e8fbc05 cd92cd6 136c637 618223b 3aa426f 9406c09 2dbab72 1ecf3a0 (Tasks 1ΓÇô11) ┬╖ formatting: dcc1f42 (style: prettier pass on plan-2 files)
++
++## Automated gates
++
++| Gate | Command | Expected | Actual | Status |
++|---|---|---|---|---|
++| Backend unit | `pytest tests/ -q` | 714 passed | 714 passed (33.36s) | ok |
++| Backend evals | `pytest evals/ -q -m eval` | 36 passed | 36 passed (3.25s) | ok |
++| Frontend unit | `npm test` | all pass | 263/263 (39 files) | ok |
++| Frontend lint | `npm run lint` | <= 2951 err / 10 warn | 2907 err / 10 warn | ok |
++| Frontend build | `npm run build` | exit 0 | exit 0 | ok |
++
++Notes:
++
++- Evals: the brief's `pytest tests/ -q -m eval` selects 0 tests (eval goldens live in `backend/evals/`, excluded by `testpaths = tests`); the project-standard command `pytest evals/ -q -m eval` (Plan-1 gates doc, Phases 1ΓÇô4) was run and gives the expected 36.
++- Lint: gate baseline **2951 errors / 10 warnings**; current **2907 errors / 10 warnings** (╬ö ΓêÆ44 errors / 0 new warnings ΓÇö the prettier pass in dcc1f42 auto-fixed ~38 of the remaining baseline errors in plan-touched files). Total warnings unchanged at 10.
++- Lint spot-check: `npx eslint` on all 28 plan-touched files ΓåÆ 0 errors; 1 warning (`TriageDashboard.jsx:223` unused `result`) pre-dates this plan (present before e4cffcc, part of the 10-warning baseline).
++- Prettier pass (Step 1) rewrote 4 tracked files (api.js, TriageDashboard.jsx, ReportDetails.jsx, MainLayout.jsx ΓÇö formatting only) and was committed as dcc1f42 before this doc; all other touched files were already clean. Brief paths corrected: `useBulkLabel.js` ΓåÆ `useBulkLabel.jsx`, `components/triage/LabelControls.stories.jsx` ΓåÆ `src/stories/LabelControls.stories.jsx`; touched files omitted from the brief list (LabelControls.test.jsx, ShortcutOverlay.test.jsx, AnimatedCounter.test.jsx, labelsAPI.test.js) were included.
++- Build: pre-existing chunk-size (>500 kB) + Vite CJS-deprecation warnings only; no new warnings.
++
++## Visual QA checklist (manual, dev servers up)
++
++- [ ] /report/:reportId/finding/:findingId deep link from FindingCard title renders header, sections, action rail
++- [ ] Unknown finding id ΓåÆ "Finding not found" EmptyState ΓåÆ Back to report
++- [ ] Label from action rail: instant chip update, rollback toast on API failure (kill uvicorn to test)
++- [ ] Triage tab: score AnimatedCounter re-ranks with layout animation on refetch; reduced-motion media emulation ΓåÆ instant swap, no count-up
++- [ ] Triage rows: title deep links, expanded "Your label (human truth)" controls work
++- [ ] Keyboard: A/F/D/U label, J/K move + scroll, ? overlay, hint strip; typing in chat/search does NOT trigger; guard toast when unfocused
++- [ ] Bulk: checkbox + shift-range select, toolbar apply, 5s undo toast restores all, partial failure shows "N/M restored"
++- [ ] LabelControls story renders in isolation
++- [ ] Focus-visible rings on all new interactive elements
+diff --git a/frontend/src/components/reports/FindingCard.jsx b/frontend/src/components/reports/FindingCard.jsx
+index 79b2534..449c535 100644
+--- a/frontend/src/components/reports/FindingCard.jsx
++++ b/frontend/src/components/reports/FindingCard.jsx
+@@ -1,64 +1,69 @@
+ import { motion } from "framer-motion";
+-import {
+-  InformationCircleIcon,
+-  ExclamationTriangleIcon,
+-  DocumentIcon,
+-  LightBulbIcon,
+-} from "@heroicons/react/24/outline";
++import { Link } from "react-router-dom";
++import { DocumentIcon, LightBulbIcon } from "@heroicons/react/24/outline";
+ import { SeverityBadge } from "./ReportBadges";
++import { SecretFindingChips } from "./SecretFindingChips";
++import { LabelControls } from "../triage/LabelControls";
++import { useLabelFinding } from "../../hooks/useLabelFinding";
+ 
+-const FindingCard = ({ finding, index }) => {
+-  const isPlaceholder = finding.metadata?.is_placeholder;
++const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSelect }) => {
++  const { labelFinding, isPending } = useLabelFinding({ reportId, scanId });
+   const isExampleFile = finding.metadata?.is_example_file;
+   const isLikelyReal = finding.metadata?.is_likely_real !== false;
+   const isSecretFinding =
+     finding.scanner?.toLowerCase() === "gitleaks" ||
+     finding.title?.toLowerCase().includes("secret") ||
+     finding.title?.toLowerCase().includes("credential");
+ 
+   return (
+     <motion.div
+       key={index}
++      data-finding-card
++      onMouseDown={() => onSelect?.()}
+       initial={{ opacity: 0, y: 15 }}
+       animate={{ opacity: 1, y: 0 }}
+       transition={{ delay: index * 0.03, duration: 0.3 }}
+       className={`glass-container rounded-xl p-4 sm:p-6 ${
+         isSecretFinding && !isLikelyReal
+           ? "border-l-4 border-l-cyan-500 bg-cyan-900/10"
+           : isSecretFinding && isExampleFile && isLikelyReal
+             ? "border-l-4 border-l-orange-500 bg-orange-900/10"
+             : ""
+-      }`}
++      }${focused ? " ring-1 ring-cyan-500/50" : ""}`}
+     >
+       <div className="flex items-start justify-between mb-4">
+         <div className="flex-1 min-w-0">
+           <div className="flex items-center gap-2 flex-wrap mb-2">
+             <SeverityBadge severity={finding.severity} />
+             <span className="text-sm text-gray-400">{finding.scanner}</span>
+ 
+-            {isSecretFinding && !isLikelyReal && (
+-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+-                <InformationCircleIcon className="h-3 w-3 mr-1" />
+-                {isPlaceholder ? "Placeholder Credential" : "Example File"}
+-              </span>
+-            )}
+-
+-            {isSecretFinding && isLikelyReal && isExampleFile && (
+-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-500/20 text-orange-300 border border-orange-500/30">
+-                <ExclamationTriangleIcon className="h-3 w-3 mr-1" />
+-                Verify - May Be Real
+-              </span>
+-            )}
++            <SecretFindingChips finding={finding} />
+           </div>
+ 
+-          <h4 className="text-base sm:text-lg font-semibold text-white mb-2 break-words">{finding.title}</h4>
++          <h4 className="text-base sm:text-lg font-semibold mb-2 break-words">
++            <Link
++              to={`/report/${reportId}/finding/${finding.id}`}
++              className="text-white hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
++            >
++              {finding.title}
++            </Link>
++          </h4>
++
++          <div className="mb-3" onMouseDown={(e) => e.stopPropagation()}>
++            <LabelControls
++              compact
++              value={finding.triage_label}
++              disabled={isPending}
++              onChange={(label) => labelFinding({ findingId: finding.id, label })}
++            />
++          </div>
+ 
+           {isSecretFinding && finding.metadata?.calculated_entropy && (
+             <div className="flex items-center text-xs text-gray-400 mb-2">
+               <span className="mr-2">Entropy:</span>
+               <div className="flex items-center">
+                 <div className="w-24 h-1.5 bg-gray-700 rounded-full overflow-hidden mr-2">
+                   <div
+                     className={`h-full ${
+                       finding.metadata.calculated_entropy > 4
+                         ? "bg-red-500"
+diff --git a/frontend/src/components/reports/FindingCard.test.jsx b/frontend/src/components/reports/FindingCard.test.jsx
+new file mode 100644
+index 0000000..7c329f9
+--- /dev/null
++++ b/frontend/src/components/reports/FindingCard.test.jsx
+@@ -0,0 +1,83 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { render, screen } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { MemoryRouter } from "react-router-dom";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import { labelsAPI } from "../../services/api";
++import FindingCard from "./FindingCard";
++
++vi.mock("../../services/api", () => ({
++  labelsAPI: { setFindingLabel: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
++  return { default: toastMock };
++});
++
++const FINDING = {
++  id: "f-1",
++  severity: "high",
++  scanner: "semgrep",
++  title: "SQL Injection",
++  description: "User input flows into query",
++  file_path: "app.py",
++  line_number: 12,
++  remediation: "Use parameterized queries",
++  triage_label: null,
++};
++
++function renderCard(props = {}) {
++  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  return render(
++    <QueryClientProvider client={queryClient}>
++      <MemoryRouter>
++        <FindingCard finding={FINDING} index={0} reportId="r1" scanId="s1" {...props} />
++      </MemoryRouter>
++    </QueryClientProvider>
++  );
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
++});
++
++describe("FindingCard", () => {
++  it("deep-links the title to the finding route", () => {
++    renderCard();
++    expect(screen.getByRole("link", { name: "SQL Injection" })).toHaveAttribute(
++      "href",
++      "/report/r1/finding/f-1"
++    );
++    expect(screen.getByText("app.py")).toBeInTheDocument();
++  });
++
++  it("labels compactly via the inline controls", async () => {
++    const user = userEvent.setup();
++    renderCard();
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-1", "accepted");
++  });
++
++  it("renders secret heuristic chips from the shared component", () => {
++    renderCard({
++      finding: {
++        ...FINDING,
++        scanner: "gitleaks",
++        title: "Secret key leaked",
++        metadata: { is_likely_real: false, is_placeholder: true },
++      },
++    });
++    expect(screen.getByText("Placeholder Credential")).toBeInTheDocument();
++  });
++
++  it("marks the focused card and reports selection", async () => {
++    const user = userEvent.setup();
++    const onSelect = vi.fn();
++    const { container } = renderCard({ focused: true, onSelect });
++    expect(container.querySelector("[data-finding-card]")).toHaveClass("ring-1");
++    await user.click(screen.getByRole("heading", { name: /SQL Injection/ }));
++    expect(onSelect).toHaveBeenCalled();
++  });
++});
+diff --git a/frontend/src/components/reports/ReportDetails.findings-keyboard.test.jsx b/frontend/src/components/reports/ReportDetails.findings-keyboard.test.jsx
+new file mode 100644
+index 0000000..adc7c16
+--- /dev/null
++++ b/frontend/src/components/reports/ReportDetails.findings-keyboard.test.jsx
+@@ -0,0 +1,144 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { render, screen, waitFor, fireEvent } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { MemoryRouter, Routes, Route } from "react-router-dom";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { reportsAPI, labelsAPI } from "../../services/api";
++import ReportDetails from "./ReportDetails";
++
++vi.mock("../../services/api", () => ({
++  reportsAPI: { getReport: vi.fn() },
++  labelsAPI: { setFindingLabel: vi.fn() },
++  triageAPI: { getTriage: vi.fn(), rescoreTriage: vi.fn() },
++  enterpriseAPI: {},
++  utils: { formatDate: (d) => String(d ?? ""), getStatusColor: () => "text-gray-400" },
++  API_BASE_URL: "",
++  websocketService: { connect: vi.fn(), disconnect: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), {
++    success: vi.fn(),
++    error: vi.fn(),
++    dismiss: vi.fn(),
++  });
++  return { default: toastMock };
++});
++
++vi.mock("../../layouts", () => ({
++  PageContainer: ({ children }) => <div>{children}</div>,
++  PageHeader: ({ children }) => <div>{children}</div>,
++  LoadingState: () => <div>loading</div>,
++  ErrorState: ({ message }) => <div>{message}</div>,
++}));
++
++vi.mock("../../components/projects/ParticleBackground", () => ({ default: () => null }));
++vi.mock("../../components/reports/ComplianceMapping", () => ({ ComplianceMapping: () => null }));
++vi.mock("../../components/reports/ReportCharts", () => ({ ReportCharts: () => null }));
++vi.mock("../../components/reports/ReportExport", () => ({ ExportDropdown: () => null }));
++vi.mock("../../components/reports/ReportBadges", () => ({
++  SeverityBadge: ({ severity }) => <span>{severity}</span>,
++  StatusBadge: ({ status }) => <span>{status}</span>,
++}));
++vi.mock("../../components/reports/SecretDetectionSummary", () => ({ default: () => null }));
++vi.mock("../../components/reports/ScannerResultCard", () => ({ default: () => null }));
++vi.mock("../../components/security/ScanComparison", () => ({ default: () => null }));
++vi.mock("../../components/reports/TriageDashboard", () => ({ default: () => null }));
++vi.mock("../../components/reports/AISection", () => ({ default: () => null }));
++vi.mock("../../components/reports/AIChatPanel", () => ({ default: () => null }));
++vi.mock("../../utils/pdfReportGenerator", () => ({
++  generateViewPDF: vi.fn(),
++  generatePdfReport: vi.fn(),
++}));
++
++const FINDING = (id, title) => ({
++  id,
++  severity: "high",
++  scanner: "semgrep",
++  title,
++  description: "desc",
++  file_path: `${title}.py`,
++  line_number: 1,
++  remediation: "fix it",
++  triage_label: null,
++});
++
++const REPORT = {
++  scan_id: "s1",
++  status: "completed",
++  project_name: "demo",
++  created_at: "2026-10-17T00:00:00Z",
++  scan_results: [
++    {
++      scanner: "semgrep",
++      status: "completed",
++      findings: [FINDING("f-1", "SQL Injection"), FINDING("f-2", "Weak hash")],
++    },
++  ],
++};
++
++function renderReport() {
++  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  return render(
++    <QueryClientProvider client={queryClient}>
++      <MemoryRouter initialEntries={["/report/r1"]}>
++        <Routes>
++          <Route path="/report/:reportId" element={<ReportDetails />} />
++        </Routes>
++      </MemoryRouter>
++    </QueryClientProvider>
++  );
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  reportsAPI.getReport.mockResolvedValue(REPORT);
++  labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
++});
++
++async function openFindingsTab(user) {
++  renderReport();
++  await waitFor(() => expect(reportsAPI.getReport).toHaveBeenCalled());
++  await user.click(screen.getByRole("button", { name: /findings/i }));
++  await waitFor(() => expect(screen.getByText("SQL Injection")).toBeInTheDocument());
++}
++
++describe("ReportDetails findings keyboard", () => {
++  it("deep-links titles and shows the hint strip", async () => {
++    const user = userEvent.setup();
++    await openFindingsTab(user);
++    expect(screen.getByRole("link", { name: "SQL Injection" })).toHaveAttribute(
++      "href",
++      "/report/r1/finding/f-1"
++    );
++    expect(
++      screen.getByText(
++        /J\/K move ┬╖ A accept ┬╖ F false positive ┬╖ D dismiss ┬╖ U untriage ┬╖ \? shortcuts/i
++      )
++    ).toBeInTheDocument();
++  });
++
++  it("refuses to label with no focus, then labels after J", async () => {
++    const user = userEvent.setup();
++    await openFindingsTab(user);
++
++    fireEvent.keyDown(document, { key: "a" });
++    expect(toast.error).toHaveBeenCalledWith("No finding focused ΓÇö press J first");
++    expect(labelsAPI.setFindingLabel).not.toHaveBeenCalled();
++
++    fireEvent.keyDown(document, { key: "j" });
++    fireEvent.keyDown(document, { key: "a" });
++    await waitFor(() =>
++      expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-1", "accepted")
++    );
++  });
++
++  it("opens the shortcut overlay on ?", async () => {
++    const user = userEvent.setup();
++    await openFindingsTab(user);
++    fireEvent.keyDown(document, { key: "?" });
++    expect(screen.getByRole("dialog")).toBeInTheDocument();
++    expect(screen.getByText("Triage shortcuts")).toBeInTheDocument();
++  });
++});
+diff --git a/frontend/src/components/reports/ReportDetails.jsx b/frontend/src/components/reports/ReportDetails.jsx
+index a786a3f..5e5225b 100644
+--- a/frontend/src/components/reports/ReportDetails.jsx
++++ b/frontend/src/components/reports/ReportDetails.jsx
+@@ -1,11 +1,11 @@
+-import { useState, useRef } from "react";
++import { useState, useRef, useEffect } from "react";
+ import { useParams, Link } from "react-router-dom";
+ import { useQuery } from "@tanstack/react-query";
+ import { generateViewPDF } from "../../utils/pdfReportGenerator";
+ import { reportsAPI, utils } from "../../services/api";
+ import toast from "react-hot-toast";
+ import { motion } from "framer-motion";
+ import {
+   ArrowLeftIcon,
+   ExclamationTriangleIcon,
+   ShieldCheckIcon,
+@@ -27,66 +27,133 @@ import { ReportCharts } from "./ReportCharts";
+ import { ExportDropdown } from "./ReportExport";
+ import { AISection } from "./AISection";
+ import { AIChatPanel } from "./AIChatPanel";
+ import { StatusBadge } from "./ReportBadges";
+ import SecretDetectionSummary from "./SecretDetectionSummary";
+ import FindingCard from "./FindingCard";
+ import ScannerResultCard from "./ScannerResultCard";
+ import ScanComparison from "../security/ScanComparison";
+ import TriageDashboard from "./TriageDashboard";
+ import { COMPLIANCE_STANDARDS, mapFindingToCompliance } from "../../utils/complianceMapping";
++import { useLabelFinding } from "../../hooks/useLabelFinding";
++import { useTriageShortcuts } from "../../hooks/useTriageShortcuts";
++import { ShortcutOverlay, KeyboardHintStrip } from "../triage/ShortcutOverlay";
+ 
+ const TABS = [
+   { id: "overview", name: "Overview", icon: ChartBarIcon },
+   { id: "findings", name: "Findings", icon: ShieldCheckIcon },
+   { id: "ai-analysis", name: "AI Analysis", icon: SparklesIcon },
+   { id: "compliance", name: "Compliance", icon: DocumentTextIcon },
+   { id: "scanners", name: "Scanners", icon: CpuChipIcon },
+   { id: "ai-chat", name: "AI Chat", icon: ChatBubbleLeftRightIcon },
+   { id: "compare", name: "Compare", icon: ArrowsUpDownIcon },
+   { id: "triage", name: "Triage", icon: ChartBarIcon },
+ ];
+ 
+ const SEVERITY_PILLS = [
+   { value: "all", label: "All", color: "" },
+   { value: "critical", label: "Critical", color: "bg-red-500/20 text-red-400 border-red-500/30" },
+   { value: "high", label: "High", color: "bg-orange-500/20 text-orange-400 border-orange-500/30" },
+-  { value: "medium", label: "Medium", color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30" },
++  {
++    value: "medium",
++    label: "Medium",
++    color: "bg-yellow-500/20 text-yellow-400 border-yellow-500/30",
++  },
+   { value: "low", label: "Low", color: "bg-cyan-500/20 text-cyan-400 border-cyan-500/30" },
+ ];
+ 
+ const tabAnim = { hidden: { opacity: 0, y: -5 }, show: { opacity: 1, y: 0 } };
+ 
+ const ReportDetails = () => {
+   const { reportId } = useParams();
+   const reportRef = useRef();
+   const [activeTab, setActiveTab] = useState("overview");
+   const [severityFilter, setSeverityFilter] = useState("all");
+   const [isGenerating, setIsGenerating] = useState(false);
+   const [selectedStandards, setSelectedStandards] = useState(["OWASP", "NIST"]);
+ 
+   const isValidReportId = reportId && reportId !== "undefined" && reportId !== "null";
+ 
+-  const { data: report, isLoading, isError, error, refetch } = useQuery({
++  const {
++    data: report,
++    isLoading,
++    isError,
++    error,
++    refetch,
++  } = useQuery({
+     queryKey: ["report", reportId],
+     queryFn: () => reportsAPI.getReport(reportId),
+     enabled: isValidReportId,
+     retry: false,
+   });
+ 
+-  const { data: aiAnalysis, isLoading: aiLoading, error: aiError } = useQuery({
++  const {
++    data: aiAnalysis,
++    isLoading: aiLoading,
++    error: aiError,
++  } = useQuery({
+     queryKey: ["ai-analysis", reportId],
+     queryFn: () => reportsAPI.getAIAnalysis(reportId),
+     enabled: isValidReportId && !!report,
+     retry: false,
+   });
+ 
++  const [focusIndex, setFocusIndex] = useState(null);
++  const [helpOpen, setHelpOpen] = useState(false);
++  const { labelFinding } = useLabelFinding({
++    reportId,
++    scanId: report?.scan_id,
++  });
++
++  const getFilteredFindings = () => {
++    let allFindings = [];
++    if (report.findings) allFindings = allFindings.concat(report.findings);
++    else if (report.scan_results)
++      report.scan_results.forEach((sr) => {
++        if (sr.findings) allFindings = allFindings.concat(sr.findings);
++      });
++    return severityFilter === "all"
++      ? allFindings
++      : allFindings.filter((f) => f.severity === severityFilter);
++  };
++
++  const filteredFindings = report ? getFilteredFindings() : [];
++
++  const moveFocus = (delta) => {
++    setFocusIndex((prev) => {
++      const last = filteredFindings.length - 1;
++      if (last < 0) return null;
++      if (prev === null || prev === undefined) return delta > 0 ? 0 : last;
++      return Math.min(Math.max(prev + delta, 0), last);
++    });
++  };
++
++  useTriageShortcuts({
++    enabled: activeTab === "findings" && !!report,
++    onLabel: (label) => {
++      if (focusIndex === null || !filteredFindings[focusIndex]) {
++        toast.error("No finding focused ΓÇö press J first");
++        return;
++      }
++      const target = filteredFindings[focusIndex];
++      labelFinding({ findingId: target.id, label });
++    },
++    onMove: moveFocus,
++    onToggleHelp: () => setHelpOpen((open) => !open),
++  });
++
++  useEffect(() => {
++    if (focusIndex === null || activeTab !== "findings") return;
++    const card = document.querySelectorAll("[data-finding-card]")[focusIndex];
++    card?.scrollIntoView?.({ block: "nearest" });
++  }, [focusIndex, activeTab]);
++
+   const handleGenerateViewPDF = async () => {
+     await generateViewPDF({ report, aiAnalysis, reportId, setIsGenerating, toast });
+   };
+ 
+   if (!isValidReportId) {
+     return (
+       <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black p-4 sm:p-6 lg:p-8">
+         <div className="max-w-7xl mx-auto">
+           <div className="glass-container rounded-2xl p-8 text-center">
+             <ExclamationTriangleIcon className="h-16 w-16 text-amber-500 mx-auto mb-4" />
+@@ -111,33 +178,20 @@ const ReportDetails = () => {
+   if (isError || !report) {
+     return (
+       <ErrorState
+         title="Report Not Found"
+         message={error?.message || "The requested report could not be found."}
+         onRetry={refetch}
+       />
+     );
+   }
+ 
+-  const getFilteredFindings = () => {
+-    let allFindings = [];
+-    if (report.findings) allFindings = allFindings.concat(report.findings);
+-    else if (report.scan_results)
+-      report.scan_results.forEach((sr) => {
+-        if (sr.findings) allFindings = allFindings.concat(sr.findings);
+-      });
+-    return severityFilter === "all"
+-      ? allFindings
+-      : allFindings.filter((f) => f.severity === severityFilter);
+-  };
+-
+-  const filteredFindings = getFilteredFindings();
+   const totalFindings =
+     report.findings?.length ||
+     report.scan_results?.reduce((a, sr) => a + (sr.findings?.length || 0), 0) ||
+     0;
+   const hasAiAnalysis = !!aiAnalysis;
+ 
+   return (
+     <div className="relative min-h-screen">
+       <ParticleBackground />
+       <PageContainer>
+@@ -191,22 +245,21 @@ const ReportDetails = () => {
+               </p>
+             </div>
+           </div>
+ 
+           <div ref={reportRef} className="print:bg-white">
+             <div className="bg-gray-800/40 backdrop-blur-xl border border-gray-700/50 rounded-2xl p-6 mb-8 print:bg-white print:shadow-none print:border print:border-gray-200">
+               <div className="flex items-start justify-between">
+                 <div>
+                   <div className="flex items-center space-x-6 text-sm text-gray-400 print:text-gray-600">
+                     <div className="flex items-center">
+-                      <ClockIcon className="h-4 w-4 mr-1" />{" "}
+-                      {utils.formatDate(report.created_at)}
++                      <ClockIcon className="h-4 w-4 mr-1" /> {utils.formatDate(report.created_at)}
+                     </div>
+                     <div className="flex items-center">
+                       <CodeBracketIcon className="h-4 w-4 mr-1" />{" "}
+                       {report.git_metadata?.repository_url}
+                     </div>
+                     <div className="flex items-center">
+                       <span className="text-xs bg-gray-700 print:bg-gray-200 px-2 py-1 rounded print:text-gray-700">
+                         {report.git_metadata?.branch || "main"}
+                       </span>
+                     </div>
+@@ -298,23 +351,21 @@ const ReportDetails = () => {
+                           <div className="mt-4 p-4 bg-purple-900/20 border border-purple-500/30 rounded-lg">
+                             <p className="text-purple-300">{aiAnalysis.risk_assessment}</p>
+                           </div>
+                         )}
+                       </div>
+                     </div>
+                   )}
+ 
+                   {report.scan_results && (
+                     <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6">
+-                      <h3 className="text-lg font-semibold text-white mb-4">
+-                        Scanner Results
+-                      </h3>
++                      <h3 className="text-lg font-semibold text-white mb-4">Scanner Results</h3>
+                       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                         {report.scan_results.map((sr, i) => (
+                           <div
+                             key={sr.scanner || i}
+                             className="bg-gray-800/50 rounded-lg p-4 border border-gray-700"
+                           >
+                             <div className="flex items-center justify-between mb-2">
+                               <span className="font-medium text-white">{sr.scanner}</span>
+                               <StatusBadge status={sr.status} />
+                             </div>
+@@ -373,93 +424,93 @@ const ReportDetails = () => {
+                   >
+                     {filteredFindings.length > 0 ? (
+                       filteredFindings.map((finding, i) => (
+                         <motion.div
+                           key={finding.id || i}
+                           variants={{
+                             hidden: { opacity: 0, x: -10 },
+                             show: { opacity: 1, x: 0 },
+                           }}
+                         >
+-                          <FindingCard finding={finding} index={i} />
++                          <FindingCard
++                            finding={finding}
++                            index={i}
++                            reportId={reportId}
++                            scanId={report.scan_id}
++                            focused={focusIndex === i}
++                            onSelect={() => setFocusIndex(i)}
++                          />
+                         </motion.div>
+                       ))
+                     ) : (
+                       <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-8 text-center">
+                         <CheckCircleIcon className="h-12 w-12 text-green-400 mx-auto mb-4" />
+-                        <h3 className="text-lg font-semibold text-white mb-2">
+-                          No Findings
+-                        </h3>
++                        <h3 className="text-lg font-semibold text-white mb-2">No Findings</h3>
+                         <p className="text-gray-400">
+                           {severityFilter === "all"
+                             ? "No security findings were detected in this scan."
+                             : `No ${severityFilter} severity findings found.`}
+                         </p>
+                       </div>
+                     )}
+                   </motion.div>
++
++                  <KeyboardHintStrip />
++                  <ShortcutOverlay isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
+                 </motion.div>
+               )}
+ 
+               {activeTab === "ai-analysis" && (
+                 <AISection aiAnalysis={aiAnalysis} aiLoading={aiLoading} aiError={aiError} />
+               )}
+ 
+-              {activeTab === "ai-chat" && (
+-                <AIChatPanel scanId={report.scan_id} />
+-              )}
++              {activeTab === "ai-chat" && <AIChatPanel scanId={report.scan_id} />}
+ 
+               {activeTab === "scanners" && (
+                 <motion.div
+                   className="space-y-6"
+                   initial="hidden"
+                   animate="show"
+                   variants={{
+                     hidden: {},
+                     show: { transition: { staggerChildren: 0.06 } },
+                   }}
+                 >
+                   {report.scan_results && report.scan_results.length > 0 ? (
+                     report.scan_results.map((sr, i) => (
+                       <ScannerResultCard key={sr.scanner || i} scanResult={sr} index={i} />
+                     ))
+                   ) : (
+                     <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-8 text-center">
+                       <CpuChipIcon className="h-12 w-12 text-gray-500 mx-auto mb-4" />
+-                      <h3 className="text-lg font-semibold text-white mb-2">
+-                        No Scanner Results
+-                      </h3>
++                      <h3 className="text-lg font-semibold text-white mb-2">No Scanner Results</h3>
+                       <p className="text-gray-400">
+                         No detailed scanner results are available for this report.
+                       </p>
+                     </div>
+                   )}
+                 </motion.div>
+               )}
+ 
+-              {activeTab === "compare" && (
+-                <ScanComparison projectName={report.project_name} />
+-              )}
++              {activeTab === "compare" && <ScanComparison projectName={report.project_name} />}
+ 
+               {activeTab === "triage" && (
+-                <TriageDashboard projectId={report.scan_id} scanId={report.scan_id} />
++                <TriageDashboard scanId={report.scan_id} reportId={reportId} />
+               )}
+ 
+               {activeTab === "compliance" && (
+                 <ComplianceMapping
+                   COMPLIANCE_STANDARDS={COMPLIANCE_STANDARDS}
+                   selectedStandards={selectedStandards}
+                   onToggleStandard={(std) => {
+                     setSelectedStandards((prev) =>
+-                      prev.includes(std)
+-                        ? prev.filter((s) => s !== std)
+-                        : [...prev, std]
++                      prev.includes(std) ? prev.filter((s) => s !== std) : [...prev, std]
+                     );
+                   }}
+                   getFilteredFindings={getFilteredFindings}
+                   mapFindingToCompliance={mapFindingToCompliance}
+                 />
+               )}
+             </div>
+           </div>
+         </div>
+       </PageContainer>
+diff --git a/frontend/src/components/reports/SecretFindingChips.jsx b/frontend/src/components/reports/SecretFindingChips.jsx
+new file mode 100644
+index 0000000..7136359
+--- /dev/null
++++ b/frontend/src/components/reports/SecretFindingChips.jsx
+@@ -0,0 +1,34 @@
++import { ExclamationTriangleIcon, InformationCircleIcon } from "@heroicons/react/24/outline";
++
++export function SecretFindingChips({ finding }) {
++  const isSecretFinding =
++    finding.scanner?.toLowerCase() === "gitleaks" ||
++    finding.title?.toLowerCase().includes("secret") ||
++    finding.title?.toLowerCase().includes("credential");
++
++  if (!isSecretFinding) return null;
++
++  const isPlaceholder = finding.metadata?.is_placeholder;
++  const isExampleFile = finding.metadata?.is_example_file;
++  const isLikelyReal = finding.metadata?.is_likely_real !== false;
++
++  if (!isLikelyReal) {
++    return (
++      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
++        <InformationCircleIcon className="h-3 w-3 mr-1" />
++        {isPlaceholder ? "Placeholder Credential" : "Example File"}
++      </span>
++    );
++  }
++
++  if (isExampleFile) {
++    return (
++      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-500/20 text-orange-300 border border-orange-500/30">
++        <ExclamationTriangleIcon className="h-3 w-3 mr-1" />
++        Verify - May Be Real
++      </span>
++    );
++  }
++
++  return null;
++}
+diff --git a/frontend/src/components/reports/TriageDashboard.jsx b/frontend/src/components/reports/TriageDashboard.jsx
+index 625eadb..befbc6b 100644
+--- a/frontend/src/components/reports/TriageDashboard.jsx
++++ b/frontend/src/components/reports/TriageDashboard.jsx
+@@ -1,53 +1,95 @@
+-import { useState } from "react";
++import { useEffect, useState } from "react";
++import { Link } from "react-router-dom";
++import { motion } from "framer-motion";
+ import { useQuery } from "@tanstack/react-query";
+ import { triageAPI } from "../../services/api";
+ import toast from "react-hot-toast";
++import { Badge, AnimatedCounter } from "../ui/StyleComponents";
++import { LabelControls } from "../triage/LabelControls";
++import { ShortcutOverlay, KeyboardHintStrip } from "../triage/ShortcutOverlay";
++import { useLabelFinding } from "../../hooks/useLabelFinding";
++import { useRowSelection } from "../../hooks/useRowSelection";
++import { useBulkLabel } from "../../hooks/useBulkLabel";
++import { useTriageShortcuts } from "../../hooks/useTriageShortcuts";
++import { LABEL_OPTIONS, displayLabel } from "../../utils/labels";
+ 
+ const PRIORITY_COLORS = {
+-  immediate: { bg: "bg-red-500/20", text: "text-red-400", border: "border-red-500/30", bar: "bg-red-500" },
+-  high: { bg: "bg-orange-500/20", text: "text-orange-400", border: "border-orange-500/30", bar: "bg-orange-500" },
+-  medium: { bg: "bg-yellow-500/20", text: "text-yellow-400", border: "border-yellow-500/30", bar: "bg-yellow-500" },
+-  low: { bg: "bg-cyan-500/20", text: "text-cyan-400", border: "border-cyan-500/30", bar: "bg-cyan-500" },
+-  informational: { bg: "bg-gray-500/20", text: "text-gray-400", border: "border-gray-500/30", bar: "bg-gray-500" },
++  immediate: {
++    bg: "bg-red-500/20",
++    text: "text-red-400",
++    border: "border-red-500/30",
++    bar: "bg-red-500",
++  },
++  high: {
++    bg: "bg-orange-500/20",
++    text: "text-orange-400",
++    border: "border-orange-500/30",
++    bar: "bg-orange-500",
++  },
++  medium: {
++    bg: "bg-yellow-500/20",
++    text: "text-yellow-400",
++    border: "border-yellow-500/30",
++    bar: "bg-yellow-500",
++  },
++  low: {
++    bg: "bg-cyan-500/20",
++    text: "text-cyan-400",
++    border: "border-cyan-500/30",
++    bar: "bg-cyan-500",
++  },
++  informational: {
++    bg: "bg-gray-500/20",
++    text: "text-gray-400",
++    border: "border-gray-500/30",
++    bar: "bg-gray-500",
++  },
+ };
+ 
+ const SCORE_COLORS = [
+   { threshold: 80, class: "text-red-400 bg-red-500/20 border-red-500/30" },
+   { threshold: 60, class: "text-orange-400 bg-orange-500/20 border-orange-500/30" },
+   { threshold: 40, class: "text-yellow-400 bg-yellow-500/20 border-yellow-500/30" },
+   { threshold: 20, class: "text-cyan-400 bg-cyan-500/20 border-cyan-500/30" },
+   { threshold: 0, class: "text-gray-400 bg-gray-500/20 border-gray-500/30" },
+ ];
+ 
+ function getScoreColor(score) {
+   for (const c of SCORE_COLORS) {
+     if (score >= c.threshold) return c.class;
+   }
+   return SCORE_COLORS[SCORE_COLORS.length - 1].class;
+ }
+ 
+-function ScoreBadge({ score }) {
++function ScoreBadge({ score, rank }) {
+   return (
+-    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getScoreColor(score)}`}>
+-      {score.toFixed(1)}
++    <span
++      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getScoreColor(score)}`}
++      title={`AI score ΓÇö rank #${rank}`}
++    >
++      <AnimatedCounter value={score} decimals={1} />
++      <span className="sr-only">AI score</span>
+     </span>
+   );
+ }
+ 
+ function BreakdownBar({ label, value, max = 100, color }) {
+   const pct = Math.min(100, (value / max) * 100);
+   return (
+     <div className="flex items-center gap-2 text-xs">
+       <span className="w-28 text-gray-400">{label}</span>
+       <div className="flex-1 h-2 bg-gray-700 rounded-full overflow-hidden">
+-        <div className={`h-full rounded-full ${color} transition-all duration-300`} style={{ width: `${pct}%` }} />
++        <div
++          className={`h-full rounded-full ${color} transition-all duration-300`}
++          style={{ width: `${pct}%` }}
++        />
+       </div>
+       <span className="w-10 text-right text-gray-300">{value.toFixed(1)}</span>
+     </div>
+   );
+ }
+ 
+ function ContextEditor({ context, onChange, onRescore, loading }) {
+   return (
+     <div className="space-y-3">
+       <div>
+@@ -113,37 +155,75 @@ function ContextEditor({ context, onChange, onRescore, loading }) {
+         onClick={onRescore}
+         disabled={loading}
+         className="w-full px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-gray-600 rounded text-sm font-medium transition-colors"
+       >
+         {loading ? "Re-scoring..." : "Re-score"}
+       </button>
+     </div>
+   );
+ }
+ 
+-export default function TriageDashboard({ scanId }) {
++export default function TriageDashboard({ scanId, reportId = scanId }) {
+   const [expandedId, setExpandedId] = useState(null);
++  const [cursorId, setCursorId] = useState(null);
++  const [helpOpen, setHelpOpen] = useState(false);
+   const [showContext, setShowContext] = useState(false);
+   const [context, setContext] = useState({
+     asset_criticality: "medium",
+     data_classification: "internal",
+     exposure_level: "internal_network",
+     compliance_frameworks: [],
+   });
+   const [rescoreLoading, setRescoreLoading] = useState(false);
+ 
++  const selection = useRowSelection();
++  const { labelFinding, isPending: labelPending } = useLabelFinding({ reportId, scanId });
++  const { applyLabels } = useBulkLabel({ reportId, scanId });
++
+   const { data, isLoading, error, refetch } = useQuery({
+     queryKey: ["triage", scanId, context],
+     queryFn: () => triageAPI.getTriage(scanId),
+     enabled: !!scanId,
+   });
+ 
++  const findings = data?.ranked_findings ?? [];
++  const orderedIds = findings.map((f) => f.finding_id);
++
++  const moveCursor = (delta) => {
++    if (!orderedIds.length) return;
++    setCursorId((prev) => {
++      const idx = prev && orderedIds.includes(prev) ? orderedIds.indexOf(prev) : -1;
++      const base = idx === -1 ? (delta > 0 ? -1 : orderedIds.length) : idx;
++      const next = Math.min(Math.max(base + delta, 0), orderedIds.length - 1);
++      return orderedIds[next];
++    });
++  };
++
++  useTriageShortcuts({
++    enabled: !!data,
++    onLabel: (label) => {
++      if (!cursorId) {
++        toast.error("No row focused ΓÇö press J first");
++        return;
++      }
++      labelFinding({ findingId: cursorId, label });
++    },
++    onMove: moveCursor,
++    onToggleHelp: () => setHelpOpen((open) => !open),
++  });
++
++  useEffect(() => {
++    if (!cursorId) return;
++    const row = document.getElementById(`triage-row-${cursorId}`);
++    row?.scrollIntoView?.({ block: "nearest" });
++  }, [cursorId]);
++
+   const handleRescore = async () => {
+     setRescoreLoading(true);
+     try {
+       const result = await triageAPI.rescoreTriage(scanId, context);
+       toast.success("Triage re-scored with updated context");
+       refetch();
+     } catch (err) {
+       toast.error("Failed to re-score triage");
+     } finally {
+       setRescoreLoading(false);
+@@ -164,21 +244,21 @@ export default function TriageDashboard({ scanId }) {
+         <p>Failed to load triage data</p>
+         <button onClick={() => refetch()} className="mt-2 text-sm text-indigo-400 hover:underline">
+           Retry
+         </button>
+       </div>
+     );
+   }
+ 
+   if (!data) return null;
+ 
+-  const { ranked_findings: findings, priority_counts: counts, executive_summary: summary, total_findings: total } = data;
++  const { priority_counts: counts, executive_summary: summary, total_findings: total } = data;
+   const maxCount = Math.max(...Object.values(counts), 1);
+ 
+   return (
+     <div className="space-y-6">
+       {/* Header + Context toggle */}
+       <div className="flex items-center justify-between">
+         <div>
+           <h3 className="text-lg font-semibold text-white">Intelligent Triage</h3>
+           <p className="text-sm text-gray-400">{total} findings ranked by business impact</p>
+         </div>
+@@ -195,87 +275,239 @@ export default function TriageDashboard({ scanId }) {
+         <div className="p-4 bg-gray-800/50 border border-gray-700/50 rounded-lg">
+           <p className="text-sm text-gray-300 leading-relaxed">{summary}</p>
+         </div>
+       )}
+ 
+       <div className="flex gap-6">
+         {/* Main content */}
+         <div className="flex-1 space-y-4">
+           {/* Priority distribution bars */}
+           <div className="p-4 bg-gray-800/30 rounded-lg border border-gray-700/50">
+-            <h4 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">Priority Distribution</h4>
++            <h4 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">
++              Priority Distribution
++            </h4>
+             <div className="space-y-1.5">
+               {Object.entries(PRIORITY_COLORS).map(([key, colors]) => (
+                 <div key={key} className="flex items-center gap-2 text-xs">
+                   <span className={`w-3 h-3 rounded-full ${colors.bg} ${colors.border} border`} />
+                   <span className="w-24 text-gray-400 capitalize">{key}</span>
+                   <div className="flex-1 h-3 bg-gray-700 rounded-full overflow-hidden">
+-                    <div className={`h-full rounded-full ${colors.bar} transition-all`} style={{ width: `${(counts[key] || 0) / maxCount * 100}%` }} />
++                    <div
++                      className={`h-full rounded-full ${colors.bar} transition-all`}
++                      style={{ width: `${((counts[key] || 0) / maxCount) * 100}%` }}
++                    />
+                   </div>
+-                  <span className="w-6 text-right text-gray-300 font-medium">{counts[key] || 0}</span>
++                  <span className="w-6 text-right text-gray-300 font-medium">
++                    {counts[key] || 0}
++                  </span>
+                 </div>
+               ))}
+             </div>
+           </div>
+ 
+           {/* Ranked findings list */}
+           {findings.length === 0 ? (
+             <p className="text-gray-500 text-center py-8">No findings to display.</p>
+           ) : (
+             <div className="space-y-2">
++              {selection.count > 0 && (
++                <div
++                  role="group"
++                  aria-label="Bulk label actions"
++                  className="flex flex-wrap items-center gap-3 p-3 bg-gray-800/60 border border-gray-700/60 rounded-lg"
++                >
++                  <span className="text-sm text-gray-300">{selection.count} selected</span>
++                  {LABEL_OPTIONS.map((option) => (
++                    <button
++                      key={option.value}
++                      type="button"
++                      className="px-3 py-1.5 rounded-lg border border-gray-600/60 bg-gray-800/60 text-sm text-gray-300 hover:text-white hover:border-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
++                      onClick={async () => {
++                        await applyLabels([...selection.selectedIds], option.value);
++                        selection.clear();
++                      }}
++                    >
++                      {option.label}
++                    </button>
++                  ))}
++                  <button
++                    type="button"
++                    className="px-3 py-1.5 text-sm text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-lg"
++                    onClick={selection.clear}
++                  >
++                    Clear
++                  </button>
++                </div>
++              )}
++
+               {findings.map((f, idx) => {
+-                const pc = PRIORITY_COLORS[f.priority.toLowerCase()] || PRIORITY_COLORS.informational;
++                const pc =
++                  PRIORITY_COLORS[f.priority.toLowerCase()] || PRIORITY_COLORS.informational;
+                 const isExpanded = expandedId === f.finding_id;
++                const isCursor = cursorId === f.finding_id;
+                 return (
+-                  <div
++                  <motion.div
++                    layout
+                     key={f.finding_id}
+-                    className="bg-gray-800/30 border border-gray-700/50 rounded-lg overflow-hidden transition-colors hover:border-gray-600/50"
++                    id={`triage-row-${f.finding_id}`}
++                    onClick={(e) => {
++                      if (e.target.closest("a, button, input, label")) return;
++                      setExpandedId(isExpanded ? null : f.finding_id);
++                      setCursorId(f.finding_id);
++                    }}
++                    className={`bg-gray-800/30 border rounded-lg overflow-hidden transition-colors hover:border-gray-600/50 ${
++                      isCursor ? "border-cyan-500/50 ring-1 ring-cyan-500/40" : "border-gray-700/50"
++                    }`}
+                   >
+-                    <button
+-                      onClick={() => setExpandedId(isExpanded ? null : f.finding_id)}
+-                      className="w-full flex items-center gap-3 p-3 text-left"
+-                    >
+-                      <span className="text-xs text-gray-500 w-5 shrink-0">#{idx + 1}</span>
+-                      <ScoreBadge score={f.composite_score} />
+-                      <span className={`px-1.5 py-0.5 rounded text-xs font-medium border ${pc.bg} ${pc.text} ${pc.border}`}>
++                    <div className="flex items-center gap-3 p-3">
++                      <input
++                        type="checkbox"
++                        aria-label={`Select ${f.title}`}
++                        checked={selection.isSelected(f.finding_id)}
++                        readOnly
++                        onClick={(e) => {
++                          e.stopPropagation();
++                          selection.toggle(f.finding_id, { shift: e.shiftKey, orderedIds });
++                        }}
++                        className="rounded border-gray-600 bg-gray-800 focus-visible:ring-2 focus-visible:ring-cyan-500"
++                      />
++
++                      <span className="text-xs text-gray-500 w-5 shrink-0">
++                        #{idx + 1}
++                        <span className="sr-only"> AI rank</span>
++                      </span>
++
++                      <ScoreBadge score={f.composite_score} rank={idx + 1} />
++
++                      <span
++                        className={`px-1.5 py-0.5 rounded text-xs font-medium border shrink-0 ${pc.bg} ${pc.text} ${pc.border}`}
++                      >
+                         {f.priority}
+                       </span>
++
+                       <div className="flex-1 min-w-0">
+-                        <p className="text-sm text-white truncate">{f.title}</p>
++                        <p className="text-sm text-white truncate">
++                          <Link
++                            to={`/report/${reportId}/finding/${f.finding_id}`}
++                            className="hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
++                            onClick={(e) => e.stopPropagation()}
++                          >
++                            {f.title}
++                          </Link>
++                        </p>
+                         <p className="text-xs text-gray-500 truncate">{f.file_path}</p>
+                       </div>
+-                      {f.sla_deadline && <span className="text-xs text-gray-500 shrink-0">SLA: {f.sla_deadline}</span>}
+-                      <svg className={`w-4 h-4 text-gray-500 shrink-0 transition-transform ${isExpanded ? "rotate-180" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
+-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+-                      </svg>
+-                    </button>
++
++                      {f.triage_label && (
++                        <Badge variant="info" className="shrink-0">
++                          Your label: {displayLabel(f.triage_label)}
++                        </Badge>
++                      )}
++
++                      {f.sla_deadline && (
++                        <span className="text-xs text-gray-500 shrink-0">
++                          SLA: {f.sla_deadline}
++                        </span>
++                      )}
++
++                      <button
++                        type="button"
++                        aria-expanded={isExpanded}
++                        aria-label={`${isExpanded ? "Collapse" : "Expand"} details for ${f.title}`}
++                        onClick={() => {
++                          setExpandedId(isExpanded ? null : f.finding_id);
++                          setCursorId(f.finding_id);
++                        }}
++                        className="p-1 rounded hover:bg-gray-700/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 shrink-0"
++                      >
++                        <svg
++                          className={`w-4 h-4 text-gray-500 transition-transform ${isExpanded ? "rotate-180" : ""}`}
++                          fill="none"
++                          viewBox="0 0 24 24"
++                          stroke="currentColor"
++                        >
++                          <path
++                            strokeLinecap="round"
++                            strokeLinejoin="round"
++                            strokeWidth={2}
++                            d="M19 9l-7 7-7-7"
++                          />
++                        </svg>
++                      </button>
++                    </div>
++
+                     {isExpanded && (
+                       <div className="px-3 pb-3 space-y-3 border-t border-gray-700/50 pt-3">
+                         <div className="space-y-1">
+-                          <h5 className="text-xs font-medium text-gray-400 uppercase">Score Breakdown</h5>
+-                          <BreakdownBar label="Severity" value={f.score_breakdown.severity} color="bg-red-500" />
+-                          <BreakdownBar label="CVSS" value={f.score_breakdown.cvss} color="bg-purple-500" />
+-                          <BreakdownBar label="Exploitability" value={f.score_breakdown.exploitability} color="bg-orange-500" />
+-                          <BreakdownBar label="Business Impact" value={f.score_breakdown.business_impact} color="bg-blue-500" />
+-                          <BreakdownBar label="Compliance Risk" value={f.score_breakdown.compliance_risk} color="bg-green-500" />
+-                          <BreakdownBar label="EPSS" value={f.score_breakdown.epss} color="bg-pink-500" />
+-                          <BreakdownBar label="FP Adjustment" value={f.score_breakdown.false_positive_adjustment * 100} max={100} color="bg-gray-500" />
++                          <h5 className="text-xs font-medium text-gray-400 uppercase">
++                            Score Breakdown
++                          </h5>
++                          <BreakdownBar
++                            label="Severity"
++                            value={f.score_breakdown.severity}
++                            color="bg-red-500"
++                          />
++                          <BreakdownBar
++                            label="CVSS"
++                            value={f.score_breakdown.cvss}
++                            color="bg-purple-500"
++                          />
++                          <BreakdownBar
++                            label="Exploitability"
++                            value={f.score_breakdown.exploitability}
++                            color="bg-orange-500"
++                          />
++                          <BreakdownBar
++                            label="Business Impact"
++                            value={f.score_breakdown.business_impact}
++                            color="bg-blue-500"
++                          />
++                          <BreakdownBar
++                            label="Compliance Risk"
++                            value={f.score_breakdown.compliance_risk}
++                            color="bg-green-500"
++                          />
++                          <BreakdownBar
++                            label="EPSS"
++                            value={f.score_breakdown.epss}
++                            color="bg-pink-500"
++                          />
++                          <BreakdownBar
++                            label="FP Adjustment"
++                            value={f.score_breakdown.false_positive_adjustment * 100}
++                            max={100}
++                            color="bg-gray-500"
++                          />
+                         </div>
+                         {f.ai_triage_summary && (
+                           <div>
+-                            <h5 className="text-xs font-medium text-gray-400 uppercase mb-1">AI Triage Summary</h5>
+-                            <p className="text-sm text-gray-300 leading-relaxed">{f.ai_triage_summary}</p>
++                            <h5 className="text-xs font-medium text-gray-400 uppercase mb-1">
++                              AI Triage Summary
++                            </h5>
++                            <p className="text-sm text-gray-300 leading-relaxed">
++                              {f.ai_triage_summary}
++                            </p>
+                           </div>
+                         )}
++                        <div>
++                          <h5 className="text-xs font-medium text-gray-400 uppercase mb-2">
++                            Your label (human truth)
++                          </h5>
++                          <LabelControls
++                            value={f.triage_label}
++                            disabled={labelPending}
++                            onChange={(label) => labelFinding({ findingId: f.finding_id, label })}
++                          />
++                        </div>
+                       </div>
+                     )}
+-                  </div>
++                  </motion.div>
+                 );
+               })}
+             </div>
+           )}
+         </div>
+ 
+         {/* Business context sidebar */}
+         {showContext && (
+           <div className="w-72 shrink-0">
+             <div className="p-4 bg-gray-800/30 border border-gray-700/50 rounded-lg sticky top-4">
+@@ -283,13 +515,16 @@ export default function TriageDashboard({ scanId }) {
+               <ContextEditor
+                 context={context}
+                 onChange={setContext}
+                 onRescore={handleRescore}
+                 loading={rescoreLoading}
+               />
+             </div>
+           </div>
+         )}
+       </div>
++
++      <ShortcutOverlay isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
++      <KeyboardHintStrip />
+     </div>
+   );
+ }
+diff --git a/frontend/src/components/reports/TriageDashboard.test.jsx b/frontend/src/components/reports/TriageDashboard.test.jsx
+new file mode 100644
+index 0000000..3d23f5e
+--- /dev/null
++++ b/frontend/src/components/reports/TriageDashboard.test.jsx
+@@ -0,0 +1,156 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { render, screen, waitFor, fireEvent } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { MemoryRouter } from "react-router-dom";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { triageAPI, labelsAPI } from "../../services/api";
++import TriageDashboard from "./TriageDashboard";
++
++vi.mock("../../services/api", () => ({
++  triageAPI: { getTriage: vi.fn(), rescoreTriage: vi.fn() },
++  labelsAPI: { setFindingLabel: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), {
++    success: vi.fn(),
++    error: vi.fn(),
++    dismiss: vi.fn(),
++  });
++  return { default: toastMock };
++});
++
++const TRIAGE = {
++  total_findings: 3,
++  priority_counts: { immediate: 1, high: 1, medium: 1, low: 0, informational: 0 },
++  executive_summary: "Top risks focus on auth.",
++  ranked_findings: [
++    {
++      finding_id: "f-1",
++      title: "SQL Injection",
++      file_path: "app.py",
++      composite_score: 91.2,
++      priority: "immediate",
++      sla_deadline: "2026-10-20",
++      triage_label: null,
++      score_breakdown: {
++        severity: 9,
++        cvss: 8,
++        exploitability: 7,
++        business_impact: 6,
++        compliance_risk: 5,
++        epss: 4,
++        false_positive_adjustment: 0,
++      },
++      ai_triage_summary: "Internet-facing sink.",
++    },
++    {
++      finding_id: "f-2",
++      title: "Hardcoded key",
++      file_path: "config.py",
++      composite_score: 74.5,
++      priority: "high",
++      triage_label: null,
++      score_breakdown: {
++        severity: 7,
++        cvss: 6,
++        exploitability: 5,
++        business_impact: 5,
++        compliance_risk: 4,
++        epss: 3,
++        false_positive_adjustment: 0,
++      },
++    },
++    {
++      finding_id: "f-3",
++      title: "Weak hash",
++      file_path: "util.py",
++      composite_score: 52.1,
++      priority: "medium",
++      triage_label: null,
++      score_breakdown: {
++        severity: 5,
++        cvss: 4,
++        exploitability: 4,
++        business_impact: 3,
++        compliance_risk: 3,
++        epss: 2,
++        false_positive_adjustment: 0,
++      },
++    },
++  ],
++};
++
++function renderDashboard() {
++  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  return render(
++    <QueryClientProvider client={queryClient}>
++      <MemoryRouter>
++        <TriageDashboard scanId="s1" reportId="r1" />
++      </MemoryRouter>
++    </QueryClientProvider>
++  );
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  triageAPI.getTriage.mockResolvedValue(TRIAGE);
++  labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
++});
++
++describe("TriageDashboard", () => {
++  it("renders ranked rows with deep links and labels from the expanded rail", async () => {
++    const user = userEvent.setup();
++    renderDashboard();
++    await waitFor(() => expect(screen.getByText("SQL Injection")).toBeInTheDocument());
++
++    expect(screen.getByRole("link", { name: "SQL Injection" })).toHaveAttribute(
++      "href",
++      "/report/r1/finding/f-1"
++    );
++
++    await user.click(screen.getByRole("button", { name: "Expand details for SQL Injection" }));
++    await user.click(await screen.findByRole("button", { name: "Label as Accept" }));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-1", "accepted");
++  });
++
++  it("labels the keyboard cursor and warns when nothing is focused", async () => {
++    renderDashboard();
++    await waitFor(() => expect(screen.getByText("SQL Injection")).toBeInTheDocument());
++
++    fireEvent.keyDown(document, { key: "a" });
++    expect(toast.error).toHaveBeenCalledWith("No row focused ΓÇö press J first");
++    expect(labelsAPI.setFindingLabel).not.toHaveBeenCalled();
++
++    fireEvent.keyDown(document, { key: "j" });
++    fireEvent.keyDown(document, { key: "a" });
++    await waitFor(() =>
++      expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-1", "accepted")
++    );
++  });
++
++  it("opens the shortcut overlay on ?", async () => {
++    renderDashboard();
++    await waitFor(() => expect(screen.getByText("SQL Injection")).toBeInTheDocument());
++    fireEvent.keyDown(document, { key: "?" });
++    expect(screen.getByRole("dialog")).toBeInTheDocument();
++    expect(screen.getByText("Triage shortcuts")).toBeInTheDocument();
++  });
++
++  it("bulk-labels selected rows from the toolbar", async () => {
++    const user = userEvent.setup();
++    renderDashboard();
++    await waitFor(() => expect(screen.getByText("SQL Injection")).toBeInTheDocument());
++
++    await user.click(screen.getByRole("checkbox", { name: "Select SQL Injection" }));
++    await user.click(screen.getByRole("checkbox", { name: "Select Hardcoded key" }));
++    expect(screen.getByText("2 selected")).toBeInTheDocument();
++
++    await user.click(screen.getByRole("button", { name: "False positive" }));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledTimes(2);
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-1", "false_positive");
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-2", "false_positive");
++    await waitFor(() => expect(screen.queryByText("2 selected")).toBeNull());
++  });
++});
+diff --git a/frontend/src/components/triage/LabelControls.jsx b/frontend/src/components/triage/LabelControls.jsx
+new file mode 100644
+index 0000000..93fbfdf
+--- /dev/null
++++ b/frontend/src/components/triage/LabelControls.jsx
+@@ -0,0 +1,71 @@
++import {
++  ArrowUturnLeftIcon,
++  CheckCircleIcon,
++  MinusCircleIcon,
++  XCircleIcon,
++} from "@heroicons/react/24/outline";
++import { Badge } from "../ui/StyleComponents";
++import { LABEL_OPTIONS, UNTRIAGE_VALUE, displayLabel } from "../../utils/labels";
++
++const OPTION_ICONS = {
++  accepted: CheckCircleIcon,
++  false_positive: XCircleIcon,
++  dismissed: MinusCircleIcon,
++};
++
++const ACTIVE_CLASSES = {
++  accepted: "bg-emerald-500/20 text-emerald-300 border-emerald-500/50",
++  false_positive: "bg-rose-500/20 text-rose-300 border-rose-500/50",
++  dismissed: "bg-gray-500/25 text-gray-200 border-gray-500/50",
++};
++
++const IDLE_CLASSES =
++  "bg-gray-800/60 text-gray-300 border-gray-600/60 hover:border-gray-500 hover:text-white";
++
++export function LabelControls({ value = null, onChange, compact = false, disabled = false }) {
++  const handle = (optionValue) => {
++    if (disabled) return;
++    onChange?.(optionValue === value ? UNTRIAGE_VALUE : optionValue);
++  };
++
++  return (
++    <div role="group" aria-label="Triage label" className="flex flex-wrap items-center gap-2">
++      {LABEL_OPTIONS.map((option) => {
++        const Icon = OPTION_ICONS[option.value];
++        const isActive = value === option.value;
++        const a11y = isActive ? `Your label: ${option.past}` : `Label as ${option.label}`;
++        return (
++          <button
++            key={option.value}
++            type="button"
++            aria-pressed={isActive}
++            aria-label={a11y}
++            title={a11y}
++            disabled={disabled}
++            onClick={() => handle(option.value)}
++            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-50 ${
++              compact ? "h-7 w-7" : "px-3 py-1.5 text-sm"
++            } ${isActive ? ACTIVE_CLASSES[option.value] : IDLE_CLASSES}`}
++          >
++            <Icon className="h-4 w-4" />
++            {!compact && option.label}
++          </button>
++        );
++      })}
++
++      {value && !compact && (
++        <button
++          type="button"
++          disabled={disabled}
++          onClick={() => onChange?.(UNTRIAGE_VALUE)}
++          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-50"
++        >
++          <ArrowUturnLeftIcon className="h-4 w-4" />
++          Untriage
++        </button>
++      )}
++
++      {value && !compact && <Badge variant="info">Your label: {displayLabel(value)}</Badge>}
++    </div>
++  );
++}
+diff --git a/frontend/src/components/triage/LabelControls.test.jsx b/frontend/src/components/triage/LabelControls.test.jsx
+new file mode 100644
+index 0000000..9fefb1b
+--- /dev/null
++++ b/frontend/src/components/triage/LabelControls.test.jsx
+@@ -0,0 +1,58 @@
++import { describe, it, expect, vi } from "vitest";
++import { render, screen } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { LabelControls } from "./LabelControls";
++
++describe("LabelControls", () => {
++  it("renders the three label actions and reports selection", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls onChange={onChange} />);
++
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(onChange).toHaveBeenCalledWith("accepted");
++    await user.click(screen.getByRole("button", { name: "Label as False positive" }));
++    expect(onChange).toHaveBeenCalledWith("false_positive");
++    await user.click(screen.getByRole("button", { name: "Label as Dismissed" }));
++    expect(onChange).toHaveBeenCalledWith("dismissed");
++  });
++
++  it("shows current label, offers Untriage, and toggles via the active button", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls value="accepted" onChange={onChange} />);
++
++    expect(screen.getByRole("button", { name: "Your label: Accepted" })).toHaveAttribute(
++      "aria-pressed",
++      "true"
++    );
++    expect(screen.getByText("Your label: Accepted")).toBeInTheDocument();
++
++    await user.click(screen.getByRole("button", { name: "Untriage" }));
++    expect(onChange).toHaveBeenCalledWith("untriaged");
++
++    await user.click(screen.getByRole("button", { name: "Your label: Accepted" }));
++    expect(onChange).toHaveBeenLastCalledWith("untriaged");
++  });
++
++  it("renders a compact icon row with accessible names", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls compact value="dismissed" onChange={onChange} />);
++
++    const active = screen.getByRole("button", { name: "Your label: Dismissed" });
++    expect(active).toHaveAttribute("aria-pressed", "true");
++    expect(screen.queryByRole("button", { name: "Untriage" })).toBeNull();
++
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(onChange).toHaveBeenCalledWith("accepted");
++  });
++
++  it("ignores interaction while disabled", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls disabled onChange={onChange} />);
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(onChange).not.toHaveBeenCalled();
++  });
++});
+diff --git a/frontend/src/components/triage/ShortcutOverlay.jsx b/frontend/src/components/triage/ShortcutOverlay.jsx
+new file mode 100644
+index 0000000..8fec2da
+--- /dev/null
++++ b/frontend/src/components/triage/ShortcutOverlay.jsx
+@@ -0,0 +1,38 @@
++import { Modal } from "../ui/StyleComponents";
++
++const SHORTCUT_ROWS = [
++  ["J / K", "Next / previous finding"],
++  ["A", "Accept (mark true positive)"],
++  ["F", "False positive"],
++  ["D", "Dismissed"],
++  ["U", "Untriage (clear your label)"],
++  ["?", "Show / hide this overlay"],
++  ["Esc", "Close"],
++];
++
++export function ShortcutOverlay({ isOpen, onClose }) {
++  return (
++    <Modal isOpen={isOpen} onClose={onClose} title="Triage shortcuts" size="sm">
++      <dl className="space-y-2">
++        {SHORTCUT_ROWS.map(([keys, description]) => (
++          <div key={keys} className="flex items-center justify-between gap-4 text-sm">
++            <dt>
++              <kbd className="px-2 py-0.5 bg-gray-700/60 border border-gray-600 rounded text-xs font-mono text-gray-200">
++                {keys}
++              </kbd>
++            </dt>
++            <dd className="text-gray-300 text-right">{description}</dd>
++          </div>
++        ))}
++      </dl>
++    </Modal>
++  );
++}
++
++export function KeyboardHintStrip() {
++  return (
++    <p className="text-[11px] text-gray-500 text-center pt-2">
++      J/K move ┬╖ A accept ┬╖ F false positive ┬╖ D dismiss ┬╖ U untriage ┬╖ ? shortcuts
++    </p>
++  );
++}
+diff --git a/frontend/src/components/triage/ShortcutOverlay.test.jsx b/frontend/src/components/triage/ShortcutOverlay.test.jsx
+new file mode 100644
+index 0000000..c0babae
+--- /dev/null
++++ b/frontend/src/components/triage/ShortcutOverlay.test.jsx
+@@ -0,0 +1,35 @@
++import { describe, it, expect, vi } from "vitest";
++import { render, screen, fireEvent } from "@testing-library/react";
++import { ShortcutOverlay, KeyboardHintStrip } from "./ShortcutOverlay";
++
++describe("ShortcutOverlay", () => {
++  it("lists the triage keys in a dialog and closes on Escape", () => {
++    const onClose = vi.fn();
++    render(<ShortcutOverlay isOpen onClose={onClose} />);
++
++    expect(screen.getByRole("dialog")).toBeInTheDocument();
++    expect(screen.getByText("Triage shortcuts")).toBeInTheDocument();
++    expect(screen.getByText("Next / previous finding")).toBeInTheDocument();
++    expect(screen.getByText("Accept (mark true positive)")).toBeInTheDocument();
++    expect(screen.getByText("Untriage (clear your label)")).toBeInTheDocument();
++
++    fireEvent.keyDown(document, { key: "Escape" });
++    expect(onClose).toHaveBeenCalled();
++  });
++
++  it("renders nothing when closed", () => {
++    render(<ShortcutOverlay isOpen={false} onClose={vi.fn()} />);
++    expect(screen.queryByRole("dialog")).toBeNull();
++  });
++});
++
++describe("KeyboardHintStrip", () => {
++  it("shows the discoverable hint line", () => {
++    render(<KeyboardHintStrip />);
++    expect(
++      screen.getByText(
++        /J\/K move ┬╖ A accept ┬╖ F false positive ┬╖ D dismiss ┬╖ U untriage ┬╖ \? shortcuts/
++      )
++    ).toBeInTheDocument();
++  });
++});
+diff --git a/frontend/src/components/ui/AnimatedCounter.test.jsx b/frontend/src/components/ui/AnimatedCounter.test.jsx
+new file mode 100644
+index 0000000..7f58d36
+--- /dev/null
++++ b/frontend/src/components/ui/AnimatedCounter.test.jsx
+@@ -0,0 +1,47 @@
++import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
++import { render, screen } from "@testing-library/react";
++import { AnimatedCounter } from "./StyleComponents";
++
++const originalMatchMedia = window.matchMedia;
++
++function stubReducedMotion(matches) {
++  window.matchMedia = vi.fn().mockImplementation((media) => ({
++    matches,
++    media,
++    onchange: null,
++    addEventListener: () => {},
++    removeEventListener: () => {},
++    addListener: () => {},
++    removeListener: () => {},
++  }));
++}
++
++beforeEach(() => stubReducedMotion(false));
++afterEach(() => {
++  window.matchMedia = originalMatchMedia;
++});
++
++describe("AnimatedCounter", () => {
++  it("swaps instantly to the final decimal value under reduced motion", () => {
++    stubReducedMotion(true);
++    render(<AnimatedCounter value={87.2} decimals={1} />);
++    expect(screen.getByText("87.2")).toBeInTheDocument();
++  });
++
++  it("starts from 0 and animates when motion is allowed", () => {
++    render(<AnimatedCounter value={5} decimals={0} />);
++    expect(screen.getByText("0")).toBeInTheDocument();
++  });
++
++  it("renders non-numeric strings as-is under reduced motion", () => {
++    stubReducedMotion(true);
++    render(<AnimatedCounter value="Loading" />);
++    expect(screen.getByText("Loading")).toBeInTheDocument();
++  });
++
++  it("keeps percent-style values intact under reduced motion", () => {
++    stubReducedMotion(true);
++    render(<AnimatedCounter value="42%" />);
++    expect(screen.getByText("42%")).toBeInTheDocument();
++  });
++});
+diff --git a/frontend/src/components/ui/StyleComponents.jsx b/frontend/src/components/ui/StyleComponents.jsx
+index b4b636b..0dd2ab9 100644
+--- a/frontend/src/components/ui/StyleComponents.jsx
++++ b/frontend/src/components/ui/StyleComponents.jsx
+@@ -547,43 +547,53 @@ export const EmptyState = ({ icon, title, description, action, className = "" })
+         {action}
+       </motion.div>
+     )}
+   </motion.div>
+ );
+ 
+ // =============================================================================
+ // STAT CARD COMPONENT
+ // =============================================================================
+ 
+-export const AnimatedCounter = ({ value, duration = 1000, suffix = "" }) => {
++const prefersReducedMotion = () =>
++  typeof window !== "undefined" &&
++  typeof window.matchMedia === "function" &&
++  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
++
++export const AnimatedCounter = ({ value, duration = 1000, suffix = "", decimals = 0 }) => {
++  const reduceMotion = prefersReducedMotion();
+   const [count, setCount] = React.useState(0);
+   const countRef = React.useRef(null);
+   const hasAnimated = React.useRef(false);
+   const shouldAnimate = suffix !== "";
+ 
+   React.useEffect(() => {
+     const numValue = typeof value === "string" ? parseFloat(value) : value;
+     if (isNaN(numValue)) {
+       setCount(value);
+       return;
+     }
++    if (reduceMotion) {
++      setCount(numValue);
++      return;
++    }
+ 
+     const animate = () => {
+-      let _start = 0;
+       const end = numValue;
+       const startTime = Date.now();
+ 
+       const frame = () => {
+         const elapsed = Date.now() - startTime;
+         const progress = Math.min(elapsed / duration, 1);
+         const easeOut = 1 - Math.pow(1 - progress, 4);
+-        setCount(Math.floor(easeOut * end));
++        const next = easeOut * end;
++        setCount(decimals > 0 ? Number(next.toFixed(decimals)) : Math.floor(next));
+         if (progress < 1) requestAnimationFrame(frame);
+       };
+       frame();
+     };
+ 
+     if (shouldAnimate) {
+       if (countRef.current) {
+         const observer = new IntersectionObserver(
+           (entries) => {
+             if (entries[0].isIntersecting && !hasAnimated.current) {
+@@ -592,27 +602,41 @@ export const AnimatedCounter = ({ value, duration = 1000, suffix = "" }) => {
+             }
+           },
+           { threshold: 0.5 }
+         );
+         observer.observe(countRef.current);
+         return () => observer.disconnect();
+       }
+     } else {
+       animate();
+     }
+-  }, [value, duration, shouldAnimate]);
++  }, [value, duration, shouldAnimate, reduceMotion, decimals]);
++
++  const renderDisplay = () => {
++    if (reduceMotion) {
++      if (typeof value === "number") {
++        return decimals > 0 ? value.toFixed(decimals) : value.toLocaleString();
++      }
++      return value;
++    }
++    if (typeof value === "string" && value.includes("%")) {
++      return `${count}%`;
++    }
++    if (typeof count === "number") {
++      return decimals > 0 ? count.toFixed(decimals) : count.toLocaleString();
++    }
++    return count;
++  };
+ 
+   return (
+     <span ref={countRef}>
+-      {typeof value === "string" && String(value).includes("%")
+-        ? `${count}%`
+-        : count.toLocaleString()}
++      {renderDisplay()}
+       {suffix}
+     </span>
+   );
+ };
+ 
+ export const StatCard = React.memo(
+   ({
+     title,
+     value,
+     change,
+diff --git a/frontend/src/hooks/useBulkLabel.jsx b/frontend/src/hooks/useBulkLabel.jsx
+new file mode 100644
+index 0000000..01f7977
+--- /dev/null
++++ b/frontend/src/hooks/useBulkLabel.jsx
+@@ -0,0 +1,103 @@
++import { useCallback } from "react";
++import { useQueryClient } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { labelsAPI } from "../services/api";
++import { displayLabel } from "../utils/labels";
++
++function collectPriorLabels(queryClient, reportId, scanId, findingIds) {
++  const known = new Map();
++
++  const report = queryClient.getQueryData(["report", reportId]);
++  for (const f of report?.findings ?? []) known.set(f.id, f.triage_label ?? null);
++  for (const sr of report?.scan_results ?? []) {
++    for (const f of sr.findings ?? []) known.set(f.id, f.triage_label ?? null);
++  }
++
++  const triageEntries = queryClient.getQueriesData({ queryKey: ["triage", scanId] });
++  for (const [, triage] of triageEntries) {
++    for (const rf of triage?.ranked_findings ?? []) {
++      if (!known.has(rf.finding_id)) known.set(rf.finding_id, rf.triage_label ?? null);
++    }
++  }
++
++  return findingIds.map((id) => ({ findingId: id, label: known.get(id) ?? null }));
++}
++
++export function useBulkLabel({ reportId, scanId }) {
++  const queryClient = useQueryClient();
++
++  const invalidate = useCallback(() => {
++    queryClient.invalidateQueries({ queryKey: ["report", reportId] });
++    queryClient.invalidateQueries({ queryKey: ["triage", scanId] });
++  }, [queryClient, reportId, scanId]);
++
++  const applyLabels = useCallback(
++    async (findingIds, label) => {
++      if (!findingIds.length) return;
++
++      const prior = collectPriorLabels(queryClient, reportId, scanId, findingIds);
++      const total = findingIds.length;
++      let ok = 0;
++
++      for (const findingId of findingIds) {
++        try {
++          await labelsAPI.setFindingLabel(scanId, findingId, label);
++          ok += 1;
++        } catch (error) {
++          console.error("Bulk label failed for", findingId, error);
++        }
++      }
++      invalidate();
++
++      const restore = async () => {
++        let restored = 0;
++        for (const entry of prior) {
++          try {
++            await labelsAPI.setFindingLabel(scanId, entry.findingId, entry.label);
++            restored += 1;
++          } catch (error) {
++            console.error("Undo failed for", entry.findingId, error);
++          }
++        }
++        invalidate();
++        if (restored === total) {
++          toast.success("Change undone");
++        } else {
++          toast.error(`${restored}/${total} restored`);
++        }
++      };
++
++      if (ok === 0) {
++        toast.error(`Couldn't label ${total} finding${total === 1 ? "" : "s"}`);
++        return;
++      }
++      if (ok < total) {
++        toast.error(`${ok}/${total} labels saved`);
++      }
++
++      toast(
++        (t) => (
++          <span className="flex items-center gap-3 text-sm text-gray-200">
++            <span>
++              Labeled {ok} finding{ok === 1 ? "" : "s"} as {displayLabel(label)}
++            </span>
++            <button
++              type="button"
++              className="font-semibold underline text-cyan-300 hover:text-cyan-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
++              onClick={() => {
++                toast.dismiss(t.id);
++                restore();
++              }}
++            >
++              Undo
++            </button>
++          </span>
++        ),
++        { duration: 5000 }
++      );
++    },
++    [queryClient, reportId, scanId, invalidate]
++  );
++
++  return { applyLabels };
++}
+diff --git a/frontend/src/hooks/useBulkLabel.test.jsx b/frontend/src/hooks/useBulkLabel.test.jsx
+new file mode 100644
+index 0000000..e175bfe
+--- /dev/null
++++ b/frontend/src/hooks/useBulkLabel.test.jsx
+@@ -0,0 +1,206 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { renderHook, act } from "@testing-library/react";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { labelsAPI } from "../services/api";
++import { useBulkLabel } from "./useBulkLabel";
++
++vi.mock("../services/api", () => ({
++  labelsAPI: { setFindingLabel: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), {
++    success: vi.fn(),
++    error: vi.fn(),
++    dismiss: vi.fn(),
++  });
++  return { default: toastMock };
++});
++
++const REPORT = {
++  scan_id: "s1",
++  scan_results: [
++    {
++      findings: [
++        { id: "f1", triage_label: null },
++        { id: "f2", triage_label: "accepted" },
++      ],
++    },
++  ],
++};
++
++function setup() {
++  const queryClient = new QueryClient({
++    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
++  });
++  queryClient.setQueryData(["report", "r1"], REPORT);
++  const wrapper = ({ children }) => (
++    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
++  );
++  const hook = renderHook(() => useBulkLabel({ reportId: "r1", scanId: "s1" }), {
++    wrapper,
++  });
++  return { queryClient, hook };
++}
++
++function deferred() {
++  let resolve;
++  const promise = new Promise((res) => {
++    resolve = res;
++  });
++  return { promise, resolve };
++}
++
++async function drainMicrotasks() {
++  await act(async () => {
++    await new Promise((resolve) => setTimeout(resolve, 0));
++  });
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "dismissed" });
++});
++
++describe("useBulkLabel", () => {
++  it("applies sequentially and shows a 5s undo toast that restores prior labels", async () => {
++    const { hook } = setup();
++
++    await act(async () => {
++      await hook.result.current.applyLabels(["f1", "f2"], "dismissed");
++    });
++
++    expect(labelsAPI.setFindingLabel.mock.calls).toEqual([
++      ["s1", "f1", "dismissed"],
++      ["s1", "f2", "dismissed"],
++    ]);
++    expect(toast).toHaveBeenCalledWith(expect.any(Function), { duration: 5000 });
++
++    const undoToast = toast.mock.calls[0][0];
++    const view = undoToast({ id: "t1" });
++    await act(async () => {
++      await view.props.children[1].props.onClick();
++    });
++
++    expect(toast.dismiss).toHaveBeenCalledWith("t1");
++    const restoreCalls = labelsAPI.setFindingLabel.mock.calls.slice(2);
++    expect(restoreCalls).toEqual([
++      ["s1", "f1", null],
++      ["s1", "f2", "accepted"],
++    ]);
++    expect(toast.success).toHaveBeenCalledWith("Change undone");
++  });
++
++  it("reports partial apply and still offers undo", async () => {
++    const { hook } = setup();
++    labelsAPI.setFindingLabel
++      .mockResolvedValueOnce({ triage_label: "dismissed" })
++      .mockRejectedValueOnce(new Error("500"));
++
++    await act(async () => {
++      await hook.result.current.applyLabels(["f1", "f2"], "dismissed");
++    });
++
++    expect(toast.error).toHaveBeenCalledWith("1/2 labels saved");
++    expect(toast).toHaveBeenCalledWith(expect.any(Function), { duration: 5000 });
++  });
++
++  it("reports N/M restored when an undo write fails", async () => {
++    const { hook } = setup();
++    labelsAPI.setFindingLabel.mockResolvedValueOnce({ triage_label: "dismissed" });
++
++    await act(async () => {
++      await hook.result.current.applyLabels(["f1", "f2"], "dismissed");
++    });
++    const undoToast = toast.mock.calls[0][0];
++    labelsAPI.setFindingLabel
++      .mockRejectedValueOnce(new Error("500"))
++      .mockResolvedValueOnce({ triage_label: "accepted" });
++
++    await act(async () => {
++      await undoToast({ id: "t1" }).props.children[1].props.onClick();
++    });
++
++    expect(toast.error).toHaveBeenCalledWith("1/2 restored");
++  });
++
++  it("errors without an undo toast when everything fails", async () => {
++    const { hook } = setup();
++    labelsAPI.setFindingLabel.mockRejectedValue(new Error("500"));
++
++    await act(async () => {
++      await hook.result.current.applyLabels(["f1", "f2"], "accepted");
++    });
++
++    expect(toast.error).toHaveBeenCalledWith("Couldn't label 2 findings");
++    expect(toast).not.toHaveBeenCalled();
++  });
++
++  it("starts the next apply call only after the previous one settles", async () => {
++    const { hook } = setup();
++    const first = deferred();
++    const second = deferred();
++    labelsAPI.setFindingLabel
++      .mockImplementationOnce(() => first.promise)
++      .mockImplementationOnce(() => second.promise);
++
++    let inFlight;
++    act(() => {
++      inFlight = hook.result.current.applyLabels(["f1", "f2"], "dismissed");
++    });
++
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledTimes(1);
++    expect(labelsAPI.setFindingLabel).toHaveBeenNthCalledWith(1, "s1", "f1", "dismissed");
++
++    first.resolve({ triage_label: "dismissed" });
++    await drainMicrotasks();
++
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledTimes(2);
++    expect(labelsAPI.setFindingLabel).toHaveBeenNthCalledWith(2, "s1", "f2", "dismissed");
++
++    second.resolve({ triage_label: "dismissed" });
++    await act(async () => {
++      await inFlight;
++    });
++
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledTimes(2);
++    expect(toast).toHaveBeenCalledWith(expect.any(Function), { duration: 5000 });
++  });
++
++  it("starts the next restore call only after the previous one settles", async () => {
++    const { hook } = setup();
++
++    await act(async () => {
++      await hook.result.current.applyLabels(["f1", "f2"], "dismissed");
++    });
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledTimes(2);
++
++    const first = deferred();
++    const second = deferred();
++    labelsAPI.setFindingLabel
++      .mockImplementationOnce(() => first.promise)
++      .mockImplementationOnce(() => second.promise);
++
++    const undoToast = toast.mock.calls[0][0];
++    const view = undoToast({ id: "t1" });
++    act(() => {
++      view.props.children[1].props.onClick();
++    });
++
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledTimes(3);
++    expect(labelsAPI.setFindingLabel).toHaveBeenNthCalledWith(3, "s1", "f1", null);
++
++    first.resolve({ triage_label: null });
++    await drainMicrotasks();
++
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledTimes(4);
++    expect(labelsAPI.setFindingLabel).toHaveBeenNthCalledWith(4, "s1", "f2", "accepted");
++
++    second.resolve({ triage_label: "accepted" });
++    await drainMicrotasks();
++
++    expect(toast.dismiss).toHaveBeenCalledWith("t1");
++    expect(toast.success).toHaveBeenCalledWith("Change undone");
++  });
++});
+diff --git a/frontend/src/hooks/useLabelFinding.js b/frontend/src/hooks/useLabelFinding.js
+new file mode 100644
+index 0000000..a993902
+--- /dev/null
++++ b/frontend/src/hooks/useLabelFinding.js
+@@ -0,0 +1,91 @@
++import { useMutation, useQueryClient } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { labelsAPI } from "../services/api";
++import { displayLabel, normalizeLabel } from "../utils/labels";
++
++function replaceFindingLabel(report, findingId, label) {
++  if (!report) return report;
++  const next = { ...report };
++  if (Array.isArray(report.findings)) {
++    next.findings = report.findings.map((f) =>
++      f.id === findingId ? { ...f, triage_label: label } : f
++    );
++  }
++  if (Array.isArray(report.scan_results)) {
++    next.scan_results = report.scan_results.map((sr) =>
++      Array.isArray(sr.findings)
++        ? {
++            ...sr,
++            findings: sr.findings.map((f) =>
++              f.id === findingId ? { ...f, triage_label: label } : f
++            ),
++          }
++        : sr
++    );
++  }
++  return next;
++}
++
++function replaceRankedLabel(triage, findingId, label) {
++  if (!triage || !Array.isArray(triage.ranked_findings)) return triage;
++  return {
++    ...triage,
++    ranked_findings: triage.ranked_findings.map((f) =>
++      f.finding_id === findingId ? { ...f, triage_label: label } : f
++    ),
++  };
++}
++
++export function useLabelFinding({ reportId, scanId }) {
++  const queryClient = useQueryClient();
++
++  const mutation = useMutation({
++    mutationFn: ({ findingId, label }) => labelsAPI.setFindingLabel(scanId, findingId, label),
++
++    onMutate: async ({ findingId, label }) => {
++      const normalized = normalizeLabel(label);
++      await queryClient.cancelQueries({ queryKey: ["report", reportId] });
++      await queryClient.cancelQueries({ queryKey: ["triage", scanId] });
++      const prevReport = queryClient.getQueryData(["report", reportId]);
++      const prevTriage = queryClient.getQueriesData({ queryKey: ["triage", scanId] });
++
++      if (prevReport) {
++        queryClient.setQueryData(
++          ["report", reportId],
++          replaceFindingLabel(prevReport, findingId, normalized)
++        );
++      }
++      queryClient.setQueriesData({ queryKey: ["triage", scanId] }, (old) =>
++        replaceRankedLabel(old, findingId, normalized)
++      );
++      return { prevReport, prevTriage };
++    },
++
++    onError: (error, _vars, context) => {
++      if (context?.prevReport) {
++        queryClient.setQueryData(["report", reportId], context.prevReport);
++      }
++      if (context?.prevTriage) {
++        for (const [key, data] of context.prevTriage) {
++          queryClient.setQueryData(key, data);
++        }
++      }
++      toast.error("Couldn't save your label ΓÇö change reverted");
++    },
++
++    onSuccess: (data, { label }) => {
++      toast.success(
++        normalizeLabel(label) === null
++          ? "Label cleared (untriaged)"
++          : `Your label: ${displayLabel(label)}`
++      );
++    },
++
++    onSettled: () => {
++      queryClient.invalidateQueries({ queryKey: ["report", reportId] });
++      queryClient.invalidateQueries({ queryKey: ["triage", scanId] });
++    },
++  });
++
++  return { labelFinding: mutation.mutate, isPending: mutation.isPending };
++}
+diff --git a/frontend/src/hooks/useLabelFinding.test.jsx b/frontend/src/hooks/useLabelFinding.test.jsx
+new file mode 100644
+index 0000000..edd4773
+--- /dev/null
++++ b/frontend/src/hooks/useLabelFinding.test.jsx
+@@ -0,0 +1,123 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { renderHook, waitFor } from "@testing-library/react";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { labelsAPI } from "../services/api";
++import { useLabelFinding } from "./useLabelFinding";
++
++vi.mock("../services/api", () => ({
++  labelsAPI: { setFindingLabel: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), {
++    success: vi.fn(),
++    error: vi.fn(),
++    dismiss: vi.fn(),
++  });
++  return { default: toastMock };
++});
++
++const REPORT = {
++  scan_id: "s1",
++  scan_results: [
++    {
++      findings: [
++        { id: "f1", triage_label: null },
++        { id: "f2", triage_label: "accepted" },
++      ],
++    },
++  ],
++};
++
++const TRIAGE_KEY = ["triage", "s1", { asset_criticality: "medium" }];
++
++const TRIAGE = {
++  ranked_findings: [{ finding_id: "f1", triage_label: null, composite_score: 70 }],
++};
++
++function setup() {
++  const queryClient = new QueryClient({
++    defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
++  });
++  queryClient.setQueryData(["report", "r1"], REPORT);
++  queryClient.setQueryData(TRIAGE_KEY, TRIAGE);
++  const wrapper = ({ children }) => (
++    <QueryClientProvider client={queryClient}>{children}</QueryClientProvider>
++  );
++  const hook = renderHook(() => useLabelFinding({ reportId: "r1", scanId: "s1" }), {
++    wrapper,
++  });
++  return { queryClient, hook };
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++});
++
++describe("useLabelFinding", () => {
++  it("applies the label optimistically to both caches, then settles", async () => {
++    let resolveMutation;
++    labelsAPI.setFindingLabel.mockReturnValue(
++      new Promise((resolve) => {
++        resolveMutation = resolve;
++      })
++    );
++    const { queryClient, hook } = setup();
++
++    hook.result.current.labelFinding({ findingId: "f1", label: "accepted" });
++
++    await waitFor(() =>
++      expect(
++        queryClient.getQueryData(["report", "r1"]).scan_results[0].findings[0].triage_label
++      ).toBe("accepted")
++    );
++    expect(queryClient.getQueryData(TRIAGE_KEY).ranked_findings[0].triage_label).toBe("accepted");
++    expect(hook.result.current.isPending).toBe(true);
++
++    resolveMutation({ scan_id: "s1", finding_id: "f1", triage_label: "accepted" });
++    await waitFor(() => expect(hook.result.current.isPending).toBe(false));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f1", "accepted");
++    expect(toast.success).toHaveBeenCalledWith("Your label: Accepted");
++  });
++
++  it("rolls both caches back and toasts on failure", async () => {
++    labelsAPI.setFindingLabel.mockRejectedValue(new Error("500"));
++    const { queryClient, hook } = setup();
++
++    hook.result.current.labelFinding({ findingId: "f1", label: "dismissed" });
++
++    await waitFor(() => expect(toast.error).toHaveBeenCalled());
++    const reportNow = queryClient.getQueryData(["report", "r1"]);
++    expect(reportNow.scan_results[0].findings[0].triage_label).toBeNull();
++    expect(queryClient.getQueryData(TRIAGE_KEY).ranked_findings[0].triage_label).toBeNull();
++    expect(toast.error).toHaveBeenCalledWith("Couldn't save your label ΓÇö change reverted");
++  });
++
++  it("clears optimistically with untriaged and invalidates both keys", async () => {
++    let resolveMutation;
++    labelsAPI.setFindingLabel.mockReturnValue(
++      new Promise((resolve) => {
++        resolveMutation = resolve;
++      })
++    );
++    const { queryClient, hook } = setup();
++
++    const invalidateSpy = vi.spyOn(queryClient, "invalidateQueries");
++    hook.result.current.labelFinding({ findingId: "f2", label: "untriaged" });
++
++    await waitFor(() =>
++      expect(
++        queryClient.getQueryData(["report", "r1"]).scan_results[0].findings[1].triage_label
++      ).toBeNull()
++    );
++    expect(hook.result.current.isPending).toBe(true);
++
++    resolveMutation({ scan_id: "s1", finding_id: "f2", triage_label: null });
++    await waitFor(() => expect(hook.result.current.isPending).toBe(false));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f2", "untriaged");
++    expect(toast.success).toHaveBeenCalledWith("Label cleared (untriaged)");
++    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["report", "r1"] });
++    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["triage", "s1"] });
++  });
++});
+diff --git a/frontend/src/hooks/useRowSelection.js b/frontend/src/hooks/useRowSelection.js
+new file mode 100644
+index 0000000..7fa3409
+--- /dev/null
++++ b/frontend/src/hooks/useRowSelection.js
+@@ -0,0 +1,41 @@
++import { useCallback, useRef, useState } from "react";
++
++export function useRowSelection() {
++  const [selectedIds, setSelectedIds] = useState(() => new Set());
++  const anchorIdRef = useRef(null);
++
++  const toggle = useCallback((id, { shift = false, orderedIds = [] } = {}) => {
++    setSelectedIds((prev) => {
++      const next = new Set(prev);
++      const anchor = anchorIdRef.current;
++      const hasRange =
++        shift && anchor && orderedIds.includes(anchor) && orderedIds.includes(id) && anchor !== id;
++
++      if (hasRange) {
++        const a = orderedIds.indexOf(anchor);
++        const b = orderedIds.indexOf(id);
++        const [lo, hi] = a <= b ? [a, b] : [b, a];
++        for (const rowId of orderedIds.slice(lo, hi + 1)) next.add(rowId);
++      } else if (next.has(id)) {
++        next.delete(id);
++      } else {
++        next.add(id);
++      }
++      anchorIdRef.current = id;
++      return next;
++    });
++  }, []);
++
++  const clear = useCallback(() => {
++    anchorIdRef.current = null;
++    setSelectedIds(new Set());
++  }, []);
++
++  return {
++    selectedIds,
++    count: selectedIds.size,
++    isSelected: (id) => selectedIds.has(id),
++    toggle,
++    clear,
++  };
++}
+diff --git a/frontend/src/hooks/useRowSelection.test.jsx b/frontend/src/hooks/useRowSelection.test.jsx
+new file mode 100644
+index 0000000..b9eff86
+--- /dev/null
++++ b/frontend/src/hooks/useRowSelection.test.jsx
+@@ -0,0 +1,32 @@
++import { describe, it, expect } from "vitest";
++import { renderHook, act } from "@testing-library/react";
++import { useRowSelection } from "./useRowSelection";
++
++const IDS = ["f1", "f2", "f3", "f4"];
++
++describe("useRowSelection", () => {
++  it("toggles single rows", () => {
++    const { result } = renderHook(() => useRowSelection());
++    act(() => result.current.toggle("f2"));
++    expect(result.current.isSelected("f2")).toBe(true);
++    expect(result.current.count).toBe(1);
++    act(() => result.current.toggle("f2"));
++    expect(result.current.count).toBe(0);
++  });
++
++  it("extends a range on shift-click from the anchor", () => {
++    const { result } = renderHook(() => useRowSelection());
++    act(() => result.current.toggle("f2", { orderedIds: IDS }));
++    act(() => result.current.toggle("f4", { shift: true, orderedIds: IDS }));
++    expect([...result.current.selectedIds].sort()).toEqual(["f2", "f3", "f4"]);
++    act(() => result.current.toggle("f1", { shift: true, orderedIds: IDS }));
++    expect(result.current.count).toBe(4);
++  });
++
++  it("clears everything", () => {
++    const { result } = renderHook(() => useRowSelection());
++    act(() => result.current.toggle("f1"));
++    act(() => result.current.clear());
++    expect(result.current.count).toBe(0);
++  });
++});
+diff --git a/frontend/src/hooks/useTriageShortcuts.js b/frontend/src/hooks/useTriageShortcuts.js
+new file mode 100644
+index 0000000..cba9965
+--- /dev/null
++++ b/frontend/src/hooks/useTriageShortcuts.js
+@@ -0,0 +1,48 @@
++import { useEffect } from "react";
++
++const LABEL_KEYS = {
++  a: "accepted",
++  f: "false_positive",
++  d: "dismissed",
++  u: "untriaged",
++};
++
++export function useTriageShortcuts({ enabled, onLabel, onMove, onToggleHelp }) {
++  useEffect(() => {
++    if (!enabled) return undefined;
++
++    const handler = (event) => {
++      if (event.metaKey || event.ctrlKey || event.altKey) return;
++      const target = event.target;
++      const tag = target?.tagName?.toLowerCase();
++      if (tag === "input" || tag === "textarea" || tag === "select" || target?.isContentEditable) {
++        return;
++      }
++
++      const key = event.key.length === 1 ? event.key.toLowerCase() : event.key;
++
++      if (key === "?") {
++        event.preventDefault();
++        onToggleHelp?.();
++        return;
++      }
++      if (LABEL_KEYS[key]) {
++        event.preventDefault();
++        onLabel?.(LABEL_KEYS[key]);
++        return;
++      }
++      if (key === "j") {
++        event.preventDefault();
++        onMove?.(1);
++        return;
++      }
++      if (key === "k") {
++        event.preventDefault();
++        onMove?.(-1);
++      }
++    };
++
++    document.addEventListener("keydown", handler);
++    return () => document.removeEventListener("keydown", handler);
++  }, [enabled, onLabel, onMove, onToggleHelp]);
++}
+diff --git a/frontend/src/hooks/useTriageShortcuts.test.jsx b/frontend/src/hooks/useTriageShortcuts.test.jsx
+new file mode 100644
+index 0000000..4bae002
+--- /dev/null
++++ b/frontend/src/hooks/useTriageShortcuts.test.jsx
+@@ -0,0 +1,58 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { renderHook, fireEvent } from "@testing-library/react";
++import { useTriageShortcuts } from "./useTriageShortcuts";
++
++function setup(enabled = true) {
++  const onLabel = vi.fn();
++  const onMove = vi.fn();
++  const onToggleHelp = vi.fn();
++  renderHook(() => useTriageShortcuts({ enabled, onLabel, onMove, onToggleHelp }));
++  return { onLabel, onMove, onToggleHelp };
++}
++
++beforeEach(() => vi.clearAllMocks());
++
++describe("useTriageShortcuts", () => {
++  it("maps label and movement keys", () => {
++    const { onLabel, onMove } = setup();
++    fireEvent.keyDown(document, { key: "a" });
++    fireEvent.keyDown(document, { key: "F" });
++    fireEvent.keyDown(document, { key: "d" });
++    fireEvent.keyDown(document, { key: "u" });
++    fireEvent.keyDown(document, { key: "j" });
++    fireEvent.keyDown(document, { key: "K" });
++    expect(onLabel.mock.calls).toEqual([
++      ["accepted"],
++      ["false_positive"],
++      ["dismissed"],
++      ["untriaged"],
++    ]);
++    expect(onMove.mock.calls).toEqual([[1], [-1]]);
++  });
++
++  it("opens help on ?", () => {
++    const { onToggleHelp } = setup();
++    fireEvent.keyDown(document, { key: "?" });
++    expect(onToggleHelp).toHaveBeenCalledTimes(1);
++  });
++
++  it("suppresses keys while typing and with modifiers", () => {
++    const { onLabel, onMove } = setup();
++    const input = document.createElement("input");
++    document.body.appendChild(input);
++    fireEvent.keyDown(input, { key: "a" });
++    fireEvent.keyDown(document, { key: "j", ctrlKey: true });
++    fireEvent.keyDown(document, { key: "j", metaKey: true });
++    expect(onLabel).not.toHaveBeenCalled();
++    expect(onMove).not.toHaveBeenCalled();
++  });
++
++  it("does nothing when disabled", () => {
++    const { onLabel, onMove, onToggleHelp } = setup(false);
++    fireEvent.keyDown(document, { key: "a" });
++    fireEvent.keyDown(document, { key: "?" });
++    expect(onLabel).not.toHaveBeenCalled();
++    expect(onMove).not.toHaveBeenCalled();
++    expect(onToggleHelp).not.toHaveBeenCalled();
++  });
++});
+diff --git a/frontend/src/layouts/MainLayout.jsx b/frontend/src/layouts/MainLayout.jsx
+index 487e80a..86b9f47 100644
+--- a/frontend/src/layouts/MainLayout.jsx
++++ b/frontend/src/layouts/MainLayout.jsx
+@@ -31,20 +31,21 @@ const AdminDashboard = lazy(() => import("../pages/AdminDashboard"));
+ const ProjectManagement = lazy(() => import("../components/projects/ProjectManagement"));
+ const ProjectDetails = lazy(() => import("../components/projects/ProjectDetails"));
+ const ReportDetails = lazy(() => import("../components/reports/ReportDetails"));
+ const AdvancedCompliance = lazy(() => import("../components/compliance/AdvancedCompliance"));
+ const DataRetentionPolicies = lazy(() => import("../components/compliance/DataRetentionPolicies"));
+ const UserManagement = lazy(() => import("../components/users/UserManagement"));
+ const AuditLogs = lazy(() => import("../components/users/AuditLogs"));
+ const Settings = lazy(() => import("../components/settings/Settings"));
+ const ScheduledScansPage = lazy(() => import("../components/schedules/ScheduledScansPage"));
+ const SecretHistoryPanel = lazy(() => import("../components/security/SecretHistoryPanel"));
++const FindingDetail = lazy(() => import("../pages/FindingDetail"));
+ 
+ /**
+  * Main Layout with Sidebar and Header
+  */
+ export const MainLayout = () => {
+   const { user: _user, isAuthenticated: _isAuthenticated } = useAuth();
+   const [sidebarOpen, setSidebarOpen] = useState(false);
+   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+   const wasConnectedRef = useRef(false);
+   const [notifications, setNotifications] = useState([]);
+@@ -330,20 +331,28 @@ export const MainLayout = () => {
+                   }
+                 />
+                 <Route
+                   path="/report/:reportId"
+                   element={
+                     <ErrorBoundary>
+                       <ReportDetails />
+                     </ErrorBoundary>
+                   }
+                 />
++                <Route
++                  path="/report/:reportId/finding/:findingId"
++                  element={
++                    <ErrorBoundary>
++                      <FindingDetail />
++                    </ErrorBoundary>
++                  }
++                />
+                 {/* Redirect /compliance/:reportId to unified /report/:reportId */}
+                 <Route path="/compliance/:reportId" element={<ComplianceRedirect />} />
+                 <Route
+                   path="/analytics"
+                   element={
+                     <ErrorBoundary>
+                       <Analytics />
+                     </ErrorBoundary>
+                   }
+                 />
+@@ -358,21 +367,21 @@ export const MainLayout = () => {
+                   }
+                 />
+                 <Route
+                   path="/scheduled-scans"
+                   element={
+                     <ErrorBoundary>
+                       <ScheduledScansPage />
+                     </ErrorBoundary>
+                   }
+                 />
+-                  <Route
++                <Route
+                   path="/secret-history"
+                   element={
+                     <ErrorBoundary>
+                       <SecretHistoryPanel />
+                     </ErrorBoundary>
+                   }
+                 />
+                 <Route
+                   path="/settings"
+                   element={
+diff --git a/frontend/src/pages/FindingDetail.jsx b/frontend/src/pages/FindingDetail.jsx
+new file mode 100644
+index 0000000..528d203
+--- /dev/null
++++ b/frontend/src/pages/FindingDetail.jsx
+@@ -0,0 +1,168 @@
++import { useMemo } from "react";
++import { Link, useNavigate, useParams } from "react-router-dom";
++import { useQuery } from "@tanstack/react-query";
++import { ArrowLeftIcon } from "@heroicons/react/24/outline";
++import { reportsAPI } from "../services/api";
++import { Badge, Button, EmptyState, Skeleton } from "../components/ui/StyleComponents";
++import { SeverityBadge } from "../components/reports/ReportBadges";
++import { SecretFindingChips } from "../components/reports/SecretFindingChips";
++import { LabelControls } from "../components/triage/LabelControls";
++import { useLabelFinding } from "../hooks/useLabelFinding";
++import { displayLabel } from "../utils/labels";
++
++function findFinding(report, findingId) {
++  if (!report) return null;
++  const pools = [];
++  if (Array.isArray(report.findings)) pools.push(report.findings);
++  for (const scanResult of report.scan_results ?? []) {
++    if (Array.isArray(scanResult.findings)) pools.push(scanResult.findings);
++  }
++  for (const pool of pools) {
++    const hit = pool.find((f) => f.id === findingId);
++    if (hit) return hit;
++  }
++  return null;
++}
++
++function Section({ title, children }) {
++  return (
++    <section className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6">
++      <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">{title}</h2>
++      {children}
++    </section>
++  );
++}
++
++export default function FindingDetail() {
++  const { reportId, findingId } = useParams();
++  const navigate = useNavigate();
++
++  const {
++    data: report,
++    isLoading,
++    isError,
++  } = useQuery({
++    queryKey: ["report", reportId],
++    queryFn: () => reportsAPI.getReport(reportId),
++    retry: false,
++  });
++
++  const finding = useMemo(() => findFinding(report, findingId), [report, findingId]);
++  const { labelFinding, isPending } = useLabelFinding({ reportId, scanId: report?.scan_id });
++
++  if (isLoading) {
++    return (
++      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-4">
++        <Skeleton variant="text" className="w-32" />
++        <Skeleton variant="title" />
++        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
++          <div className="space-y-4">
++            <Skeleton variant="card" />
++            <Skeleton variant="card" />
++          </div>
++          <Skeleton variant="card" />
++        </div>
++      </div>
++    );
++  }
++
++  if (isError || !finding) {
++    return (
++      <div className="max-w-3xl mx-auto px-4 py-16">
++        <EmptyState
++          icon={<ArrowLeftIcon className="h-10 w-10" />}
++          title="Finding not found"
++          description="This finding is not part of the selected report."
++          action={
++            <Button variant="secondary" onClick={() => navigate(`/report/${reportId}`)}>
++              Back to report
++            </Button>
++          }
++        />
++      </div>
++    );
++  }
++
++  const cvss = finding.cvss_score;
++  const location = finding.file_path
++    ? `${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ""}`
++    : null;
++
++  return (
++    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
++      <Link
++        to={`/report/${reportId}`}
++        className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
++      >
++        <ArrowLeftIcon className="h-4 w-4" />
++        Back to report
++      </Link>
++
++      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
++        <div className="space-y-6">
++          <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6 space-y-4">
++            <div className="flex items-center gap-2 flex-wrap">
++              <SeverityBadge severity={finding.severity} />
++              <span className="text-sm text-gray-400">{finding.scanner}</span>
++              <SecretFindingChips finding={finding} />
++              {finding.triage_label && (
++                <Badge variant="info">Your label: {displayLabel(finding.triage_label)}</Badge>
++              )}
++            </div>
++
++            <h1 className="text-2xl font-bold text-white break-words">{finding.title}</h1>
++
++            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-400">
++              {finding.cwe_id && <span>CWE-{finding.cwe_id}</span>}
++              {finding.cve_id && <span>{finding.cve_id}</span>}
++              {cvss && (
++                <span title={cvss.vector_string ?? undefined}>
++                  CVSS {cvss.base_score}
++                  {cvss.vector_string ? ` (${cvss.vector_string})` : ""}
++                </span>
++              )}
++              {location && <span className="font-mono break-all">{location}</span>}
++            </div>
++          </div>
++
++          <Section title="Description">
++            <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-line">
++              {finding.description}
++            </p>
++          </Section>
++
++          {finding.code_snippet && (
++            <Section title="Code context">
++              <pre className="bg-gray-900/70 border border-gray-700/60 rounded-lg p-4 overflow-x-auto text-xs text-gray-200">
++                <code>{finding.code_snippet}</code>
++              </pre>
++            </Section>
++          )}
++
++          {finding.remediation && (
++            <Section title="Remediation">
++              <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-line">
++                {finding.remediation}
++              </p>
++            </Section>
++          )}
++        </div>
++
++        <aside className="space-y-4 lg:sticky lg:top-6">
++          <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-4">
++            <h2 className="text-sm font-semibold text-white mb-1">Triage</h2>
++            <p className="text-xs text-gray-500 mb-3">
++              Your label is human truth for ML ΓÇö AI rank stays separate.
++            </p>
++            <LabelControls
++              value={finding.triage_label}
++              disabled={isPending}
++              onChange={(label) => labelFinding({ findingId, label })}
++            />
++          </div>
++          {/* Phase 3 (Investigate) and Phase 4 (Fix-PR) rail sections mount here later. */}
++        </aside>
++      </div>
++    </div>
++  );
++}
+diff --git a/frontend/src/pages/FindingDetail.test.jsx b/frontend/src/pages/FindingDetail.test.jsx
+new file mode 100644
+index 0000000..0f91f82
+--- /dev/null
++++ b/frontend/src/pages/FindingDetail.test.jsx
+@@ -0,0 +1,117 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { render, screen, waitFor } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { MemoryRouter, Routes, Route } from "react-router-dom";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import { reportsAPI, labelsAPI } from "../services/api";
++import FindingDetail from "./FindingDetail";
++
++vi.mock("../services/api", () => ({
++  reportsAPI: { getReport: vi.fn() },
++  labelsAPI: { setFindingLabel: vi.fn() },
++  utils: { getStatusColor: () => "text-gray-400" },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
++  return { default: toastMock };
++});
++
++const REPORT = {
++  scan_id: "scan-1",
++  status: "completed",
++  project_name: "demo",
++  created_at: "2026-10-17T00:00:00Z",
++  scan_results: [
++    {
++      scanner: "semgrep",
++      status: "completed",
++      findings: [
++        {
++          id: "f-1",
++          severity: "high",
++          scanner: "semgrep",
++          title: "SQL Injection",
++          description: "User input flows into query",
++          file_path: "app.py",
++          line_number: 42,
++          code_snippet: 'query = f"SELECT * FROM t WHERE id={uid}"',
++          remediation: "Use parameterized queries",
++          cwe_id: "89",
++          cve_id: null,
++          triage_label: null,
++          cvss_score: {
++            version: "3.1",
++            base_score: 9.8,
++            vector_string: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
++          },
++        },
++      ],
++    },
++  ],
++};
++
++function renderPage() {
++  const queryClient = new QueryClient({
++    defaultOptions: { queries: { retry: false } },
++  });
++  return render(
++    <QueryClientProvider client={queryClient}>
++      <MemoryRouter initialEntries={["/report/r1/finding/f-1"]}>
++        <Routes>
++          <Route path="/report/:reportId/finding/:findingId" element={<FindingDetail />} />
++          <Route path="/report/:reportId" element={<div>report page</div>} />
++        </Routes>
++      </MemoryRouter>
++    </QueryClientProvider>
++  );
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  reportsAPI.getReport.mockResolvedValue(REPORT);
++  labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
++});
++
++describe("FindingDetail", () => {
++  it("renders the header block, body sections, and action rail", async () => {
++    renderPage();
++    await waitFor(() =>
++      expect(screen.getByRole("heading", { name: "SQL Injection" })).toBeInTheDocument()
++    );
++
++    expect(screen.getByText("High")).toBeInTheDocument();
++    expect(screen.getByText("CWE-89")).toBeInTheDocument();
++    expect(screen.getByText(/CVSS 9\.8/)).toBeInTheDocument();
++    expect(screen.getByText("app.py:42")).toBeInTheDocument();
++    expect(screen.getByText("User input flows into query")).toBeInTheDocument();
++    expect(screen.getByText('query = f"SELECT * FROM t WHERE id={uid}"')).toBeInTheDocument();
++    expect(screen.getByText("Use parameterized queries")).toBeInTheDocument();
++    expect(screen.getByRole("group", { name: "Triage label" })).toBeInTheDocument();
++    expect(screen.getByRole("link", { name: /Back to report/ })).toBeInTheDocument();
++  });
++
++  it("labels the finding from the action rail", async () => {
++    const user = userEvent.setup();
++    renderPage();
++    await waitFor(() =>
++      expect(screen.getByRole("heading", { name: "SQL Injection" })).toBeInTheDocument()
++    );
++
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("scan-1", "f-1", "accepted");
++  });
++
++  it("shows the 404 empty state when the finding is absent", async () => {
++    const user = userEvent.setup();
++    reportsAPI.getReport.mockResolvedValue({
++      ...REPORT,
++      scan_results: [{ scanner: "semgrep", status: "completed", findings: [] }],
++    });
++    renderPage();
++
++    await waitFor(() => expect(screen.getByText("Finding not found")).toBeInTheDocument());
++    await user.click(screen.getByRole("button", { name: "Back to report" }));
++    expect(screen.getByText("report page")).toBeInTheDocument();
++  });
++});
+diff --git a/frontend/src/services/api.js b/frontend/src/services/api.js
+index 6908a96..94918f7 100644
+--- a/frontend/src/services/api.js
++++ b/frontend/src/services/api.js
+@@ -45,21 +45,21 @@ export const getApiErrorMessage = (error, fallbackMessage = "An error occurred")
+   } else if (error.response?.data?.message) {
+     return error.response.data.message;
+   } else if (error.message) {
+     return error.message;
+   }
+ 
+   return fallbackMessage;
+ };
+ 
+ // Create axios instance with default config
+-const api = axios.create({
++export const api = axios.create({
+   baseURL: API_BASE_URL,
+   timeout: 30000,
+   headers: {
+     "Content-Type": "application/json",
+   },
+ });
+ 
+ // Request interceptor for auth and logging
+ api.interceptors.request.use(
+   (config) => {
+@@ -356,25 +356,29 @@ export const reportsAPI = {
+       // Don't throw error if AI analysis is not available - just return null
+       if (error.response?.status === 404) {
+         return null;
+       }
+       console.error("Error fetching AI analysis:", error);
+       throw error;
+     }
+   },
+ 
+   aiChat: async (scanId, message, conversationHistory = []) => {
+-    const response = await api.post("/ai/chat", {
+-      scan_id: scanId,
+-      message,
+-      conversation_history: conversationHistory.slice(-20),
+-    }, { timeout: 300000 });
++    const response = await api.post(
++      "/ai/chat",
++      {
++        scan_id: scanId,
++        message,
++        conversation_history: conversationHistory.slice(-20),
++      },
++      { timeout: 300000 }
++    );
+     return response.data;
+   },
+ 
+   // Get analytics overview
+   getAnalyticsOverview: async (daysBack = 30, projectName = null) => {
+     try {
+       const params = { days_back: daysBack };
+       if (projectName) params.project_name = projectName;
+ 
+       const response = await api.get("/analytics/overview", {
+@@ -2046,20 +2050,38 @@ export const triageAPI = {
+     try {
+       const response = await api.post(`/triage/${scanId}?top_n=${topN}`, context);
+       return response.data;
+     } catch (error) {
+       console.error("Error re-scoring triage:", error);
+       throw error;
+     }
+   },
+ };
+ 
++/**
++ * Finding labels API
++ * Per-finding triage labels (accepted / false_positive / dismissed / untriaged)
++ */
++export const labelsAPI = {
++  setFindingLabel: async (scanId, findingId, label) => {
++    try {
++      const response = await api.post(`/reports/${scanId}/findings/${findingId}/label`, {
++        label,
++      });
++      return response.data;
++    } catch (error) {
++      console.error("Error setting finding label:", error);
++      throw error;
++    }
++  },
++};
++
+ export const secretHistoryAPI = {
+   list: async (projectName, { limit = 50, offset = 0, status } = {}) => {
+     try {
+       const params = { project_name: projectName, limit, offset };
+       if (status) params.status = status;
+       const response = await api.get("/secret-history", { params });
+       return response.data;
+     } catch (error) {
+       console.error("Error listing secret history:", error);
+       throw error;
+diff --git a/frontend/src/services/labelsAPI.test.js b/frontend/src/services/labelsAPI.test.js
+new file mode 100644
+index 0000000..e03d695
+--- /dev/null
++++ b/frontend/src/services/labelsAPI.test.js
+@@ -0,0 +1,34 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { labelsAPI, api } from "./api";
++
++describe("labelsAPI", () => {
++  beforeEach(() => {
++    vi.restoreAllMocks();
++  });
++
++  it("posts the label to the per-finding endpoint", async () => {
++    const postSpy = vi.spyOn(api, "post").mockResolvedValue({
++      data: { scan_id: "s1", finding_id: "f1", triage_label: "accepted" },
++    });
++
++    const result = await labelsAPI.setFindingLabel("s1", "f1", "accepted");
++
++    expect(postSpy).toHaveBeenCalledWith("/reports/s1/findings/f1/label", {
++      label: "accepted",
++    });
++    expect(result).toEqual({ scan_id: "s1", finding_id: "f1", triage_label: "accepted" });
++  });
++
++  it("sends untriaged to clear a label and propagates errors", async () => {
++    const postSpy = vi.spyOn(api, "post").mockResolvedValue({
++      data: { scan_id: "s1", finding_id: "f1", triage_label: null },
++    });
++    await labelsAPI.setFindingLabel("s1", "f1", "untriaged");
++    expect(postSpy).toHaveBeenCalledWith("/reports/s1/findings/f1/label", {
++      label: "untriaged",
++    });
++
++    vi.spyOn(api, "post").mockRejectedValue(new Error("boom"));
++    await expect(labelsAPI.setFindingLabel("s1", "f1", "dismissed")).rejects.toThrow("boom");
++  });
++});
+diff --git a/frontend/src/stories/LabelControls.stories.jsx b/frontend/src/stories/LabelControls.stories.jsx
+new file mode 100644
+index 0000000..e0fc1f2
+--- /dev/null
++++ b/frontend/src/stories/LabelControls.stories.jsx
+@@ -0,0 +1,18 @@
++import { useState } from "react";
++import { LabelControls } from "../components/triage/LabelControls";
++
++export default {
++  title: "Triage/LabelControls",
++  component: LabelControls,
++};
++
++function Stateful(args) {
++  const [value, setValue] = useState(args.value ?? null);
++  return <LabelControls {...args} value={value} onChange={setValue} />;
++}
++
++export const FullUntriaged = { render: Stateful, args: { value: null } };
++export const FullAccepted = { render: Stateful, args: { value: "accepted" } };
++export const FullFalsePositive = { render: Stateful, args: { value: "false_positive" } };
++export const Compact = { render: Stateful, args: { compact: true, value: "dismissed" } };
++export const Disabled = { render: Stateful, args: { value: "accepted", disabled: true } };
+diff --git a/frontend/src/utils/labels.js b/frontend/src/utils/labels.js
+new file mode 100644
+index 0000000..dcd1be4
+--- /dev/null
++++ b/frontend/src/utils/labels.js
+@@ -0,0 +1,17 @@
++export const LABEL_OPTIONS = [
++  { value: "accepted", label: "Accept", past: "Accepted" },
++  { value: "false_positive", label: "False positive", past: "False positive" },
++  { value: "dismissed", label: "Dismissed", past: "Dismissed" },
++];
++
++export const UNTRIAGE_VALUE = "untriaged";
++
++export function displayLabel(label) {
++  if (!label || label === UNTRIAGE_VALUE) return "Untriaged";
++  const option = LABEL_OPTIONS.find((o) => o.value === label);
++  return option ? option.past : label;
++}
++
++export function normalizeLabel(label) {
++  return !label || label === UNTRIAGE_VALUE ? null : label;
++}

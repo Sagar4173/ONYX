@@ -1,11 +1,10 @@
 import logging
-from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
-from models.schedule import ScanSchedule, ScheduleCreate, ScheduleResponse, ScheduleUpdate
+from models.schedule import ScanSchedule, ScheduleCreate, ScheduleUpdate
 from models.user import User
 from routes.dependencies import get_current_user
 from services.service_registry import ServiceRegistry

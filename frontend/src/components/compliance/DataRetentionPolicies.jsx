@@ -142,7 +142,7 @@ const DataRetentionPolicies = () => {
                 setFormData(INITIAL_FORM);
                 setShowCreateModal(true);
               }}
-              className="flex items-center gap-2 px-4 lg:px-6 py-2.5 lg:py-3 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white text-sm lg:text-base font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+              className="flex items-center gap-2 rounded-onyx bg-brass-400 px-4 py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] lg:px-6 lg:py-3 lg:text-base"
             >
               <PlusIcon className="w-4 h-4 lg:w-5 lg:h-5" />
               <span>Create Policy</span>
@@ -164,16 +164,16 @@ const DataRetentionPolicies = () => {
                 hidden: { opacity: 0 },
                 visible: { opacity: 1 },
               }}
-              className="col-span-2 p-12 text-center"
+              className="col-span-2 rounded-panel border border-gray-800/80 bg-[#0e1011] p-12 text-center"
             >
-              <div className="inline-flex p-4 rounded-2xl bg-red-500/10 border border-red-500/20 mb-4">
-                <ExclamationTriangleIcon className="h-8 w-8 text-red-400" />
+              <div className="mb-4 inline-flex rounded-full border border-red-500/20 bg-red-500/[0.06] p-4">
+                <ExclamationTriangleIcon className="h-8 w-8 text-red-300" />
               </div>
-              <p className="text-gray-400 mb-4">Failed to load retention policies</p>
+              <p className="mb-4 text-sm text-gray-400">Failed to load retention policies</p>
               <button
                 type="button"
                 onClick={() => refetch()}
-                className="px-4 py-2 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                className="rounded-onyx border border-brass-500/40 bg-brass-500/[0.08] px-4 py-2 text-sm font-medium text-brass-200 transition-colors hover:bg-brass-500/[0.14] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
               >
                 Try Again
               </button>
@@ -184,10 +184,10 @@ const DataRetentionPolicies = () => {
                 hidden: { opacity: 0 },
                 visible: { opacity: 1 },
               }}
-              className="col-span-2 p-12 text-center"
+              className="col-span-2 rounded-panel border border-gray-800/80 bg-[#0e1011] p-12 text-center"
             >
-              <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-500 mx-auto mb-4" />
-              <p className="text-gray-400">Loading retention policies...</p>
+              <div className="mx-auto mb-4 h-12 w-12 animate-spin rounded-full border-2 border-gray-800 border-b-brass-400" />
+              <p className="text-sm text-gray-400">Loading retention policies...</p>
             </motion.div>
           ) : !policiesData?.policies?.length ? (
             <motion.div
@@ -195,7 +195,7 @@ const DataRetentionPolicies = () => {
                 hidden: { opacity: 0 },
                 visible: { opacity: 1 },
               }}
-              className="col-span-2"
+              className="col-span-2 rounded-panel border border-gray-800/80 bg-[#0e1011]"
             >
               <EmptyState
                 icon={<ArchiveBoxIcon className="h-12 w-12" />}

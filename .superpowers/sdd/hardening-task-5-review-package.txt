@@ -1,0 +1,155 @@
+﻿e66cfc8 feat(hardening): approval in-flight and PR link polish
+ frontend/src/components/reports/FixReviewSection.jsx      |  4 ++--
+ frontend/src/components/reports/FixReviewSection.test.jsx | 10 +++++++---
+ frontend/src/components/reports/FixTriggerCard.jsx        |  6 ++++--
+ 3 files changed, 13 insertions(+), 7 deletions(-)
+diff --git a/frontend/src/components/reports/FixReviewSection.jsx b/frontend/src/components/reports/FixReviewSection.jsx
+index 048e9ed..cc7e67f 100644
+--- a/frontend/src/components/reports/FixReviewSection.jsx
++++ b/frontend/src/components/reports/FixReviewSection.jsx
+@@ -42,25 +42,25 @@ const ERROR_COPY = {
+ 
+ function PrCard({ run }) {
+   if (!run.pr_url && !run.branch) return null;
+   return (
+     <div className="flex flex-wrap items-center gap-3 text-sm">
+       {run.pr_url && (
+         <a
+           href={run.pr_url}
+           target="_blank"
+           rel="noopener noreferrer"
+           className="inline-flex items-center gap-1 text-cyan-400 hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+         >
+-          PR #{run.pr_number ?? "open"}
++          {run.pr_number != null ? `PR #${run.pr_number}` : "View PR"}
+           <ArrowTopRightOnSquareIcon className="w-4 h-4" />
+         </a>
+       )}
+       {run.branch && <Code inline>{run.branch}</Code>}
+     </div>
+   );
+ }
+ 
+ function VerificationNotice({ verification }) {
+   if (!verification || verification.verified === true) return null;
+   if (verification.verified === false) {
+     return (
+@@ -142,25 +142,25 @@ export function FixReviewSection({ fix, scanId, findingId, filePath }) {
+             {run.status === "dry_run" && (
+               <Alert variant="info" title="Dry-run mode">
+                 AUTO_FIX_DRY_RUN is enabled server-side: this patch was generated and gated but
+                 nothing was persisted, and it cannot be applied from here.
+               </Alert>
+             )}
+ 
+             {run.diff ? <FixDiffViewer diff={run.diff} /> : null}
+ 
+             {run.status === "awaiting_approval" && approvalRequired && (
+               <div className="flex flex-wrap gap-3">
+                 <Button onClick={() => setDialog("approve")} disabled={isApproving}>
+-                  Approve & open PR
++                  {isApproving ? "ApprovingΓÇª" : "Approve & open PR"}
+                 </Button>
+                 <Button
+                   variant="outline"
+                   onClick={() => setDialog("reject")}
+                   disabled={isApproving}
+                 >
+                   Reject
+                 </Button>
+               </div>
+             )}
+ 
+             {run.status === "dry_run" && (
+diff --git a/frontend/src/components/reports/FixReviewSection.test.jsx b/frontend/src/components/reports/FixReviewSection.test.jsx
+index 4219462..d699550 100644
+--- a/frontend/src/components/reports/FixReviewSection.test.jsx
++++ b/frontend/src/components/reports/FixReviewSection.test.jsx
+@@ -238,26 +238,30 @@ describe("fix-PR flow", () => {
+   it("disables review actions while approval is in flight", async () => {
+     const user = userEvent.setup();
+     autoFixPropose.mockResolvedValue(AWAITING);
+     let resolveApprove;
+     autoFixApprove.mockReturnValue(new Promise((resolve) => (resolveApprove = resolve)));
+     renderHarness();
+ 
+     await user.click(await screen.findByRole("button", { name: /Propose fix/ }));
+     await user.click(await screen.findByRole("button", { name: /Approve & open PR/ }));
+     await user.type(screen.getByRole("textbox"), "APPROVE");
+     await user.click(screen.getByRole("button", { name: "Open pull request" }));
+ 
+-    await waitFor(() => expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled());
+-    expect(screen.getByRole("button", { name: /Approve & open PR/ })).toBeDisabled();
++    await waitFor(() => {
++      expect(screen.getByRole("button", { name: "Reject" })).toBeDisabled();
++      expect(screen.getByRole("button", { name: "ApprovingΓÇª" })).toBeDisabled();
++      expect(screen.getByRole("button", { name: /Propose again/ })).toBeDisabled();
++    });
++    expect(screen.queryByRole("button", { name: /Approve & open PR/ })).toBeNull();
+ 
+     resolveApprove({
+       ...AWAITING,
+       status: "pr_created",
+       pr_url: "https://x/pull/11",
+       pr_number: 11,
+     });
+     await screen.findByRole("link", { name: /PR #11/ });
+   });
+ 
+   it("goes explain-mode when the approval flow is disabled", async () => {
+     getAIFeatures.mockResolvedValue({ auto_fix_requires_approval: false });
+@@ -309,21 +313,21 @@ describe("fix-PR flow", () => {
+   });
+ 
+   it("renders a hydrated opened PR without verification details", async () => {
+     autoFixGetState.mockResolvedValue({
+       status: "verified",
+       finding_id: "f-1",
+       file_path: "src/app.py",
+       pr_url: "https://x/pull/7",
+     });
+     renderHarness();
+ 
+     await screen.findByText("Fix-PR review");
+-    expect(screen.getByRole("link", { name: /PR #open/ })).toHaveAttribute(
++    expect(screen.getByRole("link", { name: "View PR" })).toHaveAttribute(
+       "href",
+       "https://x/pull/7"
+     );
+     expect(screen.getByText(/re-scan no longer detects/)).toBeInTheDocument();
+     expect(screen.queryByText("Verification could not run")).toBeNull();
+     expect(autoFixPropose).not.toHaveBeenCalled();
+   });
+ });
+diff --git a/frontend/src/components/reports/FixTriggerCard.jsx b/frontend/src/components/reports/FixTriggerCard.jsx
+index 45dc0c2..4f05bb3 100644
+--- a/frontend/src/components/reports/FixTriggerCard.jsx
++++ b/frontend/src/components/reports/FixTriggerCard.jsx
+@@ -22,23 +22,25 @@ export function FixTriggerCard({ fix, scanId, findingId }) {
+       <div className="flex items-center justify-between gap-2 mb-1">
+         <h2 className="text-sm font-semibold text-white">Fix-PR</h2>
+         {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
+         {!badge && fix.error && <Badge variant="danger">Last attempt failed</Badge>}
+       </div>
+       <p className="text-xs text-gray-500 mb-3">
+         Generate a patch with the fix agent, review the diff, then approve the pull request.
+       </p>
+       <Button
+         size="sm"
+         className="w-full"
+         isLoading={fix.isProposing}
+-        disabled={!approvalRequired}
+-        title={!approvalRequired ? EXPLAIN_COPY : undefined}
++        disabled={!approvalRequired || fix.isApproving}
++        title={
++          !approvalRequired ? EXPLAIN_COPY : fix.isApproving ? "Approval in progressΓÇª" : undefined
++        }
+         leftIcon={<SparklesIcon className="w-4 h-4" />}
+         onClick={() => fix.propose({ scanId, findingId })}
+       >
+         {fix.run ? "Propose again" : "Propose fix"}
+       </Button>
+       {!approvalRequired && <p className="text-xs text-gray-500 mt-2">{EXPLAIN_COPY}</p>}
+     </div>
+   );
+ }

@@ -1,6 +1,8 @@
 import { motion } from "framer-motion";
-import { Card, Modal } from "../ui/StyleComponents";
+import { Modal } from "../ui/StyleComponents";
 import { formatDate, getFrameworkInfo, getScoreColor } from "./complianceHelpers";
+
+const statWell = "rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4";
 
 const AssessmentDetailModal = ({ assessment, onClose }) => {
   if (!assessment) return null;
@@ -14,58 +16,51 @@ const AssessmentDetailModal = ({ assessment, onClose }) => {
           variants={{
             visible: { transition: { staggerChildren: 0.08 } },
           }}
-          className="grid grid-cols-2 gap-4 mb-6"
+          className="mb-6 grid grid-cols-2 gap-4"
         >
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, y: 10 },
-              visible: { opacity: 1, y: 0 },
-            }}
-            className="bg-gray-800/30 rounded-xl p-4"
-          >
-            <p className="text-sm text-gray-400 mb-1">Project ID</p>
-            <p className="text-lg font-semibold text-white">{assessment.project_id}</p>
-          </motion.div>
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, y: 10 },
-              visible: { opacity: 1, y: 0 },
-            }}
-            className="bg-gray-800/30 rounded-xl p-4"
-          >
-            <p className="text-sm text-gray-400 mb-1">Status</p>
-            <p className="text-lg font-semibold text-white capitalize">{assessment.status}</p>
-          </motion.div>
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, y: 10 },
-              visible: { opacity: 1, y: 0 },
-            }}
-            className="bg-gray-800/30 rounded-xl p-4"
-          >
-            <p className="text-sm text-gray-400 mb-1">Overall Score</p>
-            <p
-              className={`text-2xl font-bold ${assessment.overall_score >= 70 ? "text-green-400" : "text-yellow-400"}`}
+          {[
+            { label: "Project ID", value: assessment.project_id },
+            {
+              label: "Status",
+              value: <span className="capitalize">{assessment.status}</span>,
+            },
+            {
+              label: "Overall Score",
+              value: (
+                <span
+                  className={`font-display text-2xl ${
+                    assessment.overall_score >= 70 ? "text-brass-200" : "text-orange-300"
+                  }`}
+                >
+                  {assessment.overall_score?.toFixed(1)}%
+                </span>
+              ),
+            },
+            {
+              label: "Assessment Date",
+              value: formatDate(assessment.assessment_date),
+            },
+          ].map((stat) => (
+            <motion.div
+              key={stat.label}
+              variants={{
+                hidden: { opacity: 0, y: 10 },
+                visible: { opacity: 1, y: 0 },
+              }}
+              className={statWell}
             >
-              {assessment.overall_score?.toFixed(1)}%
-            </p>
-          </motion.div>
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, y: 10 },
-              visible: { opacity: 1, y: 0 },
-            }}
-            className="bg-gray-800/30 rounded-xl p-4"
-          >
-            <p className="text-sm text-gray-400 mb-1">Assessment Date</p>
-            <p className="text-sm font-medium text-white">
-              {formatDate(assessment.assessment_date)}
-            </p>
-          </motion.div>
+              <p className="mb-1 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                {stat.label}
+              </p>
+              <p className="text-sm font-medium text-white">{stat.value}</p>
+            </motion.div>
+          ))}
         </motion.div>
 
         <div className="space-y-4">
-          <h3 className="text-lg font-semibold text-white">Framework Results</h3>
+          <h3 className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+            Framework Results
+          </h3>
           <motion.div
             initial="hidden"
             animate="visible"
@@ -84,48 +79,61 @@ const AssessmentDetailModal = ({ assessment, onClose }) => {
                     visible: { opacity: 1, y: 0 },
                   }}
                 >
-                  <Card className="bg-gray-800/30">
-                    <div className="flex items-center justify-between mb-4">
-                      <div className="flex items-center gap-3">
-                        <span className="text-2xl">{frameworkInfo?.icon}</span>
-                        <div>
-                          <h4 className="font-semibold text-white">{frameworkInfo?.name}</h4>
-                          <p className="text-sm text-gray-400">{frameworkInfo?.fullName}</p>
-                        </div>
+                  <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+                    <div className="mb-4 flex items-center justify-between">
+                      <div>
+                        <h4 className="font-semibold text-white">{frameworkInfo?.name}</h4>
+                        <p className="text-xs text-gray-500">{frameworkInfo?.fullName}</p>
                       </div>
-                      <div className={`px-4 py-2 rounded-lg ${getScoreColor(result.score)}`}>
-                        <p className="text-2xl font-bold">{result.score?.toFixed(0)}%</p>
+                      <div
+                        className={`rounded-onyx border border-gray-800/70 px-4 py-2 ${getScoreColor(result.score)}`}
+                      >
+                        <p className="font-display text-2xl leading-none">
+                          {result.score?.toFixed(0)}%
+                        </p>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-4 mb-4">
+                    <div className="mb-4 grid grid-cols-3 gap-4">
                       <div className="text-center">
-                        <p className="text-2xl font-bold text-green-400">
+                        <p className="font-display text-2xl text-green-300">
                           {result.passed_controls}
                         </p>
-                        <p className="text-xs text-gray-400">Passed</p>
+                        <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                          Passed
+                        </p>
                       </div>
                       <div className="text-center">
-                        <p className="text-2xl font-bold text-red-400">{result.failed_controls}</p>
-                        <p className="text-xs text-gray-400">Failed</p>
+                        <p className="font-display text-2xl text-red-300">
+                          {result.failed_controls}
+                        </p>
+                        <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                          Failed
+                        </p>
                       </div>
                       <div className="text-center">
-                        <p className="text-2xl font-bold text-gray-400">{result.total_controls}</p>
-                        <p className="text-xs text-gray-400">Total</p>
+                        <p className="font-display text-2xl text-gray-400">
+                          {result.total_controls}
+                        </p>
+                        <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                          Total
+                        </p>
                       </div>
                     </div>
 
                     {result.recommendations?.length > 0 && (
-                      <div className="bg-yellow-500/10 border border-yellow-500/30 rounded-lg p-3">
-                        <p className="text-sm font-medium text-yellow-400 mb-2">Recommendations</p>
-                        <ul className="text-sm text-gray-300 space-y-1">
+                      <div className="rounded-onyx border border-orange-500/25 bg-orange-500/[0.06] p-3">
+                        <p className="mb-2 font-mono text-[10px] uppercase tracking-eyebrow text-orange-300">
+                          Recommendations
+                        </p>
+                        <ul className="space-y-1 text-sm text-gray-300">
                           {result.recommendations.slice(0, 3).map((rec, idx) => (
                             <li key={idx}>• {rec}</li>
                           ))}
                         </ul>
                       </div>
                     )}
-                  </Card>
+                  </div>
                 </motion.div>
               );
             })}

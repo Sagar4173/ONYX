@@ -15,43 +15,43 @@ import { LABEL_OPTIONS, displayLabel } from "../../utils/labels";
 
 const PRIORITY_COLORS = {
   immediate: {
-    bg: "bg-red-500/20",
-    text: "text-red-400",
+    bg: "bg-red-500/10",
+    text: "text-red-300",
     border: "border-red-500/30",
     bar: "bg-red-500",
   },
   high: {
-    bg: "bg-orange-500/20",
-    text: "text-orange-400",
+    bg: "bg-orange-500/10",
+    text: "text-orange-300",
     border: "border-orange-500/30",
     bar: "bg-orange-500",
   },
   medium: {
-    bg: "bg-yellow-500/20",
-    text: "text-yellow-400",
-    border: "border-yellow-500/30",
-    bar: "bg-yellow-500",
+    bg: "bg-brass-500/10",
+    text: "text-brass-300",
+    border: "border-brass-500/30",
+    bar: "bg-brass-400",
   },
   low: {
-    bg: "bg-cyan-500/20",
-    text: "text-cyan-400",
-    border: "border-cyan-500/30",
-    bar: "bg-cyan-500",
+    bg: "bg-blue-500/10",
+    text: "text-blue-300",
+    border: "border-blue-500/30",
+    bar: "bg-blue-400",
   },
   informational: {
-    bg: "bg-gray-500/20",
+    bg: "bg-gray-500/10",
     text: "text-gray-400",
-    border: "border-gray-500/30",
+    border: "border-gray-700",
     bar: "bg-gray-500",
   },
 };
 
 const SCORE_COLORS = [
-  { threshold: 80, class: "text-red-400 bg-red-500/20 border-red-500/30" },
-  { threshold: 60, class: "text-orange-400 bg-orange-500/20 border-orange-500/30" },
-  { threshold: 40, class: "text-yellow-400 bg-yellow-500/20 border-yellow-500/30" },
-  { threshold: 20, class: "text-cyan-400 bg-cyan-500/20 border-cyan-500/30" },
-  { threshold: 0, class: "text-gray-400 bg-gray-500/20 border-gray-500/30" },
+  { threshold: 80, class: "text-red-300 bg-red-500/10 border-red-500/30" },
+  { threshold: 60, class: "text-orange-300 bg-orange-500/10 border-orange-500/30" },
+  { threshold: 40, class: "text-brass-300 bg-brass-500/10 border-brass-500/30" },
+  { threshold: 20, class: "text-blue-300 bg-blue-500/10 border-blue-500/30" },
+  { threshold: 0, class: "text-gray-400 bg-gray-500/10 border-gray-700" },
 ];
 
 function getScoreColor(score) {
@@ -64,7 +64,7 @@ function getScoreColor(score) {
 function ScoreBadge({ score, rank }) {
   return (
     <span
-      className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium border ${getScoreColor(score)}`}
+      className={`inline-flex items-center rounded border px-2.5 py-0.5 font-mono text-xs ${getScoreColor(score)}`}
       title={`AI score — rank #${rank}`}
     >
       <AnimatedCounter value={score} decimals={1} />
@@ -77,27 +77,36 @@ function BreakdownBar({ label, value, max = 100, color }) {
   const pct = Math.min(100, (value / max) * 100);
   return (
     <div className="flex items-center gap-2 text-xs">
-      <span className="w-28 text-gray-400">{label}</span>
-      <div className="flex-1 h-2 bg-gray-700 rounded-full overflow-hidden">
+      <span className="w-28 font-mono text-[10px] uppercase tracking-wider text-gray-500">
+        {label}
+      </span>
+      <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-800">
         <div
           className={`h-full rounded-full ${color} transition-all duration-300`}
           style={{ width: `${pct}%` }}
         />
       </div>
-      <span className="w-10 text-right text-gray-300">{value.toFixed(1)}</span>
+      <span className="w-10 text-right font-mono text-[10px] text-gray-400">
+        {value.toFixed(1)}
+      </span>
     </div>
   );
 }
+
+const selectClasses =
+  "w-full cursor-pointer rounded-onyx border border-gray-800 bg-[#0b0c0d] px-2.5 py-1.5 text-sm text-gray-200 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30 [&>option]:bg-[#0e1011]";
 
 function ContextEditor({ context, onChange, onRescore, loading }) {
   return (
     <div className="space-y-3">
       <div>
-        <label className="block text-xs text-gray-400 mb-1">Asset Criticality</label>
+        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-gray-500">
+          Asset Criticality
+        </label>
         <select
           value={context.asset_criticality}
           onChange={(e) => onChange({ ...context, asset_criticality: e.target.value })}
-          className="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-sm text-gray-200"
+          className={selectClasses}
         >
           <option value="low">Low</option>
           <option value="medium">Medium</option>
@@ -106,11 +115,13 @@ function ContextEditor({ context, onChange, onRescore, loading }) {
         </select>
       </div>
       <div>
-        <label className="block text-xs text-gray-400 mb-1">Data Classification</label>
+        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-gray-500">
+          Data Classification
+        </label>
         <select
           value={context.data_classification}
           onChange={(e) => onChange({ ...context, data_classification: e.target.value })}
-          className="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-sm text-gray-200"
+          className={selectClasses}
         >
           <option value="public">Public</option>
           <option value="internal">Internal</option>
@@ -119,11 +130,13 @@ function ContextEditor({ context, onChange, onRescore, loading }) {
         </select>
       </div>
       <div>
-        <label className="block text-xs text-gray-400 mb-1">Exposure Level</label>
+        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-gray-500">
+          Exposure Level
+        </label>
         <select
           value={context.exposure_level}
           onChange={(e) => onChange({ ...context, exposure_level: e.target.value })}
-          className="w-full bg-gray-800 border border-gray-700 rounded px-2 py-1.5 text-sm text-gray-200"
+          className={selectClasses}
         >
           <option value="isolated">Isolated</option>
           <option value="internal_network">Internal Network</option>
@@ -131,10 +144,15 @@ function ContextEditor({ context, onChange, onRescore, loading }) {
         </select>
       </div>
       <div>
-        <label className="block text-xs text-gray-400 mb-1">Compliance Frameworks</label>
-        <div className="flex flex-wrap gap-1">
+        <label className="mb-1 block font-mono text-[10px] uppercase tracking-wider text-gray-500">
+          Compliance Frameworks
+        </label>
+        <div className="flex flex-wrap gap-x-3 gap-y-1.5">
           {["PCI_DSS", "GDPR", "HIPAA", "SOC2", "ISO_27001"].map((fw) => (
-            <label key={fw} className="flex items-center gap-1 text-xs text-gray-300">
+            <label
+              key={fw}
+              className="flex items-center gap-1.5 font-mono text-[10px] tracking-wide text-gray-400"
+            >
               <input
                 type="checkbox"
                 checked={context.compliance_frameworks.includes(fw)}
@@ -144,7 +162,7 @@ function ContextEditor({ context, onChange, onRescore, loading }) {
                     : context.compliance_frameworks.filter((f) => f !== fw);
                   onChange({ ...context, compliance_frameworks: next });
                 }}
-                className="rounded border-gray-600"
+                className="h-3.5 w-3.5 rounded border-gray-700 bg-[#0b0c0d] accent-brass-400 focus:ring-brass-400 focus:ring-offset-0"
               />
               {fw}
             </label>
@@ -154,7 +172,7 @@ function ContextEditor({ context, onChange, onRescore, loading }) {
       <button
         onClick={onRescore}
         disabled={loading}
-        className="w-full px-3 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-gray-600 rounded text-sm font-medium transition-colors"
+        className="w-full rounded-onyx bg-brass-400 px-3 py-2 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
       >
         {loading ? "Re-scoring..." : "Re-score"}
       </button>
@@ -233,16 +251,19 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-20">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-500" />
+        <div className="h-8 w-8 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
       </div>
     );
   }
 
   if (error) {
     return (
-      <div className="text-center py-20 text-red-400">
-        <p>Failed to load triage data</p>
-        <button onClick={() => refetch()} className="mt-2 text-sm text-indigo-400 hover:underline">
+      <div className="py-20 text-center">
+        <p className="text-sm text-red-300">Failed to load triage data</p>
+        <button
+          onClick={() => refetch()}
+          className="mt-2 rounded-onyx border border-brass-500/25 bg-brass-500/[0.06] px-3 py-1 font-mono text-[10px] uppercase tracking-wider text-brass-300 transition-colors hover:bg-brass-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+        >
           Retry
         </button>
       </div>
@@ -256,47 +277,47 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
 
   return (
     <div className="space-y-6">
-      {/* Header + Context toggle */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold text-white">Intelligent Triage</h3>
-          <p className="text-sm text-gray-400">{total} findings ranked by business impact</p>
+          <h3 className="font-display text-2xl text-white">Intelligent Triage</h3>
+          <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-gray-600">
+            {total} findings ranked by business impact
+          </p>
         </div>
         <button
           onClick={() => setShowContext(!showContext)}
-          className="px-3 py-1.5 text-sm bg-gray-800 hover:bg-gray-700 border border-gray-700 rounded transition-colors"
+          className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1.5 text-sm text-gray-300 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
         >
           {showContext ? "Hide Context" : "Business Context"}
         </button>
       </div>
 
-      {/* Executive summary */}
       {summary && (
-        <div className="p-4 bg-gray-800/50 border border-gray-700/50 rounded-lg">
-          <p className="text-sm text-gray-300 leading-relaxed">{summary}</p>
+        <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-4">
+          <p className="text-sm leading-relaxed text-gray-300">{summary}</p>
         </div>
       )}
 
-      <div className="flex gap-6">
-        {/* Main content */}
-        <div className="flex-1 space-y-4">
-          {/* Priority distribution bars */}
-          <div className="p-4 bg-gray-800/30 rounded-lg border border-gray-700/50">
-            <h4 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">
+      <div className="flex flex-col gap-6 xl:flex-row">
+        <div className="min-w-0 flex-1 space-y-4">
+          <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-4">
+            <h4 className="mb-3 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
               Priority Distribution
             </h4>
             <div className="space-y-1.5">
               {Object.entries(PRIORITY_COLORS).map(([key, colors]) => (
                 <div key={key} className="flex items-center gap-2 text-xs">
-                  <span className={`w-3 h-3 rounded-full ${colors.bg} ${colors.border} border`} />
-                  <span className="w-24 text-gray-400 capitalize">{key}</span>
-                  <div className="flex-1 h-3 bg-gray-700 rounded-full overflow-hidden">
+                  <span className={`h-2 w-2 rounded-full border ${colors.bg} ${colors.border}`} />
+                  <span className="w-24 font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                    {key}
+                  </span>
+                  <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-gray-800">
                     <div
                       className={`h-full rounded-full ${colors.bar} transition-all`}
                       style={{ width: `${((counts[key] || 0) / maxCount) * 100}%` }}
                     />
                   </div>
-                  <span className="w-6 text-right text-gray-300 font-medium">
+                  <span className="w-6 text-right font-mono text-[10px] text-gray-400">
                     {counts[key] || 0}
                   </span>
                 </div>
@@ -304,23 +325,24 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
             </div>
           </div>
 
-          {/* Ranked findings list */}
           {findings.length === 0 ? (
-            <p className="text-gray-500 text-center py-8">No findings to display.</p>
+            <p className="py-8 text-center text-sm text-gray-500">No findings to display.</p>
           ) : (
             <div className="space-y-2">
               {selection.count > 0 && (
                 <div
                   role="group"
                   aria-label="Bulk label actions"
-                  className="flex flex-wrap items-center gap-3 p-3 bg-gray-800/60 border border-gray-700/60 rounded-lg"
+                  className="flex flex-wrap items-center gap-2 rounded-onyx border border-brass-500/25 bg-[#111314] p-3"
                 >
-                  <span className="text-sm text-gray-300">{selection.count} selected</span>
+                  <span className="mr-1 font-mono text-[10px] uppercase tracking-wider text-brass-300">
+                    {selection.count} selected
+                  </span>
                   {LABEL_OPTIONS.map((option) => (
                     <button
                       key={option.value}
                       type="button"
-                      className="px-3 py-1.5 rounded-lg border border-gray-600/60 bg-gray-800/60 text-sm text-gray-300 hover:text-white hover:border-gray-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+                      className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1.5 text-xs text-gray-300 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
                       onClick={async () => {
                         await applyLabels([...selection.selectedIds], option.value);
                         selection.clear();
@@ -331,7 +353,7 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                   ))}
                   <button
                     type="button"
-                    className="px-3 py-1.5 text-sm text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded-lg"
+                    className="rounded-onyx px-2 py-1.5 text-xs text-gray-500 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
                     onClick={selection.clear}
                   >
                     Clear
@@ -354,8 +376,10 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                       setExpandedId(isExpanded ? null : f.finding_id);
                       setCursorId(f.finding_id);
                     }}
-                    className={`bg-gray-800/30 border rounded-lg overflow-hidden transition-colors hover:border-gray-600/50 ${
-                      isCursor ? "border-cyan-500/50 ring-1 ring-cyan-500/40" : "border-gray-700/50"
+                    className={`overflow-hidden rounded-onyx border bg-[#0e1011] transition-colors hover:border-gray-700 ${
+                      isCursor
+                        ? "border-brass-500/40 ring-1 ring-brass-400/30"
+                        : "border-gray-800/80"
                     }`}
                   >
                     <div className="flex items-center gap-3 p-3">
@@ -368,10 +392,10 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                           e.stopPropagation();
                           selection.toggle(f.finding_id, { shift: e.shiftKey, orderedIds });
                         }}
-                        className="rounded border-gray-600 bg-gray-800 focus-visible:ring-2 focus-visible:ring-cyan-500"
+                        className="h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] accent-brass-400 focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-0"
                       />
 
-                      <span className="text-xs text-gray-500 w-5 shrink-0">
+                      <span className="w-5 shrink-0 font-mono text-[10px] text-gray-600">
                         #{idx + 1}
                         <span className="sr-only"> AI rank</span>
                       </span>
@@ -379,22 +403,24 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                       <ScoreBadge score={f.composite_score} rank={idx + 1} />
 
                       <span
-                        className={`px-1.5 py-0.5 rounded text-xs font-medium border shrink-0 ${pc.bg} ${pc.text} ${pc.border}`}
+                        className={`shrink-0 rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider ${pc.bg} ${pc.text} ${pc.border}`}
                       >
                         {f.priority}
                       </span>
 
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-white truncate">
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-sm text-white">
                           <Link
                             to={`/report/${reportId}/finding/${f.finding_id}`}
-                            className="hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+                            className="transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
                             onClick={(e) => e.stopPropagation()}
                           >
                             {f.title}
                           </Link>
                         </p>
-                        <p className="text-xs text-gray-500 truncate">{f.file_path}</p>
+                        <p className="truncate font-mono text-[10px] text-gray-600">
+                          {f.file_path}
+                        </p>
                       </div>
 
                       {f.triage_label && (
@@ -404,7 +430,7 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                       )}
 
                       {f.sla_deadline && (
-                        <span className="text-xs text-gray-500 shrink-0">
+                        <span className="shrink-0 font-mono text-[10px] text-gray-600">
                           SLA: {f.sla_deadline}
                         </span>
                       )}
@@ -417,10 +443,10 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                           setExpandedId(isExpanded ? null : f.finding_id);
                           setCursorId(f.finding_id);
                         }}
-                        className="p-1 rounded hover:bg-gray-700/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 shrink-0"
+                        className="shrink-0 rounded-onyx p-1 text-gray-500 transition-colors hover:bg-white/[0.04] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
                       >
                         <svg
-                          className={`w-4 h-4 text-gray-500 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                          className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
                           fill="none"
                           viewBox="0 0 24 24"
                           stroke="currentColor"
@@ -436,9 +462,9 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                     </div>
 
                     {isExpanded && (
-                      <div className="px-3 pb-3 space-y-3 border-t border-gray-700/50 pt-3">
-                        <div className="space-y-1">
-                          <h5 className="text-xs font-medium text-gray-400 uppercase">
+                      <div className="space-y-4 border-t border-gray-800/80 bg-[#0b0c0d] px-4 py-4">
+                        <div className="space-y-1.5">
+                          <h5 className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                             Score Breakdown
                           </h5>
                           <BreakdownBar
@@ -449,7 +475,7 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                           <BreakdownBar
                             label="CVSS"
                             value={f.score_breakdown.cvss}
-                            color="bg-purple-500"
+                            color="bg-bronze-500"
                           />
                           <BreakdownBar
                             label="Exploitability"
@@ -469,7 +495,7 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                           <BreakdownBar
                             label="EPSS"
                             value={f.score_breakdown.epss}
-                            color="bg-pink-500"
+                            color="bg-brass-400"
                           />
                           <BreakdownBar
                             label="FP Adjustment"
@@ -480,16 +506,16 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
                         </div>
                         {f.ai_triage_summary && (
                           <div>
-                            <h5 className="text-xs font-medium text-gray-400 uppercase mb-1">
+                            <h5 className="mb-1 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                               AI Triage Summary
                             </h5>
-                            <p className="text-sm text-gray-300 leading-relaxed">
+                            <p className="text-sm leading-relaxed text-gray-300">
                               {f.ai_triage_summary}
                             </p>
                           </div>
                         )}
                         <div>
-                          <h5 className="text-xs font-medium text-gray-400 uppercase mb-2">
+                          <h5 className="mb-2 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                             Your label (human truth)
                           </h5>
                           <LabelControls
@@ -507,11 +533,10 @@ export default function TriageDashboard({ scanId, reportId = scanId }) {
           )}
         </div>
 
-        {/* Business context sidebar */}
         {showContext && (
-          <div className="w-72 shrink-0">
-            <div className="p-4 bg-gray-800/30 border border-gray-700/50 rounded-lg sticky top-4">
-              <h4 className="text-sm font-medium text-white mb-4">Business Context</h4>
+          <div className="w-full shrink-0 xl:w-72">
+            <div className="sticky top-4 rounded-panel border border-gray-800/80 bg-[#0e1011] p-4">
+              <h4 className="mb-4 font-display text-lg text-white">Business Context</h4>
               <ContextEditor
                 context={context}
                 onChange={setContext}

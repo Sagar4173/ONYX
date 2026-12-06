@@ -8,8 +8,9 @@ class TestWebhookProcessor:
 
     @pytest.mark.asyncio
     async def test_process_webhook_event_success(self):
-        from routes.webhook.processor import WebhookProcessor
         import uuid
+
+        from routes.webhook.processor import WebhookProcessor
 
         processor = WebhookProcessor()
         event_data = {"ref": "refs/heads/main", "repository": {"clone_url": "https://github.com/test/repo", "full_name": "test/repo"}}
@@ -281,8 +282,8 @@ class TestScanOperations:
 
     @pytest.mark.asyncio
     async def test_submit_scan_creates_report(self):
+
         from models.report import ScanReport, ScanStatus
-        from datetime import datetime, timezone
 
         mock_report = MagicMock()
         mock_report.configure_mock(scan_id="scan-001")

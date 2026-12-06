@@ -2,16 +2,28 @@ import { useMemo } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ShieldCheckIcon, BoltIcon, PlusIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
+import {
+  ShieldCheckIcon,
+  BoltIcon,
+  PlusIcon,
+  ArrowPathIcon,
+  ArrowRightIcon,
+} from "@heroicons/react/24/outline";
 import { reportsAPI } from "../services/api";
 import { dashboardAPI } from "../services/dashboardService";
 import { PageContainer, PageHeader, GlassCard, SectionHeader, EmptyState } from "../layouts";
-import ParticleBackground from "../components/projects/ParticleBackground";
 import MetricCard from "../components/projects/MetricCard";
 import DashboardHero from "../components/dashboard/DashboardHero";
 import ScoreTrendChart from "../components/dashboard/ScoreTrendChart";
 import QuickActions from "../components/dashboard/QuickActions";
 import RecentScans from "../components/dashboard/RecentScans";
+
+const SEVERITIES = [
+  { key: "critical", label: "Critical", color: "#d06f66" },
+  { key: "high", label: "High", color: "#d98a52" },
+  { key: "medium", label: "Medium", color: "#d3a747" },
+  { key: "low", label: "Low", color: "#719fb4" },
+];
 
 const Dashboard = ({ notifications = [] }) => {
   const {
@@ -55,6 +67,7 @@ const Dashboard = ({ notifications = [] }) => {
 
   const score = stats?.avgSecurityScore != null ? Math.round(stats.avgSecurityScore) : null;
   const scoreTrend = stats?.scoreTrend ?? null;
+  const severityMax = Math.max(...SEVERITIES.map((s) => severityDistribution[s.key] || 0), 1);
 
   const refresh = () => {
     refetchStats();
@@ -63,35 +76,36 @@ const Dashboard = ({ notifications = [] }) => {
 
   return (
     <motion.div
-      initial="hidden"
-      animate="visible"
-      variants={{
-        visible: { transition: { staggerChildren: 0.08 } },
-      }}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: 0.25 }}
       className="relative min-h-screen"
     >
-      <ParticleBackground />
       <PageContainer>
         <PageHeader
-          title="Security Dashboard"
-          description="Real-time overview of your security posture"
+          title="Security posture"
+          description="A live read on exposure, evidence, and the work in front of your team."
           icon={ShieldCheckIcon}
           breadcrumb={["Dashboard"]}
           actions={
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <button
+                type="button"
                 onClick={refresh}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-medium rounded-xl bg-gray-800/30 border border-gray-700/50 text-gray-300 hover:text-white hover:border-gray-600 hover:bg-gray-800/50 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+                className="inline-flex items-center justify-center gap-2 rounded-onyx border border-gray-800 px-3.5 py-2 text-xs font-medium text-gray-400 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
               >
-                <ArrowPathIcon className={`w-4 h-4 ${statsFetching ? "animate-spin" : ""}`} />
-                <span>Refresh</span>
+                <ArrowPathIcon
+                  className={`h-3.5 w-3.5 ${statsFetching ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+                Refresh
               </button>
               <Link
                 to="/projects?action=new"
-                className="inline-flex items-center justify-center gap-2 px-8 py-3 text-base font-semibold rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transform hover:scale-[1.03] active:scale-[0.98] transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                className="inline-flex items-center justify-center gap-2 rounded-onyx bg-white px-4 py-2 text-xs font-semibold text-gray-950 transition-colors hover:bg-brass-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
               >
-                <PlusIcon className="h-5 w-5" />
-                <span>New Project</span>
+                <PlusIcon className="h-4 w-4" aria-hidden="true" />
+                New project
               </Link>
             </div>
           }
@@ -100,127 +114,115 @@ const Dashboard = ({ notifications = [] }) => {
         <DashboardHero securityScore={score} scoreTrend={scoreTrend} />
 
         {statsLoading ? (
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, y: 15 },
-              visible: { opacity: 1, y: 0 },
-            }}
-            className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6"
-          >
+          <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
             {Array.from({ length: 4 }).map((_, i) => (
-              <div
-                key={i}
-                className="h-[120px] bg-gray-800/30 rounded-xl animate-pulse p-4 flex flex-col justify-between"
-              >
-                <div className="h-3 w-24 bg-gray-700/50 rounded-full" />
-                <div className="h-8 w-16 bg-gray-700/50 rounded-lg" />
-                <div className="h-2.5 w-full bg-gray-700/40 rounded-full" />
+              <div key={i} className="onyx-card flex h-[116px] flex-col justify-between p-5">
+                <div className="skeleton h-7 w-7 rounded-md" />
+                <div>
+                  <div className="skeleton mb-2 h-8 w-16" />
+                  <div className="skeleton h-2.5 w-24" />
+                </div>
               </div>
             ))}
-          </motion.div>
+          </div>
         ) : (
-          <motion.div
-            variants={{
-              hidden: { opacity: 0, y: 15 },
-              visible: { opacity: 1, y: 0 },
-            }}
-            className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6"
-          >
+          <div className="mb-6 grid grid-cols-2 gap-4 md:grid-cols-4">
             <MetricCard
-              title="Projects"
+              label="Projects"
               value={stats?.totalProjects ?? 0}
               trend={stats?.projectsTrend}
               icon={ShieldCheckIcon}
+              color="#d3a747"
             />
             <MetricCard
-              title="Total Scans"
+              label="Total scans"
               value={stats?.totalScans ?? 0}
               trend={stats?.scansTrend}
               icon={ArrowPathIcon}
+              color="#719fb4"
             />
             <MetricCard
-              title="Open Issues"
+              label="Open issues"
               value={stats?.openIssues ?? 0}
               trend={stats?.issuesTrend}
               icon={BoltIcon}
-              colorClass={
-                stats?.openIssues > 0 ? "from-red-500 to-orange-500" : "from-cyan-400 to-violet-500"
-              }
+              color={stats?.openIssues > 0 ? "#d06f66" : "#5daf78"}
             />
             <MetricCard
-              title="Avg Score"
+              label="Average score"
               value={score != null ? score : "—"}
               trend={scoreTrend}
               icon={ShieldCheckIcon}
-              colorClass={
-                score >= 80
-                  ? "from-emerald-400 to-cyan-500"
-                  : score >= 60
-                    ? "from-yellow-400 to-orange-500"
-                    : "from-red-400 to-rose-500"
+              color={
+                score == null
+                  ? "#74716a"
+                  : score >= 80
+                    ? "#5daf78"
+                    : score >= 60
+                      ? "#d3a747"
+                      : "#d06f66"
               }
             />
-          </motion.div>
+          </div>
         )}
 
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 15 },
-            visible: { opacity: 1, y: 0 },
-          }}
-          className="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6"
-        >
-          <GlassCard>
-            <SectionHeader title="Security Overview" description="Score trend over time" />
+        <div className="mb-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+          <GlassCard className="lg:col-span-2">
+            <SectionHeader
+              title="Score trend"
+              description="Completed scans, in chronological order"
+            />
             <ScoreTrendChart reports={recentReports} />
-            <div className="mt-4 pt-4 border-t border-gray-800/50">
-              <h4 className="text-sm font-medium text-white mb-3">Vulnerability Distribution</h4>
-              {[
-                {
-                  label: "Critical",
-                  count: severityDistribution.critical || 0,
-                  color: "from-red-500 to-rose-500",
-                },
-                {
-                  label: "High",
-                  count: severityDistribution.high || 0,
-                  color: "from-orange-500 to-amber-500",
-                },
-                {
-                  label: "Medium",
-                  count: severityDistribution.medium || 0,
-                  color: "from-yellow-500 to-lime-500",
-                },
-                {
-                  label: "Low",
-                  count: severityDistribution.low || 0,
-                  color: "from-blue-500 to-cyan-500",
-                },
-              ].map(({ label, count, color }) => (
-                <div key={label} className="flex items-center justify-between text-sm py-1.5">
-                  <div className="flex items-center gap-2">
-                    <span className={`w-2.5 h-2.5 rounded-full bg-gradient-to-r ${color}`} />
-                    <span className="text-gray-400">{label}</span>
-                  </div>
-                  <span className="text-white font-medium">{count}</span>
-                </div>
-              ))}
+
+            <div className="mt-6 border-t border-gray-800/70 pt-5">
+              <div className="mb-4 flex items-center justify-between">
+                <h3 className="font-mono text-[9px] uppercase tracking-eyebrow text-gray-500">
+                  Vulnerability distribution
+                </h3>
+                <span className="font-mono text-[10px] text-gray-600">latest reports</span>
+              </div>
+              <div className="space-y-3">
+                {SEVERITIES.map(({ key, label, color }) => {
+                  const count = severityDistribution[key] || 0;
+                  const width = Math.max((count / severityMax) * 100, count > 0 ? 2 : 0);
+                  return (
+                    <div key={key} className="flex items-center gap-4">
+                      <span className="w-16 flex-shrink-0 text-[11px] text-gray-400">{label}</span>
+                      <span className="h-1 flex-1 overflow-hidden rounded-full bg-gray-800/80">
+                        <span
+                          className="block h-full rounded-full"
+                          style={{ width: `${width}%`, backgroundColor: color }}
+                        />
+                      </span>
+                      <span className="w-8 flex-shrink-0 text-right font-mono text-[11px] tabular text-gray-300">
+                        {count}
+                      </span>
+                    </div>
+                  );
+                })}
+              </div>
             </div>
           </GlassCard>
 
           <GlassCard>
-            <SectionHeader title="Quick Actions" description="Common security operations" />
+            <SectionHeader title="Quick actions" description="Common operations" />
             <QuickActions />
           </GlassCard>
+        </div>
 
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <GlassCard>
-            <div className="flex items-center justify-between mb-4">
-              <SectionHeader title="Recent Scans" description="Latest security scans" />
+            <div className="mb-2 flex items-start justify-between gap-4">
+              <SectionHeader
+                title="Recent scans"
+                description="Latest completed and running scans"
+              />
               <Link
                 to="/reports"
-                className="text-xs text-cyan-400 hover:text-cyan-300 transition-colors"
+                className="mt-0.5 flex flex-shrink-0 items-center gap-1 text-[11px] text-gray-500 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
               >
-                View all →
+                All reports
+                <ArrowRightIcon className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
             <RecentScans
@@ -230,20 +232,13 @@ const Dashboard = ({ notifications = [] }) => {
               onRetry={refetchReports}
             />
           </GlassCard>
-        </motion.div>
 
-        <motion.div
-          variants={{
-            hidden: { opacity: 0, y: 15 },
-            visible: { opacity: 1, y: 0 },
-          }}
-        >
           <GlassCard>
             <SectionHeader
-              title="Live Activity"
+              title="Live activity"
               description="Real-time notifications and updates"
             />
-            <div className="max-h-[200px] overflow-y-auto space-y-2">
+            <div className="max-h-[280px] space-y-px overflow-y-auto">
               {notifications.length === 0 ? (
                 <EmptyState
                   icon={BoltIcon}
@@ -252,14 +247,14 @@ const Dashboard = ({ notifications = [] }) => {
                 />
               ) : (
                 notifications.slice(0, 6).map((notif) => {
-                  const typeStyle =
+                  const tone =
                     notif.type === "scan_completed"
-                      ? "text-emerald-400 bg-emerald-500/10"
+                      ? "text-emerald-400"
                       : notif.type === "scan_error"
-                        ? "text-red-400 bg-red-500/10"
+                        ? "text-red-400"
                         : notif.type === "scan_started"
-                          ? "text-blue-400 bg-blue-500/10"
-                          : "text-cyan-400 bg-cyan-500/10";
+                          ? "text-brass-300"
+                          : "text-gray-400";
                   const IconComponent =
                     notif.type === "scan_completed"
                       ? ShieldCheckIcon
@@ -270,17 +265,18 @@ const Dashboard = ({ notifications = [] }) => {
                   return (
                     <motion.div
                       key={notif.id}
-                      initial={{ opacity: 0, x: -10 }}
-                      animate={{ opacity: 1, x: 0 }}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
                       transition={{ duration: 0.2 }}
-                      className="flex items-center gap-3 p-3 rounded-xl bg-gray-800/30 hover:bg-gray-800/50 transition-colors"
+                      className="flex items-center gap-3 border-b border-gray-800/60 px-1 py-3 last:border-b-0"
                     >
-                      <div className={`p-2 rounded-lg ${typeStyle} flex-shrink-0`}>
-                        <IconComponent className="w-4 h-4" />
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        <p className="text-sm text-white truncate">{notif.message}</p>
-                        <p className="text-xs text-gray-500">
+                      <IconComponent
+                        className={`h-4 w-4 flex-shrink-0 ${tone}`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-[13px] text-gray-200">{notif.message}</p>
+                        <p className="mt-0.5 font-mono text-[10px] text-gray-600">
                           {new Date(notif.timestamp).toLocaleTimeString()}
                         </p>
                       </div>
@@ -290,7 +286,7 @@ const Dashboard = ({ notifications = [] }) => {
               )}
             </div>
           </GlassCard>
-        </motion.div>
+        </div>
       </PageContainer>
     </motion.div>
   );

@@ -8,6 +8,12 @@ const formatDuration = (seconds) => {
   return `${Math.round(seconds / 60)}m ${Math.round(seconds % 60)}s`;
 };
 
+const successTone = (rate) => {
+  if (rate >= 90) return "border-green-500/25 bg-green-500/[0.07] text-green-300";
+  if (rate >= 70) return "border-brass-500/25 bg-brass-500/[0.07] text-brass-200";
+  return "border-red-500/25 bg-red-500/[0.07] text-red-300";
+};
+
 const ScannerPerformance = ({ scanners = {} }) => {
   const scannerList = Object.entries(scanners).map(([name, stats]) => ({
     name,
@@ -26,7 +32,7 @@ const ScannerPerformance = ({ scanners = {} }) => {
 
   return (
     <motion.div
-      className="space-y-3"
+      className="space-y-2.5"
       initial="hidden"
       animate="show"
       variants={{ hidden: {}, show: { transition: { staggerChildren: 0.06 } } }}
@@ -43,27 +49,23 @@ const ScannerPerformance = ({ scanners = {} }) => {
               hidden: { opacity: 0, y: 10 },
               show: { opacity: 1, y: 0 },
             }}
-            className="p-4 rounded-xl bg-gray-800/40 backdrop-blur-sm border border-gray-700/50"
+            className="rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <span className="text-sm font-medium text-white capitalize flex items-center gap-2">
-                <CpuChipIcon className="h-4 w-4 text-cyan-400 flex-shrink-0" /> {scanner.name}
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="flex items-center gap-2 text-sm font-medium capitalize text-white">
+                <CpuChipIcon className="h-4 w-4 flex-shrink-0 text-brass-300" /> {scanner.name}
               </span>
               <span
-                className={`text-xs px-2 py-0.5 rounded-full font-medium ${
-                  successRate >= 90
-                    ? "bg-green-500/20 text-green-400"
-                    : successRate >= 70
-                      ? "bg-yellow-500/20 text-yellow-400"
-                      : "bg-red-500/20 text-red-400"
-                }`}
+                className={`rounded-full border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${successTone(
+                  successRate
+                )}`}
               >
                 {successRate}% success
               </span>
             </div>
-            <div className="h-1.5 bg-gray-700/50 rounded-full overflow-hidden mb-2">
+            <div className="mb-2 h-1.5 overflow-hidden rounded-full bg-gray-800">
               <motion.div
-                className="h-full bg-gradient-to-r from-green-500 to-emerald-400 rounded-full"
+                className="h-full rounded-full bg-green-400"
                 initial={{ width: 0 }}
                 animate={{ width: `${successRate}%` }}
                 transition={{ duration: 0.6, ease: "easeOut" }}
@@ -71,13 +73,13 @@ const ScannerPerformance = ({ scanners = {} }) => {
             </div>
             <div className="grid grid-cols-3 gap-2 text-xs text-gray-400">
               <div className="min-w-0">
-                <span className="text-gray-500">Runs:</span> {scanner.total_runs}
+                <span className="text-gray-600">Runs:</span> {scanner.total_runs}
               </div>
               <div className="min-w-0">
-                <span className="text-gray-500">Findings:</span> {scanner.total_findings}
+                <span className="text-gray-600">Findings:</span> {scanner.total_findings}
               </div>
-              <div className="flex items-center gap-1 min-w-0">
-                <ClockIcon className="h-3 w-3 text-gray-500 flex-shrink-0" />{" "}
+              <div className="flex min-w-0 items-center gap-1">
+                <ClockIcon className="h-3 w-3 flex-shrink-0 text-gray-600" />{" "}
                 {formatDuration(scanner.avg_duration)}
               </div>
             </div>

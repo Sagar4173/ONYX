@@ -141,13 +141,11 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
   return (
     <div className="min-h-screen bg-gray-950 text-white">
       {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-gray-950/90 backdrop-blur-xl border-b border-gray-800/50">
+      <header className="fixed top-0 left-0 right-0 z-50 border-b border-gray-800/70 bg-gray-950/95">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3 group">
             <OnyxLogo className="w-8 h-8" />
-            <span className="text-xl font-bold bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">
-              ONYX
-            </span>
+            <span className="font-display text-xl tracking-tight text-brass-300">ONYX</span>
           </Link>
           <button
             onClick={() => navigate(-1)}
@@ -169,11 +167,15 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
         <div className="max-w-4xl mx-auto px-6">
           {/* Title */}
           <div className="text-center mb-12">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-500/20 mb-6">
-              <ShieldCheckIcon className="w-4 h-4 text-cyan-400" />
-              <span className="text-sm text-cyan-400">Legal</span>
+            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-onyx bg-brass-500/10 border border-brass-500/20 mb-6">
+              <ShieldCheckIcon className="w-4 h-4 text-brass-300" />
+              <span className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+                Legal
+              </span>
             </div>
-            <h1 className="text-4xl md:text-5xl font-bold mb-4">Data Protection Policy</h1>
+            <h1 className="font-display text-4xl md:text-5xl leading-[1.05] tracking-tight mb-4">
+              Data Protection Policy
+            </h1>
             <p className="text-gray-400">Last updated: {lastUpdated}</p>
           </div>
 
@@ -182,17 +184,17 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.3, delay: 0.1 }}
-            className="bg-gray-900/50 border border-gray-800/50 rounded-2xl p-6 mb-12"
+            className="bg-[#0e1011] border border-gray-800/80 rounded-panel p-6 mb-12"
           >
-            <h2 className="text-lg font-semibold mb-4">Table of Contents</h2>
+            <h2 className="font-display text-lg tracking-tight mb-4">Table of Contents</h2>
             <ul className="grid md:grid-cols-2 gap-2">
               {sections.map((section, i) => (
                 <li key={section.id}>
                   <a
                     href={`#${section.id}`}
-                    className="flex items-center gap-2 text-gray-400 hover:text-cyan-400 transition-colors text-sm"
+                    className="flex items-center gap-2 text-gray-400 hover:text-brass-300 transition-colors text-sm"
                   >
-                    <span className="text-cyan-500">{i + 1}.</span>
+                    <span className="font-mono text-brass-400">{i + 1}.</span>
                     {section.title}
                   </a>
                 </li>
@@ -220,10 +222,10 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
                 className="scroll-mt-24"
               >
                 <div className="flex items-center gap-3 mb-4">
-                  <div className="p-2 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20">
-                    <section.icon className="w-5 h-5 text-cyan-400" />
+                  <div className="p-2 rounded-onyx border border-brass-500/20 bg-brass-500/[0.07]">
+                    <section.icon className="w-5 h-5 text-brass-300" />
                   </div>
-                  <h2 className="text-2xl font-bold">
+                  <h2 className="font-display text-2xl tracking-tight">
                     {index + 1}. {section.title}
                   </h2>
                 </div>
@@ -235,7 +237,7 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
                       dangerouslySetInnerHTML={{
                         __html: paragraph
                           .replace(/\*\*(.*?)\*\*/g, "<strong class='text-white'>$1</strong>")
-                          .replace(/• /g, "<span class='text-cyan-400'>•</span> "),
+                          .replace(/• /g, "<span class='text-brass-400'>•</span> "),
                       }}
                     />
                   ))}
@@ -249,22 +251,24 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
             initial={{ opacity: 0, y: 15 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.4, delay: 0.3 }}
-            className="mt-16 p-8 bg-gradient-to-br from-gray-800/50 to-gray-900/50 border border-gray-700/50 rounded-2xl text-center"
+            className="mt-16 p-8 bg-[#0e1011] border border-gray-800/80 rounded-panel text-center"
           >
-            <h3 className="text-xl font-bold mb-2">Questions About Data Protection?</h3>
+            <h3 className="font-display text-xl tracking-tight mb-2">
+              Questions About Data Protection?
+            </h3>
             <p className="text-gray-400 mb-6">
               Contact our Data Protection Officer for any data-related inquiries.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <a
                 href="mailto:legal@onyx-security.io"
-                className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 text-white font-semibold hover:shadow-lg hover:shadow-cyan-500/25 transition-all"
+                className="px-6 py-3 rounded-onyx bg-brass-400 text-gray-950 font-semibold hover:bg-brass-300 transition-colors"
               >
                 Contact Legal Team
               </a>
               <Link
                 to="/"
-                className="px-6 py-3 rounded-xl border border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 transition-all"
+                className="px-6 py-3 rounded-onyx border border-gray-800 bg-[#0b0c0d] text-gray-300 hover:text-white hover:border-gray-700 transition-colors"
               >
                 Back to Home
               </Link>
@@ -278,7 +282,7 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.4, delay: 0.4 }}
-        className="border-t border-gray-800/50 py-8"
+        className="border-t border-gray-800/60 py-8"
       >
         <div className="max-w-5xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-gray-500 text-sm">
@@ -288,7 +292,7 @@ We comply with GDPR, CCPA, and other applicable data regulations.`,
             <Link to="/terms" className="text-gray-500 hover:text-gray-300 transition-colors">
               Terms of Service
             </Link>
-            <Link to="/legal" className="text-cyan-400">
+            <Link to="/legal" className="text-brass-300">
               Data Policy
             </Link>
           </div>

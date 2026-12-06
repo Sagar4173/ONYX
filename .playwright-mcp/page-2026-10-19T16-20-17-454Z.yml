@@ -1,0 +1,72 @@
+- generic [active] [ref=e1]:
+  - link "Skip to main content" [ref=e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=e4]:
+    - link "Skip to content" [ref=e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - complementary [ref=e6]:
+      - generic [ref=e8]:
+        - generic [ref=e21]:
+          - heading "ONYX" [level=1] [ref=e22]
+          - paragraph [ref=e23]: Security Intelligence
+        - navigation [ref=e24]:
+          - link "Dashboard" [ref=e26] [cursor=pointer]:
+            - /url: /dashboard
+          - link "Projects" [ref=e33] [cursor=pointer]:
+            - /url: /projects
+          - link "Reports" [ref=e40] [cursor=pointer]:
+            - /url: /reports
+          - link "Analytics" [ref=e47] [cursor=pointer]:
+            - /url: /analytics
+          - link "Compliance" [ref=e54] [cursor=pointer]:
+            - /url: /compliance
+          - link "Scheduled Scans" [ref=e61] [cursor=pointer]:
+            - /url: /scheduled-scans
+          - link "Secret History" [ref=e68] [cursor=pointer]:
+            - /url: /secret-history
+          - generic [ref=e74]:
+            - generic [ref=e75]: Administration
+            - link "Admin Panel" [ref=e78] [cursor=pointer]:
+              - /url: /admin
+          - link "Users" [ref=e85] [cursor=pointer]:
+            - /url: /users
+          - link "Audit Logs" [ref=e92] [cursor=pointer]:
+            - /url: /audit-logs
+          - link "Data Retention" [ref=e99] [cursor=pointer]:
+            - /url: /retention-policies
+          - link "ML Dashboard" [ref=e106] [cursor=pointer]:
+            - /url: /admin/ml
+          - link "Settings" [ref=e113] [cursor=pointer]:
+            - /url: /settings
+        - button "Collapse sidebar" [expanded] [ref=e121] [cursor=pointer]:
+          - generic [ref=e124]: Collapse
+    - generic [ref=e125]:
+      - banner [ref=e126]:
+        - generic [ref=e129]:
+          - button "Open search" [ref=e131] [cursor=pointer]:
+            - generic [ref=e134]: Search anything...
+            - generic [ref=e135]: K
+          - button "Notifications" [ref=e140] [cursor=pointer]
+          - button "Open user menu" [ref=e144] [cursor=pointer]:
+            - generic [ref=e145]: QA
+            - generic [ref=e146]:
+              - paragraph [ref=e147]: QA Admin
+              - paragraph [ref=e148]: admin
+      - main [ref=e151]
+      - contentinfo [ref=e152]:
+        - generic [ref=e155]:
+          - generic [ref=e156]:
+            - generic [ref=e157]: ONYX
+            - generic [ref=e165]: © 2026 All rights reserved
+          - generic [ref=e166]:
+            - link "Documentation" [ref=e167] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=e171] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=e175] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=e179] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=e184]:
+            - generic [ref=e185]: Version
+            - generic [ref=e186]: 1.0.0

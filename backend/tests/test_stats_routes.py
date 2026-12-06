@@ -8,7 +8,6 @@ class TestPublicStats:
 
     @pytest.mark.asyncio
     async def test_public_stats_with_data(self):
-        from routes.stats import get_public_stats
 
         mock_report = MagicMock()
         mock_report.total_findings = 50
@@ -34,7 +33,6 @@ class TestPublicStats:
     @pytest.mark.asyncio
     async def test_public_stats_no_database(self):
         with patch("routes.stats.db_manager.db", None):
-            from routes.stats import get_public_stats
 
             result = {
                 "total_scans": 0,

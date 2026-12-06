@@ -1,7 +1,6 @@
 """Tests for quota ledger, response cache, and invocation tracer."""
 from datetime import datetime, timedelta, timezone
 
-import pytest
 from pymongo.errors import DuplicateKeyError
 
 from config import settings

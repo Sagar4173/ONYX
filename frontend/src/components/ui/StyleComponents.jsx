@@ -478,10 +478,10 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = "md" })
             aria-labelledby={title ? titleId : undefined}
             tabIndex={-1}
             onClick={(e) => e.stopPropagation()}
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            initial={{ opacity: 0, scale: 0.985, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -10 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
+            exit={{ opacity: 0, scale: 0.985, y: 4 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
           >
             {title && (
               <div className={modalStyles.header}>
@@ -491,7 +491,7 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = "md" })
                 <button
                   onClick={onClose}
                   aria-label="Close dialog"
-                  className="text-gray-400 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+                  className="rounded-sm p-1 text-lg leading-none text-gray-500 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
                 >
                   ×
                 </button>
@@ -520,41 +520,36 @@ export const Divider = ({ className = "" }) => (
 
 export const EmptyState = ({ icon, title, description, action, className = "" }) => (
   <motion.div
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
-    transition={{ duration: 0.35, ease: "easeOut" }}
+    initial={{ opacity: 0 }}
+    animate={{ opacity: 1 }}
+    transition={{ duration: 0.25 }}
     className={`flex flex-col items-center justify-center py-16 text-center ${className}`}
   >
-    <motion.div
-      initial={{ scale: 0.8 }}
-      animate={{ scale: 1 }}
-      transition={{ delay: 0.1, duration: 0.3, ease: "easeOut" }}
-      className="mb-6"
-    >
+    <div className="mb-6">
       {React.isValidElement(icon) ? (
-        <div className="text-gray-500">{icon}</div>
+        <div className="flex h-12 w-12 items-center justify-center rounded-full border border-gray-800 bg-gray-900/50 text-gray-500">
+          {icon}
+        </div>
       ) : (
         <svg
-          className="w-20 h-20 text-gray-600"
+          className="w-16 h-16 text-gray-600"
           fill="none"
           viewBox="0 0 96 96"
           stroke="currentColor"
           strokeWidth={1}
         >
-          <circle cx="48" cy="48" r="40" strokeDasharray="4 4" opacity="0.3" />
-          <circle cx="48" cy="48" r="28" strokeDasharray="4 4" opacity="0.5" />
+          <circle cx="48" cy="48" r="40" strokeDasharray="4 4" opacity="0.2" />
+          <circle cx="48" cy="48" r="28" strokeDasharray="4 4" opacity="0.35" />
           <path strokeLinecap="round" d="M48 28v6M48 62v6M62 48h6M28 48h6" />
           <circle cx="48" cy="48" r="3" fill="currentColor" opacity="0.6" />
         </svg>
       )}
-    </motion.div>
-    {title && <h3 className="text-lg font-semibold text-gray-200 mb-2">{title}</h3>}
-    {description && <p className="text-gray-500 max-w-sm mb-6 leading-relaxed">{description}</p>}
-    {action && (
-      <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-        {action}
-      </motion.div>
+    </div>
+    {title && <h3 className="text-sm font-semibold text-gray-200 mb-1.5">{title}</h3>}
+    {description && (
+      <p className="text-xs text-gray-500 max-w-sm mb-5 leading-relaxed">{description}</p>
     )}
+    {action && <div>{action}</div>}
   </motion.div>
 );
 
@@ -654,7 +649,7 @@ export const StatCard = React.memo(
     trend,
     trendPositive = true,
     _subtitle,
-    gradient,
+    gradient: hasGradient,
     bgGradient,
     animated = false,
     animatedDuration = 1000,
@@ -677,36 +672,34 @@ export const StatCard = React.memo(
         ? "text-red-400"
         : "text-emerald-400";
 
-    if (gradient) {
-      const cardBg = bgGradient || "bg-gray-800/30";
+    if (hasGradient) {
+      const cardBg = bgGradient || "bg-gray-800/40";
       return (
         <div
           onClick={onClick}
-          className={`group relative ${cardBg} rounded-2xl p-5 border border-gray-800/50
-          hover:border-gray-700/50 transition-all ${onClick ? "cursor-pointer" : ""} ${className}`}
+          className={`group relative ${cardBg} rounded-panel border border-gray-800 p-5 transition-colors hover:border-gray-700 ${
+            onClick ? "cursor-pointer" : ""
+          } ${className}`}
         >
-          <div className="absolute inset-0 bg-gradient-to-r from-gray-800/30 to-gray-700/30 rounded-2xl blur-xl group-hover:blur-2xl transition-all" />
-          <div className="relative">
-            <div className="flex items-center justify-between mb-3">
-              <div className={`p-2.5 rounded-xl bg-gradient-to-r ${gradient} shadow-lg`}>
-                {icon}
-              </div>
-              {trend !== undefined && trend !== null && (
-                <div
-                  className={`flex items-center gap-1 px-2 py-0.5 rounded-lg text-sm font-medium ${
-                    trend >= 0 ? "text-green-400" : "text-red-400"
-                  }`}
-                >
-                  <TrendIcon className="h-4 w-4" />
-                  {Math.abs(trend)}%
-                </div>
-              )}
+          <div className="flex items-center justify-between mb-4">
+            <div className="rounded-onyx border border-gray-700/70 bg-gray-900/50 p-2.5 text-brass-300">
+              {icon}
             </div>
-            <h3 className="text-2xl font-bold text-white mb-1">
-              {animated ? <AnimatedCounter value={value} duration={animatedDuration} /> : value}
-            </h3>
-            <p className="text-gray-400 text-sm">{title}</p>
+            {trend !== undefined && trend !== null && (
+              <div
+                className={`flex items-center gap-1 font-mono text-xs font-medium ${
+                  trend >= 0 ? "text-green-400" : "text-red-400"
+                }`}
+              >
+                <TrendIcon className="h-3.5 w-3.5" />
+                {Math.abs(trend)}%
+              </div>
+            )}
           </div>
+          <h3 className="font-display text-3xl leading-none tracking-tight text-white mb-2">
+            {animated ? <AnimatedCounter value={value} duration={animatedDuration} /> : value}
+          </h3>
+          <p className="text-sm text-gray-400">{title}</p>
         </div>
       );
     }
@@ -1351,34 +1344,36 @@ export const MetricCard = React.memo(
     className = "",
   }) => {
     const colorMap = {
-      blue: "from-blue-500 to-cyan-500",
-      green: "from-emerald-500 to-green-500",
-      red: "from-red-500 to-rose-500",
-      yellow: "from-yellow-500 to-amber-500",
-      purple: "from-purple-500 to-violet-500",
-      indigo: "from-indigo-500 to-cyan-500",
+      blue: "#719fb4",
+      green: "#5daf78",
+      red: "#d06f66",
+      yellow: "#d3a747",
+      purple: "#ac8562",
+      indigo: "#916a49",
     };
+    const accent = colorMap[color] || "#d3a747";
 
     return (
-      <div className={`bg-gray-800/50 border border-gray-700/50 rounded-xl p-4 ${className}`}>
+      <div className={`onyx-card rounded-xl p-4 ${className}`}>
         <div className="flex items-center justify-between mb-3">
           {Icon && (
             <div
-              className={`p-2.5 rounded-xl bg-gradient-to-r ${colorMap[color] || colorMap.blue} shadow-lg`}
+              className="rounded-onyx border p-2.5"
+              style={{ borderColor: `${accent}33`, backgroundColor: `${accent}14` }}
             >
-              <Icon className="w-5 h-5 text-white" />
+              <Icon className="w-4 h-4" style={{ color: accent }} />
             </div>
           )}
           {trend !== undefined && (
             <span
-              className={`text-sm font-medium ${direction === "up" ? "text-green-400" : "text-red-400"}`}
+              className={`font-mono text-xs font-medium ${direction === "up" ? "text-green-400" : "text-red-400"}`}
             >
               {direction === "up" ? "↑" : "↓"} {Math.abs(trend)}%
             </span>
           )}
         </div>
-        <p className="text-2xl font-bold text-white">{value}</p>
-        <p className="text-sm text-gray-400 mt-1">{title}</p>
+        <p className="font-display text-3xl leading-none tracking-tight text-white">{value}</p>
+        <p className="text-sm text-gray-400 mt-2">{title}</p>
         {subtitle && <p className="text-xs text-gray-500 mt-0.5">{subtitle}</p>}
       </div>
     );
@@ -1428,12 +1423,12 @@ export const FindingCard = React.memo(
     onClick,
     className = "",
   }) => {
-    const severityGradients = {
-      critical: "from-red-500 to-rose-600",
-      high: "from-orange-500 to-red-500",
-      medium: "from-yellow-500 to-amber-500",
-      low: "from-cyan-500 to-violet-600",
-      info: "from-gray-500 to-gray-400",
+    const severityBars = {
+      critical: "bg-red-500",
+      high: "bg-orange-500",
+      medium: "bg-yellow-500",
+      low: "bg-brass-400",
+      info: "bg-gray-500",
     };
 
     const severityLabels = {
@@ -1446,7 +1441,7 @@ export const FindingCard = React.memo(
 
     return (
       <div
-        className={`bg-gray-800/30 border border-gray-700/50 rounded-xl p-4 hover:border-gray-600/50 transition-all ${
+        className={`onyx-card rounded-xl p-4 transition-colors hover:border-gray-700 ${
           onClick ? "cursor-pointer hover:-translate-y-0.5" : ""
         } ${className}`}
         onClick={onClick}
@@ -1454,7 +1449,7 @@ export const FindingCard = React.memo(
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <div
-              className={`w-1 h-10 rounded-full bg-gradient-to-b ${severityGradients[severity] || severityGradients.info} flex-shrink-0`}
+              className={`w-0.5 h-10 rounded-full ${severityBars[severity] || severityBars.info} flex-shrink-0`}
             />
             <div className="min-w-0">
               <p className="font-medium text-white truncate">{title}</p>

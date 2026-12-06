@@ -1,0 +1,35 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to main content" [ref=f1e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f1e775]:
+    - generic [ref=f1e777]:
+      - generic [ref=f1e778]:
+        - heading "ONYX" [level=1] [ref=f1e784]
+        - paragraph [ref=f1e785]: Security Intelligence
+      - generic [ref=f1e792]:
+        - generic [ref=f1e793]:
+          - heading "Sign In" [level=2] [ref=f1e794]
+          - paragraph [ref=f1e795]: Access your ONYX security dashboard
+        - generic [ref=f1e796]:
+          - generic [ref=f1e797]:
+            - generic [ref=f1e798]: Email or Username
+            - textbox "Enter your email or username" [ref=f1e806]
+          - generic [ref=f1e807]:
+            - generic [ref=f1e808]: Password
+            - generic [ref=f1e811]:
+              - textbox "Enter your password" [ref=f1e817]
+              - button "Show password" [ref=f1e818] [cursor=pointer]
+          - generic [ref=f1e822]:
+            - generic [ref=f1e823] [cursor=pointer]:
+              - checkbox "Remember me" [ref=f1e824]
+              - generic [ref=f1e825]: Remember me
+            - button "Forgot password?" [ref=f1e826] [cursor=pointer]
+          - button [ref=f1e828] [cursor=pointer]
+        - generic [ref=f1e832]:
+          - text: Don't have an account?
+          - button "Create account" [ref=f1e833] [cursor=pointer]
+        - generic [ref=f1e835]:
+          - generic [ref=f1e836]: Secure
+          - generic [ref=f1e840]: Encrypted
+          - generic [ref=f1e844]: Verified
+    - button "Close" [ref=f1e848] [cursor=pointer]

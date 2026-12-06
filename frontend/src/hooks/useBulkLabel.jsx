@@ -83,7 +83,7 @@ export function useBulkLabel({ reportId, scanId }) {
             </span>
             <button
               type="button"
-              className="font-semibold underline text-cyan-300 hover:text-cyan-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="font-semibold underline text-brass-300 hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/50"
               onClick={() => {
                 toast.dismiss(t.id);
                 restore();

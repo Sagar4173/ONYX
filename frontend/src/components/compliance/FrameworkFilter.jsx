@@ -11,12 +11,16 @@ const itemVariants = {
   visible: { opacity: 1, y: 0 },
 };
 
+const activeClass = "border-brass-500/40 bg-brass-500/[0.08] text-brass-200";
+const idleClass =
+  "border-gray-800 bg-[#0b0c0d] text-gray-400 hover:border-gray-700 hover:text-gray-200";
+
 const FrameworkFilter = ({ selectedFramework, setSelectedFramework }) => (
   <motion.div
     initial={{ opacity: 0, y: -10 }}
     animate={{ opacity: 1, y: 0 }}
     transition={{ duration: 0.3, ease: "easeOut" }}
-    className="bg-gray-800/50 backdrop-blur-xl border border-gray-700/50 rounded-xl lg:rounded-2xl p-3 lg:p-4 shadow-xl mb-8"
+    className="mb-6 rounded-panel border border-gray-800/80 bg-[#0e1011] p-3 lg:p-4"
   >
     <motion.div
       variants={containerVariants}
@@ -27,10 +31,8 @@ const FrameworkFilter = ({ selectedFramework, setSelectedFramework }) => (
       <motion.div variants={itemVariants}>
         <button
           onClick={() => setSelectedFramework("all")}
-          className={`px-3 lg:px-4 py-1.5 lg:py-2 rounded-lg text-sm lg:text-base font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
-            selectedFramework === "all"
-              ? "bg-cyan-500 text-white"
-              : "bg-gray-900/50 text-gray-400 hover:bg-gray-800/50"
+          className={`rounded-onyx border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] lg:px-4 lg:py-2 lg:text-sm ${
+            selectedFramework === "all" ? activeClass : idleClass
           }`}
         >
           All Frameworks
@@ -40,13 +42,11 @@ const FrameworkFilter = ({ selectedFramework, setSelectedFramework }) => (
         <motion.div key={framework.id} variants={itemVariants}>
           <button
             onClick={() => setSelectedFramework(framework.id)}
-            className={`px-3 lg:px-4 py-1.5 lg:py-2 rounded-lg text-sm lg:text-base font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 ${
-              selectedFramework === framework.id
-                ? `bg-gradient-to-r ${framework.color} text-white`
-                : "bg-gray-900/50 text-gray-400 hover:bg-gray-800/50"
+            className={`rounded-onyx border px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] lg:px-4 lg:py-2 lg:text-sm ${
+              selectedFramework === framework.id ? activeClass : idleClass
             }`}
           >
-            {framework.icon} {framework.name}
+            {framework.name}
           </button>
         </motion.div>
       ))}

@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
 import { motion } from "framer-motion";
-import { PlusIcon, FunnelIcon } from "@heroicons/react/24/outline";
+import { PlusIcon, FunnelIcon, ClockIcon } from "@heroicons/react/24/outline";
 import { PageContainer, PageHeader } from "../../layouts";
 import { schedulesAPI, getApiErrorMessage } from "../../services/api";
 import ScheduleCard from "./ScheduleCard";
@@ -66,10 +66,13 @@ const ScheduledScansPage = () => {
   if (loading) {
     return (
       <PageContainer>
-        <PageHeader title="Scheduled Scans" subtitle="Automated security scanning" />
+        <PageHeader title="Scheduled Scans" description="Automated security scanning" />
         <div className="space-y-4">
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-32 bg-gray-800/50 rounded-xl animate-pulse" />
+            <div
+              key={i}
+              className="h-32 animate-pulse rounded-panel border border-gray-800/70 bg-gray-800/30"
+            />
           ))}
         </div>
       </PageContainer>
@@ -80,30 +83,30 @@ const ScheduledScansPage = () => {
     <PageContainer>
       <PageHeader
         title="Scheduled Scans"
-        subtitle="Cron-based automatic security scanning"
+        description="Cron-based automatic security scanning"
         actions={
           <button
             onClick={() => setShowForm(true)}
-            className="flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm font-medium hover:from-cyan-400 hover:to-blue-500 transition-all duration-200 shadow-lg shadow-cyan-500/20"
+            className="inline-flex items-center gap-2 rounded-onyx bg-brass-400 px-4 py-2 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
           >
-            <PlusIcon className="w-4 h-4" />
+            <PlusIcon className="h-4 w-4" />
             New Schedule
           </button>
         }
       />
 
       <div className="mb-6 flex items-center gap-3">
-        <div className="relative flex-1 max-w-xs">
-          <FunnelIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
+        <div className="relative max-w-xs flex-1">
+          <FunnelIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-600" />
           <input
             type="text"
             value={filterProject}
             onChange={(e) => setFilterProject(e.target.value)}
             placeholder="Filter by project ID..."
-            className="w-full pl-9 pr-3 py-2 bg-gray-800/80 border border-gray-700/50 rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:border-cyan-500/50 transition-all"
+            className="w-full rounded-onyx border border-gray-800 bg-[#0b0c0d] py-2 pl-9 pr-3 text-sm text-white placeholder-gray-600 transition-colors focus:border-brass-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/30"
           />
         </div>
-        <span className="text-xs text-gray-500">
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
           {schedules.length} schedule{schedules.length !== 1 ? "s" : ""}
         </span>
       </div>
@@ -112,41 +115,29 @@ const ScheduledScansPage = () => {
         <motion.div
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
-          className="text-center py-20"
+          className="py-20 text-center"
         >
-          <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-gray-800/80 border border-gray-700/50 flex items-center justify-center">
-            <svg
-              className="w-8 h-8 text-gray-500"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={1.5}
-                d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
+          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-panel border border-gray-800/80 bg-[#0e1011]">
+            <ClockIcon className="h-7 w-7 text-gray-600" />
           </div>
-          <h3 className="text-lg font-medium text-gray-300 mb-2">No schedules yet</h3>
-          <p className="text-sm text-gray-500 mb-6 max-w-md mx-auto">
+          <h3 className="mb-2 font-display text-xl text-gray-200">No schedules yet</h3>
+          <p className="mx-auto mb-6 max-w-md text-sm leading-relaxed text-gray-500">
             Create automated scan schedules to run security scans on your projects at regular
             intervals.
           </p>
           <button
             onClick={() => setShowForm(true)}
-            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white text-sm font-medium hover:from-cyan-400 hover:to-blue-500 transition-all shadow-lg shadow-cyan-500/20"
+            className="inline-flex items-center gap-2 rounded-onyx bg-brass-400 px-5 py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
           >
-            <PlusIcon className="w-4 h-4" />
+            <PlusIcon className="h-4 w-4" />
             Create Your First Schedule
           </button>
         </motion.div>
       ) : (
-        <div className="space-y-6">
+        <div className="space-y-8">
           {activeSchedules.length > 0 && (
             <div>
-              <h3 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">
+              <h3 className="mb-3 font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
                 Active ({activeSchedules.length})
               </h3>
               <div className="grid gap-4">
@@ -163,7 +154,7 @@ const ScheduledScansPage = () => {
           )}
           {pausedSchedules.length > 0 && (
             <div>
-              <h3 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">
+              <h3 className="mb-3 font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
                 Paused ({pausedSchedules.length})
               </h3>
               <div className="grid gap-4">

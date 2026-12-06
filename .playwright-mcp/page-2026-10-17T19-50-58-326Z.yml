@@ -1,0 +1,90 @@
+- generic [active] [ref=f3e1]:
+  - link "Skip to main content" [ref=f3e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f3e4]:
+    - link "Skip to content" [ref=f3e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f3e6]:
+      - banner [ref=f3e7]:
+        - generic [ref=f3e9]:
+          - button "Open navigation menu" [ref=f3e11] [cursor=pointer]
+          - generic [ref=f3e14]:
+            - button "Open search" [ref=f3e16] [cursor=pointer]:
+              - generic [ref=f3e19]: Search anything...
+              - generic [ref=f3e20]: K
+            - button "Notifications" [ref=f3e25] [cursor=pointer]
+            - button "Open user menu" [ref=f3e29] [cursor=pointer]:
+              - generic [ref=f3e30]: QL
+      - main [ref=f3e33]:
+        - generic [ref=f3e343]:
+          - generic [ref=f3e345]:
+            - navigation "Breadcrumb" [ref=f3e346]:
+              - link "Home" [ref=f3e347] [cursor=pointer]:
+                - /url: /
+              - generic [ref=f3e352]: Reports
+              - generic [ref=f3e355]: qa-demo-app
+            - generic [ref=f3e356]:
+              - generic [ref=f3e361]:
+                - heading "Security Scan Report" [level=1] [ref=f3e362]
+                - paragraph [ref=f3e363]: qa-demo-app
+              - generic [ref=f3e365]:
+                - button [ref=f3e367] [cursor=pointer]
+                - button "Download PDF" [ref=f3e373] [cursor=pointer]
+          - generic [ref=f3e376]:
+            - generic [ref=f3e378]:
+              - generic [ref=f3e380]:
+                - generic [ref=f3e381]: 10/16/2026 8:22:46 PM
+                - generic [ref=f3e384]: https://github.com/example/qa-demo-app
+                - generic [ref=f3e387]: main
+              - generic [ref=f3e389]:
+                - generic [ref=f3e390]: Completed
+                - generic [ref=f3e391]: "Scan ID: qa-live-check-001"
+                - generic [ref=f3e392]: "Duration: 12s"
+            - navigation [ref=f3e395]:
+              - button "Overview" [ref=f3e396] [cursor=pointer]
+              - button "Findings 3" [ref=f3e401] [cursor=pointer]:
+                - generic [ref=f3e402]:
+                  - text: Findings
+                  - generic [ref=f3e405]: "3"
+              - button "AI Analysis 1" [ref=f3e406] [cursor=pointer]:
+                - generic [ref=f3e407]:
+                  - text: AI Analysis
+                  - generic [ref=f3e410]: "1"
+              - button "Compliance" [ref=f3e411] [cursor=pointer]
+              - button "Scanners" [ref=f3e415] [cursor=pointer]
+              - button "AI Chat" [ref=f3e419] [cursor=pointer]
+              - button "Compare" [ref=f3e423] [cursor=pointer]
+              - button "Triage" [ref=f3e427] [cursor=pointer]
+            - generic [ref=f3e432]:
+              - generic [ref=f3e440]:
+                - paragraph [ref=f3e441]: Total Findings
+                - paragraph [ref=f3e442]: "0"
+              - generic [ref=f3e443]:
+                - heading "AI Risk Assessment" [level=3] [ref=f3e444]
+                - paragraph [ref=f3e448]: "Three findings: one critical SQL injection, one high XSS, one medium weak-hash issue. Remediate the SQL injection first."
+              - generic [ref=f3e449]:
+                - heading "Scanner Results" [level=3] [ref=f3e450]
+                - generic [ref=f3e452]:
+                  - generic [ref=f3e453]:
+                    - generic [ref=f3e454]: semgrep
+                    - generic [ref=f3e455]: Completed
+                  - generic [ref=f3e456]:
+                    - generic [ref=f3e457]: "Findings: 3"
+                    - generic [ref=f3e458]: "Duration: 4s"
+      - contentinfo [ref=f3e45]:
+        - generic [ref=f3e48]:
+          - generic [ref=f3e49]:
+            - generic [ref=f3e50]: ONYX
+            - generic [ref=f3e58]: © 2026 All rights reserved
+          - generic [ref=f3e59]:
+            - link "Documentation" [ref=f3e60] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f3e64] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f3e68] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f3e72] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f3e77]:
+            - generic [ref=f3e78]: Version
+            - generic [ref=f3e79]: 1.0.0

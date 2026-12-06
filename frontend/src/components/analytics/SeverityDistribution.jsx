@@ -4,35 +4,35 @@ const severities = [
   {
     key: "critical",
     label: "Critical",
-    bar: "bg-gradient-to-r from-red-500 to-red-400",
-    text: "text-red-400",
-    dot: "bg-red-500",
+    bar: "bg-red-500",
+    text: "text-red-300",
+    dot: "bg-red-400",
   },
   {
     key: "high",
     label: "High",
-    bar: "bg-gradient-to-r from-orange-500 to-orange-400",
-    text: "text-orange-400",
-    dot: "bg-orange-500",
+    bar: "bg-orange-500",
+    text: "text-orange-300",
+    dot: "bg-orange-400",
   },
   {
     key: "medium",
     label: "Medium",
-    bar: "bg-gradient-to-r from-yellow-500 to-yellow-400",
-    text: "text-yellow-400",
-    dot: "bg-yellow-500",
+    bar: "bg-brass-500",
+    text: "text-brass-300",
+    dot: "bg-brass-400",
   },
   {
     key: "low",
     label: "Low",
-    bar: "bg-gradient-to-r from-cyan-500 to-cyan-400",
-    text: "text-cyan-400",
-    dot: "bg-cyan-500",
+    bar: "bg-blue-500",
+    text: "text-blue-300",
+    dot: "bg-blue-400",
   },
   {
     key: "info",
     label: "Info",
-    bar: "bg-gradient-to-r from-gray-500 to-gray-400",
+    bar: "bg-gray-600",
     text: "text-gray-400",
     dot: "bg-gray-500",
   },
@@ -48,18 +48,18 @@ const SeverityDistribution = ({ data }) => {
         const pct = Math.round((count / total) * 100);
         return (
           <div key={severity.key}>
-            <div className="flex items-center justify-between mb-2">
-              <span className={`flex items-center gap-2 text-sm font-medium ${severity.text}`}>
-                <span className={`w-2 h-2 rounded-full ${severity.dot}`} />
+            <div className="mb-2 flex items-center justify-between">
+              <span className={`flex items-center gap-2 text-xs font-medium ${severity.text}`}>
+                <span className={`h-1.5 w-1.5 rounded-full ${severity.dot}`} />
                 {severity.label}
               </span>
-              <span className="text-sm text-gray-400">
+              <span className="font-mono text-xs text-gray-500">
                 {count} ({pct}%)
               </span>
             </div>
-            <div className="h-2.5 bg-gray-800 rounded-full overflow-hidden">
+            <div className="h-1.5 overflow-hidden rounded-full bg-gray-800">
               <motion.div
-                className={`h-full ${severity.bar} rounded-full`}
+                className={`h-full rounded-full ${severity.bar}`}
                 initial={{ width: 0 }}
                 animate={{ width: `${pct}%` }}
                 transition={{ duration: 0.8, ease: "easeOut" }}

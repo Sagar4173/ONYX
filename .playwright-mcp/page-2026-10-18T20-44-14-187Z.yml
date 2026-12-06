@@ -1,0 +1,167 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to main content" [ref=f1e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f1e3]:
+    - generic [ref=f1e323]:
+      - link "Skip to content" [ref=f1e324] [cursor=pointer]:
+        - /url: "#main-content"
+      - complementary [ref=f1e325]:
+        - generic [ref=f1e327]:
+          - generic [ref=f1e340]:
+            - heading "ONYX" [level=1] [ref=f1e341]
+            - paragraph [ref=f1e342]: Security Intelligence
+          - navigation [ref=f1e343]:
+            - link "Dashboard" [ref=f1e345] [cursor=pointer]:
+              - /url: /dashboard
+            - link "Projects" [ref=f1e354] [cursor=pointer]:
+              - /url: /projects
+            - link "Reports" [ref=f1e361] [cursor=pointer]:
+              - /url: /reports
+            - link "Analytics" [ref=f1e368] [cursor=pointer]:
+              - /url: /analytics
+            - link "Compliance" [ref=f1e375] [cursor=pointer]:
+              - /url: /compliance
+            - link "Scheduled Scans" [ref=f1e382] [cursor=pointer]:
+              - /url: /scheduled-scans
+            - link "Secret History" [ref=f1e389] [cursor=pointer]:
+              - /url: /secret-history
+            - generic [ref=f1e395]:
+              - generic [ref=f1e396]: Administration
+              - link "Admin Panel" [ref=f1e399] [cursor=pointer]:
+                - /url: /admin
+            - link "Users" [ref=f1e406] [cursor=pointer]:
+              - /url: /users
+            - link "Audit Logs" [ref=f1e413] [cursor=pointer]:
+              - /url: /audit-logs
+            - link "Data Retention" [ref=f1e420] [cursor=pointer]:
+              - /url: /retention-policies
+            - link "ML Dashboard" [ref=f1e427] [cursor=pointer]:
+              - /url: /admin/ml
+            - link "Settings" [ref=f1e434] [cursor=pointer]:
+              - /url: /settings
+          - button "Collapse sidebar" [expanded] [ref=f1e442] [cursor=pointer]:
+            - generic [ref=f1e445]: Collapse
+      - generic [ref=f1e446]:
+        - banner [ref=f1e447]:
+          - generic [ref=f1e450]:
+            - button "Open search" [ref=f1e452] [cursor=pointer]:
+              - generic [ref=f1e455]: Search anything...
+              - generic [ref=f1e456]: K
+            - button "Notifications" [ref=f1e461] [cursor=pointer]
+            - button "Open user menu" [ref=f1e465] [cursor=pointer]:
+              - generic [ref=f1e466]: QA
+              - generic [ref=f1e467]:
+                - paragraph [ref=f1e468]: QA Admin
+                - paragraph [ref=f1e469]: admin
+        - main [ref=f1e472]:
+          - generic [ref=f1e475]:
+            - generic [ref=f1e476]:
+              - navigation "Breadcrumb" [ref=f1e477]:
+                - link "Home" [ref=f1e478] [cursor=pointer]:
+                  - /url: /
+                - generic [ref=f1e483]: Dashboard
+              - generic [ref=f1e484]:
+                - generic [ref=f1e489]:
+                  - heading "Security Dashboard" [level=1] [ref=f1e490]
+                  - paragraph [ref=f1e491]: Real-time overview of your security posture
+                - generic [ref=f1e493]:
+                  - button "Refresh" [ref=f1e494] [cursor=pointer]
+                  - link "New Project" [ref=f1e498] [cursor=pointer]:
+                    - /url: /projects?action=new
+            - generic [ref=f1e503]:
+              - generic [ref=f1e504]: "0"
+              - generic [ref=f1e531]:
+                - paragraph [ref=f1e532]: Organization Security Posture
+                - generic [ref=f1e533]: —
+                - paragraph [ref=f1e535]: "Last updated: 2:14:14 AM"
+            - generic [ref=f1e536]:
+              - generic [ref=f1e537]:
+                - paragraph [ref=f1e542]: "0"
+                - paragraph
+              - generic [ref=f1e543]:
+                - paragraph [ref=f1e548]: "0"
+                - paragraph
+              - generic [ref=f1e549]:
+                - paragraph [ref=f1e554]: "0"
+                - paragraph
+              - generic [ref=f1e555]:
+                - paragraph [ref=f1e560]: "0"
+                - paragraph
+            - generic [ref=f1e561]:
+              - generic [ref=f1e564]:
+                - generic [ref=f1e566]:
+                  - heading "Security Overview" [level=2] [ref=f1e567]
+                  - paragraph [ref=f1e568]: Score trend over time
+                - generic [ref=f1e570]:
+                  - heading "No trend data" [level=3] [ref=f1e574]
+                  - paragraph [ref=f1e575]: Run scans to see your security score trend over time
+                - generic [ref=f1e576]:
+                  - heading "Vulnerability Distribution" [level=4] [ref=f1e577]
+                  - generic [ref=f1e578]:
+                    - generic [ref=f1e579]: Critical
+                    - generic [ref=f1e582]: "0"
+                  - generic [ref=f1e583]:
+                    - generic [ref=f1e584]: High
+                    - generic [ref=f1e587]: "0"
+                  - generic [ref=f1e588]:
+                    - generic [ref=f1e589]: Medium
+                    - generic [ref=f1e592]: "0"
+                  - generic [ref=f1e593]:
+                    - generic [ref=f1e594]: Low
+                    - generic [ref=f1e597]: "0"
+              - generic [ref=f1e600]:
+                - generic [ref=f1e602]:
+                  - heading "Quick Actions" [level=2] [ref=f1e603]
+                  - paragraph [ref=f1e604]: Common security operations
+                - generic [ref=f1e605]:
+                  - link "New Project Add repository N" [ref=f1e607] [cursor=pointer]:
+                    - /url: /projects?action=new
+                    - generic [ref=f1e612]: New Project
+                    - generic [ref=f1e613]: Add repository
+                    - generic [ref=f1e614]: "N"
+                  - link "Run Scan Start security scan S" [ref=f1e616] [cursor=pointer]:
+                    - /url: /projects
+                    - generic [ref=f1e621]: Run Scan
+                    - generic [ref=f1e622]: Start security scan
+                    - generic [ref=f1e623]: S
+                  - link "View Reports See all findings R" [ref=f1e625] [cursor=pointer]:
+                    - /url: /reports
+                    - generic [ref=f1e630]: View Reports
+                    - generic [ref=f1e631]: See all findings
+                    - generic [ref=f1e632]: R
+                  - link "Analytics Explore trends A" [ref=f1e634] [cursor=pointer]:
+                    - /url: /analytics
+                    - generic [ref=f1e639]: Analytics
+                    - generic [ref=f1e640]: Explore trends
+                    - generic [ref=f1e641]: A
+              - generic [ref=f1e645]:
+                - generic [ref=f1e647]:
+                  - heading "Recent Scans" [level=2] [ref=f1e648]
+                  - paragraph [ref=f1e649]: Latest security scans
+                - link "View all →" [ref=f1e650] [cursor=pointer]:
+                  - /url: /reports
+            - generic [ref=f1e659]:
+              - generic [ref=f1e661]:
+                - heading "Live Activity" [level=2] [ref=f1e662]
+                - paragraph [ref=f1e663]: Real-time notifications and updates
+              - generic [ref=f1e665]:
+                - heading "No recent activity" [level=3] [ref=f1e669]
+                - paragraph [ref=f1e670]: Updates will appear here in real-time
+        - contentinfo [ref=f1e671]:
+          - generic [ref=f1e674]:
+            - generic [ref=f1e675]:
+              - generic [ref=f1e676]: ONYX
+              - generic [ref=f1e684]: © 2026 All rights reserved
+            - generic [ref=f1e685]:
+              - link "Documentation" [ref=f1e686] [cursor=pointer]:
+                - /url: /docs
+              - link "API Reference" [ref=f1e690] [cursor=pointer]:
+                - /url: /api-docs
+              - link "Security" [ref=f1e694] [cursor=pointer]:
+                - /url: /security
+              - link "Support" [ref=f1e698] [cursor=pointer]:
+                - /url: /support
+            - generic [ref=f1e703]:
+              - generic [ref=f1e704]: Version
+              - generic [ref=f1e705]: 1.0.0
+    - status [ref=f1e711]: Welcome back, QA Admin!

@@ -25,8 +25,8 @@ const SecurityTab = ({ settings, handleSettingChange, handleNestedSettingChange 
   }, []);
 
   return (
-    <motion.div className="space-y-6" variants={stagger} initial="hidden" animate="show">
-      <h2 className="text-xl font-semibold text-white">Security Settings</h2>
+    <motion.div className="space-y-5" variants={stagger} initial="hidden" animate="show">
+      <h2 className="font-display text-lg tracking-wide text-white">Security Settings</h2>
 
       <motion.div variants={item}>
         <SettingCard
@@ -35,10 +35,10 @@ const SecurityTab = ({ settings, handleSettingChange, handleNestedSettingChange 
         >
           <div className="flex items-center gap-3 w-full">
             <span
-              className={`px-2.5 py-1 rounded-full text-xs font-medium ${
+              className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-wider ${
                 ssoConfig?.enabled
-                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                  : "bg-gray-700/40 text-gray-400 border border-gray-600/40"
+                  ? "border-green-500/25 bg-green-500/[0.07] text-green-300"
+                  : "border-gray-800 bg-gray-800/40 text-gray-400"
               }`}
             >
               {ssoConfig === null ? "Checking..." : ssoConfig.enabled ? "Enabled" : "Disabled"}
@@ -93,7 +93,7 @@ const SecurityTab = ({ settings, handleSettingChange, handleNestedSettingChange 
             onChange={(e) =>
               handleSettingChange("security", "session_timeout", parseInt(e.target.value))
             }
-            className="px-3 py-2 bg-gray-800 border border-gray-600/50 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 [&>option]:bg-gray-800 [&>option]:text-white"
+            className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 text-sm text-white focus:border-brass-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/30 [&>option]:bg-[#0b0c0d] [&>option]:text-white"
           >
             <option value={15}>15 minutes</option>
             <option value={30}>30 minutes</option>
@@ -126,7 +126,7 @@ const SecurityTab = ({ settings, handleSettingChange, handleNestedSettingChange 
                     parseInt(e.target.value)
                   )
                 }
-                className="w-16 px-2 py-1 bg-gray-700/50 border border-gray-600/50 rounded text-white text-sm text-center"
+                className="w-16 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-2 py-1 text-center text-sm text-white focus:border-brass-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/30"
               />
             </div>
             <div className="flex items-center justify-between">

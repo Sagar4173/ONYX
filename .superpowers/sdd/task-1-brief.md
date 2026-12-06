@@ -1,82 +1,96 @@
-### Task 1: ParticleBackground.jsx
+﻿### Task 1: Backend — emit `cvss_score` in report detail payload
 
 **Files:**
-- Create: `src/components/projects/ParticleBackground.jsx`
+- Modify: `backend/routes/reports/detail.py:120-137` (`finding_data` dict, after `triage_label`)
+- Test: `backend/tests/test_finding_labels.py` (`TestReportDetailExposesLabel`, import line 7)
 
-**Interface:**
-- Consumes: `isScanActive: boolean`
-- Produces: A CSS-only particle layer rendered as a fixed-position div behind all content
+**Interfaces:**
+- Consumes: `VulnerabilityFinding.cvss_score: Optional[CVSSScore]` (`backend/models/report.py:56`; `CVSSScore` in `backend/models/base.py` = `{version, base_score, temporal_score, environmental_score, vector_string, attack_vector, ...}`).
+- Produces: each detail finding payload gains `"cvss_score": {…CVSSScore fields…} | null`. Existing keys (incl. `triage_label`) unchanged. Spec §4 requires "CVSS vector" in the finding-route header — frontend Task 8 renders `cvss_score.base_score` + `cvss_score.vector_string`. The label endpoint itself is untouched (already exists at `backend/routes/finding_labels.py`, covered by `TestFindingLabelEndpoint`).
 
-- [ ] **Step 1: Create the component**
+- [ ] **Step 1: Write the failing test** — in `backend/tests/test_finding_labels.py`:
 
-```jsx
-const ParticleBackground = ({ isScanActive = false }) => {
-  const particleCount = 60;
-  const particles = useMemo(() => {
-    const p = [];
-    const isFast = isScanActive;
-    for (let i = 0; i < particleCount; i++) {
-      const x = Math.random() * 100;
-      const y = Math.random() * 100;
-      const size = 1 + Math.random() * 2;
-      const drift = 8 + Math.random() * 12;
-      const sway = 12 + Math.random() * 8;
-      const delay = Math.random() * 10;
-      const isViolet = Math.random() > 0.6;
-      const color = isViolet ? 'rgba(139,92,246,0.12)' : 'rgba(6,182,212,0.15)';
-      p.push({ x, y, size, drift, sway, delay, color, isViolet });
-    }
-    return p;
-  }, [isScanActive]);
+Extend the import (line 7):
 
-  return (
-    <div className="fixed inset-0 pointer-events-none overflow-hidden z-0" aria-hidden="true">
-      {particles.map((p, i) => (
-        <div
-          key={i}
-          className={`absolute rounded-full ${isScanActive ? 'animate-particle-fast' : 'animate-particle-slow'}`}
-          style={{
-            left: `${p.x}%`, top: `${p.y}%`,
-            width: `${p.size}px`, height: `${p.size}px`,
-            backgroundColor: p.color,
-            animationDelay: `${p.delay}s`,
-            animationDuration: `${isScanActive ? p.drift * 0.5 : p.drift}s, ${isScanActive ? p.sway * 0.5 : p.sway}s`,
-            boxShadow: `0 0 ${p.size * 2}px ${p.color}`,
-          }}
-        />
-      ))}
-    </div>
-  );
-};
+```python
+from models.base import ScannerType, ScanStatus, SeverityLevel, CVSSScore
 ```
 
-- [ ] **Step 2: Add keyframe animations to index.css**
+Replace class `TestReportDetailExposesLabel` with:
 
-```css
-/* In src/index.css */
-@keyframes particle-float-slow {
-  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.4; }
-  25% { transform: translateY(-30px) translateX(15px); opacity: 0.8; }
-  50% { transform: translateY(-10px) translateX(-10px); opacity: 0.5; }
-  75% { transform: translateY(-40px) translateX(5px); opacity: 0.7; }
-}
-@keyframes particle-float-fast {
-  0%, 100% { transform: translateY(0) translateX(0); opacity: 0.6; }
-  25% { transform: translateY(-60px) translateX(30px); opacity: 1; }
-  50% { transform: translateY(-20px) translateX(-20px); opacity: 0.8; }
-  75% { transform: translateY(-80px) translateX(10px); opacity: 0.9; }
-}
+```python
+class TestReportDetailExposesLabel:
+    async def test_report_detail_includes_label(self):
+        client = _setup_client()
+        report = _make_report(
+            finding=_make_finding(
+                triage_label="accepted",
+                cvss_score=CVSSScore(
+                    base_score=9.8,
+                    vector_string="CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
+                ),
+            )
+        )
+
+        with patch.object(
+            ScanReport, "get", AsyncMock(return_value=report)
+        ), patch(
+            "routes.reports.detail.get_user_project_ids", AsyncMock(return_value=[])
+        ):
+            resp = client.get(f"/api/reports/{SCAN_ID}")
+
+        assert resp.status_code == 200
+        findings = resp.json()["scan_results"][0]["findings"]
+        assert findings[0]["id"] == "f-1"
+        assert "triage_label" in findings[0]
+        assert findings[0]["triage_label"] == "accepted"
+        assert findings[0]["cvss_score"]["base_score"] == 9.8
+        assert findings[0]["cvss_score"]["vector_string"].startswith("CVSS:3.1")
+
+    async def test_report_detail_cvss_null_when_absent(self):
+        client = _setup_client()
+        report = _make_report(finding=_make_finding())
+
+        with patch.object(
+            ScanReport, "get", AsyncMock(return_value=report)
+        ), patch(
+            "routes.reports.detail.get_user_project_ids", AsyncMock(return_value=[])
+        ):
+            resp = client.get(f"/api/reports/{SCAN_ID}")
+
+        assert resp.status_code == 200
+        findings = resp.json()["scan_results"][0]["findings"]
+        assert findings[0]["cvss_score"] is None
 ```
 
-```css
-.animate-particle-slow { animation: particle-float-slow var(--drift, 12s) ease-in-out infinite, particle-sway var(--sway, 15s) ease-in-out infinite; }
-.animate-particle-fast { animation: particle-float-fast calc(var(--drift, 12s) * 0.5) ease-in-out infinite, particle-sway calc(var(--sway, 15s) * 0.5) ease-in-out infinite; }
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run (workdir `E:\Projects\ONYX\backend`): `& ".venv\Scripts\python.exe" -m pytest tests/test_finding_labels.py -q`
+Expected: FAIL — `KeyError: 'cvss_score'` (new assertions reference a key the payload does not emit yet).
+
+- [ ] **Step 3: Implement** — in `backend/routes/reports/detail.py`, inside `finding_data` (line 136), add one line after `"triage_label"`:
+
+```python
+                            "triage_label": getattr(finding, "triage_label", None),
+                            "cvss_score": finding.cvss_score.model_dump() if getattr(finding, "cvss_score", None) else None,
 ```
 
-- [ ] **Step 3: Verify with lint**
+- [ ] **Step 4: Run tests to verify they pass**
 
-Run: `npx eslint src/components/projects/ParticleBackground.jsx`
-Expected: 0 errors, 0 warnings
+Run: `& ".venv\Scripts\python.exe" -m pytest tests/test_finding_labels.py -q`
+Expected: PASS (all — label endpoint tests untouched).
+
+- [ ] **Step 5: Run the full backend suite for regressions**
+
+Run: `& ".venv\Scripts\python.exe" -m pytest tests/ -q`
+Expected: **714 passed** (713 baseline + 1 new test).
+
+- [ ] **Step 6: Commit**
+
+```powershell
+git add backend/routes/reports/detail.py backend/tests/test_finding_labels.py
+git commit -m "feat: expose cvss_score in report detail payload"
+```
 
 ---
 

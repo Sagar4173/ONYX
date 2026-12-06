@@ -3,6 +3,9 @@ import { motion } from "framer-motion";
 import { ChartBarIcon } from "@heroicons/react/24/outline";
 import { EmptyState } from "../../layouts";
 
+const BRASS = "#d3a747";
+const CRIMSON = "#d06f66";
+
 const ScoreTrendChart = ({ reports = [] }) => {
   const canvasRef = useRef(null);
 
@@ -22,43 +25,39 @@ const ScoreTrendChart = ({ reports = [] }) => {
     ctx.scale(dpr, dpr);
     const w = rect.width;
     const h = rect.height;
-    const pad = { top: 20, right: 20, bottom: 30, left: 40 };
+    const pad = { top: 20, right: 16, bottom: 28, left: 36 };
     const plotW = w - pad.left - pad.right;
     const plotH = h - pad.top - pad.bottom;
 
     const xMin = dataPoints[0].date.getTime();
     const xMax = dataPoints[dataPoints.length - 1].date.getTime();
-    const yMin = 0;
-    const yMax = 100;
 
-    const x = (d) => pad.left + ((d.getTime() - xMin) / (xMax - xMin)) * plotW;
-    const y = (s) => pad.top + plotH - ((s - yMin) / (yMax - yMin)) * plotH;
+    const x = (d) => pad.left + ((d.getTime() - xMin) / Math.max(xMax - xMin, 1)) * plotW;
+    const y = (s) => pad.top + plotH - (s / 100) * plotH;
 
     ctx.clearRect(0, 0, w, h);
 
-    ctx.strokeStyle = "rgba(75, 85, 99, 0.3)";
+    // Hairline grid and mono axis labels.
     ctx.lineWidth = 1;
+    ctx.font = "9px 'JetBrains Mono Variable', ui-monospace, monospace";
     for (let i = 0; i <= 4; i++) {
       const gy = pad.top + (plotH / 4) * i;
+      ctx.strokeStyle = "rgba(244, 241, 234, 0.06)";
       ctx.beginPath();
       ctx.moveTo(pad.left, gy);
       ctx.lineTo(w - pad.right, gy);
       ctx.stroke();
-      ctx.fillStyle = "#6b7280";
-      ctx.font = "10px Inter, sans-serif";
+      ctx.fillStyle = "#74716a";
       ctx.textAlign = "right";
-      ctx.fillText(Math.round(yMax - (yMax / 4) * i).toString(), pad.left - 8, gy + 4);
+      ctx.fillText(Math.round(100 - 25 * i).toString(), pad.left - 8, gy + 3);
     }
 
     const lastScore = dataPoints[dataPoints.length - 1].score;
+    const lineColor = lastScore >= 60 ? BRASS : CRIMSON;
+
     const gradient = ctx.createLinearGradient(0, pad.top, 0, h - pad.bottom);
-    if (lastScore >= 60) {
-      gradient.addColorStop(0, "rgba(34, 211, 238, 0.3)");
-      gradient.addColorStop(1, "rgba(34, 211, 238, 0.02)");
-    } else {
-      gradient.addColorStop(0, "rgba(239, 68, 68, 0.3)");
-      gradient.addColorStop(1, "rgba(239, 68, 68, 0.02)");
-    }
+    gradient.addColorStop(0, lastScore >= 60 ? "rgba(211,167,71,0.16)" : "rgba(208,111,102,0.16)");
+    gradient.addColorStop(1, "rgba(0,0,0,0)");
 
     ctx.beginPath();
     ctx.moveTo(x(dataPoints[0].date), pad.top + plotH);
@@ -74,18 +73,19 @@ const ScoreTrendChart = ({ reports = [] }) => {
       const py = y(p.score);
       if (i === 0) ctx.moveTo(px, py);
       else {
-        const cp1x = x(dataPoints[i - 1].date) + (px - x(dataPoints[i - 1].date)) / 2;
+        const prevX = x(dataPoints[i - 1].date);
+        const cp1x = prevX + (px - prevX) / 2;
         ctx.bezierCurveTo(cp1x, y(dataPoints[i - 1].score), cp1x, py, px, py);
       }
     });
-    ctx.strokeStyle = lastScore >= 60 ? "#22d3ee" : "#ef4444";
-    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = lineColor;
+    ctx.lineWidth = 1.75;
     ctx.stroke();
 
     dataPoints.forEach((p) => {
       ctx.beginPath();
-      ctx.arc(x(p.date), y(p.score), 3, 0, Math.PI * 2);
-      ctx.fillStyle = lastScore >= 60 ? "#22d3ee" : "#ef4444";
+      ctx.arc(x(p.date), y(p.score), 2.25, 0, Math.PI * 2);
+      ctx.fillStyle = lineColor;
       ctx.fill();
     });
   }, [dataPoints]);
@@ -95,8 +95,8 @@ const ScoreTrendChart = ({ reports = [] }) => {
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        transition={{ duration: 0.3 }}
-        className="flex items-center justify-center h-[220px]"
+        transition={{ duration: 0.25 }}
+        className="flex h-[220px] items-center justify-center"
       >
         <EmptyState
           icon={ChartBarIcon}
@@ -109,11 +109,11 @@ const ScoreTrendChart = ({ reports = [] }) => {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 10 }}
+      initial={{ opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
+      transition={{ duration: 0.3 }}
     >
-      <canvas ref={canvasRef} className="w-full h-[220px]" />
+      <canvas ref={canvasRef} className="h-[220px] w-full" />
     </motion.div>
   );
 };

@@ -5,10 +5,10 @@ const ProjectDeleteDialog = ({ project, isOpen, onClose, onConfirm, isLoading })
   return (
     <Modal size="sm" isOpen={isOpen} onClose={onClose} title="">
       <div className="text-center">
-        <div className="inline-flex p-4 rounded-2xl bg-red-500/10 border border-red-500/20 mb-4">
-          <ExclamationTriangleIcon className="w-8 h-8 text-red-400" />
+        <div className="mx-auto mb-4 inline-flex rounded-onyx border border-red-500/25 bg-red-500/[0.07] p-4">
+          <ExclamationTriangleIcon className="h-8 w-8 text-red-300" />
         </div>
-        <h3 className="text-lg font-semibold text-white mb-2">Delete Project</h3>
+        <h3 className="mb-2 font-display text-lg tracking-tight text-white">Delete Project</h3>
         <p className="text-gray-400 text-sm mb-1">
           Are you sure you want to delete{" "}
           <span className="text-white font-medium">{project?.name}</span>?

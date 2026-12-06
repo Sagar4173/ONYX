@@ -31,14 +31,14 @@ export const severityLevels = ["info", "warning", "error", "critical"];
 export const getSeverityColor = (severity) => {
   switch (severity?.toLowerCase()) {
     case "critical":
-      return "bg-red-500/20 text-red-400 border-red-500/30";
+      return "border-red-500/30 bg-red-500/[0.08] text-red-300";
     case "error":
-      return "bg-orange-500/20 text-orange-400 border-orange-500/30";
+      return "border-orange-500/30 bg-orange-500/[0.08] text-orange-300";
     case "warning":
-      return "bg-yellow-500/20 text-yellow-400 border-yellow-500/30";
+      return "border-brass-500/30 bg-brass-500/[0.08] text-brass-200";
     case "info":
     default:
-      return "bg-cyan-500/20 text-cyan-400 border-cyan-500/30";
+      return "border-gray-700 bg-gray-800/40 text-gray-300";
   }
 };
 

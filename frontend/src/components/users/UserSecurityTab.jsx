@@ -11,10 +11,12 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } };
 const item = { hidden: { opacity: 0, y: 15 }, show: { opacity: 1, y: 0 } };
 
 const cardColors = {
-  failed: "#ef4444",
-  locked: "#f97316",
-  unverified: "#f59e0b",
+  failed: "#d06f66",
+  locked: "#d78a4e",
+  unverified: "#d3a747",
 };
+
+const wellClass = "rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-5";
 
 const UserSecurityTab = ({ securityOverview, securityLoading }) => {
   if (securityLoading || !securityOverview) return null;
@@ -23,7 +25,7 @@ const UserSecurityTab = ({ securityOverview, securityLoading }) => {
 
   return (
     <motion.div className="space-y-6" variants={stagger} initial="hidden" animate="show">
-      <motion.div className="grid grid-cols-1 md:grid-cols-3 gap-6" variants={stagger}>
+      <motion.div className="grid grid-cols-1 gap-6 md:grid-cols-3" variants={stagger}>
         <motion.div variants={item}>
           <MetricCard
             icon={ExclamationTriangleIcon}
@@ -52,26 +54,30 @@ const UserSecurityTab = ({ securityOverview, securityLoading }) => {
 
       <motion.div
         variants={item}
-        className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6"
+        className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6"
       >
-        <h3 className="text-xl font-bold text-white mb-4">Security Overview</h3>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="bg-gray-800/30 rounded-xl p-5 border border-gray-700/30">
-            <div className="flex items-center gap-3 mb-2">
-              <UserGroupIcon className="h-5 w-5 text-green-400" />
+        <h3 className="mb-4 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+          Security Overview
+        </h3>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
+          <div className={wellClass}>
+            <div className="mb-2 flex items-center gap-3">
+              <UserGroupIcon className="h-5 w-5 text-green-300" />
               <h4 className="text-lg font-semibold text-white">Active Sessions</h4>
             </div>
-            <p className="text-3xl font-bold text-green-400">{securityOverview.active_sessions}</p>
+            <p className="font-display text-3xl text-green-300">
+              {securityOverview.active_sessions}
+            </p>
           </div>
-          <div className="bg-gray-800/30 rounded-xl p-5 border border-gray-700/30">
-            <div className="flex items-center gap-3 mb-2">
-              <UserGroupIcon className="h-5 w-5 text-cyan-400" />
+          <div className={wellClass}>
+            <div className="mb-2 flex items-center gap-3">
+              <UserGroupIcon className="h-5 w-5 text-brass-300" />
               <h4 className="text-lg font-semibold text-white">Recent Registrations</h4>
             </div>
-            <p className="text-3xl font-bold text-cyan-400">
+            <p className="font-display text-3xl text-brass-200">
               {securityOverview.recent_registrations}
             </p>
-            <p className="text-gray-400 text-sm mt-1">Last 30 days</p>
+            <p className="mt-1 text-xs text-gray-500">Last 30 days</p>
           </div>
         </div>
       </motion.div>

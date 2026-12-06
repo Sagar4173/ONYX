@@ -1,6 +1,5 @@
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef, useCallback } from "react";
-import AnimatedBackground from "./AnimatedBackground";
 import FixSuggestionModal from "./FixSuggestionModal";
 import { securityMetrics } from "./landingPageData";
 import LandingNavbar from "./sections/LandingNavbar";
@@ -20,7 +19,6 @@ const LandingPage = () => {
   const [activeFeature, setActiveFeature] = useState(0);
   const [scrollY, setScrollY] = useState(0);
   const [counters, setCounters] = useState(DEFAULT_COUNTERS);
-  const [mousePosition, setMousePosition] = useState({ x: 0, y: 0 });
   const [currentTestimonial, setCurrentTestimonial] = useState(0);
   const [isNavOpen, setIsNavOpen] = useState(false);
   const [activeTab, setActiveTab] = useState("all");
@@ -39,12 +37,6 @@ const LandingPage = () => {
     const handleScroll = () => setScrollY(window.scrollY);
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
-
-  useEffect(() => {
-    const handleMouseMove = (e) => setMousePosition({ x: e.clientX, y: e.clientY });
-    window.addEventListener("mousemove", handleMouseMove);
-    return () => window.removeEventListener("mousemove", handleMouseMove);
   }, []);
 
   useEffect(() => {
@@ -87,12 +79,10 @@ const LandingPage = () => {
   }, []);
 
   return (
-    <div className="min-h-screen bg-gray-950 text-white overflow-x-hidden">
+    <div className="min-h-screen overflow-x-hidden bg-gray-950 text-white">
       {showFixModal && (
         <FixSuggestionModal type={showFixModal} onClose={() => setShowFixModal(null)} />
       )}
-
-      <AnimatedBackground scrollY={scrollY} mousePosition={mousePosition} />
 
       <LandingNavbar
         scrollY={scrollY}
@@ -112,58 +102,48 @@ const LandingPage = () => {
       <ComplianceSection />
 
       <motion.section
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
+        initial={{ opacity: 0 }}
+        whileInView={{ opacity: 1 }}
+        viewport={{ once: true, margin: "-80px" }}
         transition={{ duration: 0.4 }}
-        className="py-24 border-b border-gray-800/50 bg-gray-900/30"
+        className="border-b border-gray-800/80 py-24"
       >
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="text-center mb-16">
-            <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-emerald-500/10 border border-emerald-500/20 mb-6">
-              <span className="text-sm text-emerald-400">Quick Setup</span>
-            </div>
-            <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">
-              Secure in <span className="text-cyan-400">Minutes</span>
+        <div className="mx-auto max-w-7xl px-6">
+          <div className="mb-14 max-w-2xl">
+            <p className="eyebrow mb-4 text-brass-400/90">Quick setup</p>
+            <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
+              Secure in minutes.
             </h2>
-            <p className="text-xl text-gray-400 max-w-2xl mx-auto">
-              From zero to protected in just a few simple steps
+            <p className="mt-4 text-sm leading-relaxed text-gray-400 md:text-base">
+              Connect a repository and the first evidence-backed scan begins without a lengthy
+              onboarding project.
             </p>
           </div>
-          <motion.div
-            initial="hidden"
-            animate="visible"
-            variants={{
-              visible: { transition: { staggerChildren: 0.1 } },
-            }}
-            className="grid md:grid-cols-4 gap-8"
-          >
+
+          <div className="grid gap-px overflow-hidden rounded-panel border border-gray-800/80 bg-gray-800/60 md:grid-cols-4">
             {[
-              { step: 1, title: "Connect", desc: "Link your repository" },
-              { step: 2, title: "Scan", desc: "AI analyzes your code" },
-              { step: 3, title: "Fix", desc: "Get remediation steps" },
-              { step: 4, title: "Protect", desc: "Continuous monitoring" },
-            ].map((item, i) => (
-              <motion.div
-                key={item.title}
-                variants={{
-                  hidden: { opacity: 0, y: 20 },
-                  visible: { opacity: 1, y: 0 },
-                }}
-                className="relative group"
-              >
-                {i < 3 && (
-                  <div className="hidden md:block absolute top-12 left-full w-full h-0.5 bg-gradient-to-r from-cyan-500/50 to-transparent z-0" />
-                )}
-                <div className="relative bg-gray-900/50 rounded-2xl p-6 border border-gray-800/50 hover:border-cyan-500/30 transition-all group-hover:transform group-hover:-translate-y-2">
-                  <div className="absolute -top-4 -left-4 w-8 h-8 rounded-full bg-gradient-to-r from-cyan-500 to-violet-600 flex items-center justify-center text-white font-bold text-sm">
-                    {item.step}
-                  </div>
-                  <h3 className="text-lg font-bold text-white mb-2">{item.title}</h3>
-                  <p className="text-gray-400 text-sm">{item.desc}</p>
-                </div>
-              </motion.div>
+              { step: "01", title: "Connect", desc: "Link a repository with read-only access." },
+              {
+                step: "02",
+                title: "Scan",
+                desc: "Ten scanners and dual AI review inspect the code.",
+              },
+              { step: "03", title: "Fix", desc: "Get a precise location and remediation path." },
+              {
+                step: "04",
+                title: "Protect",
+                desc: "Keep monitoring, evidence, and history in one place.",
+              },
+            ].map((item) => (
+              <div key={item.title} className="bg-[#0f1112] p-6">
+                <span className="font-mono text-[10px] tracking-[0.14em] text-brass-500">
+                  {item.step}
+                </span>
+                <h3 className="mt-6 text-[15px] font-medium text-white">{item.title}</h3>
+                <p className="mt-2 text-xs leading-relaxed text-gray-500">{item.desc}</p>
+              </div>
             ))}
-          </motion.div>
+          </div>
         </div>
       </motion.section>
 

@@ -20,92 +20,132 @@ const OverviewTab = ({ project, vulnCounts, events = [] }) => {
       initial="hidden"
       animate="visible"
       variants={{
-        visible: { transition: { staggerChildren: 0.08 } },
+        visible: { transition: { staggerChildren: 0.06 } },
       }}
-      className="grid grid-cols-1 lg:grid-cols-3 gap-6"
+      className="grid grid-cols-1 gap-6 lg:grid-cols-3"
     >
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="lg:col-span-2 space-y-6"
+        className="space-y-6 lg:col-span-2"
       >
-        <div className="bg-gray-900/50 rounded-xl p-5 border border-gray-700/50 flex items-center justify-center">
-          <SecurityRadar data={radarData} />
+        <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+          <div className="mb-2 flex items-center justify-between">
+            <div>
+              <p className="eyebrow">Scanner coverage</p>
+              <h3 className="mt-1 font-display text-xl text-white">Attack surface</h3>
+            </div>
+            <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+              6 engines
+            </span>
+          </div>
+          <div className="flex items-center justify-center rounded-onyx border border-gray-800/60 bg-[#0b0c0d] py-2">
+            <SecurityRadar data={radarData} />
+          </div>
         </div>
         <VulnerabilityMatrix vulnCounts={vulnCounts} />
       </motion.div>
 
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
         className="space-y-6"
       >
-        <div className="bg-gray-900/50 rounded-xl p-5 border border-gray-700/50">
-          <h3 className="text-lg font-semibold text-white mb-4">Project Info</h3>
-          <div className="space-y-3">
-            <div className="flex justify-between items-center">
-              <span className="text-gray-400 text-sm">Status</span>
-              <span
-                className={`px-2.5 py-0.5 rounded-lg text-xs font-medium ${getStatusColor(project.status)}`}
-              >
-                {project.status}
-              </span>
+        <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+          <p className="eyebrow">Record</p>
+          <h3 className="mt-1 font-display text-xl text-white">Project Info</h3>
+          <dl className="mt-5 space-y-3.5">
+            <div className="flex items-center justify-between gap-4">
+              <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                Status
+              </dt>
+              <dd>
+                <span
+                  className={`rounded-full px-2.5 py-1 font-mono text-[10px] uppercase tracking-eyebrow ${getStatusColor(project.status)}`}
+                >
+                  {project.status}
+                </span>
+              </dd>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-gray-400 text-sm">Priority</span>
-              <span
-                className={`px-2.5 py-0.5 rounded-lg text-xs font-medium ${getPriorityColor(project.priority)}`}
-              >
-                {project.priority}
-              </span>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                Priority
+              </dt>
+              <dd>
+                <span
+                  className={`rounded-full px-2.5 py-1 font-mono text-[10px] uppercase tracking-eyebrow ${getPriorityColor(project.priority)}`}
+                >
+                  {project.priority}
+                </span>
+              </dd>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-gray-400 text-sm">Category</span>
-              <span className="text-white text-sm">{project.category}</span>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                Category
+              </dt>
+              <dd className="text-sm capitalize text-gray-300">
+                {(project.category || "other").replace(/_/g, " ")}
+              </dd>
             </div>
-            <div className="flex justify-between items-center">
-              <span className="text-gray-400 text-sm">Created</span>
-              <span className="text-white text-sm">
+            <div className="flex items-center justify-between gap-4">
+              <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                Created
+              </dt>
+              <dd className="font-mono text-xs text-gray-400">
                 {new Date(project.created_at).toLocaleDateString()}
-              </span>
+              </dd>
             </div>
-            {project.repository?.url && (
-              <div className="pt-3 border-t border-gray-700/50">
-                <div className="flex items-start space-x-2">
-                  <GlobeAltIcon className="w-4 h-4 text-gray-400 mt-0.5" />
+          </dl>
+
+          {project.repository?.url && (
+            <div className="mt-5 border-t border-gray-800/80 pt-4">
+              <div className="flex items-start gap-2">
+                <GlobeAltIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-gray-600" />
+                <div className="min-w-0">
                   <a
                     href={project.repository.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="text-cyan-400 hover:text-cyan-300 text-sm break-all"
+                    className="block break-all text-xs text-brass-300 transition-colors hover:text-brass-200"
                   >
                     {project.repository.url}
                   </a>
+                  <p className="mt-1 font-mono text-[10px] text-gray-600">
+                    Branch: {project.repository.branch || "main"}
+                  </p>
                 </div>
-                <p className="text-gray-500 text-xs mt-1 font-mono">
-                  Branch: {project.repository.branch || "main"}
-                </p>
               </div>
-            )}
-          </div>
+            </div>
+          )}
         </div>
 
         <ActivityTimeline events={events} />
 
         {project.stats?.vulnerable_deps > 0 && (
-          <div className="bg-gray-900/50 rounded-xl p-5 border border-gray-700/50">
-            <h3 className="text-lg font-semibold text-white mb-3">Dependencies</h3>
-            <div className="flex justify-between items-center mb-2">
-              <span className="text-gray-400 text-sm">Vulnerable</span>
-              <span className="text-red-400 font-bold">{project.stats.vulnerable_deps}</span>
-            </div>
-            <div className="flex justify-between items-center">
-              <span className="text-gray-400 text-sm">Total packages</span>
-              <span className="text-white font-mono">{project.stats.total_deps || "-"}</span>
+          <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
+            <p className="eyebrow">Supply chain</p>
+            <h3 className="mt-1 font-display text-xl text-white">Dependencies</h3>
+            <div className="mt-4 space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                  Vulnerable
+                </span>
+                <span className="font-display text-xl leading-none text-red-300">
+                  {project.stats.vulnerable_deps}
+                </span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                  Total packages
+                </span>
+                <span className="font-mono text-sm text-gray-300">
+                  {project.stats.total_deps || "—"}
+                </span>
+              </div>
             </div>
           </div>
         )}

@@ -5,12 +5,13 @@ import {
   ExclamationTriangleIcon,
   CheckCircleIcon,
   ArchiveBoxIcon,
+  UserIcon,
 } from "@heroicons/react/24/outline";
 
 export const policyTypes = [
   { value: "scan_results", label: "Scan Results", icon: DocumentTextIcon },
   { value: "audit_logs", label: "Audit Logs", icon: ShieldCheckIcon },
-  { value: "user_data", label: "User Data", icon: "👤" },
+  { value: "user_data", label: "User Data", icon: UserIcon },
   { value: "reports", label: "Reports", icon: FolderIcon },
   { value: "vulnerability_data", label: "Vulnerability Data", icon: ExclamationTriangleIcon },
   { value: "compliance_records", label: "Compliance Records", icon: CheckCircleIcon },
@@ -27,7 +28,7 @@ export const retentionActions = [
   {
     value: "archive",
     label: "Archive",
-    color: "text-cyan-400",
+    color: "text-brass-300",
     description: "Move to archive storage",
   },
   {

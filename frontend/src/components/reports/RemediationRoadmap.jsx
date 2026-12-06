@@ -13,69 +13,78 @@ import {
 const priorityColors = {
   immediate: {
     bg: "bg-red-500",
-    border: "border-red-500",
-    text: "text-red-400",
+    border: "border-red-500/35",
+    text: "text-red-300",
+    chip: "border-red-500/30 bg-red-500/10 text-red-300",
     label: "Immediate",
   },
   short_term: {
     bg: "bg-orange-500",
-    border: "border-orange-500",
-    text: "text-orange-400",
+    border: "border-orange-500/35",
+    text: "text-orange-300",
+    chip: "border-orange-500/30 bg-orange-500/10 text-orange-300",
     label: "Short-term",
   },
   medium_term: {
-    bg: "bg-yellow-500",
-    border: "border-yellow-500",
-    text: "text-yellow-400",
+    bg: "bg-brass-400",
+    border: "border-brass-500/35",
+    text: "text-brass-300",
+    chip: "border-brass-500/30 bg-brass-500/10 text-brass-300",
     label: "Medium-term",
   },
   long_term: {
-    bg: "bg-cyan-500",
-    border: "border-cyan-500",
-    text: "text-cyan-400",
+    bg: "bg-blue-400",
+    border: "border-blue-500/35",
+    text: "text-blue-300",
+    chip: "border-blue-500/30 bg-blue-500/10 text-blue-300",
     label: "Long-term",
   },
 };
 
+const PANEL = "rounded-panel border border-gray-800/80 bg-[#0e1011] p-6";
+const WELL = "rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-3";
+
 const aiRemediationPlan = (aiAnalysis) => (
-  <div className="glass-container rounded-xl p-6">
-    <h4 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
-      <SparklesIcon className="h-5 w-5 text-purple-400" />
+  <div className={PANEL}>
+    <h4 className="mb-6 flex items-center gap-2 font-display text-xl text-white">
+      <SparklesIcon className="h-5 w-5 text-brass-400" />
       AI-Generated Remediation Plan
     </h4>
     <div className="relative">
-      <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-gradient-to-b from-green-500 via-yellow-500 to-cyan-500" />
-      <div className="space-y-6">
+      <div className="absolute bottom-0 left-6 top-0 w-px bg-gray-800" />
+      <div className="space-y-5">
         {aiAnalysis.remediation_roadmap.map((item, idx) => {
           const priority = priorityColors[item.priority] || priorityColors.medium_term;
           return (
-            <div key={idx} className="relative pl-16">
+            <div key={idx} className="relative pl-14">
               <div
-                className={`absolute left-4 w-5 h-5 rounded-full ${priority.bg} border-4 border-gray-800`}
+                className={`absolute left-[18px] top-6 h-3 w-3 rounded-full border-2 border-[#0e1011] ${priority.bg}`}
               />
-              <div className={`glass-container rounded-xl p-5 border-l-4 ${priority.border}`}>
-                <div className="flex flex-wrap items-center gap-3 mb-3">
+              <div className={`rounded-onyx border ${priority.border} bg-[#0b0c0d] p-5`}>
+                <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span
-                    className={`px-2.5 py-1 rounded-full text-xs font-semibold ${priority.bg}/20 ${priority.text}`}
+                    className={`rounded border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${priority.chip}`}
                   >
                     {priority.label}
                   </span>
                   {item.category && (
-                    <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-purple-500/20 text-purple-400">
+                    <span className="rounded border border-bronze-500/25 bg-bronze-500/[0.06] px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-bronze-300">
                       {item.category}
                     </span>
                   )}
                   {item.effort && (
-                    <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-gray-500/20 text-gray-400">
-                      ⏱️ {item.effort}
+                    <span className="rounded border border-gray-800 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-gray-500">
+                      {item.effort}
                     </span>
                   )}
                 </div>
-                <h5 className="text-white font-semibold mb-2">{item.action || item.title}</h5>
-                <p className="text-gray-400 text-sm mb-3">{item.description}</p>
+                <h5 className="mb-2 text-sm font-medium text-white">{item.action || item.title}</h5>
+                <p className="mb-3 text-sm leading-relaxed text-gray-400">{item.description}</p>
                 {item.impact && (
                   <div className="flex items-start gap-2 text-sm">
-                    <span className="text-green-400 font-medium">Impact:</span>
+                    <span className="font-mono text-[10px] uppercase tracking-wider text-green-400">
+                      Impact
+                    </span>
                     <span className="text-gray-300">{item.impact}</span>
                   </div>
                 )}
@@ -97,14 +106,7 @@ const staticTimeline = ({ getFilteredFindings }) => {
     (f) => f.severity === "low" || f.severity === "info"
   );
 
-  const FindingList = ({
-    findings,
-    severity: _severity,
-    icon: Icon,
-    iconColor,
-    emptyColor: _emptyColor,
-    emptyText,
-  }) => {
+  const FindingList = ({ findings, icon: Icon, iconColor, emptyText }) => {
     const shown = findings.slice(0, 5);
     const remaining = findings.length - 5;
 
@@ -112,11 +114,13 @@ const staticTimeline = ({ getFilteredFindings }) => {
       <div className="space-y-2">
         {shown.map((finding, idx) => (
           <div key={idx} className="flex items-start gap-2 text-sm">
-            <Icon className={`h-4 w-4 mt-0.5 flex-shrink-0 ${iconColor}`} />
+            <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${iconColor}`} />
             <span className="text-gray-300">{finding.title || finding.message}</span>
           </div>
         ))}
-        {remaining > 0 && <p className="text-xs text-gray-500 pl-6">+{remaining} more issues</p>}
+        {remaining > 0 && (
+          <p className="pl-6 font-mono text-[10px] text-gray-600">+{remaining} more issues</p>
+        )}
         {findings.length === 0 && (
           <div className="flex items-center gap-2 text-sm text-green-400">
             <CheckCircleIcon className="h-4 w-4" />
@@ -128,70 +132,78 @@ const staticTimeline = ({ getFilteredFindings }) => {
   };
 
   return (
-    <div className="glass-container rounded-xl p-6">
-      <h4 className="text-lg font-semibold text-white mb-6 flex items-center gap-2">
-        <ClockIcon className="h-5 w-5 text-cyan-400" />
+    <div className={PANEL}>
+      <h4 className="mb-6 flex items-center gap-2 font-display text-xl text-white">
+        <ClockIcon className="h-5 w-5 text-brass-400" />
         Prioritized Remediation Timeline
       </h4>
       <div className="relative">
-        <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-gradient-to-b from-red-500 via-yellow-500 to-green-500" />
+        <div className="absolute bottom-0 left-6 top-0 w-px bg-gray-800" />
 
-        <div className="relative pl-16 pb-8">
-          <div className="absolute left-4 w-5 h-5 rounded-full bg-red-500 border-4 border-gray-800" />
-          <div className="glass-container rounded-xl p-5 border-l-4 border-red-500">
-            <div className="flex items-center gap-3 mb-3">
-              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-red-500/20 text-red-400">
+        <div className="relative pb-8 pl-14">
+          <div className="absolute left-[18px] top-6 h-3 w-3 rounded-full border-2 border-[#0e1011] bg-red-500" />
+          <div className="rounded-onyx border border-red-500/30 bg-red-500/[0.03] p-5">
+            <div className="mb-3 flex items-center gap-3">
+              <span className="rounded border border-red-500/30 bg-red-500/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-red-300">
                 Immediate (0-48 hours)
               </span>
-              <span className="text-xs text-gray-500">Phase 1</span>
+              <span className="font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                Phase 1
+              </span>
             </div>
-            <h5 className="text-white font-semibold mb-3">Critical & High Severity Issues</h5>
+            <h5 className="mb-3 text-sm font-medium text-white">
+              Critical &amp; High Severity Issues
+            </h5>
             <FindingList
               findings={criticalHigh}
               icon={ExclamationCircleIcon}
               iconColor={
                 criticalHigh.some((f) => f.severity === "critical")
-                  ? "text-red-400"
-                  : "text-orange-400"
+                  ? "text-red-300"
+                  : "text-orange-300"
               }
               emptyText="No critical or high severity issues found"
             />
           </div>
         </div>
 
-        <div className="relative pl-16 pb-8">
-          <div className="absolute left-4 w-5 h-5 rounded-full bg-yellow-500 border-4 border-gray-800" />
-          <div className="glass-container rounded-xl p-5 border-l-4 border-yellow-500">
-            <div className="flex items-center gap-3 mb-3">
-              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-yellow-500/20 text-yellow-400">
+        <div className="relative pb-8 pl-14">
+          <div className="absolute left-[18px] top-6 h-3 w-3 rounded-full border-2 border-[#0e1011] bg-brass-400" />
+          <div className="rounded-onyx border border-brass-500/30 bg-brass-500/[0.03] p-5">
+            <div className="mb-3 flex items-center gap-3">
+              <span className="rounded border border-brass-500/30 bg-brass-500/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-brass-300">
                 Short-term (1-2 weeks)
               </span>
-              <span className="text-xs text-gray-500">Phase 2</span>
+              <span className="font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                Phase 2
+              </span>
             </div>
-            <h5 className="text-white font-semibold mb-3">Medium Severity Issues</h5>
+            <h5 className="mb-3 text-sm font-medium text-white">Medium Severity Issues</h5>
             <FindingList
               findings={medium}
               icon={ExclamationCircleIcon}
-              iconColor="text-yellow-400"
+              iconColor="text-brass-300"
               emptyText="No medium severity issues found"
             />
           </div>
         </div>
 
-        <div className="relative pl-16">
-          <div className="absolute left-4 w-5 h-5 rounded-full bg-green-500 border-4 border-gray-800" />
-          <div className="glass-container rounded-xl p-5 border-l-4 border-green-500">
-            <div className="flex items-center gap-3 mb-3">
-              <span className="px-2.5 py-1 rounded-full text-xs font-semibold bg-green-500/20 text-green-400">
+        <div className="relative pl-14">
+          <div className="absolute left-[18px] top-6 h-3 w-3 rounded-full border-2 border-[#0e1011] bg-green-500" />
+          <div className="rounded-onyx border border-green-500/30 bg-green-500/[0.03] p-5">
+            <div className="mb-3 flex items-center gap-3">
+              <span className="rounded border border-green-500/30 bg-green-500/10 px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-green-400">
                 Long-term (1+ month)
               </span>
-              <span className="text-xs text-gray-500">Phase 3</span>
+              <span className="font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                Phase 3
+              </span>
             </div>
-            <h5 className="text-white font-semibold mb-3">Low Severity & Improvements</h5>
+            <h5 className="mb-3 text-sm font-medium text-white">Low Severity &amp; Improvements</h5>
             <FindingList
               findings={lowInfo}
               icon={InformationCircleIcon}
-              iconColor="text-cyan-400"
+              iconColor="text-blue-300"
               emptyText="No low severity issues found"
             />
           </div>
@@ -202,21 +214,21 @@ const staticTimeline = ({ getFilteredFindings }) => {
 };
 
 const quickWins = (
-  <div className="glass-container rounded-xl p-6">
-    <h4 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-      <SparklesIcon className="h-5 w-5 text-yellow-400" />
+  <div className={PANEL}>
+    <h4 className="mb-4 flex items-center gap-2 font-display text-xl text-white">
+      <SparklesIcon className="h-5 w-5 text-brass-400" />
       Quick Wins
     </h4>
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {[
         "Enable dependency vulnerability scanning in CI/CD",
         "Add security linting to pre-commit hooks",
         "Configure SAST tools for automated code review",
         "Implement secret scanning in repositories",
       ].map((item, idx) => (
-        <div key={idx} className="flex items-start gap-3 p-3 bg-gray-800/50 rounded-lg">
-          <CheckCircleIcon className="h-5 w-5 text-green-400 flex-shrink-0 mt-0.5" />
-          <span className="text-gray-300 text-sm">{item}</span>
+        <div key={idx} className={`flex items-start gap-3 ${WELL}`}>
+          <CheckCircleIcon className="mt-0.5 h-4 w-4 shrink-0 text-green-400" />
+          <span className="text-sm text-gray-300">{item}</span>
         </div>
       ))}
     </div>
@@ -224,21 +236,21 @@ const quickWins = (
 );
 
 const bestPractices = (
-  <div className="glass-container rounded-xl p-6">
-    <h4 className="text-lg font-semibold text-white mb-4 flex items-center gap-2">
-      <ShieldCheckIcon className="h-5 w-5 text-cyan-400" />
+  <div className={PANEL}>
+    <h4 className="mb-4 flex items-center gap-2 font-display text-xl text-white">
+      <ShieldCheckIcon className="h-5 w-5 text-brass-400" />
       Security Best Practices
     </h4>
-    <div className="space-y-3">
+    <div className="space-y-2.5">
       {[
         "Implement least privilege access controls",
         "Enable multi-factor authentication (MFA)",
         "Conduct regular security training for developers",
         "Establish incident response procedures",
       ].map((item, idx) => (
-        <div key={idx} className="flex items-start gap-3 p-3 bg-gray-800/50 rounded-lg">
-          <LightBulbIcon className="h-5 w-5 text-yellow-400 flex-shrink-0 mt-0.5" />
-          <span className="text-gray-300 text-sm">{item}</span>
+        <div key={idx} className={`flex items-start gap-3 ${WELL}`}>
+          <LightBulbIcon className="mt-0.5 h-4 w-4 shrink-0 text-brass-300" />
+          <span className="text-sm text-gray-300">{item}</span>
         </div>
       ))}
     </div>
@@ -260,38 +272,50 @@ const RemediationRoadmap = ({ aiAnalysis, getFilteredFindings }) => {
       initial="hidden"
       animate="visible"
       variants={{
-        visible: { transition: { staggerChildren: 0.08 } },
+        visible: { transition: { staggerChildren: 0.06 } },
       }}
     >
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="glass-container rounded-xl p-6 bg-gradient-to-r from-green-900/30 to-emerald-900/30 border border-green-500/30"
+        className={PANEL}
       >
-        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <h3 className="text-xl font-bold text-white flex items-center gap-2">
-              <RocketLaunchIcon className="h-6 w-6 text-green-400" />
+            <h3 className="flex items-center gap-2 font-display text-2xl text-white">
+              <RocketLaunchIcon className="h-6 w-6 text-brass-400" />
               Remediation Roadmap
             </h3>
-            <p className="text-gray-400 mt-1">
+            <p className="mt-1 text-sm text-gray-500">
               Prioritized action plan to resolve security vulnerabilities
             </p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-6">
             <div className="text-center">
-              <div className="text-2xl font-bold text-red-400">{criticalHigh.length}</div>
-              <div className="text-xs text-gray-400">Critical/High</div>
+              <div className="font-display text-2xl leading-none text-red-300">
+                {criticalHigh.length}
+              </div>
+              <div className="mt-1 font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                Critical/High
+              </div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-yellow-400">{medium.length}</div>
-              <div className="text-xs text-gray-400">Medium</div>
+              <div className="font-display text-2xl leading-none text-brass-300">
+                {medium.length}
+              </div>
+              <div className="mt-1 font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                Medium
+              </div>
             </div>
             <div className="text-center">
-              <div className="text-2xl font-bold text-cyan-400">{lowInfo.length}</div>
-              <div className="text-xs text-gray-400">Low/Info</div>
+              <div className="font-display text-2xl leading-none text-blue-300">
+                {lowInfo.length}
+              </div>
+              <div className="mt-1 font-mono text-[9px] uppercase tracking-wider text-gray-600">
+                Low/Info
+              </div>
             </div>
           </div>
         </div>
@@ -299,7 +323,7 @@ const RemediationRoadmap = ({ aiAnalysis, getFilteredFindings }) => {
 
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
       >
@@ -310,10 +334,10 @@ const RemediationRoadmap = ({ aiAnalysis, getFilteredFindings }) => {
 
       <motion.div
         variants={{
-          hidden: { opacity: 0, y: 15 },
+          hidden: { opacity: 0, y: 10 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="grid grid-cols-1 md:grid-cols-2 gap-6"
+        className="grid grid-cols-1 gap-6 md:grid-cols-2"
       >
         {quickWins}
         {bestPractices}

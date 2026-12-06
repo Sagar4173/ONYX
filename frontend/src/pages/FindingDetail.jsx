@@ -14,6 +14,8 @@ import { useLabelFinding } from "../hooks/useLabelFinding";
 import { useFixRun } from "../hooks/useFixRun";
 import { displayLabel } from "../utils/labels";
 
+const PANEL = "rounded-panel border border-gray-800/80 bg-[#0e1011]";
+
 function findFinding(report, findingId) {
   if (!report) return null;
   const pools = [];
@@ -41,8 +43,10 @@ function allFindingIds(report) {
 
 function Section({ title, children }) {
   return (
-    <section className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6">
-      <h2 className="text-xs font-medium text-gray-400 uppercase tracking-wider mb-3">{title}</h2>
+    <section className={`${PANEL} p-6`}>
+      <h2 className="mb-3 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+        {title}
+      </h2>
       {children}
     </section>
   );
@@ -69,10 +73,10 @@ export default function FindingDetail() {
 
   if (isLoading) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-4">
+      <div className="mx-auto max-w-7xl space-y-4 px-4 py-8 sm:px-6 lg:px-8">
         <Skeleton variant="text" className="w-32" />
         <Skeleton variant="title" />
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6">
+        <div className="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="space-y-4">
             <Skeleton variant="card" />
             <Skeleton variant="card" />
@@ -85,7 +89,7 @@ export default function FindingDetail() {
 
   if (isError || !finding) {
     return (
-      <div className="max-w-3xl mx-auto px-4 py-16">
+      <div className="mx-auto max-w-3xl px-4 py-16">
         <EmptyState
           icon={<ArrowLeftIcon className="h-10 w-10" />}
           title="Finding not found"
@@ -106,30 +110,34 @@ export default function FindingDetail() {
     : null;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+    <div className="mx-auto max-w-7xl space-y-6 px-4 py-8 sm:px-6 lg:px-8">
       <Link
         to={`/report/${reportId}`}
-        className="inline-flex items-center gap-1.5 text-sm text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
+        className="inline-flex items-center gap-1.5 rounded text-sm text-gray-500 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
       >
         <ArrowLeftIcon className="h-4 w-4" />
         Back to report
       </Link>
 
-      <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_320px] gap-6 items-start">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
-          <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6 space-y-4">
-            <div className="flex items-center gap-2 flex-wrap">
+          <div className={`${PANEL} space-y-4 p-6`}>
+            <div className="flex flex-wrap items-center gap-2">
               <SeverityBadge severity={finding.severity} />
-              <span className="text-sm text-gray-400">{finding.scanner}</span>
+              <span className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                {finding.scanner}
+              </span>
               <SecretFindingChips finding={finding} />
               {finding.triage_label && (
                 <Badge variant="info">Your label: {displayLabel(finding.triage_label)}</Badge>
               )}
             </div>
 
-            <h1 className="text-2xl font-bold text-white break-words">{finding.title}</h1>
+            <h1 className="break-words font-display text-3xl leading-tight text-white">
+              {finding.title}
+            </h1>
 
-            <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-gray-400">
+            <div className="flex flex-wrap gap-x-6 gap-y-2 font-mono text-[11px] text-gray-500">
               {finding.cwe_id && <span>CWE-{finding.cwe_id}</span>}
               {finding.cve_id && <span>{finding.cve_id}</span>}
               {cvss && (
@@ -138,19 +146,19 @@ export default function FindingDetail() {
                   {cvss.vector_string ? ` (${cvss.vector_string})` : ""}
                 </span>
               )}
-              {location && <span className="font-mono break-all">{location}</span>}
+              {location && <span className="break-all">{location}</span>}
             </div>
           </div>
 
           <Section title="Description">
-            <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-line">
+            <p className="whitespace-pre-line text-sm leading-relaxed text-gray-300">
               {finding.description}
             </p>
           </Section>
 
           {finding.code_snippet && (
             <Section title="Code context">
-              <pre className="bg-gray-900/70 border border-gray-700/60 rounded-lg p-4 overflow-x-auto text-xs text-gray-200">
+              <pre className="overflow-x-auto rounded-onyx border border-gray-800/70 bg-[#0b0c0d] p-4 font-mono text-xs leading-relaxed text-gray-300">
                 <code>{finding.code_snippet}</code>
               </pre>
             </Section>
@@ -158,7 +166,7 @@ export default function FindingDetail() {
 
           {finding.remediation && (
             <Section title="Remediation">
-              <p className="text-sm text-gray-300 leading-relaxed whitespace-pre-line">
+              <p className="whitespace-pre-line text-sm leading-relaxed text-gray-300">
                 {finding.remediation}
               </p>
             </Section>
@@ -166,9 +174,9 @@ export default function FindingDetail() {
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-6">
-          <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-4">
-            <h2 className="text-sm font-semibold text-white mb-1">Triage</h2>
-            <p className="text-xs text-gray-500 mb-3">
+          <div className={`${PANEL} p-4`}>
+            <h2 className="font-display text-lg text-white">Triage</h2>
+            <p className="mb-3 mt-1 text-xs leading-relaxed text-gray-500">
               Your label is human truth for ML — AI rank stays separate.
             </p>
             <LabelControls

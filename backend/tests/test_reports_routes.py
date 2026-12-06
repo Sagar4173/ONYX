@@ -106,7 +106,7 @@ class TestReportDetail:
 
     @pytest.mark.asyncio
     async def test_report_summary_fields(self):
-        from models.report import ScanReport, ScanStatus
+        from models.report import ScanStatus
 
         mock_report = MagicMock()
         mock_report.configure_mock(scan_id="scan-001")
@@ -141,7 +141,6 @@ class TestReportsExport:
     """Test report export logic."""
 
     def test_export_json_format(self):
-        from datetime import datetime, timezone
         report_data = {
             "scan_id": "scan-001",
             "status": "completed",
@@ -154,7 +153,8 @@ class TestReportsExport:
         assert parsed["scan_id"] == "scan-001"
 
     def test_export_csv_format(self):
-        import csv, io
+        import csv
+        import io
         report_data = {
             "scan_id": "scan-001",
             "project_name": "test-project",

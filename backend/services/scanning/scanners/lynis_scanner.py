@@ -11,7 +11,7 @@ import logging
 import re
 import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import List
 
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity

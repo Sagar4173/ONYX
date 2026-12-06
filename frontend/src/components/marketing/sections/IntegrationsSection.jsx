@@ -1,100 +1,88 @@
 import { motion } from "framer-motion";
-import { ServerStackIcon } from "@heroicons/react/24/outline";
 
 const integrations = [
   {
     name: "GitHub",
-    icon: "🐙",
-    category: "Git Platform",
-    desc: "Connect public or private repos via GitHub API. OAuth authentication supported.",
+    monogram: "GH",
+    category: "Git platform",
+    desc: "Connect public or private repos through the GitHub API with OAuth.",
   },
   {
     name: "GitLab",
-    icon: "🦊",
-    category: "Git Platform",
-    desc: "Integrate with GitLab.com or self-hosted instances. Full repository access.",
+    monogram: "GL",
+    category: "Git platform",
+    desc: "Integrate with GitLab.com or a self-hosted instance with full repo access.",
   },
   {
     name: "Bitbucket",
-    icon: "🪣",
-    category: "Git Platform",
-    desc: "Support for Bitbucket Cloud repositories. Team and personal accounts.",
+    monogram: "BB",
+    category: "Git platform",
+    desc: "Support for Bitbucket Cloud repositories across team and personal accounts.",
   },
 ];
 
 const capabilities = [
   { name: "Webhooks", desc: "CI/CD triggers" },
   { name: "REST API", desc: "Custom integration" },
-  { name: "Email Alerts", desc: "Notifications" },
+  { name: "Email alerts", desc: "Notifications" },
 ];
 
 const IntegrationsSection = () => (
   <motion.section
-    initial={{ opacity: 0, y: 20 }}
-    animate={{ opacity: 1, y: 0 }}
+    initial={{ opacity: 0, y: 12 }}
+    whileInView={{ opacity: 1, y: 0 }}
+    viewport={{ once: true, margin: "-60px" }}
     transition={{ duration: 0.4 }}
-    className="py-24 bg-gray-900/30"
+    className="border-b border-gray-800/80 bg-[#0e1011] py-24"
   >
-    <div className="max-w-7xl mx-auto px-6">
-      <div className="text-center mb-16">
-        <div className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-500/20 mb-6">
-          <ServerStackIcon className="w-4 h-4 text-cyan-400" />
-          <span className="text-sm text-cyan-400">Git Platform Integration</span>
-        </div>
-        <h2 className="text-4xl md:text-5xl font-bold text-white mb-6">
-          Connect Your <span className="text-cyan-400">Repositories</span>
+    <div className="mx-auto max-w-7xl px-6">
+      <div className="mb-12 max-w-2xl">
+        <p className="eyebrow mb-4 text-brass-400/90">Integrations</p>
+        <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
+          Connect the repositories you already use.
         </h2>
-        <p className="text-xl text-gray-400 max-w-2xl mx-auto">
-          Direct integration with major Git platforms. Connect your repos and start scanning.
+        <p className="mt-4 text-sm leading-relaxed text-gray-400">
+          Read-only access by default. Connect a repository and the first scan begins without a
+          migration project.
         </p>
       </div>
 
-      <motion.div
-        initial="hidden"
-        animate="visible"
-        variants={{
-          visible: { transition: { staggerChildren: 0.08 } },
-        }}
-        className="grid grid-cols-1 md:grid-cols-3 gap-6 max-w-4xl mx-auto"
-      >
+      <div className="grid gap-px overflow-hidden rounded-panel border border-gray-800/80 bg-gray-800/60 md:grid-cols-3">
         {integrations.map((item) => (
-          <motion.div
+          <div
             key={item.name}
-            variants={{
-              hidden: { opacity: 0, y: 15 },
-              visible: { opacity: 1, y: 0 },
-            }}
-            className="group p-6 rounded-2xl bg-gray-800/30 border border-gray-800/50 hover:border-cyan-500/30 hover:bg-gray-800/50 transition-all text-center"
+            className="group bg-[#0e1011] p-6 transition-colors hover:bg-[#121415]"
           >
-            <div className="text-5xl mb-4 group-hover:scale-110 transition-transform">
-              {item.icon}
+            <div className="mb-6 flex h-11 w-11 items-center justify-center rounded-onyx border border-gray-700/70 bg-gray-900/60 font-mono text-[11px] tracking-[0.08em] text-brass-300 transition-colors group-hover:border-brass-500/30">
+              {item.monogram}
             </div>
-            <div className="font-bold text-white text-lg mb-1">{item.name}</div>
-            <div className="text-xs text-cyan-400 font-medium mb-3">{item.category}</div>
-            <p className="text-sm text-gray-400">{item.desc}</p>
-          </motion.div>
+            <div className="flex items-baseline justify-between gap-3">
+              <h3 className="text-sm font-medium text-gray-100">{item.name}</h3>
+              <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-600">
+                {item.category}
+              </span>
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-gray-500">{item.desc}</p>
+          </div>
         ))}
-      </motion.div>
+      </div>
 
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.4, delay: 0.2 }}
-        className="text-center mt-12 p-6 rounded-2xl bg-gray-800/20 border border-gray-700/30 max-w-2xl mx-auto"
-      >
-        <h4 className="text-lg font-semibold text-white mb-2">Additional Capabilities</h4>
-        <div className="flex flex-wrap justify-center gap-3">
-          {capabilities.map((cap) => (
-            <div
-              key={cap.name}
-              className="px-4 py-2 rounded-lg bg-gray-800/50 border border-gray-700/30"
-            >
-              <span className="text-white font-medium text-sm">{cap.name}</span>
-              <span className="text-gray-500 text-xs ml-2">{cap.desc}</span>
-            </div>
-          ))}
-        </div>
-      </motion.div>
+      <div className="mt-8 flex flex-wrap items-center gap-2">
+        <span className="mr-2 font-mono text-[9px] uppercase tracking-[0.12em] text-gray-600">
+          Also available
+        </span>
+        {capabilities.map((cap) => (
+          <div
+            key={cap.name}
+            className="flex items-baseline gap-2 rounded-onyx border border-gray-800/80 px-3 py-1.5"
+          >
+            <span className="text-[11px] font-medium text-gray-300">{cap.name}</span>
+            <span className="font-mono text-[9px] uppercase tracking-[0.1em] text-gray-600">
+              {cap.desc}
+            </span>
+          </div>
+        ))}
+      </div>
     </div>
   </motion.section>
 );

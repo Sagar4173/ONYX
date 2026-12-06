@@ -5,7 +5,6 @@ Uses Fernet (symmetric AES-128-CBC with HMAC) for field-level encryption.
 
 import base64
 import logging
-import os
 from typing import Optional
 
 from cryptography.fernet import Fernet, InvalidToken

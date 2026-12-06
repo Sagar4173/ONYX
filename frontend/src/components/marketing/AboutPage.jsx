@@ -27,28 +27,24 @@ const AboutPage = () => {
       title: "Security First",
       description:
         "We believe security should be accessible to every development team, not just enterprises with massive budgets.",
-      gradient: "from-cyan-500 to-violet-500",
     },
     {
       icon: LightBulbIcon,
       title: "Innovation",
       description:
         "We leverage cutting-edge AI and machine learning to detect vulnerabilities that traditional tools miss.",
-      gradient: "from-violet-500 to-purple-500",
     },
     {
       icon: UserGroupIcon,
       title: "Developer Experience",
       description:
         "Security tools should enhance productivity, not hinder it. We design for developers, by developers.",
-      gradient: "from-emerald-500 to-green-500",
     },
     {
       icon: HeartIcon,
       title: "Transparency",
       description:
         "We're open about how we work, what we detect, and how we protect your data. No black boxes.",
-      gradient: "from-pink-500 to-rose-500",
     },
   ];
 
@@ -89,13 +85,11 @@ const AboutPage = () => {
   return (
     <div className="min-h-screen bg-gray-950 text-white">
       {/* Header */}
-      <header className="fixed top-0 left-0 right-0 z-50 bg-gray-950/90 backdrop-blur-xl border-b border-gray-800/50">
+      <header className="fixed top-0 left-0 right-0 z-50 border-b border-gray-800/70 bg-gray-950/95">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
           <Link to="/" className="flex items-center gap-3 group">
             <OnyxLogo className="w-8 h-8" />
-            <span className="text-xl font-bold bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">
-              ONYX
-            </span>
+            <span className="font-display text-xl tracking-tight text-brass-300">ONYX</span>
           </Link>
           <button
             onClick={() => navigate(-1)}
@@ -108,32 +102,27 @@ const AboutPage = () => {
       </header>
 
       {/* Hero Section */}
-      <section className="pt-32 pb-20 relative overflow-hidden">
-        {/* Background */}
-        <div className="absolute inset-0 bg-gradient-to-b from-cyan-500/5 via-transparent to-transparent" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[800px] h-[800px] bg-gradient-to-r from-cyan-500/10 to-violet-500/10 rounded-full blur-3xl" />
-
+      <section className="relative pt-32 pb-20">
         <div className="max-w-4xl mx-auto px-6 text-center relative">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, ease: "easeOut" }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-cyan-500/10 border border-cyan-500/20 mb-8"
+            className="inline-flex items-center gap-2 px-4 py-2 rounded-onyx bg-brass-500/10 border border-brass-500/20 mb-8"
           >
-            <SparklesIcon className="w-4 h-4 text-cyan-400" />
-            <span className="text-sm text-cyan-400">About ONYX</span>
+            <SparklesIcon className="w-4 h-4 text-brass-300" />
+            <span className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+              About ONYX
+            </span>
           </motion.div>
 
           <motion.h1
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.5, delay: 0.15, ease: "easeOut" }}
-            className="text-4xl md:text-6xl font-bold mb-6"
+            className="font-display text-4xl md:text-6xl leading-[1.05] tracking-tight mb-6"
           >
-            Building the Future of{" "}
-            <span className="bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text text-transparent">
-              Application Security
-            </span>
+            Building the Future of <span className="text-brass-300">Application Security</span>
           </motion.h1>
 
           <motion.p
@@ -149,11 +138,11 @@ const AboutPage = () => {
       </section>
 
       {/* Mission Section */}
-      <section className="py-20 border-t border-gray-800/50">
+      <section className="py-20 border-t border-gray-800/60">
         <div className="max-w-6xl mx-auto px-6">
           <div className="grid md:grid-cols-2 gap-12 items-center">
             <div>
-              <h2 className="text-3xl md:text-4xl font-bold mb-6">Our Mission</h2>
+              <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-6">Our Mission</h2>
               <p className="text-gray-400 text-lg leading-relaxed mb-6">
                 Security vulnerabilities cost businesses billions of dollars annually and erode user
                 trust. Yet, most security tools are either too complex, too expensive, or too slow
@@ -167,14 +156,14 @@ const AboutPage = () => {
               <div className="flex flex-wrap gap-4">
                 <Link
                   to="/register"
-                  className="px-6 py-3 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 text-white font-semibold hover:shadow-lg hover:shadow-cyan-500/25 transition-all flex items-center gap-2"
+                  className="px-6 py-3 rounded-onyx bg-brass-400 text-gray-950 font-semibold hover:bg-brass-300 transition-colors flex items-center gap-2"
                 >
                   Start Free Trial
                   <ArrowRightIcon className="w-4 h-4" />
                 </Link>
                 <Link
                   to="/"
-                  className="px-6 py-3 rounded-xl border border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 transition-all"
+                  className="px-6 py-3 rounded-onyx border border-gray-800 bg-[#0b0c0d] text-gray-300 hover:text-white hover:border-gray-700 transition-colors"
                 >
                   Learn More
                 </Link>
@@ -194,11 +183,15 @@ const AboutPage = () => {
                   initial={{ opacity: 0, y: 20 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.4, delay: 0.5 + i * 0.1, ease: "easeOut" }}
-                  className="p-6 rounded-2xl bg-gray-900/50 border border-gray-800/50 hover:border-cyan-500/30 transition-all group"
+                  className="p-6 rounded-panel bg-[#0e1011] border border-gray-800/80 hover:border-brass-500/30 transition-colors group"
                 >
-                  <stat.icon className="w-8 h-8 text-cyan-400 mb-4 group-hover:scale-110 transition-transform" />
-                  <div className="text-3xl font-bold text-white mb-1">{stat.value}</div>
-                  <div className="text-sm text-gray-400">{stat.label}</div>
+                  <stat.icon className="w-8 h-8 text-brass-300 mb-4 group-hover:scale-110 transition-transform" />
+                  <div className="font-display text-3xl leading-none text-white mb-1">
+                    {stat.value}
+                  </div>
+                  <div className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                    {stat.label}
+                  </div>
                 </motion.div>
               ))}
             </motion.div>
@@ -207,7 +200,7 @@ const AboutPage = () => {
       </section>
 
       {/* Values Section */}
-      <section className="py-20 bg-gray-900/30">
+      <section className="py-20 bg-[#0b0c0d]">
         <div className="max-w-6xl mx-auto px-6">
           <motion.div
             initial={{ opacity: 0, y: 20 }}
@@ -216,7 +209,7 @@ const AboutPage = () => {
             transition={{ duration: 0.5, ease: "easeOut" }}
             className="text-center mb-12"
           >
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Our Values</h2>
+            <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-4">Our Values</h2>
             <p className="text-gray-400 text-lg max-w-2xl mx-auto">
               The principles that guide everything we do
             </p>
@@ -236,14 +229,12 @@ const AboutPage = () => {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true }}
                 transition={{ duration: 0.4, delay: i * 0.1, ease: "easeOut" }}
-                className="p-6 rounded-2xl bg-gray-900/50 border border-gray-800/50 hover:border-gray-700/50 transition-all group"
+                className="p-6 rounded-panel bg-[#0e1011] border border-gray-800/80 hover:border-gray-700/70 transition-colors group"
               >
-                <div
-                  className={`inline-flex p-3 rounded-xl bg-gradient-to-br ${value.gradient} mb-4 group-hover:scale-110 transition-transform`}
-                >
-                  <value.icon className="w-6 h-6 text-white" />
+                <div className="inline-flex p-3 rounded-onyx border border-brass-500/20 bg-brass-500/[0.07] mb-4 group-hover:scale-110 transition-transform">
+                  <value.icon className="w-6 h-6 text-brass-300" />
                 </div>
-                <h3 className="text-xl font-semibold mb-2">{value.title}</h3>
+                <h3 className="font-display text-xl tracking-tight mb-2">{value.title}</h3>
                 <p className="text-gray-400 text-sm leading-relaxed">{value.description}</p>
               </motion.div>
             ))}
@@ -261,13 +252,13 @@ const AboutPage = () => {
             transition={{ duration: 0.5, ease: "easeOut" }}
             className="text-center mb-12"
           >
-            <h2 className="text-3xl md:text-4xl font-bold mb-4">Our Journey</h2>
+            <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-4">Our Journey</h2>
             <p className="text-gray-400 text-lg">Building security tools for the modern era</p>
           </motion.div>
 
           <div className="relative">
             {/* Timeline line */}
-            <div className="absolute left-8 top-0 bottom-0 w-0.5 bg-gradient-to-b from-cyan-500 via-violet-500 to-purple-500 hidden md:block" />
+            <div className="absolute left-8 top-0 bottom-0 w-px bg-gray-800 hidden md:block" />
 
             <div className="space-y-8">
               {timeline.map((item, i) => (
@@ -280,13 +271,13 @@ const AboutPage = () => {
                   className="flex gap-6 md:gap-8"
                 >
                   {/* Year bubble */}
-                  <div className="flex-shrink-0 w-16 h-16 rounded-full bg-gradient-to-br from-cyan-500 to-violet-500 flex items-center justify-center text-white font-bold text-sm">
+                  <div className="flex-shrink-0 w-16 h-16 rounded-onyx border border-brass-500/25 bg-brass-500/10 flex items-center justify-center text-brass-300 font-mono text-xs uppercase tracking-eyebrow">
                     {item.year}
                   </div>
 
                   {/* Content */}
                   <div className="flex-1 pt-2">
-                    <h3 className="text-xl font-semibold mb-2">{item.title}</h3>
+                    <h3 className="font-display text-xl tracking-tight mb-2">{item.title}</h3>
                     <p className="text-gray-400">{item.description}</p>
                   </div>
                 </motion.div>
@@ -302,13 +293,13 @@ const AboutPage = () => {
         whileInView={{ opacity: 1, y: 0 }}
         viewport={{ once: true, margin: "-80px" }}
         transition={{ duration: 0.6, ease: "easeOut" }}
-        className="py-20 relative overflow-hidden"
+        className="py-20"
       >
-        <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/10 via-violet-500/10 to-purple-500/10" />
-
         <div className="max-w-4xl mx-auto px-6 text-center relative">
           <OnyxLogo className="w-16 h-16 mx-auto mb-6" />
-          <h2 className="text-3xl md:text-4xl font-bold mb-4">Ready to Secure Your Code?</h2>
+          <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-4">
+            Ready to Secure Your Code?
+          </h2>
           <p className="text-xl text-gray-400 mb-8 max-w-2xl mx-auto">
             Join developers who trust ONYX to protect their applications. Start your free trial
             today — no credit card required.
@@ -316,14 +307,14 @@ const AboutPage = () => {
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               to="/register"
-              className="px-8 py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 text-white font-bold hover:shadow-lg hover:shadow-cyan-500/25 transition-all flex items-center gap-2"
+              className="px-8 py-4 rounded-onyx bg-brass-400 text-gray-950 font-bold hover:bg-brass-300 transition-colors flex items-center gap-2"
             >
               Get Started Free
               <ArrowRightIcon className="w-5 h-5" />
             </Link>
             <Link
               to="/login"
-              className="px-8 py-4 rounded-xl border border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 transition-all"
+              className="px-8 py-4 rounded-onyx border border-gray-800 bg-[#0b0c0d] text-gray-300 hover:text-white hover:border-gray-700 transition-colors"
             >
               Sign In
             </Link>
@@ -332,13 +323,13 @@ const AboutPage = () => {
       </motion.section>
 
       {/* Footer */}
-      <footer className="border-t border-gray-800/50 py-8">
+      <footer className="border-t border-gray-800/60 py-8">
         <div className="max-w-6xl mx-auto px-6 flex flex-col md:flex-row items-center justify-between gap-4">
           <p className="text-gray-500 text-sm">
             © {new Date().getFullYear()} ONYX Security Intelligence
           </p>
           <div className="flex items-center gap-6 text-sm">
-            <Link to="/about" className="text-cyan-400">
+            <Link to="/about" className="text-brass-300">
               About
             </Link>
             <Link to="/terms" className="text-gray-500 hover:text-gray-300 transition-colors">

@@ -1,0 +1,343 @@
+﻿1ecf3a0 feat: findings tab keyboard triage and focus cursor
+ .../ReportDetails.findings-keyboard.test.jsx       | 144 +++++++++++++++++++++
+ frontend/src/components/reports/ReportDetails.jsx  |  73 +++++++++--
+ 2 files changed, 203 insertions(+), 14 deletions(-)
+diff --git a/frontend/src/components/reports/ReportDetails.findings-keyboard.test.jsx b/frontend/src/components/reports/ReportDetails.findings-keyboard.test.jsx
+new file mode 100644
+index 0000000..adc7c16
+--- /dev/null
++++ b/frontend/src/components/reports/ReportDetails.findings-keyboard.test.jsx
+@@ -0,0 +1,144 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { render, screen, waitFor, fireEvent } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { MemoryRouter, Routes, Route } from "react-router-dom";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import toast from "react-hot-toast";
++import { reportsAPI, labelsAPI } from "../../services/api";
++import ReportDetails from "./ReportDetails";
++
++vi.mock("../../services/api", () => ({
++  reportsAPI: { getReport: vi.fn() },
++  labelsAPI: { setFindingLabel: vi.fn() },
++  triageAPI: { getTriage: vi.fn(), rescoreTriage: vi.fn() },
++  enterpriseAPI: {},
++  utils: { formatDate: (d) => String(d ?? ""), getStatusColor: () => "text-gray-400" },
++  API_BASE_URL: "",
++  websocketService: { connect: vi.fn(), disconnect: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), {
++    success: vi.fn(),
++    error: vi.fn(),
++    dismiss: vi.fn(),
++  });
++  return { default: toastMock };
++});
++
++vi.mock("../../layouts", () => ({
++  PageContainer: ({ children }) => <div>{children}</div>,
++  PageHeader: ({ children }) => <div>{children}</div>,
++  LoadingState: () => <div>loading</div>,
++  ErrorState: ({ message }) => <div>{message}</div>,
++}));
++
++vi.mock("../../components/projects/ParticleBackground", () => ({ default: () => null }));
++vi.mock("../../components/reports/ComplianceMapping", () => ({ ComplianceMapping: () => null }));
++vi.mock("../../components/reports/ReportCharts", () => ({ ReportCharts: () => null }));
++vi.mock("../../components/reports/ReportExport", () => ({ ExportDropdown: () => null }));
++vi.mock("../../components/reports/ReportBadges", () => ({
++  SeverityBadge: ({ severity }) => <span>{severity}</span>,
++  StatusBadge: ({ status }) => <span>{status}</span>,
++}));
++vi.mock("../../components/reports/SecretDetectionSummary", () => ({ default: () => null }));
++vi.mock("../../components/reports/ScannerResultCard", () => ({ default: () => null }));
++vi.mock("../../components/security/ScanComparison", () => ({ default: () => null }));
++vi.mock("../../components/reports/TriageDashboard", () => ({ default: () => null }));
++vi.mock("../../components/reports/AISection", () => ({ default: () => null }));
++vi.mock("../../components/reports/AIChatPanel", () => ({ default: () => null }));
++vi.mock("../../utils/pdfReportGenerator", () => ({
++  generateViewPDF: vi.fn(),
++  generatePdfReport: vi.fn(),
++}));
++
++const FINDING = (id, title) => ({
++  id,
++  severity: "high",
++  scanner: "semgrep",
++  title,
++  description: "desc",
++  file_path: `${title}.py`,
++  line_number: 1,
++  remediation: "fix it",
++  triage_label: null,
++});
++
++const REPORT = {
++  scan_id: "s1",
++  status: "completed",
++  project_name: "demo",
++  created_at: "2026-10-17T00:00:00Z",
++  scan_results: [
++    {
++      scanner: "semgrep",
++      status: "completed",
++      findings: [FINDING("f-1", "SQL Injection"), FINDING("f-2", "Weak hash")],
++    },
++  ],
++};
++
++function renderReport() {
++  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  return render(
++    <QueryClientProvider client={queryClient}>
++      <MemoryRouter initialEntries={["/report/r1"]}>
++        <Routes>
++          <Route path="/report/:reportId" element={<ReportDetails />} />
++        </Routes>
++      </MemoryRouter>
++    </QueryClientProvider>
++  );
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  reportsAPI.getReport.mockResolvedValue(REPORT);
++  labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
++});
++
++async function openFindingsTab(user) {
++  renderReport();
++  await waitFor(() => expect(reportsAPI.getReport).toHaveBeenCalled());
++  await user.click(screen.getByRole("button", { name: /findings/i }));
++  await waitFor(() => expect(screen.getByText("SQL Injection")).toBeInTheDocument());
++}
++
++describe("ReportDetails findings keyboard", () => {
++  it("deep-links titles and shows the hint strip", async () => {
++    const user = userEvent.setup();
++    await openFindingsTab(user);
++    expect(screen.getByRole("link", { name: "SQL Injection" })).toHaveAttribute(
++      "href",
++      "/report/r1/finding/f-1"
++    );
++    expect(
++      screen.getByText(
++        /J\/K move ┬╖ A accept ┬╖ F false positive ┬╖ D dismiss ┬╖ U untriage ┬╖ \? shortcuts/i
++      )
++    ).toBeInTheDocument();
++  });
++
++  it("refuses to label with no focus, then labels after J", async () => {
++    const user = userEvent.setup();
++    await openFindingsTab(user);
++
++    fireEvent.keyDown(document, { key: "a" });
++    expect(toast.error).toHaveBeenCalledWith("No finding focused ΓÇö press J first");
++    expect(labelsAPI.setFindingLabel).not.toHaveBeenCalled();
++
++    fireEvent.keyDown(document, { key: "j" });
++    fireEvent.keyDown(document, { key: "a" });
++    await waitFor(() =>
++      expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-1", "accepted")
++    );
++  });
++
++  it("opens the shortcut overlay on ?", async () => {
++    const user = userEvent.setup();
++    await openFindingsTab(user);
++    fireEvent.keyDown(document, { key: "?" });
++    expect(screen.getByRole("dialog")).toBeInTheDocument();
++    expect(screen.getByText("Triage shortcuts")).toBeInTheDocument();
++  });
++});
+diff --git a/frontend/src/components/reports/ReportDetails.jsx b/frontend/src/components/reports/ReportDetails.jsx
+index 9052571..b6bb2bc 100644
+--- a/frontend/src/components/reports/ReportDetails.jsx
++++ b/frontend/src/components/reports/ReportDetails.jsx
+@@ -1,11 +1,11 @@
+-import { useState, useRef } from "react";
++import { useState, useRef, useEffect } from "react";
+ import { useParams, Link } from "react-router-dom";
+ import { useQuery } from "@tanstack/react-query";
+ import { generateViewPDF } from "../../utils/pdfReportGenerator";
+ import { reportsAPI, utils } from "../../services/api";
+ import toast from "react-hot-toast";
+ import { motion } from "framer-motion";
+ import {
+   ArrowLeftIcon,
+   ExclamationTriangleIcon,
+   ShieldCheckIcon,
+@@ -27,20 +27,23 @@ import { ReportCharts } from "./ReportCharts";
+ import { ExportDropdown } from "./ReportExport";
+ import { AISection } from "./AISection";
+ import { AIChatPanel } from "./AIChatPanel";
+ import { StatusBadge } from "./ReportBadges";
+ import SecretDetectionSummary from "./SecretDetectionSummary";
+ import FindingCard from "./FindingCard";
+ import ScannerResultCard from "./ScannerResultCard";
+ import ScanComparison from "../security/ScanComparison";
+ import TriageDashboard from "./TriageDashboard";
+ import { COMPLIANCE_STANDARDS, mapFindingToCompliance } from "../../utils/complianceMapping";
++import { useLabelFinding } from "../../hooks/useLabelFinding";
++import { useTriageShortcuts } from "../../hooks/useTriageShortcuts";
++import { ShortcutOverlay, KeyboardHintStrip } from "../triage/ShortcutOverlay";
+ 
+ const TABS = [
+   { id: "overview", name: "Overview", icon: ChartBarIcon },
+   { id: "findings", name: "Findings", icon: ShieldCheckIcon },
+   { id: "ai-analysis", name: "AI Analysis", icon: SparklesIcon },
+   { id: "compliance", name: "Compliance", icon: DocumentTextIcon },
+   { id: "scanners", name: "Scanners", icon: CpuChipIcon },
+   { id: "ai-chat", name: "AI Chat", icon: ChatBubbleLeftRightIcon },
+   { id: "compare", name: "Compare", icon: ArrowsUpDownIcon },
+   { id: "triage", name: "Triage", icon: ChartBarIcon },
+@@ -73,20 +76,70 @@ const ReportDetails = () => {
+     retry: false,
+   });
+ 
+   const { data: aiAnalysis, isLoading: aiLoading, error: aiError } = useQuery({
+     queryKey: ["ai-analysis", reportId],
+     queryFn: () => reportsAPI.getAIAnalysis(reportId),
+     enabled: isValidReportId && !!report,
+     retry: false,
+   });
+ 
++  const [focusIndex, setFocusIndex] = useState(null);
++  const [helpOpen, setHelpOpen] = useState(false);
++  const { labelFinding } = useLabelFinding({
++    reportId,
++    scanId: report?.scan_id,
++  });
++
++  const getFilteredFindings = () => {
++    let allFindings = [];
++    if (report.findings) allFindings = allFindings.concat(report.findings);
++    else if (report.scan_results)
++      report.scan_results.forEach((sr) => {
++        if (sr.findings) allFindings = allFindings.concat(sr.findings);
++      });
++    return severityFilter === "all"
++      ? allFindings
++      : allFindings.filter((f) => f.severity === severityFilter);
++  };
++
++  const filteredFindings = report ? getFilteredFindings() : [];
++
++  const moveFocus = (delta) => {
++    setFocusIndex((prev) => {
++      const last = filteredFindings.length - 1;
++      if (last < 0) return null;
++      if (prev === null || prev === undefined) return delta > 0 ? 0 : last;
++      return Math.min(Math.max(prev + delta, 0), last);
++    });
++  };
++
++  useTriageShortcuts({
++    enabled: activeTab === "findings" && !!report,
++    onLabel: (label) => {
++      if (focusIndex === null || !filteredFindings[focusIndex]) {
++        toast.error("No finding focused ΓÇö press J first");
++        return;
++      }
++      const target = filteredFindings[focusIndex];
++      labelFinding({ findingId: target.id, label });
++    },
++    onMove: moveFocus,
++    onToggleHelp: () => setHelpOpen((open) => !open),
++  });
++
++  useEffect(() => {
++    if (focusIndex === null || activeTab !== "findings") return;
++    const card = document.querySelectorAll("[data-finding-card]")[focusIndex];
++    card?.scrollIntoView?.({ block: "nearest" });
++  }, [focusIndex, activeTab]);
++
+   const handleGenerateViewPDF = async () => {
+     await generateViewPDF({ report, aiAnalysis, reportId, setIsGenerating, toast });
+   };
+ 
+   if (!isValidReportId) {
+     return (
+       <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black p-4 sm:p-6 lg:p-8">
+         <div className="max-w-7xl mx-auto">
+           <div className="glass-container rounded-2xl p-8 text-center">
+             <ExclamationTriangleIcon className="h-16 w-16 text-amber-500 mx-auto mb-4" />
+@@ -111,33 +164,20 @@ const ReportDetails = () => {
+   if (isError || !report) {
+     return (
+       <ErrorState
+         title="Report Not Found"
+         message={error?.message || "The requested report could not be found."}
+         onRetry={refetch}
+       />
+     );
+   }
+ 
+-  const getFilteredFindings = () => {
+-    let allFindings = [];
+-    if (report.findings) allFindings = allFindings.concat(report.findings);
+-    else if (report.scan_results)
+-      report.scan_results.forEach((sr) => {
+-        if (sr.findings) allFindings = allFindings.concat(sr.findings);
+-      });
+-    return severityFilter === "all"
+-      ? allFindings
+-      : allFindings.filter((f) => f.severity === severityFilter);
+-  };
+-
+-  const filteredFindings = getFilteredFindings();
+   const totalFindings =
+     report.findings?.length ||
+     report.scan_results?.reduce((a, sr) => a + (sr.findings?.length || 0), 0) ||
+     0;
+   const hasAiAnalysis = !!aiAnalysis;
+ 
+   return (
+     <div className="relative min-h-screen">
+       <ParticleBackground />
+       <PageContainer>
+@@ -378,37 +418,42 @@ const ReportDetails = () => {
+                           variants={{
+                             hidden: { opacity: 0, x: -10 },
+                             show: { opacity: 1, x: 0 },
+                           }}
+                         >
+                           <FindingCard
+                             finding={finding}
+                             index={i}
+                             reportId={reportId}
+                             scanId={report.scan_id}
++                            focused={focusIndex === i}
++                            onSelect={() => setFocusIndex(i)}
+                           />
+                         </motion.div>
+                       ))
+                     ) : (
+                       <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-8 text-center">
+                         <CheckCircleIcon className="h-12 w-12 text-green-400 mx-auto mb-4" />
+                         <h3 className="text-lg font-semibold text-white mb-2">
+                           No Findings
+                         </h3>
+                         <p className="text-gray-400">
+                           {severityFilter === "all"
+                             ? "No security findings were detected in this scan."
+                             : `No ${severityFilter} severity findings found.`}
+                         </p>
+                       </div>
+                     )}
+                   </motion.div>
++
++                  <KeyboardHintStrip />
++                  <ShortcutOverlay isOpen={helpOpen} onClose={() => setHelpOpen(false)} />
+                 </motion.div>
+               )}
+ 
+               {activeTab === "ai-analysis" && (
+                 <AISection aiAnalysis={aiAnalysis} aiLoading={aiLoading} aiError={aiError} />
+               )}
+ 
+               {activeTab === "ai-chat" && (
+                 <AIChatPanel scanId={report.scan_id} />
+               )}

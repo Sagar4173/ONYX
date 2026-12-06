@@ -12,12 +12,12 @@ Configuration:
 import logging
 from typing import Any, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, HTTPException, Request, status
 from pydantic import BaseModel
 
 from config import settings
-from utils.rate_limit import limiter
 from services.auth.auth_service import auth_service
+from utils.rate_limit import limiter
 
 logger = logging.getLogger(__name__)
 

@@ -7,19 +7,19 @@ const periods = [
 ];
 
 const TimePeriodSelector = ({ value, onChange }) => (
-  <div className="flex items-center gap-1 bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-lg p-1">
+  <div className="flex items-center gap-1 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-1">
     {periods.map((period) => (
       <button
         key={period.value}
         onClick={() => onChange(period.value)}
-        className={`relative px-3 py-1.5 rounded-md text-sm font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
-          value === period.value ? "text-white" : "text-gray-400 hover:text-white"
+        className={`relative rounded-onyx px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
+          value === period.value ? "text-brass-200" : "text-gray-500 hover:text-gray-200"
         }`}
       >
         {value === period.value && (
-          <motion.div
+          <motion.span
             layoutId="period-indicator"
-            className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-500 rounded-md"
+            className="absolute inset-0 rounded-onyx border border-brass-500/25 bg-brass-500/[0.07]"
             initial={false}
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
           />

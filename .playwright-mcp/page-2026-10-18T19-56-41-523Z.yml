@@ -1,0 +1,155 @@
+- generic [active] [ref=e1]:
+  - link "Skip to main content" [ref=e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=e3]:
+    - generic [ref=e125]:
+      - link "Skip to content" [ref=e126] [cursor=pointer]:
+        - /url: "#main-content"
+      - complementary [ref=e127]:
+        - generic [ref=e129]:
+          - generic [ref=e142]:
+            - heading "ONYX" [level=1] [ref=e143]
+            - paragraph [ref=e144]: Security Intelligence
+          - navigation [ref=e145]:
+            - link "Dashboard" [ref=e147] [cursor=pointer]:
+              - /url: /dashboard
+            - link "Projects" [ref=e156] [cursor=pointer]:
+              - /url: /projects
+            - link "Reports" [ref=e163] [cursor=pointer]:
+              - /url: /reports
+            - link "Analytics" [ref=e170] [cursor=pointer]:
+              - /url: /analytics
+            - link "Compliance" [ref=e177] [cursor=pointer]:
+              - /url: /compliance
+            - link "Scheduled Scans" [ref=e184] [cursor=pointer]:
+              - /url: /scheduled-scans
+            - link "Secret History" [ref=e191] [cursor=pointer]:
+              - /url: /secret-history
+            - link "Settings" [ref=e198] [cursor=pointer]:
+              - /url: /settings
+          - button "Collapse sidebar" [expanded] [ref=e206] [cursor=pointer]:
+            - generic [ref=e209]: Collapse
+      - generic [ref=e210]:
+        - banner [ref=e211]:
+          - generic [ref=e214]:
+            - button "Open search" [ref=e216] [cursor=pointer]:
+              - generic [ref=e219]: Search anything...
+              - generic [ref=e220]: K
+            - button "Notifications" [ref=e225] [cursor=pointer]
+            - button "Open user menu" [ref=e229] [cursor=pointer]:
+              - generic [ref=e230]: QL
+              - generic [ref=e231]:
+                - paragraph [ref=e232]: QA Live
+                - paragraph [ref=e233]: viewer
+        - main [ref=e236]:
+          - generic [ref=e239]:
+            - generic [ref=e240]:
+              - navigation "Breadcrumb" [ref=e241]:
+                - link "Home" [ref=e242] [cursor=pointer]:
+                  - /url: /
+                - generic [ref=e247]: Dashboard
+              - generic [ref=e248]:
+                - generic [ref=e253]:
+                  - heading "Security Dashboard" [level=1] [ref=e254]
+                  - paragraph [ref=e255]: Real-time overview of your security posture
+                - generic [ref=e257]:
+                  - button "Refresh" [ref=e258] [cursor=pointer]
+                  - link "New Project" [ref=e262] [cursor=pointer]:
+                    - /url: /projects?action=new
+            - generic [ref=e267]:
+              - generic [ref=e268]: "0"
+              - generic [ref=e295]:
+                - paragraph [ref=e296]: Organization Security Posture
+                - generic [ref=e297]: —
+                - paragraph [ref=e299]: "Last updated: 1:26:41 AM"
+            - generic [ref=e300]:
+              - generic [ref=e301]:
+                - paragraph [ref=e306]: "0"
+                - paragraph
+              - generic [ref=e307]:
+                - paragraph [ref=e312]: "0"
+                - paragraph
+              - generic [ref=e313]:
+                - paragraph [ref=e318]: "0"
+                - paragraph
+              - generic [ref=e319]:
+                - paragraph [ref=e324]: "0"
+                - paragraph
+            - generic [ref=e325]:
+              - generic [ref=e328]:
+                - generic [ref=e330]:
+                  - heading "Security Overview" [level=2] [ref=e331]
+                  - paragraph [ref=e332]: Score trend over time
+                - generic [ref=e334]:
+                  - heading "No trend data" [level=3] [ref=e338]
+                  - paragraph [ref=e339]: Run scans to see your security score trend over time
+                - generic [ref=e340]:
+                  - heading "Vulnerability Distribution" [level=4] [ref=e341]
+                  - generic [ref=e342]:
+                    - generic [ref=e343]: Critical
+                    - generic [ref=e346]: "0"
+                  - generic [ref=e347]:
+                    - generic [ref=e348]: High
+                    - generic [ref=e351]: "0"
+                  - generic [ref=e352]:
+                    - generic [ref=e353]: Medium
+                    - generic [ref=e356]: "0"
+                  - generic [ref=e357]:
+                    - generic [ref=e358]: Low
+                    - generic [ref=e361]: "0"
+              - generic [ref=e364]:
+                - generic [ref=e366]:
+                  - heading "Quick Actions" [level=2] [ref=e367]
+                  - paragraph [ref=e368]: Common security operations
+                - generic [ref=e369]:
+                  - link "New Project Add repository N" [ref=e371] [cursor=pointer]:
+                    - /url: /projects?action=new
+                    - generic [ref=e376]: New Project
+                    - generic [ref=e377]: Add repository
+                    - generic [ref=e378]: "N"
+                  - link "Run Scan Start security scan S" [ref=e380] [cursor=pointer]:
+                    - /url: /projects
+                    - generic [ref=e385]: Run Scan
+                    - generic [ref=e386]: Start security scan
+                    - generic [ref=e387]: S
+                  - link "View Reports See all findings R" [ref=e389] [cursor=pointer]:
+                    - /url: /reports
+                    - generic [ref=e394]: View Reports
+                    - generic [ref=e395]: See all findings
+                    - generic [ref=e396]: R
+                  - link "Analytics Explore trends A" [ref=e398] [cursor=pointer]:
+                    - /url: /analytics
+                    - generic [ref=e403]: Analytics
+                    - generic [ref=e404]: Explore trends
+                    - generic [ref=e405]: A
+              - generic [ref=e409]:
+                - generic [ref=e411]:
+                  - heading "Recent Scans" [level=2] [ref=e412]
+                  - paragraph [ref=e413]: Latest security scans
+                - link "View all →" [ref=e414] [cursor=pointer]:
+                  - /url: /reports
+            - generic [ref=e423]:
+              - generic [ref=e425]:
+                - heading "Live Activity" [level=2] [ref=e426]
+                - paragraph [ref=e427]: Real-time notifications and updates
+              - generic [ref=e429]:
+                - heading "No recent activity" [level=3] [ref=e433]
+                - paragraph [ref=e434]: Updates will appear here in real-time
+        - contentinfo [ref=e435]:
+          - generic [ref=e438]:
+            - generic [ref=e439]:
+              - generic [ref=e440]: ONYX
+              - generic [ref=e448]: © 2026 All rights reserved
+            - generic [ref=e449]:
+              - link "Documentation" [ref=e450] [cursor=pointer]:
+                - /url: /docs
+              - link "API Reference" [ref=e454] [cursor=pointer]:
+                - /url: /api-docs
+              - link "Security" [ref=e458] [cursor=pointer]:
+                - /url: /security
+              - link "Support" [ref=e462] [cursor=pointer]:
+                - /url: /support
+            - generic [ref=e467]:
+              - generic [ref=e468]: Version
+              - generic [ref=e469]: 1.0.0
+    - status [ref=e475]: Welcome back, QA Live!

@@ -50,24 +50,27 @@ export const VerificationBanner = () => {
           transition={{ duration: 0.3 }}
           className="overflow-hidden"
         >
-          <div className="bg-gradient-to-r from-amber-500/10 via-orange-500/10 to-amber-500/10 border-b border-amber-500/20">
-            <div className="max-w-7xl mx-auto px-4 py-3">
+          <div className="border-b border-brass-500/25 bg-brass-500/[0.06]">
+            <div className="mx-auto max-w-7xl px-4 py-3">
               <div className="flex items-center justify-between gap-4">
-                <div className="flex items-center gap-3 flex-1 min-w-0">
-                  <div className="flex-shrink-0 p-2 bg-amber-500/20 rounded-lg">
-                    <ExclamationTriangleIcon className="h-5 w-5 text-amber-400" />
+                <div className="flex min-w-0 flex-1 items-center gap-3">
+                  <div className="flex-shrink-0 rounded-onyx border border-brass-500/25 bg-brass-500/10 p-2">
+                    <ExclamationTriangleIcon className="h-5 w-5 text-brass-300" />
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-amber-200">Email not verified</p>
-                    <p className="text-xs text-amber-300/70 truncate">
-                      Verify your email ({user.email}) to access all features
+                  <div className="min-w-0 flex-1">
+                    <p className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
+                      Email not verified
+                    </p>
+                    <p className="truncate text-xs text-gray-400">
+                      Verify your email (<span className="text-gray-300">{user.email}</span>) to
+                      access all features
                     </p>
                   </div>
                 </div>
 
-                <div className="flex items-center gap-2 flex-shrink-0">
+                <div className="flex flex-shrink-0 items-center gap-2">
                   {emailSent ? (
-                    <div className="flex items-center gap-2 text-emerald-400 text-sm">
+                    <div className="flex items-center gap-2 text-sm text-green-300">
                       <CheckCircleIcon className="h-4 w-4" />
                       <span>Email sent!</span>
                     </div>
@@ -75,7 +78,7 @@ export const VerificationBanner = () => {
                     <button
                       onClick={handleResendEmail}
                       disabled={isResending}
-                      className="inline-flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-amber-900 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                      className="inline-flex items-center gap-2 rounded-onyx bg-brass-400 px-3 py-1.5 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isResending ? (
                         <ArrowPathIcon className="h-4 w-4 animate-spin" />
@@ -88,7 +91,7 @@ export const VerificationBanner = () => {
 
                   <button
                     onClick={() => setDismissed(true)}
-                    className="p-1.5 text-amber-400/60 hover:text-amber-400 hover:bg-amber-500/20 rounded-lg transition-colors"
+                    className="rounded-onyx p-1.5 text-gray-500 transition-colors hover:bg-white/[0.03] hover:text-white"
                     title="Dismiss for now"
                   >
                     <XMarkIcon className="h-4 w-4" />

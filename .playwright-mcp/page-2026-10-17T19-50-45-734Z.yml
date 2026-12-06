@@ -1,0 +1,66 @@
+- generic [active] [ref=f3e1]:
+  - link "Skip to main content" [ref=f3e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f3e4]:
+    - link "Skip to content" [ref=f3e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f3e6]:
+      - banner [ref=f3e7]:
+        - generic [ref=f3e9]:
+          - button "Open navigation menu" [ref=f3e11] [cursor=pointer]
+          - generic [ref=f3e14]:
+            - button "Open search" [ref=f3e16] [cursor=pointer]:
+              - generic [ref=f3e19]: Search anything...
+              - generic [ref=f3e20]: K
+            - button "Notifications" [ref=f3e25] [cursor=pointer]
+            - button "Open user menu" [ref=f3e29] [cursor=pointer]:
+              - generic [ref=f3e30]: QL
+      - main [ref=f3e33]:
+        - generic [ref=f3e302]:
+          - link "Back to report" [ref=f3e303] [cursor=pointer]:
+            - /url: /report/qa-live-check-001
+          - generic [ref=f3e306]:
+            - generic [ref=f3e307]:
+              - generic [ref=f3e308]:
+                - generic [ref=f3e309]:
+                  - generic [ref=f3e310]:
+                    - generic [ref=f3e311]: 🔴
+                    - text: Critical
+                  - generic [ref=f3e312]: "Your label: Accepted"
+                - heading "SQL injection via string-built query" [level=1] [ref=f3e313]
+                - generic [ref=f3e314]:
+                  - generic [ref=f3e315]: CWE-89
+                  - generic [ref=f3e316]: app/repository.py:42
+              - generic [ref=f3e317]:
+                - heading "Description" [level=2] [ref=f3e318]
+                - paragraph [ref=f3e319]: User-controlled input is interpolated directly into a SQLAlchemy text() query, allowing arbitrary SQL execution.
+              - generic [ref=f3e320]:
+                - heading "Remediation" [level=2] [ref=f3e321]
+                - paragraph [ref=f3e322]: "Use parameterized queries: session.execute(text('SELECT * FROM users WHERE id = :id'), {'id': user_id})."
+            - complementary [ref=f3e323]:
+              - generic [ref=f3e324]:
+                - heading "Triage" [level=2] [ref=f3e325]
+                - paragraph [ref=f3e326]: Your label is human truth for ML — AI rank stays separate.
+                - group "Triage label" [ref=f3e327]:
+                  - 'button "Your label: Accepted" [pressed] [ref=f3e328] [cursor=pointer]': Accept
+                  - button "Label as False positive" [ref=f3e331] [cursor=pointer]: False positive
+                  - button "Label as Dismissed" [ref=f3e334] [cursor=pointer]: Dismissed
+                  - button "Untriage" [ref=f3e337] [cursor=pointer]
+                  - generic [ref=f3e340]: "Your label: Accepted"
+      - contentinfo [ref=f3e45]:
+        - generic [ref=f3e48]:
+          - generic [ref=f3e49]:
+            - generic [ref=f3e50]: ONYX
+            - generic [ref=f3e58]: © 2026 All rights reserved
+          - generic [ref=f3e59]:
+            - link "Documentation" [ref=f3e60] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f3e64] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f3e68] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f3e72] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f3e77]:
+            - generic [ref=f3e78]: Version
+            - generic [ref=f3e79]: 1.0.0

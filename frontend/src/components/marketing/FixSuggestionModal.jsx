@@ -15,32 +15,48 @@ const FixSuggestionModal = ({ type, onClose }) => {
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.2 }}
-          className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm"
+          transition={{ duration: 0.15 }}
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 p-4 backdrop-blur-none"
           onClick={onClose}
         >
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: 10 }}
+            initial={{ opacity: 0, scale: 0.99, y: 6 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 10 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-            className="bg-gray-900 border border-gray-700 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-2xl"
+            exit={{ opacity: 0, scale: 0.99, y: 4 }}
+            transition={{ duration: 0.15, ease: "easeOut" }}
+            role="dialog"
+            aria-modal="true"
+            aria-label={suggestion.title}
+            className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-panel border border-gray-800 bg-[#0e1011] shadow-raised"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-6 border-b border-gray-800">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className={`p-2 rounded-xl ${isSql ? "bg-red-500/20" : "bg-amber-500/20"}`}>
+            <div className="border-b border-gray-800/80 p-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex items-start gap-3">
+                  <div
+                    className={`flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-onyx border ${
+                      isSql
+                        ? "border-red-900/60 bg-red-950/30"
+                        : "border-amber-900/60 bg-amber-950/30"
+                    }`}
+                  >
                     {isSql ? (
-                      <ExclamationTriangleIcon className="w-6 h-6 text-red-400" />
+                      <ExclamationTriangleIcon className="h-4 w-4 text-red-400" />
                     ) : (
-                      <LockClosedIcon className="w-6 h-6 text-amber-400" />
+                      <LockClosedIcon className="h-4 w-4 text-amber-400" />
                     )}
                   </div>
                   <div>
-                    <h3 className="text-xl font-bold text-white">{suggestion.title}</h3>
+                    <p className="eyebrow mb-2 text-gray-500">Finding detail</p>
+                    <h3 className="font-display text-2xl leading-tight tracking-tight text-white">
+                      {suggestion.title}
+                    </h3>
                     <span
-                      className={`text-xs px-2 py-0.5 rounded-full ${isSql ? "bg-red-500/20 text-red-400" : "bg-amber-500/20 text-amber-400"}`}
+                      className={`mt-2 inline-block rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] ${
+                        isSql
+                          ? "border-red-900/60 text-red-300"
+                          : "border-amber-900/60 text-amber-300"
+                      }`}
                     >
                       {suggestion.severity}
                     </span>
@@ -49,40 +65,42 @@ const FixSuggestionModal = ({ type, onClose }) => {
                 <button
                   onClick={onClose}
                   aria-label="Close dialog"
-                  className="p-2 hover:bg-gray-800 rounded-lg transition-colors"
+                  className="rounded-sm p-1.5 text-gray-500 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
                 >
-                  <XMarkIcon className="w-5 h-5 text-gray-400" />
+                  <XMarkIcon className="h-4 w-4" />
                 </button>
               </div>
             </div>
-            <div className="p-6 space-y-6">
+
+            <div className="space-y-6 p-6">
               <div>
-                <h4 className="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-2">
+                <h4 className="mb-2 font-mono text-[9px] uppercase tracking-[0.14em] text-gray-500">
                   Problem
                 </h4>
-                <p className="text-gray-300">{suggestion.problem}</p>
+                <p className="text-sm leading-relaxed text-gray-300">{suggestion.problem}</p>
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-2">
-                  Fix
+                <h4 className="mb-2 font-mono text-[9px] uppercase tracking-[0.14em] text-gray-500">
+                  Remediation
                 </h4>
-                <pre className="bg-gray-950 border border-gray-800 rounded-xl p-4 overflow-x-auto">
-                  <code className="text-sm text-gray-300 font-mono whitespace-pre-wrap">
+                <pre className="overflow-x-auto rounded-onyx border border-gray-800 bg-[#0b0c0d] p-4">
+                  <code className="whitespace-pre-wrap font-mono text-xs leading-relaxed text-gray-300">
                     {suggestion.fix}
                   </code>
                 </pre>
               </div>
               <div>
-                <h4 className="text-sm font-semibold text-gray-400 uppercase tracking-wide mb-2">
-                  Explanation
+                <h4 className="mb-2 font-mono text-[9px] uppercase tracking-[0.14em] text-gray-500">
+                  Why it matters
                 </h4>
-                <p className="text-gray-300">{suggestion.explanation}</p>
+                <p className="text-sm leading-relaxed text-gray-400">{suggestion.explanation}</p>
               </div>
             </div>
-            <div className="p-6 border-t border-gray-800 flex justify-end gap-3">
+
+            <div className="flex justify-end gap-3 border-t border-gray-800/80 p-6">
               <button
                 onClick={onClose}
-                className="px-4 py-2 rounded-xl border border-gray-700 text-gray-300 hover:text-white hover:border-gray-600 transition-all"
+                className="rounded-onyx border border-gray-700 px-4 py-2 text-[13px] font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white"
               >
                 Close
               </button>
@@ -91,9 +109,9 @@ const FixSuggestionModal = ({ type, onClose }) => {
                   navigate("/register");
                   onClose();
                 }}
-                className="px-4 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-violet-600 text-white font-medium hover:shadow-lg hover:shadow-cyan-500/25 transition-all"
+                className="rounded-onyx bg-brass-500 px-4 py-2 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400"
               >
-                Start Free Trial
+                Start free
               </button>
             </div>
           </motion.div>

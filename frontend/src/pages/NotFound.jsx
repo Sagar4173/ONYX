@@ -9,13 +9,20 @@ import { HomeIcon, ExclamationTriangleIcon, ArrowLeftIcon } from "@heroicons/rea
 import { PageContainer } from "../layouts";
 
 const NotFound = () => {
+  const quickLinks = [
+    { to: "/projects", label: "Projects" },
+    { to: "/reports", label: "Reports" },
+    { to: "/analytics", label: "Analytics" },
+    { to: "/settings", label: "Settings" },
+  ];
+
   return (
     <PageContainer>
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4, ease: "easeOut" }}
-        className="min-h-[70vh] flex items-center justify-center"
+        className="flex min-h-[70vh] items-center justify-center"
       >
         <motion.div
           initial="hidden"
@@ -23,7 +30,7 @@ const NotFound = () => {
           variants={{
             visible: { transition: { staggerChildren: 0.08 } },
           }}
-          className="text-center max-w-md mx-auto"
+          className="mx-auto max-w-md text-center"
         >
           <motion.div
             variants={{
@@ -32,9 +39,8 @@ const NotFound = () => {
             }}
             className="relative mb-8"
           >
-            <div className="absolute inset-0 bg-gradient-to-r from-red-500/20 to-orange-500/20 rounded-full blur-3xl" />
-            <div className="relative inline-flex p-6 rounded-3xl bg-gradient-to-r from-red-500/10 to-orange-500/10 border border-red-500/20">
-              <ExclamationTriangleIcon className="h-16 w-16 text-red-400" />
+            <div className="relative inline-flex rounded-onyx border border-red-500/20 bg-red-500/5 p-6">
+              <ExclamationTriangleIcon className="h-16 w-16 text-red-300" />
             </div>
           </motion.div>
 
@@ -43,7 +49,7 @@ const NotFound = () => {
               hidden: { opacity: 0, y: 10 },
               visible: { opacity: 1, y: 0 },
             }}
-            className="text-6xl sm:text-7xl font-bold text-white mb-4"
+            className="mb-4 font-display text-7xl leading-none text-white sm:text-8xl"
           >
             404
           </motion.h1>
@@ -53,7 +59,7 @@ const NotFound = () => {
               hidden: { opacity: 0, y: 10 },
               visible: { opacity: 1, y: 0 },
             }}
-            className="text-xl sm:text-2xl font-semibold text-white mb-3"
+            className="mb-3 font-display text-2xl tracking-tight text-white sm:text-3xl"
           >
             Page Not Found
           </motion.h2>
@@ -63,7 +69,7 @@ const NotFound = () => {
               hidden: { opacity: 0, y: 10 },
               visible: { opacity: 1, y: 0 },
             }}
-            className="text-gray-400 mb-8 leading-relaxed"
+            className="mb-8 leading-relaxed text-gray-400"
           >
             The page you're looking for doesn't exist or has been moved. Let's get you back on
             track.
@@ -74,18 +80,18 @@ const NotFound = () => {
               hidden: { opacity: 0, y: 10 },
               visible: { opacity: 1, y: 0 },
             }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4"
+            className="flex flex-col items-center justify-center gap-4 sm:flex-row"
           >
             <Link
               to="/"
-              className="inline-flex items-center gap-2 px-6 py-3 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200"
+              className="inline-flex items-center gap-2 rounded-onyx bg-brass-400 px-6 py-3 font-semibold text-gray-950 transition-colors hover:bg-brass-300"
             >
               <HomeIcon className="h-5 w-5" />
               Go to Dashboard
             </Link>
             <button
               onClick={() => window.history.back()}
-              className="inline-flex items-center gap-2 px-6 py-3 bg-gray-800/50 border border-gray-700/50 text-gray-300 hover:text-white font-medium rounded-xl hover:bg-gray-800 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all"
+              className="inline-flex items-center gap-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-6 py-3 font-medium text-gray-300 transition-colors hover:border-gray-700 hover:text-white"
             >
               <ArrowLeftIcon className="h-5 w-5" />
               Go Back
@@ -97,34 +103,21 @@ const NotFound = () => {
               hidden: { opacity: 0 },
               visible: { opacity: 1 },
             }}
-            className="mt-12 pt-8 border-t border-gray-800/50"
+            className="mt-12 border-t border-gray-800/70 pt-8"
           >
-            <p className="text-sm text-gray-500 mb-4">Quick Links</p>
+            <p className="mb-4 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+              Quick Links
+            </p>
             <div className="flex flex-wrap justify-center gap-4">
-              <Link
-                to="/projects"
-                className="text-sm text-gray-400 hover:text-cyan-400 transition-colors"
-              >
-                Projects
-              </Link>
-              <Link
-                to="/reports"
-                className="text-sm text-gray-400 hover:text-cyan-400 transition-colors"
-              >
-                Reports
-              </Link>
-              <Link
-                to="/analytics"
-                className="text-sm text-gray-400 hover:text-cyan-400 transition-colors"
-              >
-                Analytics
-              </Link>
-              <Link
-                to="/settings"
-                className="text-sm text-gray-400 hover:text-cyan-400 transition-colors"
-              >
-                Settings
-              </Link>
+              {quickLinks.map((link) => (
+                <Link
+                  key={link.to}
+                  to={link.to}
+                  className="text-sm text-gray-400 transition-colors hover:text-brass-300"
+                >
+                  {link.label}
+                </Link>
+              ))}
             </div>
           </motion.div>
         </motion.div>

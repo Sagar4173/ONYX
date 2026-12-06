@@ -7,9 +7,9 @@ const UserSettingsTab = () => (
   <motion.div className="space-y-6" variants={stagger} initial="hidden" animate="show">
     <motion.div
       variants={item}
-      className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6"
+      className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6"
     >
-      <h3 className="text-xl font-bold text-white mb-4">User Management Settings</h3>
+      <h3 className="mb-4 text-lg font-semibold text-white">User Management Settings</h3>
       <div className="space-y-4">
         {[
           { title: "Allow User Registration", desc: "Allow users to register new accounts" },
@@ -18,13 +18,13 @@ const UserSettingsTab = () => (
         ].map((setting) => (
           <div
             key={setting.title}
-            className="flex items-center justify-between p-4 bg-gray-800/30 rounded-xl border border-gray-700/30 border-l-4 border-l-cyan-500/50"
+            className="flex items-center justify-between rounded-onyx border border-gray-800/70 border-l-2 border-l-brass-500/40 bg-[#0b0c0d] p-4"
           >
             <div>
-              <h4 className="text-white font-medium">{setting.title}</h4>
-              <p className="text-gray-400 text-sm">{setting.desc}</p>
+              <h4 className="font-medium text-white">{setting.title}</h4>
+              <p className="text-sm text-gray-500">{setting.desc}</p>
             </div>
-            <button className="rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 text-sm px-4 py-2">
+            <button className="rounded-onyx bg-brass-400 px-4 py-2 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]">
               Configure
             </button>
           </div>

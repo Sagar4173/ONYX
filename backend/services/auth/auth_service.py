@@ -12,9 +12,9 @@ from typing import Any, Dict, Optional
 import bcrypt
 import jwt
 import pyotp
-from google.auth.transport.requests import Request as GoogleAuthRequest
 from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from google.auth.transport.requests import Request as GoogleAuthRequest
 from google.oauth2 import id_token as google_id_token
 from pymongo.errors import DuplicateKeyError
 
@@ -35,7 +35,7 @@ from models.user import (
 )
 
 # Import timezone-aware UTC datetime helper
-from utils.datetime_utils import utc_now, ensure_utc
+from utils.datetime_utils import ensure_utc, utc_now
 
 logger = logging.getLogger(__name__)
 

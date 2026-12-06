@@ -11,11 +11,11 @@ from models.report import ScanReport, ScanResult, ScanStatus
 from services.ai.ai_processor import get_ai_processor
 from services.notifications.notification_service import NotificationService
 from services.scanning.base import ScanConfig
-from utils.datetime_utils import elapsed_seconds
 
 # Use new scanner architecture instead of legacy
 from services.scanning.engine import ScanOrchestrator
 from services.scanning.vulnerability.manager import VulnerabilityManager
+from utils.datetime_utils import elapsed_seconds
 
 logger = logging.getLogger(__name__)
 

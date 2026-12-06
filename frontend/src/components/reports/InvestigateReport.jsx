@@ -26,7 +26,7 @@ function EvidenceItem({ text, reportId, findingIds }) {
             <Link
               key={index}
               to={`/report/${reportId}/finding/${segment.findingId}`}
-              className="text-cyan-400 underline underline-offset-2 rounded hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
+              className="rounded text-brass-300 underline underline-offset-2 transition-colors hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
             >
               {segment.value}
             </Link>
@@ -143,9 +143,9 @@ export function InvestigateReport({
         </CardContent>
       </Card>
 
-      <p className="text-xs text-gray-500 text-center">
-        🤖 Investigation by{" "}
-        <span className="text-cyan-400">
+      <p className="text-center font-mono text-[10px] uppercase tracking-wider text-gray-600">
+        Investigation by{" "}
+        <span className="text-brass-300">
           {provider}/{model}
         </span>
         {` · ${tokenTotal} tokens`}

@@ -1,38 +1,22 @@
-const AnimatedBackground = ({ scrollY = 0, mousePosition = { x: 0, y: 0 } }) => (
-  <div className="fixed inset-0 pointer-events-none overflow-hidden">
+/**
+ * AnimatedBackground — legacy name retained for compatibility.
+ * Static stone wash; the moving mesh and glow blobs are no longer part of ONYX.
+ */
+const AnimatedBackground = () => (
+  <div className="pointer-events-none fixed inset-0 overflow-hidden" aria-hidden="true">
     <div
-      className="absolute w-[800px] h-[800px] rounded-full opacity-20 blur-3xl"
+      className="absolute inset-x-0 top-0 h-[520px]"
       style={{
-        background: "radial-gradient(circle, rgba(34,211,238,0.4) 0%, transparent 70%)",
-        left: `${-200 + mousePosition.x * 0.02}px`,
-        top: `${-200 + mousePosition.y * 0.02}px`,
-        transform: `translateY(${scrollY * 0.2}px)`,
-      }}
-    />
-    <div
-      className="absolute w-[600px] h-[600px] rounded-full opacity-20 blur-3xl"
-      style={{
-        background: "radial-gradient(circle, rgba(139,92,246,0.4) 0%, transparent 70%)",
-        right: `${-100 - mousePosition.x * 0.01}px`,
-        top: `${200 + mousePosition.y * 0.01}px`,
-        transform: `translateY(${scrollY * -0.1}px)`,
-      }}
-    />
-    <div
-      className="absolute w-[500px] h-[500px] rounded-full opacity-15 blur-3xl"
-      style={{
-        background: "radial-gradient(circle, rgba(168,85,247,0.4) 0%, transparent 70%)",
-        left: "40%",
-        bottom: "-200px",
-        transform: `translateY(${scrollY * -0.15}px)`,
+        backgroundImage:
+          "radial-gradient(ellipse 70% 100% at 30% 0%, rgba(211,167,71,0.05), transparent 70%)",
       }}
     />
     <div
       className="absolute inset-0 opacity-[0.02]"
       style={{
-        backgroundImage: `linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)`,
-        backgroundSize: "100px 100px",
-        transform: `translateY(${scrollY * 0.1}px)`,
+        backgroundImage:
+          "linear-gradient(rgba(244,241,234,0.12) 1px, transparent 1px), linear-gradient(90deg, rgba(244,241,234,0.12) 1px, transparent 1px)",
+        backgroundSize: "120px 120px",
       }}
     />
   </div>

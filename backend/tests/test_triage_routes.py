@@ -37,7 +37,7 @@ def _clear_overrides():
 class TestGetTriage:
     def test_get_triage_success(self):
         client = _setup_client()
-        from models.triage import TriageResult, BusinessContext, ScoreBreakdown, RankedFinding
+        from models.triage import RankedFinding, ScoreBreakdown, TriageResult
 
         mock_result = TriageResult(
             scan_id="scan-001",
@@ -118,7 +118,7 @@ class TestGetTriage:
 class TestPostTriage:
     def test_post_triage_rescore(self):
         client = _setup_client()
-        from models.triage import TriageResult, BusinessContext, ScoreBreakdown, RankedFinding
+        from models.triage import TriageResult
 
         mock_result = TriageResult(
             scan_id="scan-001",

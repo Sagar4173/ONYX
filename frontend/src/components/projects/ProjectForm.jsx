@@ -81,6 +81,18 @@ const scanners = [
   { value: "iac", label: "IaC", description: "Infrastructure as Code" },
 ];
 
+const inputClasses =
+  "w-full rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30 transition-colors";
+
+const labelClasses = "mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500";
+
+const Section = ({ title, children }) => (
+  <div className="border-t border-gray-800/80 pt-5 first:border-t-0 first:pt-0">
+    <h3 className="mb-4 font-display text-lg text-white">{title}</h3>
+    {children}
+  </div>
+);
+
 const ProjectForm = ({ isOpen, onClose, project, onSuccess }) => {
   const [state, dispatch] = useReducer(formReducer, INITIAL_STATE);
   const queryClient = useQueryClient();
@@ -125,25 +137,26 @@ const ProjectForm = ({ isOpen, onClose, project, onSuccess }) => {
 
   return (
     <Modal size="xl" isOpen={isOpen} onClose={onClose} title="">
-      <div className="flex items-start justify-between mb-6">
+      <div className="mb-6 flex items-start justify-between">
         <div className="flex items-center gap-3">
-          <div className="p-3 rounded-2xl bg-gradient-to-r from-cyan-500 to-violet-600">
-            <PlusIcon className="w-6 h-6 text-white" />
+          <div className="flex h-10 w-10 items-center justify-center rounded-onyx border border-brass-500/25 bg-brass-500/[0.07]">
+            <PlusIcon className="h-5 w-5 text-brass-300" />
           </div>
           <div>
-            <h2 className="text-2xl font-bold text-white">
+            <h2 className="font-display text-2xl text-white">
               {project ? "Edit Project" : "Create New Project"}
             </h2>
-            <p className="text-gray-400 text-sm">
+            <p className="text-sm text-gray-500">
               {project ? "Update project configuration" : "Set up a new security scanning project"}
             </p>
           </div>
         </div>
         <button
           onClick={onClose}
-          className="p-2 rounded-xl text-gray-400 hover:text-white hover:bg-gray-800/50 transition-all"
+          aria-label="Close"
+          className="rounded-onyx p-2 text-gray-500 transition-colors hover:bg-white/[0.04] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
         >
-          <XMarkIcon className="w-6 h-6" />
+          <XMarkIcon className="h-5 w-5" />
         </button>
       </div>
 
@@ -151,225 +164,200 @@ const ProjectForm = ({ isOpen, onClose, project, onSuccess }) => {
         initial="hidden"
         animate="visible"
         variants={{
-          visible: { transition: { staggerChildren: 0.06 } },
+          visible: { transition: { staggerChildren: 0.05 } },
         }}
         onSubmit={handleSubmit}
         className="space-y-6"
       >
-        {/* Basic Information */}
-        <motion.fieldset
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-        >
-          <legend className="text-lg font-semibold text-white mb-4">Basic Information</legend>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-4">
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Project Name *</label>
-              <input
-                type="text"
-                value={state.name}
+        <motion.div variants={{ hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
+          <Section title="Basic Information">
+            <div className="mb-4 grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className={labelClasses}>
+                  Project name <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="text"
+                  value={state.name}
+                  onChange={(e) =>
+                    dispatch({ type: "SET_FIELD", field: "name", value: e.target.value })
+                  }
+                  placeholder="My Awesome Project"
+                  className={inputClasses}
+                  required
+                />
+              </div>
+              <div>
+                <label className={labelClasses}>Category</label>
+                <select
+                  value={state.category}
+                  onChange={(e) =>
+                    dispatch({ type: "SET_FIELD", field: "category", value: e.target.value })
+                  }
+                  className={`${inputClasses} cursor-pointer [&>option]:bg-[#0e1011]`}
+                >
+                  {templates?.categories?.map((c) => (
+                    <option key={c.value} value={c.value}>
+                      {c.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="mb-4">
+              <label className={labelClasses}>Description</label>
+              <textarea
+                value={state.description}
                 onChange={(e) =>
-                  dispatch({ type: "SET_FIELD", field: "name", value: e.target.value })
+                  dispatch({ type: "SET_FIELD", field: "description", value: e.target.value })
                 }
-                placeholder="My Awesome Project"
-                className="w-full px-4 py-2.5 bg-gray-800/50 border border-gray-700/50 rounded-xl text-white placeholder-gray-400
-                  focus:outline-none focus:ring-2 focus:ring-cyan-500/50 focus:border-cyan-500/50 transition-all"
-                required
+                placeholder="Describe your project..."
+                rows={3}
+                className={`${inputClasses} resize-none`}
               />
             </div>
             <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Category</label>
+              <label className={labelClasses}>Priority</label>
               <select
-                value={state.category}
+                value={state.priority}
                 onChange={(e) =>
-                  dispatch({ type: "SET_FIELD", field: "category", value: e.target.value })
+                  dispatch({ type: "SET_FIELD", field: "priority", value: e.target.value })
                 }
-                className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700/50 rounded-xl text-white
-                  focus:outline-none focus:ring-2 focus:ring-cyan-500/50 [&>option]:bg-gray-800 [&>option]:text-white"
+                className={`${inputClasses} cursor-pointer [&>option]:bg-[#0e1011]`}
               >
-                {templates?.categories?.map((c) => (
-                  <option key={c.value} value={c.value}>
-                    {c.label}
+                {templates?.priorities?.map((p) => (
+                  <option key={p.value} value={p.value}>
+                    {p.label}
                   </option>
                 ))}
               </select>
             </div>
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">Description</label>
-            <textarea
-              value={state.description}
-              onChange={(e) =>
-                dispatch({ type: "SET_FIELD", field: "description", value: e.target.value })
-              }
-              placeholder="Describe your project..."
-              rows={3}
-              className="w-full px-4 py-2.5 bg-gray-800/50 border border-gray-700/50 rounded-xl text-white placeholder-gray-400
-                focus:outline-none focus:ring-2 focus:ring-cyan-500/50 resize-none transition-all"
-            />
-          </div>
-          <div className="mt-4">
-            <label className="block text-sm font-medium text-gray-300 mb-2">Priority</label>
-            <select
-              value={state.priority}
-              onChange={(e) =>
-                dispatch({ type: "SET_FIELD", field: "priority", value: e.target.value })
-              }
-              className="w-full px-4 py-2.5 bg-gray-800 border border-gray-700/50 rounded-xl text-white
-                focus:outline-none focus:ring-2 focus:ring-cyan-500/50 [&>option]:bg-gray-800 [&>option]:text-white"
-            >
-              {templates?.priorities?.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </motion.fieldset>
+          </Section>
+        </motion.div>
 
-        {/* Repository Configuration */}
-        <motion.fieldset
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-        >
-          <legend className="text-lg font-semibold text-white mb-4">Repository</legend>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="md:col-span-2">
-              <label className="block text-sm font-medium text-gray-300 mb-2">
-                Repository URL *
+        <motion.div variants={{ hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
+          <Section title="Repository">
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <label className={labelClasses}>
+                  Repository URL <span className="text-red-400">*</span>
+                </label>
+                <input
+                  type="url"
+                  value={state.repository.url}
+                  onChange={(e) =>
+                    dispatch({ type: "SET_REPO_FIELD", field: "url", value: e.target.value })
+                  }
+                  placeholder="https://github.com/org/project"
+                  required
+                  className={inputClasses}
+                />
+              </div>
+              <div>
+                <label className={labelClasses}>Branch</label>
+                <input
+                  type="text"
+                  value={state.repository.branch}
+                  onChange={(e) =>
+                    dispatch({ type: "SET_REPO_FIELD", field: "branch", value: e.target.value })
+                  }
+                  className={inputClasses}
+                />
+              </div>
+              <div>
+                <label className={labelClasses}>Access token</label>
+                <input
+                  type="password"
+                  value={state.repository.access_token}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "SET_REPO_FIELD",
+                      field: "access_token",
+                      value: e.target.value,
+                    })
+                  }
+                  placeholder="Optional"
+                  autoComplete="off"
+                  className={inputClasses}
+                />
+              </div>
+            </div>
+          </Section>
+        </motion.div>
+
+        <motion.div variants={{ hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
+          <Section title="Security Scanners">
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-5">
+              {scanners.map((scanner) => {
+                const isEnabled = state.scan_config.enabled_scanners.includes(scanner.value);
+                return (
+                  <button
+                    key={scanner.value}
+                    type="button"
+                    onClick={() => dispatch({ type: "TOGGLE_SCANNER", scanner: scanner.value })}
+                    className={`rounded-onyx border p-3 text-left transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
+                      isEnabled
+                        ? "border-brass-500/40 bg-brass-500/[0.07] text-brass-200"
+                        : "border-gray-800 bg-[#0b0c0d] text-gray-400 hover:border-gray-700"
+                    }`}
+                  >
+                    <div className="font-mono text-[10px] uppercase tracking-wider">
+                      {scanner.label}
+                    </div>
+                    <div className="mt-1 text-[10px] leading-snug opacity-60">
+                      {scanner.description}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </Section>
+        </motion.div>
+
+        <motion.div variants={{ hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
+          <Section title="Scan Configuration">
+            <div className="space-y-3">
+              <label className="flex cursor-pointer items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={state.scan_config.auto_scan_on_push}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "SET_SCAN_FIELD",
+                      field: "auto_scan_on_push",
+                      value: e.target.checked,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] accent-brass-400 focus:ring-brass-400 focus:ring-offset-0"
+                />
+                <span className="text-sm text-gray-300">Auto-scan on push</span>
               </label>
-              <input
-                type="url"
-                value={state.repository.url}
-                onChange={(e) =>
-                  dispatch({ type: "SET_REPO_FIELD", field: "url", value: e.target.value })
-                }
-                placeholder="https://github.com/org/project"
-                required
-                className="w-full px-4 py-2.5 bg-gray-800/50 border border-gray-700/50 rounded-xl text-white placeholder-gray-400
-                  focus:outline-none focus:ring-2 focus:ring-cyan-500/50 transition-all"
-              />
+              <label className="flex cursor-pointer items-center gap-3">
+                <input
+                  type="checkbox"
+                  checked={state.scan_config.fail_on_critical}
+                  onChange={(e) =>
+                    dispatch({
+                      type: "SET_SCAN_FIELD",
+                      field: "fail_on_critical",
+                      value: e.target.checked,
+                    })
+                  }
+                  className="h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] accent-brass-400 focus:ring-brass-400 focus:ring-offset-0"
+                />
+                <span className="text-sm text-gray-300">Fail build on critical findings</span>
+              </label>
             </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Branch</label>
-              <input
-                type="text"
-                value={state.repository.branch}
-                onChange={(e) =>
-                  dispatch({ type: "SET_REPO_FIELD", field: "branch", value: e.target.value })
-                }
-                className="w-full px-4 py-2.5 bg-gray-800/50 border border-gray-700/50 rounded-xl text-white
-                  focus:outline-none focus:ring-2 focus:ring-cyan-500/50 transition-all"
-              />
-            </div>
-            <div>
-              <label className="block text-sm font-medium text-gray-300 mb-2">Access Token</label>
-              <input
-                type="password"
-                value={state.repository.access_token}
-                onChange={(e) =>
-                  dispatch({ type: "SET_REPO_FIELD", field: "access_token", value: e.target.value })
-                }
-                placeholder="Optional"
-                autoComplete="off"
-                className="w-full px-4 py-2.5 bg-gray-800/50 border border-gray-700/50 rounded-xl text-white placeholder-gray-400
-                  focus:outline-none focus:ring-2 focus:ring-cyan-500/50 transition-all"
-              />
-            </div>
-          </div>
-        </motion.fieldset>
+          </Section>
+        </motion.div>
 
-        {/* Security Scanners */}
-        <motion.fieldset
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-        >
-          <legend className="text-lg font-semibold text-white mb-4">Security Scanners</legend>
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
-            {scanners.map((scanner) => {
-              const isEnabled = state.scan_config.enabled_scanners.includes(scanner.value);
-              return (
-                <button
-                  key={scanner.value}
-                  type="button"
-                  onClick={() => dispatch({ type: "TOGGLE_SCANNER", scanner: scanner.value })}
-                  className={`p-3 rounded-xl border text-left transition-all ${
-                    isEnabled
-                      ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-400"
-                      : "bg-gray-800/50 border-gray-700/50 text-gray-400 hover:border-gray-600"
-                  }`}
-                >
-                  <div className="text-xs font-semibold">{scanner.label}</div>
-                  <div className="text-[10px] opacity-70">{scanner.description}</div>
-                </button>
-              );
-            })}
-          </div>
-        </motion.fieldset>
-
-        {/* Scan Config */}
-        <motion.fieldset
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-        >
-          <legend className="text-lg font-semibold text-white mb-4">Scan Configuration</legend>
-          <div className="space-y-4">
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={state.scan_config.auto_scan_on_push}
-                onChange={(e) =>
-                  dispatch({
-                    type: "SET_SCAN_FIELD",
-                    field: "auto_scan_on_push",
-                    value: e.target.checked,
-                  })
-                }
-                className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-cyan-500 focus:ring-cyan-500 focus:ring-offset-0"
-              />
-              <span className="text-sm text-gray-300">Auto-scan on push</span>
-            </label>
-            <label className="flex items-center gap-3 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={state.scan_config.fail_on_critical}
-                onChange={(e) =>
-                  dispatch({
-                    type: "SET_SCAN_FIELD",
-                    field: "fail_on_critical",
-                    value: e.target.checked,
-                  })
-                }
-                className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-cyan-500 focus:ring-cyan-500 focus:ring-offset-0"
-              />
-              <span className="text-sm text-gray-300">Fail build on critical findings</span>
-            </label>
-          </div>
-        </motion.fieldset>
-
-        {/* Tags */}
-        <motion.fieldset
-          variants={{
-            hidden: { opacity: 0, y: 10 },
-            visible: { opacity: 1, y: 0 },
-          }}
-        >
-          <legend className="text-lg font-semibold text-white mb-4">Tags</legend>
-          <div className="flex items-center gap-2 mb-3">
+        <motion.div variants={{ hidden: { opacity: 0, y: 8 }, visible: { opacity: 1, y: 0 } }}>
+          <Section title="Tags">
             <input
               type="text"
-              placeholder="Add a tag..."
+              placeholder="Add a tag and press Enter..."
               id="tag-input"
-              className="flex-1 px-4 py-2.5 bg-gray-800/50 border border-gray-700/50 rounded-xl text-white placeholder-gray-400 text-sm
-                focus:outline-none focus:ring-2 focus:ring-cyan-500/50 transition-all"
+              className={inputClasses}
               onKeyDown={(e) => {
                 if (e.key === "Enter") {
                   e.preventDefault();
@@ -379,35 +367,34 @@ const ProjectForm = ({ isOpen, onClose, project, onSuccess }) => {
                 }
               }}
             />
-          </div>
-          {state.tags.length > 0 && (
-            <div className="flex flex-wrap gap-2">
-              {state.tags.map((tag) => (
-                <span
-                  key={tag}
-                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs
-                  bg-gray-800 text-gray-300 border border-gray-700/50"
-                >
-                  {tag}
-                  <button
-                    type="button"
-                    onClick={() => dispatch({ type: "REMOVE_TAG", tag })}
-                    className="hover:text-white transition-colors"
+            {state.tags.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {state.tags.map((tag) => (
+                  <span
+                    key={tag}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-800 bg-[#0b0c0d] px-2.5 py-1 text-xs text-gray-300"
                   >
-                    <XMarkIcon className="w-3 h-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-        </motion.fieldset>
+                    {tag}
+                    <button
+                      type="button"
+                      onClick={() => dispatch({ type: "REMOVE_TAG", tag })}
+                      aria-label={`Remove ${tag}`}
+                      className="text-gray-600 transition-colors hover:text-white"
+                    >
+                      <XMarkIcon className="h-3 w-3" />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </Section>
+        </motion.div>
 
-        {/* Actions */}
-        <div className="flex items-center justify-end gap-3 pt-4 border-t border-gray-700/50">
+        <div className="flex items-center justify-end gap-3 border-t border-gray-800/80 pt-5">
           <Button variant="ghost" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit" variant="primary" isLoading={mutation.isPending}>
+          <Button type="submit" isLoading={mutation.isPending}>
             {project ? "Save Changes" : "Create Project"}
           </Button>
         </div>

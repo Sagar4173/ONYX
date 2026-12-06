@@ -1,0 +1,42 @@
+- generic [active] [ref=f2e1]:
+  - link "Skip to main content" [ref=f2e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f2e4]:
+    - link "Skip to content" [ref=f2e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=f2e6]:
+      - banner [ref=f2e7]:
+        - generic [ref=f2e9]:
+          - button "Open navigation menu" [ref=f2e11] [cursor=pointer]
+          - generic [ref=f2e14]:
+            - button "Open search" [ref=f2e16] [cursor=pointer]:
+              - generic [ref=f2e19]: Search anything...
+              - generic [ref=f2e20]: K
+            - button "Notifications" [ref=f2e25] [cursor=pointer]
+            - button "Open user menu" [ref=f2e29] [cursor=pointer]:
+              - generic [ref=f2e30]: QL
+      - generic [ref=f2e36]:
+        - generic [ref=f2e41]:
+          - paragraph [ref=f2e42]: Email not verified
+          - paragraph [ref=f2e43]: Verify your email (qa.live@example.com) to access all features
+        - generic [ref=f2e44]:
+          - button "Resend Email" [ref=f2e45] [cursor=pointer]
+          - button "Dismiss for now" [ref=f2e48] [cursor=pointer]
+      - main [ref=f2e51]
+      - contentinfo [ref=f2e63]:
+        - generic [ref=f2e66]:
+          - generic [ref=f2e67]:
+            - generic [ref=f2e68]: ONYX
+            - generic [ref=f2e76]: © 2026 All rights reserved
+          - generic [ref=f2e77]:
+            - link "Documentation" [ref=f2e78] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f2e82] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f2e86] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f2e90] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f2e95]:
+            - generic [ref=f2e96]: Version
+            - generic [ref=f2e97]: 1.0.0

@@ -76,46 +76,27 @@ export const PasswordResetPage = () => {
   if (!token) {
     return (
       <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="max-w-md mx-auto bg-gray-800/50 backdrop-blur-xl rounded-2xl p-8 border border-gray-700/50 text-center"
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        className="mx-auto w-full max-w-md rounded-panel border border-red-900/50 bg-[#0e1011] p-6 text-left sm:p-8"
       >
-        <motion.div
-          initial={{ opacity: 0, scale: 0.8 }}
-          animate={{ opacity: 1, scale: 1 }}
-          transition={{ delay: 0.1 }}
-          className="inline-flex items-center justify-center w-16 h-16 bg-gradient-to-r from-red-500 to-red-600 rounded-2xl mb-4"
+        <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-onyx border border-red-900/60 bg-red-950/30">
+          <ExclamationTriangleIcon className="h-5 w-5 text-red-400" />
+        </div>
+        <p className="eyebrow mb-3 text-red-400/80">Account recovery</p>
+        <h2 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+          Invalid reset link
+        </h2>
+        <p className="mt-3 text-xs leading-relaxed text-gray-500">
+          This password reset link is invalid or has expired. Request a new one from the sign-in
+          screen.
+        </p>
+        <button
+          onClick={handleSwitchToLogin}
+          className="mt-7 w-full rounded-onyx border border-gray-700 px-4 py-2.5 text-[13px] font-medium text-gray-200 transition-colors hover:border-brass-500/40 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
         >
-          <ExclamationTriangleIcon className="h-8 w-8 text-white" />
-        </motion.div>
-        <motion.h2
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.15 }}
-          className="text-2xl font-bold text-white mb-2"
-        >
-          Invalid Reset Link
-        </motion.h2>
-        <motion.p
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
-          className="text-gray-400 mb-6"
-        >
-          The password reset link is invalid or has expired.
-        </motion.p>
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.25 }}
-        >
-          <button
-            onClick={handleSwitchToLogin}
-            className="w-full px-4 py-3 bg-gradient-to-r from-cyan-500 to-violet-600 text-white font-medium rounded-xl hover:from-cyan-600 hover:to-violet-700 transition-all"
-          >
-            Back to Login
-          </button>
-        </motion.div>
+          Back to sign in
+        </button>
       </motion.div>
     );
   }
@@ -178,12 +159,12 @@ export const AuthRoutingHandler = ({
 
   if (isPublicRoute) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-950 via-gray-900 to-gray-950">
+      <div className="min-h-screen bg-gray-950">
         <PageTransition>
           <React.Suspense
             fallback={
-              <div className="min-h-screen flex items-center justify-center">
-                <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-cyan-500"></div>
+              <div className="flex min-h-screen items-center justify-center">
+                <div className="h-8 w-8 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
               </div>
             }
           >

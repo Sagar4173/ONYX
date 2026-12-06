@@ -14,8 +14,8 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
 const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } };
 
 const ScanningTab = ({ settings, handleSettingChange }) => (
-  <motion.div className="space-y-6" variants={stagger} initial="hidden" animate="show">
-    <h2 className="text-xl font-semibold text-white">Scanning Configuration</h2>
+  <motion.div className="space-y-5" variants={stagger} initial="hidden" animate="show">
+    <h2 className="font-display text-lg tracking-wide text-white">Scanning Configuration</h2>
 
     <motion.div variants={item}>
       <SettingCard
@@ -37,7 +37,7 @@ const ScanningTab = ({ settings, handleSettingChange }) => (
           onChange={(e) =>
             handleSettingChange("scanning", "scan_timeout", parseInt(e.target.value))
           }
-          className="px-3 py-2 bg-gray-800 border border-gray-600/50 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 [&>option]:bg-gray-800 [&>option]:text-white"
+          className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 text-sm text-white focus:border-brass-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/30 [&>option]:bg-[#0b0c0d] [&>option]:text-white"
         >
           <option value={180}>3 minutes</option>
           <option value={300}>5 minutes</option>
@@ -58,7 +58,7 @@ const ScanningTab = ({ settings, handleSettingChange }) => (
           onChange={(e) =>
             handleSettingChange("scanning", "max_concurrent_scans", parseInt(e.target.value))
           }
-          className="px-3 py-2 bg-gray-800 border border-gray-600/50 rounded-lg text-white focus:outline-none focus:ring-2 focus:ring-cyan-500/50 [&>option]:bg-gray-800 [&>option]:text-white"
+          className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 text-sm text-white focus:border-brass-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/30 [&>option]:bg-[#0b0c0d] [&>option]:text-white"
         >
           <option value={1}>1 scan</option>
           <option value={2}>2 scans</option>
@@ -79,8 +79,8 @@ const ScanningTab = ({ settings, handleSettingChange }) => (
             const Icon = scannerIcons[scanner];
             return (
               <div key={scanner} className="flex items-center justify-between py-1">
-                <span className="text-sm text-gray-300 flex items-center gap-2">
-                  {Icon && <Icon className="h-4 w-4 text-cyan-400" />}
+                <span className="flex items-center gap-2 text-sm text-gray-300">
+                  {Icon && <Icon className="h-4 w-4 text-brass-300" />}
                   <span className="capitalize">{scanner}</span>
                 </span>
                 <Toggle

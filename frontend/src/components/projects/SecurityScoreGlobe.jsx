@@ -1,140 +1,92 @@
-import { useMemo, useEffect } from "react";
-import { motion, useAnimation } from "framer-motion";
+const TONES = {
+  strong: "#5daf78",
+  fair: "#d3a747",
+  weak: "#d06f66",
+};
 
-const LAT_LINES = 6;
-const LON_LINES = 8;
+const clamp = (value) => Math.max(0, Math.min(100, Number(value) || 0));
 
+/**
+ * SecurityScoreGlobe — a static instrument dial.
+ *
+ * The old rotating wireframe and orbiting particles are gone; the score is now
+ * read as a single engraved ring, which keeps attention on the number itself.
+ */
 const SecurityScoreGlobe = ({ score = 0, isScanActive = false, size = 140, className = "" }) => {
-  const controls = useAnimation();
-  const scoreColor =
-    score >= 80
-      ? "rgba(34,197,94,0.4)"
-      : score >= 60
-        ? "rgba(234,179,8,0.4)"
-        : "rgba(239,68,68,0.4)";
-  const pulseDuration = score >= 80 ? 3 : score >= 60 ? 2 : 1;
-  const radius = size / 2;
-
-  useEffect(() => {
-    controls.start({
-      rotateY: 360,
-      rotateX: [0, 5, 0, -5, 0],
-      transition: {
-        rotateY: { duration: isScanActive ? 6 : 12, repeat: Infinity, ease: "linear" },
-        rotateX: { duration: 8, repeat: Infinity, ease: "easeInOut" },
-      },
-    });
-  }, [isScanActive, controls]);
-
-  const latLines = useMemo(() => {
-    return Array.from({ length: LAT_LINES }, (_, i) => {
-      const angle = ((i + 1) / (LAT_LINES + 1)) * 180;
-      const r = radius * Math.sin((angle * Math.PI) / 180);
-      const ry = radius * 0.4;
-      return { r, ry, key: `lat-${i}` };
-    });
-  }, [radius]);
-
-  const lonLines = useMemo(() => {
-    return Array.from({ length: LON_LINES }, (_, i) => {
-      const angle = (i / LON_LINES) * 360;
-      return { angle, key: `lon-${i}` };
-    });
-  }, []);
-
-  const particles = useMemo(() => {
-    return Array.from({ length: isScanActive ? 8 : 5 }, (_, i) => ({
-      orbit: 30 + Math.random() * 50,
-      speed: (isScanActive ? 2 : 1) * (4 + Math.random() * 6),
-      delay: Math.random() * 4,
-      color: ["#ef4444", "#f97316", "#eab308", "#22d3ee"][i % 4],
-      size: 3 + Math.random() * 2,
-    }));
-  }, [isScanActive]);
+  const value = clamp(score);
+  const tone = value >= 80 ? TONES.strong : value >= 60 ? TONES.fair : TONES.weak;
+  const stroke = 2;
+  const radius = size / 2 - 10;
+  const circumference = 2 * Math.PI * radius;
+  const dash = (value / 100) * circumference;
 
   return (
-    <motion.div
+    <div
       className={`relative ${className}`}
-      style={{ width: size, height: size, perspective: size * 4 }}
-      animate={{ scale: [1, 1.02, 1] }}
-      transition={{ duration: pulseDuration, repeat: Infinity, ease: "easeInOut" }}
+      style={{ width: size, height: size }}
+      role="img"
+      aria-label={`Security score ${Math.round(value)} out of 100`}
     >
-      <motion.div
-        className="w-full h-full"
-        style={{ transformStyle: "preserve-3d" }}
-        animate={controls}
-      >
-        <svg width={size} height={size} className="absolute inset-0">
-          {latLines.map(({ r, key }) => (
-            <ellipse
-              key={key}
-              cx={radius}
-              cy={radius}
-              rx={r}
-              ry={r * 0.4}
-              fill="none"
-              stroke={scoreColor}
-              strokeWidth="0.5"
-              opacity="0.6"
-            />
-          ))}
-          {lonLines.map(({ angle, key }) => (
-            <ellipse
-              key={key}
-              cx={radius}
-              cy={radius}
-              rx={radius * Math.abs(Math.cos((angle * Math.PI) / 180))}
-              ry={radius * 0.4}
-              fill="none"
-              stroke={scoreColor}
-              strokeWidth="0.5"
-              opacity="0.6"
-              transform={`rotate(${angle}, ${radius}, ${radius})`}
-            />
-          ))}
-        </svg>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <div
-            className="rounded-full"
-            style={{
-              width: size * 0.5,
-              height: size * 0.5,
-              background: `radial-gradient(circle, ${scoreColor} 0%, transparent 70%)`,
-            }}
-          />
-        </div>
-        <div className="absolute inset-0 flex items-center justify-center">
-          <motion.span
-            className="text-3xl font-bold bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 bg-clip-text text-transparent"
-            key={Math.round(score)}
-            initial={{ opacity: 0, scale: 0.5 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ type: "spring", damping: 15, stiffness: 200 }}
-          >
-            {Math.round(score)}
-          </motion.span>
-        </div>
-      </motion.div>
-      {particles.map((p, i) => (
-        <motion.div
-          key={i}
-          className="absolute rounded-full"
-          style={{
-            width: p.size,
-            height: p.size,
-            backgroundColor: p.color,
-            boxShadow: `0 0 ${p.size * 2}px ${p.color}`,
-            left: radius - p.size / 2,
-            top: radius - p.size / 2,
-            transformOrigin: `${radius}px ${radius}px`,
-          }}
-          animate={{
-            rotate: [0, 360],
-          }}
-          transition={{ duration: p.speed, repeat: Infinity, ease: "linear", delay: p.delay }}
+      <svg width={size} height={size} className="block" aria-hidden="true">
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke="rgba(244, 241, 234, 0.07)"
+          strokeWidth={stroke}
         />
-      ))}
-    </motion.div>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={tone}
+          strokeWidth={stroke}
+          strokeLinecap="round"
+          strokeDasharray={`${dash} ${circumference}`}
+          transform={`rotate(-90 ${size / 2} ${size / 2})`}
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius - 8}
+          fill="none"
+          stroke="rgba(244, 241, 234, 0.045)"
+          strokeWidth="1"
+        />
+        {[0, 90, 180, 270].map((angle) => {
+          const radians = (angle * Math.PI) / 180;
+          const outer = radius + 4;
+          const inner = radius - 1;
+          return (
+            <line
+              key={angle}
+              x1={size / 2 + Math.cos(radians) * inner}
+              y1={size / 2 + Math.sin(radians) * inner}
+              x2={size / 2 + Math.cos(radians) * outer}
+              y2={size / 2 + Math.sin(radians) * outer}
+              stroke="rgba(244, 241, 234, 0.18)"
+              strokeWidth="1"
+            />
+          );
+        })}
+      </svg>
+
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <span className="font-display text-[2.4rem] leading-none tracking-tight text-white">
+          {Math.round(value)}
+        </span>
+        <span className="mt-1 font-mono text-[9px] uppercase tracking-eyebrow text-gray-600">
+          / 100
+        </span>
+        {isScanActive && (
+          <span className="mt-1.5 font-mono text-[9px] uppercase tracking-eyebrow text-brass-400">
+            Live
+          </span>
+        )}
+      </div>
+    </div>
   );
 };
 

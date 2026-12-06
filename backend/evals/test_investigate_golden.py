@@ -12,9 +12,9 @@ from pydantic_ai.models.function import FunctionModel
 
 from models.report import (
     GitMetadata,
+    ScannerType,
     ScanReport,
     ScanResult,
-    ScannerType,
     ScanStatus,
     SeverityLevel,
     VulnerabilityFinding,

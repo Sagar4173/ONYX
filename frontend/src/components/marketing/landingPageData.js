@@ -15,7 +15,6 @@ export const features = [
     description:
       "Dual AI engine combining GPT-4 and Gemini to detect complex vulnerabilities, logic flaws, and zero-day patterns.",
     icon: CpuChipIcon,
-    gradient: "from-cyan-500 to-violet-600",
     stats: "99.9%",
     details: [
       "Real-time code analysis with GPT-4 and Gemini",
@@ -30,7 +29,6 @@ export const features = [
     description:
       "Comprehensive security scanning across SAST, DAST, SCA, secrets detection, and infrastructure analysis.",
     icon: ShieldCheckIcon,
-    gradient: "from-violet-500 to-purple-600",
     stats: "10",
     details: [
       "Static code analysis (SAST) for 15+ languages",
@@ -45,7 +43,6 @@ export const features = [
     description:
       "Continuous monitoring with instant alerts when vulnerabilities are discovered in your codebase.",
     icon: BoltIcon,
-    gradient: "from-emerald-500 to-green-600",
     stats: "<100ms",
     details: [
       "Instant webhook notifications for critical issues",
@@ -60,7 +57,6 @@ export const features = [
     description:
       "Stay ahead of emerging threats with our constantly updated vulnerability database and CVE tracking.",
     icon: ChartBarIcon,
-    gradient: "from-orange-500 to-amber-600",
     stats: "50K+",
     details: [
       "Comprehensive CVE database integration",
@@ -75,7 +71,6 @@ export const features = [
     description:
       "Automatically map findings to compliance frameworks and generate audit-ready reports.",
     icon: LockClosedIcon,
-    gradient: "from-red-500 to-rose-600",
     stats: "9",
     details: [
       "OWASP Top 10 automated mapping",
@@ -90,7 +85,6 @@ export const features = [
     description:
       "Seamlessly integrate security into your existing CI/CD pipeline with zero configuration overhead.",
     icon: CodeBracketIcon,
-    gradient: "from-blue-500 to-cyan-600",
     stats: "15min",
     details: [
       "GitHub Actions native integration",

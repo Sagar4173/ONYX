@@ -1,6 +1,8 @@
 /**
- * Header Component - Enterprise Glass Design
- * Matches the project's glass morphism and gradient design language
+ * Header — ONYX global bar.
+ *
+ * Compact, flat, and functional: search, activity, account. Hairline border,
+ * no glass or gradient treatment.
  */
 import { useState, useRef, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
@@ -14,46 +16,27 @@ import {
   ArrowRightOnRectangleIcon,
   UserIcon,
   XMarkIcon,
-  CommandLineIcon,
   ShieldExclamationIcon,
   CheckCircleIcon,
   ExclamationTriangleIcon,
   InformationCircleIcon,
-  BoltIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../components/auth";
 
-/**
- * Search Component - Command Palette Style
- */
-const SearchBar = ({ onOpen }) => {
-  const inputRef = useRef(null);
+const SearchBar = ({ onOpen }) => (
+  <button
+    onClick={onOpen}
+    aria-label="Open search"
+    className="group flex h-9 min-w-[220px] items-center gap-2.5 rounded-onyx border border-gray-800 bg-transparent px-3 text-gray-500 transition-colors hover:border-gray-700 hover:text-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+  >
+    <MagnifyingGlassIcon className="h-4 w-4" aria-hidden="true" />
+    <span className="flex-1 text-left text-[13px]">Search workspace</span>
+    <kbd className="rounded border border-gray-800 px-1.5 py-0.5 font-mono text-[10px] text-gray-600 group-hover:text-gray-500">
+      Ctrl K
+    </kbd>
+  </button>
+);
 
-  return (
-    <>
-      <button
-        onClick={onOpen}
-        ref={inputRef}
-        aria-label="Open search"
-        className="flex items-center gap-3 px-4 py-2.5 bg-gray-800/50 backdrop-blur-xl border border-gray-700/50 
-                   rounded-full text-gray-400 hover:text-white hover:border-gray-600/50 hover:bg-gray-800/70
-                   transition-all duration-300 group min-w-[240px]
-                   focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
-      >
-        <MagnifyingGlassIcon className="w-5 h-5" />
-        <span className="text-sm lg:text-base flex-1 text-left">Search anything...</span>
-        <kbd className="hidden sm:flex items-center gap-1 text-[10px] px-2 py-1 bg-gray-700/50 rounded-md text-gray-500 group-hover:text-gray-400">
-          <CommandLineIcon className="w-3 h-3" />
-          <span>K</span>
-        </kbd>
-      </button>
-    </>
-  );
-};
-
-/**
- * Notifications Dropdown
- */
 const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
@@ -68,7 +51,6 @@ const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  // Mark all as read when dropdown opens
   useEffect(() => {
     if (isOpen && notifications.length > 0) {
       const hasUnread = notifications.some((n) => !n.read);
@@ -100,21 +82,18 @@ const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
     if (notif.type === "security_alert") {
       const sev = notif.severity;
       if (sev === "critical" || sev === "high") {
-        return { icon: ShieldExclamationIcon, bg: "bg-red-500/20", color: "text-red-400" };
+        return { icon: ShieldExclamationIcon, color: "text-red-400" };
       }
-      return { icon: ExclamationTriangleIcon, bg: "bg-amber-500/20", color: "text-amber-400" };
+      return { icon: ExclamationTriangleIcon, color: "text-brass-300" };
     }
     if (notif.type === "scan_update") {
       const msg = notif.message || "";
-      if (msg.includes("completed"))
-        return { icon: CheckCircleIcon, bg: "bg-emerald-500/20", color: "text-emerald-400" };
-      if (msg.includes("failed"))
-        return { icon: XMarkIcon, bg: "bg-red-500/20", color: "text-red-400" };
-      if (msg.includes("started"))
-        return { icon: BoltIcon, bg: "bg-cyan-500/20", color: "text-cyan-400" };
-      return { icon: InformationCircleIcon, bg: "bg-blue-500/20", color: "text-blue-400" };
+      if (msg.includes("completed")) return { icon: CheckCircleIcon, color: "text-emerald-400" };
+      if (msg.includes("failed")) return { icon: XMarkIcon, color: "text-red-400" };
+      if (msg.includes("started")) return { icon: InformationCircleIcon, color: "text-brass-300" };
+      return { icon: InformationCircleIcon, color: "text-blue-300" };
     }
-    return { icon: InformationCircleIcon, bg: "bg-gray-500/20", color: "text-gray-400" };
+    return { icon: InformationCircleIcon, color: "text-gray-400" };
   };
 
   const handleNotificationClick = (notif) => {
@@ -134,121 +113,107 @@ const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        aria-label={`Notifications${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
+        aria-label={`Activity${unreadCount > 0 ? ` (${unreadCount} unread)` : ""}`}
         aria-haspopup="true"
         aria-expanded={isOpen}
-        className="relative p-2.5 text-gray-400 hover:text-white bg-gray-800/50 hover:bg-gray-700/50 
-                   border border-gray-700/50 hover:border-gray-600/50 rounded-full transition-all duration-300
-                   focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        className="relative flex h-9 w-9 items-center justify-center rounded-onyx border border-gray-800 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
       >
-        <BellIcon className="w-5 h-5" aria-hidden="true" />
+        <BellIcon className="h-[18px] w-[18px]" aria-hidden="true" />
         {unreadCount > 0 && (
           <span
-            className="absolute -top-1 -right-1 w-5 h-5 bg-gradient-to-r from-red-500 to-pink-500 
-                         rounded-full text-[10px] font-bold text-white flex items-center justify-center
-                         shadow-lg shadow-red-500/30"
-          >
-            {unreadCount > 9 ? "9+" : unreadCount}
-          </span>
+            className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-brass-400 ring-2 ring-[#0d0e0f]"
+            aria-hidden="true"
+          />
         )}
       </button>
 
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -10 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className="absolute right-0 mt-3 w-96 max-w-[calc(100vw-2rem)]"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.12, ease: "easeOut" }}
+            className="absolute right-0 mt-2 w-[380px] max-w-[calc(100vw-2rem)] overflow-hidden rounded-panel border border-gray-800 bg-[#111314] shadow-raised"
           >
-            {/* Glow */}
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/10 to-violet-500/10 rounded-2xl blur-xl" />
-
-            <div className="relative bg-gray-900/95 backdrop-blur-xl border border-gray-700/50 rounded-2xl shadow-2xl overflow-hidden">
-              <div className="flex items-center justify-between px-4 sm:px-5 py-4 border-b border-gray-800/50">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="p-2 rounded-lg bg-gradient-to-r from-cyan-500 to-violet-600 flex-shrink-0">
-                    <BellIcon className="w-5 h-5 text-white" />
-                  </div>
-                  <h3 className="font-semibold text-white text-base lg:text-lg truncate">
-                    Notifications
-                  </h3>
-                  {unreadCount > 0 && (
-                    <span className="text-xs px-1.5 py-0.5 rounded-full bg-cyan-500/20 text-cyan-400">
-                      {unreadCount}
-                    </span>
-                  )}
-                </div>
-                {notifications.length > 0 && (
-                  <button
-                    onClick={onClear}
-                    className="text-xs text-gray-400 hover:text-white px-2 py-1 rounded-lg hover:bg-gray-800/50 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
-                  >
-                    Clear all
-                  </button>
-                )}
-              </div>
-
-              <div className="max-h-96 overflow-y-auto">
-                {notifications.length === 0 ? (
-                  <div className="px-5 py-12 text-center">
-                    <div className="inline-flex p-4 rounded-2xl bg-gray-800/50 mb-4">
-                      <BellIcon className="w-8 h-8 text-gray-500" />
-                    </div>
-                    <p className="text-gray-400">No notifications yet</p>
-                    <p className="text-xs text-gray-600 mt-1">Real-time updates appear here</p>
-                  </div>
-                ) : (
-                  <div className="py-1">
-                    {displayedNotifications.map((notif) => {
-                      const { icon: Icon, bg, color } = getNotificationIcon(notif);
-                      return (
-                        <div
-                          key={notif.id}
-                          onClick={() => handleNotificationClick(notif)}
-                          className={`flex items-start gap-3 px-4 py-3 mx-1 rounded-xl transition-colors cursor-pointer
-                          ${notif.read ? "hover:bg-gray-800/30" : "bg-gray-800/20 hover:bg-gray-800/40"}
-                          ${notif.type === "security_alert" && !notif.read ? "border-l-2 border-red-500/50" : ""}`}
-                        >
-                          <div className={`p-2 rounded-lg shrink-0 ${bg} ${color}`}>
-                            <Icon className="w-4 h-4" />
-                          </div>
-                          <div className="flex-1 min-w-0">
-                            <p
-                              className={`text-sm leading-snug ${notif.read ? "text-gray-400" : "text-white"}`}
-                            >
-                              {notif.message}
-                            </p>
-                            <p className="text-xs text-gray-600 mt-1">
-                              {relativeTime(notif.timestamp)}
-                            </p>
-                          </div>
-                          <button
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onDismiss?.(notif.id);
-                            }}
-                            className="p-1 rounded-lg text-gray-600 hover:text-gray-300 hover:bg-gray-700/50 opacity-0 group-hover:opacity-100 transition-all shrink-0 focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
-                            aria-label="Dismiss notification"
-                          >
-                            <XMarkIcon className="w-4 h-4" />
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-
-              {notifications.length > 10 && (
-                <div className="px-5 py-3 border-t border-gray-800/50 text-center">
-                  <span className="text-xs text-gray-500">
-                    +{notifications.length - 10} more notifications
+            <div className="flex items-center justify-between border-b border-gray-800 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <h3 className="text-[13px] font-semibold text-white">Activity</h3>
+                {unreadCount > 0 && (
+                  <span className="rounded bg-brass-400/10 px-1.5 py-0.5 font-mono text-[10px] text-brass-300">
+                    {unreadCount} new
                   </span>
-                </div>
+                )}
+              </div>
+              {notifications.length > 0 && (
+                <button
+                  onClick={onClear}
+                  className="text-[11px] text-gray-500 transition-colors hover:text-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                >
+                  Clear all
+                </button>
               )}
             </div>
+
+            <div className="max-h-[360px] overflow-y-auto">
+              {notifications.length === 0 ? (
+                <div className="px-5 py-10 text-center">
+                  <BellIcon className="mx-auto mb-3 h-5 w-5 text-gray-600" aria-hidden="true" />
+                  <p className="text-xs text-gray-400">No activity yet</p>
+                  <p className="mt-1 text-[11px] text-gray-600">Live updates appear here</p>
+                </div>
+              ) : (
+                displayedNotifications.map((notif) => {
+                  const { icon: Icon, color } = getNotificationIcon(notif);
+                  return (
+                    <div
+                      key={notif.id}
+                      onClick={() => handleNotificationClick(notif)}
+                      className={`group flex cursor-pointer items-start gap-3 border-b border-gray-800/60 px-4 py-3 transition-colors last:border-b-0 hover:bg-white/[0.025] ${
+                        !notif.read && notif.type === "security_alert"
+                          ? "border-l-2 border-l-red-500/60"
+                          : ""
+                      }`}
+                    >
+                      <Icon
+                        className={`mt-0.5 h-4 w-4 flex-shrink-0 ${color}`}
+                        aria-hidden="true"
+                      />
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={`text-xs leading-relaxed ${
+                            notif.read ? "text-gray-400" : "text-gray-200"
+                          }`}
+                        >
+                          {notif.message}
+                        </p>
+                        <p className="mt-1 font-mono text-[10px] text-gray-600">
+                          {relativeTime(notif.timestamp)}
+                        </p>
+                      </div>
+                      <button
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onDismiss?.(notif.id);
+                        }}
+                        className="flex-shrink-0 rounded p-1 text-gray-700 opacity-0 transition-all hover:text-gray-300 focus:opacity-100 group-hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                        aria-label="Dismiss notification"
+                      >
+                        <XMarkIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+
+            {notifications.length > 10 && (
+              <div className="border-t border-gray-800 px-4 py-2.5 text-center">
+                <span className="font-mono text-[10px] text-gray-600">
+                  +{notifications.length - 10} earlier
+                </span>
+              </div>
+            )}
           </motion.div>
         )}
       </AnimatePresence>
@@ -256,9 +221,6 @@ const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
   );
 };
 
-/**
- * User Menu Dropdown
- */
 const UserMenu = ({ onProfileClick }) => {
   const { user, logout } = useAuth();
   const [isOpen, setIsOpen] = useState(false);
@@ -297,131 +259,80 @@ const UserMenu = ({ onProfileClick }) => {
         aria-label={isOpen ? "Close user menu" : "Open user menu"}
         aria-haspopup="true"
         aria-expanded={isOpen}
-        className="flex items-center gap-3 p-2 rounded-full bg-gray-800/50 hover:bg-gray-700/50 
-                   border border-gray-700/50 hover:border-gray-600/50 transition-all duration-300
-                   focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        className="flex h-9 items-center gap-2 rounded-onyx border border-gray-800 pl-1 pr-2 transition-colors hover:border-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
       >
-        {/* Avatar */}
         {user?.avatar_url ? (
           <img
             src={user.avatar_url}
             alt={user?.full_name || "User"}
-            className="w-8 h-8 rounded-lg object-cover"
+            className="h-7 w-7 rounded-md object-cover"
             onError={(e) => {
               e.target.style.display = "none";
               e.target.nextSibling.style.display = "flex";
             }}
           />
         ) : null}
-        <div
-          className={`w-8 h-8 rounded-lg bg-gradient-to-br from-cyan-500 to-violet-600 
-                     flex items-center justify-center text-white text-sm font-semibold
-                     shadow-lg shadow-cyan-500/25 ${user?.avatar_url ? "hidden" : ""}`}
+        <span
+          className={`flex h-7 w-7 items-center justify-center rounded-md bg-brass-400/10 font-mono text-[11px] font-medium text-brass-300 ${
+            user?.avatar_url ? "hidden" : ""
+          }`}
         >
           {getInitials()}
-        </div>
-
-        <div className="hidden lg:block text-left">
-          <p className="text-sm font-medium text-white leading-tight">
-            {user?.full_name || user?.name || "User"}
-          </p>
-          <p className="text-xs text-gray-500 leading-tight">{user?.role || "Member"}</p>
-        </div>
-
+        </span>
         <ChevronDownIcon
-          className={`w-4 h-4 text-gray-500 transition-transform duration-300 ${
-            isOpen ? "rotate-180" : ""
-          }`}
+          className={`h-3.5 w-3.5 text-gray-600 transition-transform ${isOpen ? "rotate-180" : ""}`}
+          aria-hidden="true"
         />
       </button>
 
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95, y: -10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: -10 }}
-            transition={{ duration: 0.15, ease: "easeOut" }}
-            className="absolute right-0 mt-3 w-72"
+            initial={{ opacity: 0, y: -4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -4 }}
+            transition={{ duration: 0.12, ease: "easeOut" }}
+            className="absolute right-0 mt-2 w-64 overflow-hidden rounded-panel border border-gray-800 bg-[#111314] shadow-raised"
           >
-            {/* Glow */}
-            <div className="absolute inset-0 bg-gradient-to-r from-cyan-500/10 to-violet-500/10 rounded-2xl blur-xl" />
+            <div className="border-b border-gray-800 px-4 py-3">
+              <p className="truncate text-[13px] font-medium text-white">
+                {user?.full_name || user?.name || "User"}
+              </p>
+              <p className="mt-0.5 truncate text-[11px] text-gray-500">{user?.email}</p>
+              <p className="mt-1.5 font-mono text-[9px] uppercase tracking-eyebrow text-brass-400/80">
+                {user?.role || "Member"}
+              </p>
+            </div>
 
-            <div className="relative bg-gray-900/95 backdrop-blur-xl border border-gray-700/50 rounded-2xl shadow-2xl overflow-hidden">
-              {/* User Info Header */}
-              <div className="p-5 border-b border-gray-800/50">
-                <div className="flex items-center gap-4">
-                  {user?.avatar_url ? (
-                    <img
-                      src={user.avatar_url}
-                      alt=""
-                      className="w-12 h-12 rounded-xl object-cover"
-                    />
-                  ) : (
-                    <div
-                      className="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-500 to-violet-600 
-                                flex items-center justify-center text-white font-semibold shadow-lg"
-                    >
-                      {getInitials()}
-                    </div>
-                  )}
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-white truncate text-base lg:text-lg">
-                      {user?.full_name || user?.name}
-                    </p>
-                    <p className="text-sm lg:text-base text-gray-400 truncate">{user?.email}</p>
-                  </div>
-                </div>
-              </div>
+            <div className="p-1.5">
+              <button
+                onClick={() => {
+                  setIsOpen(false);
+                  onProfileClick?.();
+                }}
+                className="flex w-full items-center gap-2.5 rounded-onyx px-2.5 py-2 text-left text-xs text-gray-300 transition-colors hover:bg-white/[0.04] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+              >
+                <UserIcon className="h-4 w-4 text-gray-500" aria-hidden="true" />
+                Profile
+              </button>
+              <Link
+                to="/settings"
+                onClick={() => setIsOpen(false)}
+                className="flex items-center gap-2.5 rounded-onyx px-2.5 py-2 text-xs text-gray-300 transition-colors hover:bg-white/[0.04] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+              >
+                <Cog6ToothIcon className="h-4 w-4 text-gray-500" aria-hidden="true" />
+                Settings
+              </Link>
+            </div>
 
-              {/* Menu Items */}
-              <div className="p-2">
-                <button
-                  onClick={() => {
-                    setIsOpen(false);
-                    onProfileClick?.();
-                  }}
-                  className="w-full flex items-center gap-3 px-4 py-3 text-sm text-gray-300
-                         hover:text-white hover:bg-gray-800/50 rounded-xl transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500"
-                >
-                  <div className="p-2 rounded-lg bg-gray-800/50">
-                    <UserIcon className="w-5 h-5" />
-                  </div>
-                  <div className="text-left">
-                    <p className="font-medium text-sm lg:text-base">Profile</p>
-                    <p className="text-xs lg:text-sm text-gray-500">View and edit profile</p>
-                  </div>
-                </button>
-
-                <Link
-                  to="/settings"
-                  onClick={() => setIsOpen(false)}
-                  className="flex items-center gap-3 px-4 py-3 text-sm text-gray-300 
-                         hover:text-white hover:bg-gray-800/50 rounded-xl transition-all"
-                >
-                  <div className="p-2 rounded-lg bg-gray-800/50">
-                    <Cog6ToothIcon className="w-5 h-5" />
-                  </div>
-                  <div className="text-left">
-                    <p className="font-medium text-sm lg:text-base">Settings</p>
-                    <p className="text-xs lg:text-sm text-gray-500">Preferences & security</p>
-                  </div>
-                </Link>
-              </div>
-
-              {/* Logout */}
-              <div className="p-2 border-t border-gray-800/50">
-                <button
-                  onClick={handleLogout}
-                  className="w-full flex items-center gap-3 px-4 py-3 text-sm text-red-400
-                         hover:text-red-300 hover:bg-red-500/10 rounded-xl transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                >
-                  <div className="p-2 rounded-lg bg-red-500/10">
-                    <ArrowRightOnRectangleIcon className="w-5 h-5" />
-                  </div>
-                  <span className="font-medium text-sm lg:text-base">Sign out</span>
-                </button>
-              </div>
+            <div className="border-t border-gray-800 p-1.5">
+              <button
+                onClick={handleLogout}
+                className="flex w-full items-center gap-2.5 rounded-onyx px-2.5 py-2 text-xs text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+              >
+                <ArrowRightOnRectangleIcon className="h-4 w-4" aria-hidden="true" />
+                Sign out
+              </button>
             </div>
           </motion.div>
         )}
@@ -430,9 +341,6 @@ const UserMenu = ({ onProfileClick }) => {
   );
 };
 
-/**
- * Main Header Component
- */
 export default function Header({
   onMenuClick,
   notifications = [],
@@ -442,31 +350,25 @@ export default function Header({
   onCommandPaletteOpen,
 }) {
   return (
-    <motion.header
-      initial={{ opacity: 0, y: -20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.3, ease: "easeOut" }}
-      className="sticky top-0 z-30"
-    >
-      {/* Glass background */}
-      <div className="absolute inset-0 bg-gray-900/80 backdrop-blur-xl border-b border-gray-800/50" />
-
-      <div className="relative h-16 px-4 lg:px-6 flex items-center justify-between gap-4">
-        {/* Left: Mobile menu */}
-        <div className="flex items-center gap-4">
+    <header className="sticky top-0 z-30 border-b border-gray-800/80 bg-[#0b0c0d]/95">
+      <div className="flex h-[60px] items-center justify-between gap-4 px-4 lg:px-6">
+        <div className="flex min-w-0 items-center gap-3">
           <button
             onClick={onMenuClick}
             aria-label="Open navigation menu"
-            className="lg:hidden p-2.5 text-gray-400 hover:text-white bg-gray-800/50 
-                     hover:bg-gray-700/50 border border-gray-700/50 rounded-xl transition-all
-                     focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+            className="rounded-onyx border border-gray-800 p-2 text-gray-400 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 lg:hidden"
           >
-            <Bars3Icon className="w-5 h-5 lg:w-6 lg:h-6" />
+            <Bars3Icon className="h-[18px] w-[18px]" />
           </button>
+          <div className="hidden lg:block">
+            <p className="font-mono text-[9px] uppercase tracking-eyebrow text-gray-600">
+              Security Workspace
+            </p>
+            <p className="text-[12px] text-gray-400">Evidence over noise</p>
+          </div>
         </div>
 
-        {/* Right: Search + Notifications + User */}
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5">
           <div className="hidden md:block">
             <SearchBar onOpen={onCommandPaletteOpen} />
           </div>
@@ -475,9 +377,10 @@ export default function Header({
             onClear={onClearNotifications}
             onDismiss={onDismissNotification}
           />
+          <div className="hidden h-5 w-px bg-gray-800 sm:block" aria-hidden="true" />
           <UserMenu onProfileClick={onProfileClick} />
         </div>
       </div>
-    </motion.header>
+    </header>
   );
 }

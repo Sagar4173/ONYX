@@ -6,8 +6,8 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
 const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } };
 
 const NotificationTab = ({ settings, handleSettingChange }) => (
-  <motion.div className="space-y-6" variants={stagger} initial="hidden" animate="show">
-    <h2 className="text-xl font-semibold text-white">Notification Settings</h2>
+  <motion.div className="space-y-5" variants={stagger} initial="hidden" animate="show">
+    <h2 className="font-display text-lg tracking-wide text-white">Notification Settings</h2>
 
     <motion.div variants={item}>
       <SettingCard title="Email Notifications" description="Receive notifications via email">

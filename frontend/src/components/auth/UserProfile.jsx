@@ -1,16 +1,14 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import ParticleBackground from "../projects/ParticleBackground";
 import {
   UserCircleIcon,
+  IdentificationIcon,
   PencilIcon,
   XMarkIcon,
   ShieldCheckIcon,
-  SparklesIcon,
   BellIcon,
   CameraIcon,
   DocumentDuplicateIcon,
-  TrophyIcon,
 } from "@heroicons/react/24/outline";
 import { CheckIcon } from "@heroicons/react/24/solid";
 import toast from "react-hot-toast";
@@ -32,7 +30,6 @@ export const UserProfile = ({ onClose }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [isUpdating, setIsUpdating] = useState(false);
   const [isClosing, setIsClosing] = useState(false);
-  const [_hoveredCard, _setHoveredCard] = useState(null);
   const [copied, setCopied] = useState(false);
   const fileInputRef = useRef(null);
   const [avatarPreview, setAvatarPreview] = useState(null);
@@ -57,20 +54,6 @@ export const UserProfile = ({ onClose }) => {
         : names[0].substring(0, 2).toUpperCase();
     }
     return user?.username?.substring(0, 2).toUpperCase() || "U";
-  }, [user]);
-
-  // Generate avatar gradient based on username
-  const avatarGradient = useMemo(() => {
-    const gradients = [
-      "from-violet-500 via-purple-500 to-fuchsia-500",
-      "from-cyan-500 via-violet-500 to-indigo-500",
-      "from-emerald-500 via-teal-500 to-cyan-500",
-      "from-orange-500 via-red-500 to-pink-500",
-      "from-yellow-500 via-orange-500 to-red-500",
-      "from-pink-500 via-rose-500 to-red-500",
-    ];
-    const index = (user?.username?.charCodeAt(0) || 0) % gradients.length;
-    return gradients[index];
   }, [user]);
 
   // Profile completion percentage
@@ -354,211 +337,182 @@ export const UserProfile = ({ onClose }) => {
   }, [user, twoFactorEnabled]);
 
   const getSecurityScoreColor = (score) => {
-    if (score >= 80)
-      return {
-        gradient: "from-emerald-500 to-green-500",
-        text: "text-emerald-400",
-        bg: "bg-emerald-500",
-      };
-    if (score >= 60)
-      return {
-        gradient: "from-yellow-500 to-amber-500",
-        text: "text-yellow-400",
-        bg: "bg-yellow-500",
-      };
-    if (score >= 40)
-      return {
-        gradient: "from-orange-500 to-red-500",
-        text: "text-orange-400",
-        bg: "bg-orange-500",
-      };
-    return { gradient: "from-red-500 to-rose-500", text: "text-red-400", bg: "bg-red-500" };
+    if (score >= 80) return { text: "text-emerald-400", bg: "bg-emerald-400" };
+    if (score >= 60) return { text: "text-brass-300", bg: "bg-brass-400" };
+    if (score >= 40) return { text: "text-amber-300", bg: "bg-amber-400" };
+    return { text: "text-red-300", bg: "bg-red-400" };
   };
 
   const tabs = [
     { key: "profile", label: "Profile", icon: UserCircleIcon },
-    { key: "account", label: "Account", icon: SparklesIcon },
+    { key: "account", label: "Account", icon: IdentificationIcon },
     { key: "security", label: "Security", icon: ShieldCheckIcon },
     { key: "notifications", label: "Alerts", icon: BellIcon },
   ];
 
+  const hasAvatar = Boolean(avatarPreview || user?.avatar_url);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-0 sm:p-4">
       <AnimatePresence>
         {!isClosing && (
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 bg-gradient-to-br from-black/80 via-gray-900/90 to-black/80 backdrop-blur-xl"
+            className="absolute inset-0 bg-black/80"
             onClick={handleClose}
           />
         )}
       </AnimatePresence>
-
-      {/* Floating particles */}
-      <ParticleBackground />
 
       {/* Modal */}
       <AnimatePresence>
         {!isClosing && (
           <motion.div
             key="modal"
-            initial={{ opacity: 0, scale: 0.95, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.95, y: 20 }}
-            transition={{ type: "spring", damping: 25, stiffness: 300 }}
-            className="relative w-full max-w-3xl max-h-[92vh] overflow-hidden bg-gradient-to-br from-gray-900/95 via-gray-900/98 to-gray-800/95 rounded-3xl shadow-2xl shadow-cyan-500/10 border border-gray-700/50"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Profile settings"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 8 }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="relative flex h-full max-h-[100dvh] w-full max-w-3xl flex-col overflow-hidden border border-gray-800/90 bg-[#0e1011] shadow-raised sm:h-auto sm:max-h-[92vh] sm:rounded-panel"
           >
-            {/* Animated Background Effects */}
-            <ParticleBackground />
-
             {/* Header */}
-            <div className="relative border-b border-gray-700/50 bg-gradient-to-r from-gray-900/50 to-gray-800/50 backdrop-blur-sm">
-              <div className="p-6 pb-4">
-                <div className="flex items-start justify-between">
-                  {/* Profile Header */}
-                  <div className="flex items-center gap-5">
-                    {/* Avatar */}
-                    <div className="relative group">
-                      <div className="absolute -inset-1 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-2xl opacity-75 blur group-hover:opacity-100 transition-opacity duration-300" />
-                      <div
-                        className={`relative w-20 h-20 bg-gradient-to-br ${avatarGradient} rounded-2xl flex items-center justify-center shadow-xl transition-all duration-300 group-hover:scale-105 overflow-hidden cursor-pointer`}
-                        onClick={handleAvatarClick}
-                      >
-                        {avatarPreview || user?.avatar_url ? (
-                          <img
-                            src={avatarPreview || user?.avatar_url}
-                            alt="Avatar"
-                            className="w-full h-full object-cover"
-                          />
-                        ) : (
-                          <span className="text-2xl font-bold text-white drop-shadow-lg">
-                            {userInitials}
-                          </span>
-                        )}
-                        <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all duration-300">
-                          {avatarPreview || user?.avatar_url ? (
-                            <PencilIcon className="h-6 w-6 text-white" />
-                          ) : (
-                            <CameraIcon className="h-6 w-6 text-white" />
-                          )}
-                        </div>
-                      </div>
-                      <input
-                        ref={fileInputRef}
-                        type="file"
-                        accept="image/*"
-                        onChange={handleAvatarSelect}
-                        className="hidden"
-                      />
-                      {user?.is_email_verified && (
-                        <div className="absolute -bottom-1 -right-1 w-7 h-7 bg-gradient-to-r from-emerald-400 to-green-500 rounded-full flex items-center justify-center border-3 border-gray-900 shadow-lg shadow-emerald-500/30 animate-bounce-subtle">
-                          <CheckIcon className="h-4 w-4 text-white" />
-                        </div>
-                      )}
-                      {user?.role === "admin" && (
-                        <div className="absolute -top-2 -right-2 w-7 h-7 bg-gradient-to-r from-amber-400 to-orange-500 rounded-full flex items-center justify-center border-2 border-gray-900 shadow-lg shadow-amber-500/30">
-                          <SparklesIcon className="h-4 w-4 text-white" />
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-1">
-                      <div className="flex items-center gap-3">
-                        <h2 className="text-2xl font-bold bg-gradient-to-r from-white via-gray-100 to-gray-300 bg-clip-text text-transparent">
-                          {user?.full_name || user?.username || "User"}
-                        </h2>
-                        {user?.role === "admin" && (
-                          <span className="px-2 py-0.5 bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/30 rounded-full text-xs font-semibold text-amber-400">
-                            Admin
-                          </span>
-                        )}
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <p className="text-gray-400 text-sm flex items-center gap-1.5 font-mono">
-                          <span className="text-indigo-400">@</span>
-                          {user?.username}
-                        </p>
-                        <button
-                          onClick={() => copyToClipboard(user?.username)}
-                          className="p-1 hover:bg-gray-700/50 rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-colors"
-                          title="Copy username"
-                        >
-                          <DocumentDuplicateIcon
-                            className={`h-3.5 w-3.5 ${copied ? "text-green-400" : "text-gray-500 hover:text-gray-300"}`}
-                          />
-                        </button>
-                      </div>
-                      <div className="flex items-center gap-3 mt-3">
-                        <div className="relative h-2 w-32 bg-gray-700/50 rounded-full overflow-hidden">
-                          <div
-                            className="absolute inset-y-0 left-0 bg-gradient-to-r from-indigo-500 via-purple-500 to-pink-500 rounded-full transition-all duration-700 ease-out"
-                            style={{ width: `${profileCompletion}%` }}
-                          />
-                          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-white/20 to-transparent animate-shimmer" />
-                        </div>
-                        <span className="text-xs font-medium text-gray-400">
-                          {profileCompletion}% complete
+            <div className="border-b border-gray-800/80 px-5 pt-5 sm:px-6 sm:pt-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex min-w-0 items-center gap-4">
+                  {/* Avatar */}
+                  <div className="relative shrink-0">
+                    <button
+                      type="button"
+                      onClick={handleAvatarClick}
+                      aria-label="Change avatar"
+                      className="group relative flex h-16 w-16 items-center justify-center overflow-hidden rounded-onyx border border-gray-700 bg-[#141517] sm:h-20 sm:w-20"
+                    >
+                      {hasAvatar ? (
+                        <img
+                          src={avatarPreview || user?.avatar_url}
+                          alt="Avatar"
+                          className="h-full w-full object-cover"
+                        />
+                      ) : (
+                        <span className="font-display text-2xl leading-none text-brass-200">
+                          {userInitials}
                         </span>
-                        {profileCompletion === 100 && (
-                          <TrophyIcon className="h-4 w-4 text-yellow-400 animate-bounce-subtle" />
+                      )}
+                      <span className="absolute inset-0 flex items-center justify-center bg-black/65 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
+                        {hasAvatar ? (
+                          <PencilIcon className="h-5 w-5 text-white" />
+                        ) : (
+                          <CameraIcon className="h-5 w-5 text-white" />
                         )}
-                      </div>
-                    </div>
+                      </span>
+                    </button>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept="image/*"
+                      onChange={handleAvatarSelect}
+                      className="hidden"
+                    />
+                    {user?.is_email_verified && (
+                      <span className="absolute -bottom-1 -right-1 flex h-5 w-5 items-center justify-center rounded-full border border-emerald-900/60 bg-[#0e1011]">
+                        <CheckIcon className="h-3 w-3 text-emerald-400" />
+                      </span>
+                    )}
                   </div>
 
-                  <button
-                    onClick={handleClose}
-                    aria-label="Close profile"
-                    className="p-2.5 hover:bg-red-500/10 hover:border-red-500/30 border border-transparent rounded-xl focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-all duration-300 group"
-                  >
-                    <XMarkIcon className="h-5 w-5 text-gray-400 group-hover:text-red-400 group-hover:rotate-90 transition-all duration-300" />
-                  </button>
+                  <div className="min-w-0">
+                    <p className="eyebrow text-gray-500">Account</p>
+                    <div className="mt-1 flex flex-wrap items-center gap-2">
+                      <h2 className="truncate font-display text-2xl leading-none tracking-tight text-white sm:text-3xl">
+                        {user?.full_name || user?.username || "User"}
+                      </h2>
+                      {user?.role === "admin" && (
+                        <span className="rounded-full border border-brass-500/30 px-2 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-brass-300">
+                          Admin
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-2 flex items-center gap-1.5">
+                      <span className="truncate font-mono text-[11px] text-gray-500">
+                        @{user?.username}
+                      </span>
+                      <button
+                        onClick={() => copyToClipboard(user?.username)}
+                        aria-label="Copy username"
+                        className="rounded-sm p-1 text-gray-600 transition-colors hover:text-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                        title="Copy username"
+                      >
+                        <DocumentDuplicateIcon
+                          className={`h-3 w-3 ${copied ? "text-emerald-400" : ""}`}
+                        />
+                      </button>
+                    </div>
+                    <div className="mt-3 flex items-center gap-3">
+                      <div className="h-1 w-24 overflow-hidden rounded-full bg-gray-800 sm:w-32">
+                        <div
+                          className="h-full rounded-full bg-brass-500 transition-all duration-500"
+                          style={{ width: `${profileCompletion}%` }}
+                        />
+                      </div>
+                      <span className="font-mono text-[10px] text-gray-500">
+                        {profileCompletion}% complete
+                      </span>
+                    </div>
+                  </div>
                 </div>
 
-                {/* Tabs */}
-                <div className="flex gap-1 mt-6 p-1.5 bg-gray-800/60 rounded-2xl backdrop-blur-sm border border-gray-700/50">
-                  {tabs.map((tab) => (
-                    <motion.button
-                      key={tab.key}
-                      onClick={() => setActiveTab(tab.key)}
-                      whileHover={{ scale: 1.02 }}
-                      whileTap={{ scale: 0.98 }}
-                      className={`relative flex-1 flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 transition-colors duration-300 ${
-                        activeTab === tab.key
-                          ? "text-white"
-                          : "text-gray-400 hover:text-gray-300 hover:bg-gray-700/50"
-                      }`}
-                    >
-                      {activeTab === tab.key && (
-                        <motion.div
-                          layoutId="activeTab"
-                          className="absolute inset-0 bg-gradient-to-r from-cyan-500/20 via-violet-500/20 to-pink-500/20 rounded-xl border border-cyan-500/30 shadow-lg shadow-violet-500/10"
-                        />
-                      )}
-                      <tab.icon
-                        className={`h-4 w-4 relative z-10 transition-transform duration-300 ${activeTab === tab.key ? "scale-110" : ""}`}
-                      />
-                      <span className="relative z-10 hidden sm:inline">{tab.label}</span>
-                      {tab.key === "security" && securityScore.score < 80 && (
-                        <span className="relative z-10 w-2 h-2 bg-amber-500 rounded-full animate-pulse" />
-                      )}
-                    </motion.button>
-                  ))}
-                </div>
+                <button
+                  onClick={handleClose}
+                  aria-label="Close profile"
+                  className="rounded-sm p-2 text-gray-500 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                >
+                  <XMarkIcon className="h-5 w-5" />
+                </button>
+              </div>
+
+              {/* Tabs */}
+              <div
+                role="tablist"
+                aria-label="Profile sections"
+                className="mt-4 flex gap-1 overflow-x-auto"
+              >
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.key}
+                    role="tab"
+                    aria-selected={activeTab === tab.key}
+                    aria-label={tab.label}
+                    onClick={() => setActiveTab(tab.key)}
+                    className={`relative flex flex-1 items-center justify-center gap-2 whitespace-nowrap border-b-2 px-3 py-3 text-[10px] font-medium uppercase tracking-[0.1em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 ${
+                      activeTab === tab.key
+                        ? "border-brass-400 text-brass-200"
+                        : "border-transparent text-gray-500 hover:text-gray-300"
+                    }`}
+                  >
+                    <tab.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden sm:inline">{tab.label}</span>
+                    {tab.key === "security" && securityScore.score < 80 && (
+                      <span className="h-1.5 w-1.5 rounded-full bg-amber-400" aria-hidden="true" />
+                    )}
+                  </button>
+                ))}
               </div>
             </div>
 
             {/* Content */}
-            <div className="relative overflow-y-auto max-h-[calc(92vh-220px)] p-6 scrollbar-thin scrollbar-thumb-cyan-500/30 scrollbar-track-transparent hover:scrollbar-thumb-violet-500/50">
+            <div role="tabpanel" className="flex-1 overflow-y-auto px-5 py-5 sm:px-6 sm:py-6">
               <AnimatePresence mode="wait">
                 <motion.div
                   key={activeTab}
-                  initial={{ opacity: 0, y: 12 }}
+                  initial={{ opacity: 0, y: 6 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0, y: -12 }}
-                  transition={{ duration: 0.2 }}
+                  exit={{ opacity: 0, y: -4 }}
+                  transition={{ duration: 0.18 }}
                 >
                   {/* Profile Tab */}
                   {activeTab === "profile" && (
@@ -566,7 +520,6 @@ export const UserProfile = ({ onClose }) => {
                       user={user}
                       securityScore={securityScore}
                       getSecurityScoreColor={getSecurityScoreColor}
-                      setHoveredCard={_setHoveredCard}
                       isEditing={isEditing}
                       formData={formData}
                       handleInputChange={handleInputChange}
@@ -575,7 +528,6 @@ export const UserProfile = ({ onClose }) => {
                       handleCancel={handleCancel}
                       setIsEditing={setIsEditing}
                       formatDate={formatDate}
-                      formatDateTime={formatDateTime}
                       timezones={timezones}
                     />
                   )}

@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from typing import List, Literal
 
 from pydantic import BaseModel, Field
-from pydantic_ai import Agent, UsageLimits, UsageLimitExceeded
+from pydantic_ai import Agent, UsageLimitExceeded, UsageLimits
 
 from config import settings
 from models.report import ScanReport, VulnerabilityFinding

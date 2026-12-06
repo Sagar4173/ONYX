@@ -1,6 +1,6 @@
 """Shared read-only tool registry (Phase 4 extraction)."""
 import pytest
-from pydantic_ai import Agent, ModelRetry, ModelResponse, TextPart
+from pydantic_ai import Agent, ModelResponse, ModelRetry, TextPart
 from pydantic_ai.models.function import FunctionModel
 
 from services.ai.agent_tools import register_readonly_tools, resolve_in_workspace

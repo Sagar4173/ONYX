@@ -8,7 +8,7 @@ class TestAnalyticsOverview:
 
     @pytest.mark.asyncio
     async def test_analytics_overview_with_data(self):
-        from models.report import ScanReport, ScanStatus
+        from models.report import ScanStatus
 
         mock_report = MagicMock()
         mock_report.status = ScanStatus.COMPLETED

@@ -14,8 +14,8 @@ export function SecretFindingChips({ finding }) {
 
   if (!isLikelyReal) {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
-        <InformationCircleIcon className="h-3 w-3 mr-1" />
+      <span className="inline-flex items-center rounded border border-blue-500/25 bg-blue-500/[0.06] px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-blue-300">
+        <InformationCircleIcon className="mr-1 h-3 w-3" />
         {isPlaceholder ? "Placeholder Credential" : "Example File"}
       </span>
     );
@@ -23,8 +23,8 @@ export function SecretFindingChips({ finding }) {
 
   if (isExampleFile) {
     return (
-      <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-500/20 text-orange-300 border border-orange-500/30">
-        <ExclamationTriangleIcon className="h-3 w-3 mr-1" />
+      <span className="inline-flex items-center rounded border border-orange-500/25 bg-orange-500/[0.06] px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider text-orange-300">
+        <ExclamationTriangleIcon className="mr-1 h-3 w-3" />
         Verify - May Be Real
       </span>
     );

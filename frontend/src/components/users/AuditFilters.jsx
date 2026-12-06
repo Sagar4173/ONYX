@@ -5,7 +5,6 @@ import {
   ChevronDownIcon,
   ChevronUpIcon,
 } from "@heroicons/react/24/outline";
-import { GlassCard } from "../../layouts";
 import { eventTypes, severityLevels } from "./auditHelpers.jsx";
 
 const sectionAnim = {
@@ -14,30 +13,34 @@ const sectionAnim = {
 };
 const filterItem = { hidden: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } };
 
+const inputClass =
+  "w-full rounded-onyx border border-gray-800/80 bg-[#0b0c0d] px-4 py-2 text-sm text-white transition-colors placeholder:text-gray-600 focus:border-brass-500/50 focus:outline-none focus:ring-1 focus:ring-brass-500/40";
+const labelClass = "mb-2 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500";
+
 const AuditFilters = ({ filters, setFilters, showFilters, setShowFilters, usersData }) => (
-  <GlassCard className="mb-6">
-    <div className="flex flex-col lg:flex-row gap-3 lg:gap-4">
-      <div className="flex-1 relative">
-        <MagnifyingGlassIcon className="absolute left-3 lg:left-4 top-1/2 transform -translate-y-1/2 w-4 h-4 lg:w-5 lg:h-5 text-gray-400" />
+  <div className="mb-6 rounded-panel border border-gray-800/80 bg-[#0e1011] p-4">
+    <div className="flex flex-col gap-3 lg:flex-row lg:gap-4">
+      <div className="relative flex-1">
+        <MagnifyingGlassIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-500 lg:left-4 lg:h-5 lg:w-5" />
         <input
           type="text"
           placeholder="Search logs..."
           value={filters.search}
           onChange={(e) => setFilters({ ...filters, search: e.target.value })}
-          className="w-full pl-10 lg:pl-12 pr-4 py-2.5 lg:py-3 bg-gray-800/40 border border-gray-600/50 rounded-xl text-sm lg:text-base text-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500"
+          className="w-full rounded-onyx border border-gray-800/80 bg-[#0b0c0d] py-2.5 pl-10 pr-4 text-sm text-white transition-colors placeholder:text-gray-600 focus:border-brass-500/50 focus:outline-none focus:ring-1 focus:ring-brass-500/40 lg:pl-12 lg:py-3"
         />
       </div>
 
       <button
         onClick={() => setShowFilters(!showFilters)}
-        className="flex items-center justify-center gap-2 px-4 lg:px-6 py-2.5 lg:py-3 bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-500/30 rounded-xl text-cyan-300 transition-all text-sm lg:text-base focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        className="flex items-center justify-center gap-2 rounded-onyx border border-brass-500/30 bg-brass-500/[0.08] px-4 py-2.5 text-sm text-brass-200 transition-colors hover:bg-brass-500/[0.14] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] lg:px-6 lg:py-3"
       >
-        <FunnelIcon className="w-4 h-4 lg:w-5 lg:h-5" />
+        <FunnelIcon className="h-4 w-4 lg:h-5 lg:w-5" />
         <span>Filters</span>
         {showFilters ? (
-          <ChevronUpIcon className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+          <ChevronUpIcon className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
         ) : (
-          <ChevronDownIcon className="w-3.5 h-3.5 lg:w-4 lg:h-4" />
+          <ChevronDownIcon className="h-3.5 w-3.5 lg:h-4 lg:w-4" />
         )}
       </button>
     </div>
@@ -47,12 +50,10 @@ const AuditFilters = ({ filters, setFilters, showFilters, setShowFilters, usersD
         variants={sectionAnim}
         initial="hidden"
         animate="show"
-        className="mt-4 pt-4 border-t border-gray-700/50 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4"
+        className="mt-4 grid grid-cols-1 gap-4 border-t border-gray-800/80 pt-4 md:grid-cols-2 lg:grid-cols-4"
       >
         <motion.div variants={filterItem}>
-          <label className="block text-xs lg:text-sm font-medium text-gray-300 mb-2">
-            Event Types
-          </label>
+          <label className={labelClass}>Event Types</label>
           <select
             multiple
             value={filters.event_types}
@@ -62,7 +63,7 @@ const AuditFilters = ({ filters, setFilters, showFilters, setShowFilters, usersD
                 event_types: Array.from(e.target.selectedOptions, (option) => option.value),
               })
             }
-            className="w-full px-3 lg:px-4 py-2 bg-gray-800 border border-gray-600/50 rounded-xl text-sm text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            className={inputClass}
             size="5"
           >
             {eventTypes.map((type) => (
@@ -74,7 +75,7 @@ const AuditFilters = ({ filters, setFilters, showFilters, setShowFilters, usersD
         </motion.div>
 
         <motion.div variants={filterItem}>
-          <label className="block text-sm font-medium text-gray-300 mb-2">Users</label>
+          <label className={labelClass}>Users</label>
           <select
             multiple
             value={filters.users}
@@ -84,7 +85,7 @@ const AuditFilters = ({ filters, setFilters, showFilters, setShowFilters, usersD
                 users: Array.from(e.target.selectedOptions, (option) => option.value),
               })
             }
-            className="w-full px-4 py-2 bg-gray-800 border border-gray-700/50 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            className={inputClass}
             size="5"
           >
             {usersData?.users?.map((user) => (
@@ -96,28 +97,28 @@ const AuditFilters = ({ filters, setFilters, showFilters, setShowFilters, usersD
         </motion.div>
 
         <motion.div variants={filterItem}>
-          <label className="block text-sm font-medium text-gray-300 mb-2">Start Date</label>
+          <label className={labelClass}>Start Date</label>
           <input
             type="datetime-local"
             value={filters.start_date}
             onChange={(e) => setFilters({ ...filters, start_date: e.target.value })}
-            className="w-full px-4 py-2 bg-gray-800/40 border border-gray-700/50 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            className={inputClass}
           />
-          <label className="block text-sm font-medium text-gray-300 mb-2 mt-2">End Date</label>
+          <label className={`${labelClass} mt-2`}>End Date</label>
           <input
             type="datetime-local"
             value={filters.end_date}
             onChange={(e) => setFilters({ ...filters, end_date: e.target.value })}
-            className="w-full px-4 py-2 bg-gray-800/40 border border-gray-700/50 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            className={inputClass}
           />
         </motion.div>
 
         <motion.div variants={filterItem}>
-          <label className="block text-sm font-medium text-gray-300 mb-2">Severity</label>
+          <label className={labelClass}>Severity</label>
           <select
             value={filters.severity}
             onChange={(e) => setFilters({ ...filters, severity: e.target.value })}
-            className="w-full px-4 py-2 bg-gray-800 border border-gray-700/50 rounded-xl text-white focus:outline-none focus:ring-2 focus:ring-cyan-500"
+            className={inputClass}
           >
             <option value="">All Severities</option>
             {severityLevels.map((level) => (
@@ -129,7 +130,7 @@ const AuditFilters = ({ filters, setFilters, showFilters, setShowFilters, usersD
         </motion.div>
       </motion.div>
     )}
-  </GlassCard>
+  </div>
 );
 
 export default AuditFilters;

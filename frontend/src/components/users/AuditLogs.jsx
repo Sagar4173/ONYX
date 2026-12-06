@@ -81,7 +81,7 @@ const AuditLogs = () => {
               <button
                 onClick={() => handleExport("json")}
                 disabled={isExporting}
-                className="inline-flex items-center gap-2 px-4 lg:px-6 py-2.5 lg:py-3 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                className="inline-flex items-center gap-2 rounded-onyx bg-brass-400 px-4 py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/50 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d] lg:px-6 lg:py-3"
               >
                 {isExporting ? (
                   <ArrowPathIcon className="w-4 h-4 animate-spin" />

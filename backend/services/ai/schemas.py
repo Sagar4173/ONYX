@@ -1,5 +1,4 @@
 """Pydantic schemas for structured LLM outputs."""
-import json
 import re
 from typing import Any, Dict, List, Literal, Optional, TypeVar
 

@@ -17,20 +17,18 @@ const AccessDenied = () => (
     transition={{ duration: 0.3 }}
     className="min-h-[60vh] flex items-center justify-center p-8"
   >
-    <div className="text-center max-w-md">
-      <div className="inline-flex items-center justify-center w-20 h-20 bg-gradient-to-r from-red-500/20 to-orange-500/20 rounded-2xl mb-6 border border-red-500/30">
-        <ShieldExclamationIcon className="h-10 w-10 text-red-400" />
+    <div className="max-w-md rounded-panel border border-gray-800 bg-[#0e1011] p-8 text-center">
+      <div className="mb-6 inline-flex h-20 w-20 items-center justify-center rounded-onyx border border-red-500/25 bg-red-500/10">
+        <ShieldExclamationIcon className="h-10 w-10 text-red-300" />
       </div>
-      <h1 className="text-2xl font-bold text-white mb-3">Access Denied</h1>
-      <p className="text-gray-400 mb-6">
+      <h1 className="mb-3 font-display text-2xl tracking-tight text-white">Access Denied</h1>
+      <p className="mb-6 text-sm text-gray-400">
         You don't have permission to access this page. This area is restricted to administrators
         only.
       </p>
       <a
         href="/dashboard"
-        className="inline-flex items-center px-6 py-3 bg-gradient-to-r from-cyan-500 to-violet-600 
-                   text-white font-medium rounded-xl hover:shadow-lg hover:shadow-cyan-500/25 
-                   transition-all duration-300"
+        className="inline-flex items-center rounded-onyx bg-brass-400 px-6 py-3 font-medium text-gray-950 transition-colors hover:bg-brass-300"
       >
         Return to Dashboard
       </a>
@@ -55,7 +53,7 @@ export const AdminRoute = ({ children }) => {
         transition={{ duration: 0.2 }}
         className="min-h-[60vh] flex items-center justify-center"
       >
-        <div className="animate-spin rounded-full h-8 w-8 border-2 border-cyan-500 border-t-transparent" />
+        <div className="h-8 w-8 animate-spin rounded-full border-2 border-brass-500 border-t-transparent" />
       </motion.div>
     );
   }

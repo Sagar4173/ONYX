@@ -89,66 +89,56 @@ export const ExportDropdown = ({ reportId, onGeneratePDF, isGenerating }) => {
 
   return (
     <div className="relative" ref={dropdownRef}>
-      <motion.button
-        whileHover={{ scale: 1.02 }}
-        whileTap={{ scale: 0.98 }}
+      <button
         onClick={() => setIsOpen(!isOpen)}
         aria-haspopup="true"
         aria-expanded={isOpen}
-        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold text-sm shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-shadow focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+        className="inline-flex items-center gap-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-4 py-2 text-sm font-medium text-gray-200 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
       >
-        <ArrowDownTrayIcon className="h-4 w-4" />
+        <ArrowDownTrayIcon className="h-4 w-4 text-brass-300" />
         Export
-        <motion.span animate={{ rotate: isOpen ? 180 : 0 }} transition={{ duration: 0.2 }}>
-          <ChevronDownIcon className="h-3 w-3" />
-        </motion.span>
-      </motion.button>
+        <ChevronDownIcon
+          className={`h-3 w-3 text-gray-500 transition-transform duration-200 ${
+            isOpen ? "rotate-180" : ""
+          }`}
+        />
+      </button>
 
       <AnimatePresence>
         {isOpen && (
           <motion.div
-            initial={{ opacity: 0, y: -8, scale: 0.95 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: -8, scale: 0.95 }}
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.15, ease: "easeOut" }}
-            className="absolute right-0 mt-2 w-52 overflow-hidden rounded-xl border border-gray-700/50 bg-gray-900/95 backdrop-blur-xl shadow-2xl z-50"
+            className="absolute right-0 z-50 mt-2 w-52 overflow-hidden rounded-onyx border border-gray-800 bg-[#0e1011] shadow-panel"
+            role="menu"
           >
-            <motion.div
-              initial="hidden"
-              animate="visible"
-              variants={{
-                visible: { transition: { staggerChildren: 0.03 } },
-              }}
-              className="p-1.5"
-            >
+            <div className="p-1.5">
               {menuItems.map((item) => {
                 const Icon = item.icon;
                 const isPDF = item.action === "pdf";
                 return (
-                  <motion.button
+                  <button
                     key={item.action}
-                    variants={{
-                      hidden: { opacity: 0, x: -8 },
-                      visible: { opacity: 1, x: 0 },
-                    }}
                     onClick={() => handleAction(item.action)}
                     disabled={isPDF && isGenerating}
                     role="menuitem"
-                    className="w-full flex items-center gap-3 px-3 py-2.5 text-sm text-gray-300 hover:text-white hover:bg-gradient-to-r hover:from-cyan-500/10 hover:via-violet-500/10 hover:to-cyan-500/10 rounded-lg transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-40 disabled:cursor-not-allowed"
+                    className="flex w-full items-center gap-3 rounded-onyx px-3 py-2 text-sm text-gray-300 transition-colors hover:bg-white/[0.04] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 disabled:cursor-not-allowed disabled:opacity-40"
                   >
-                    <div className="p-1 rounded-md bg-gray-800/50">
-                      <Icon className="h-4 w-4 text-cyan-400" />
+                    <div className="rounded border border-gray-800 bg-[#0b0c0d] p-1">
+                      <Icon className="h-3.5 w-3.5 text-brass-300" />
                     </div>
                     <span className="flex-1 text-left">
                       {isPDF && isGenerating ? "Generating..." : item.label}
                     </span>
                     {item.shortcut && (
-                      <span className="text-[10px] text-gray-600 font-mono">{item.shortcut}</span>
+                      <span className="font-mono text-[9px] text-gray-600">{item.shortcut}</span>
                     )}
-                  </motion.button>
+                  </button>
                 );
               })}
-            </motion.div>
+            </div>
           </motion.div>
         )}
       </AnimatePresence>

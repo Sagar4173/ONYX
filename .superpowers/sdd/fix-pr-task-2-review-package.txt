@@ -1,0 +1,126 @@
+﻿=== COMMITS ce3a0df..2c49c2c ===
+2c49c2c feat(fix-pr): persistent discard for pending proposals
+
+=== STAT ===
+ backend/services/ai/fix_runner.py | 17 +++++++++++++++++
+ backend/tests/test_fix_runner.py  | 29 ++++++++++++++++++++++++++++-
+ 2 files changed, 45 insertions(+), 1 deletion(-)
+
+=== DIFF -U10 ===
+diff --git a/backend/services/ai/fix_runner.py b/backend/services/ai/fix_runner.py
+index 6f91769..56704f3 100644
+--- a/backend/services/ai/fix_runner.py
++++ b/backend/services/ai/fix_runner.py
+@@ -157,20 +157,37 @@ def get_fix_state(scan_report: ScanReport, finding_id: str) -> Dict[str, Any]:
+             "status": "awaiting_approval",
+             "finding_id": finding_id,
+             "file_path": entry.get("file_path"),
+             "diff": entry.get("diff") or "",
+             "model_used": entry.get("model_used") or "",
+             "created_at": entry.get("created_at"),
+         }
+     return {"status": "none", "finding_id": finding_id}
+ 
+ 
++async def discard_pending(scan_report: ScanReport, finding_id: str) -> bool:
++    """Remove a pending proposal (idempotent). Returns True when one existed."""
++    metadata = scan_report.metadata if isinstance(scan_report.metadata, dict) else {}
++    pending = metadata.get(PENDING_FIXES)
++    if not isinstance(pending, dict) or finding_id not in pending:
++        return False
++    remaining = {k: v for k, v in pending.items() if k != finding_id}
++    updated = {**metadata}
++    if remaining:
++        updated[PENDING_FIXES] = remaining
++    else:
++        updated.pop(PENDING_FIXES, None)
++    scan_report.metadata = updated
++    await scan_report.save()
++    return True
++
++
+ async def _open_pr(
+     scan_report: ScanReport,
+     finding: VulnerabilityFinding,
+     *,
+     local_path: str,
+     patched_content: str,
+     model_used: str,
+ ) -> FixRunResult:
+     target = Path(local_path) / finding.file_path
+     target.write_text(patched_content, encoding="utf-8")
+diff --git a/backend/tests/test_fix_runner.py b/backend/tests/test_fix_runner.py
+index c40c49f..c703748 100644
+--- a/backend/tests/test_fix_runner.py
++++ b/backend/tests/test_fix_runner.py
+@@ -10,21 +10,27 @@ from models.report import (
+     GitMetadata,
+     ScannerType,
+     ScanReport,
+     ScanResult,
+     ScanStatus,
+     SeverityLevel,
+     VulnerabilityFinding,
+ )
+ from services.ai.fix_agent import FixAgentError, FixAgentResult, PatchProposal
+ from services.ai.fix_gates import GateReport
+-from services.ai.fix_runner import FixRunResult, approve_fix, get_fix_state, propose_fix
++from services.ai.fix_runner import (
++    FixRunResult,
++    approve_fix,
++    discard_pending,
++    get_fix_state,
++    propose_fix,
++)
+ from services.scm.auto_fix_service import AutoFixError
+ 
+ GOOD = "import os\nimport shlex\n\ndef run(q):\n    return os.popen(shlex.quote(q))\n"
+ 
+ 
+ @pytest.fixture
+ def finding():
+     return VulnerabilityFinding(
+         id="finding-001", scanner=ScannerType.SEMGREP, rule_id="B608",
+         title="Shell injection", description="popen", severity=SeverityLevel.HIGH,
+@@ -333,20 +339,41 @@ def test_get_fix_state_outcome_wins_over_pending(scan_report):
+         "findings": [
+             {"id": "finding-001", "fix_pr_url": "https://x/pull/2", "fix_status": "verified"}
+         ],
+         "pending_fixes": {"finding-001": {"diff": "old", "file_path": "app/run.py"}},
+     }
+     state = get_fix_state(scan_report, "finding-001")
+     assert state["status"] == "verified"
+     assert state["pr_url"] == "https://x/pull/2"
+ 
+ 
++async def test_discard_pending_removes_entry_and_saves(scan_report):
++    scan_report.metadata = {"pending_fixes": {"finding-001": {"diff": "d"}, "other": {"diff": "x"}}}
++    assert await discard_pending(scan_report, "finding-001") is True
++    assert scan_report.metadata["pending_fixes"] == {"other": {"diff": "x"}}
++    scan_report.save.assert_awaited()
++
++
++async def test_discard_pending_absent_is_noop(scan_report):
++    scan_report.metadata = {"pending_fixes": {"other": {"diff": "x"}}}
++    assert await discard_pending(scan_report, "finding-001") is False
++    assert scan_report.metadata["pending_fixes"] == {"other": {"diff": "x"}}
++    scan_report.save.assert_not_awaited()
++
++
++async def test_discard_pending_drops_empty_map(scan_report):
++    scan_report.metadata = {"pending_fixes": {"finding-001": {"diff": "d"}}, "findings": []}
++    assert await discard_pending(scan_report, "finding-001") is True
++    assert "pending_fixes" not in scan_report.metadata
++    assert scan_report.metadata["findings"] == []
++
++
+ from services.ai.fix_runner import verification_markdown, verify_fix
+ 
+ 
+ async def test_verify_fix_finding_absent_means_verified(finding):
+     scanner = MagicMock()
+     scanner.scan_repository = AsyncMock(return_value={
+         "total_findings": 3,
+         # real scanner shape: rule_id + file_path, no id field
+         "detailed_findings": [{"rule_id": "B608", "file_path": "other/x.py"}],
+     })

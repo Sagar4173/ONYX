@@ -18,13 +18,13 @@ export function FixTriggerCard({ fix, scanId, findingId }) {
   const badge = fix.run ? STATUS_BADGES[fix.run.status] : null;
 
   return (
-    <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-4">
-      <div className="flex items-center justify-between gap-2 mb-1">
-        <h2 className="text-sm font-semibold text-white">Fix-PR</h2>
+    <div className="rounded-onyx border border-gray-800/80 bg-[#0e1011] p-4">
+      <div className="mb-1 flex items-center justify-between gap-2">
+        <h2 className="font-mono text-xs uppercase tracking-wider text-white">Fix-PR</h2>
         {badge && <Badge variant={badge.variant}>{badge.label}</Badge>}
         {!badge && fix.error && <Badge variant="danger">Last attempt failed</Badge>}
       </div>
-      <p className="text-xs text-gray-500 mb-3">
+      <p className="mb-3 text-xs leading-relaxed text-gray-500">
         Generate a patch with the fix agent, review the diff, then approve the pull request.
       </p>
       <Button
@@ -35,12 +35,12 @@ export function FixTriggerCard({ fix, scanId, findingId }) {
         title={
           !approvalRequired ? EXPLAIN_COPY : fix.isApproving ? "Approval in progress…" : undefined
         }
-        leftIcon={<SparklesIcon className="w-4 h-4" />}
+        leftIcon={<SparklesIcon className="h-4 w-4" />}
         onClick={() => fix.propose({ scanId, findingId })}
       >
         {fix.run ? "Propose again" : "Propose fix"}
       </Button>
-      {!approvalRequired && <p className="text-xs text-gray-500 mt-2">{EXPLAIN_COPY}</p>}
+      {!approvalRequired && <p className="mt-2 text-xs text-gray-500">{EXPLAIN_COPY}</p>}
     </div>
   );
 }

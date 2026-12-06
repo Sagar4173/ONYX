@@ -11,7 +11,7 @@ import {
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 import { useAuth } from "../auth";
-import { PageContainer, PageHeader, GlassCard } from "../../layouts";
+import { PageContainer, PageHeader } from "../../layouts";
 import ParticleBackground from "../projects/ParticleBackground";
 import SecurityTab from "./SecurityTab";
 import NotificationTab from "./NotificationTab";
@@ -170,59 +170,56 @@ const Settings = () => {
             icon={CogIcon}
             breadcrumb={["Settings"]}
           />
-          <div className="flex flex-col lg:flex-row gap-8">
-            <div className="lg:w-64 flex-shrink-0">
-              <GlassCard noPadding className="p-2 sticky top-8">
+          <div className="flex flex-col gap-6 lg:flex-row lg:gap-8">
+            <div className="flex-shrink-0 lg:w-64">
+              <div className="sticky top-8 rounded-panel border border-gray-800/80 bg-[#0e1011] p-2">
                 <nav className="space-y-1">
                   {TABS.map((tab) => {
                     const Icon = tab.icon;
+                    const active = activeTab === tab.key;
                     return (
                       <button
                         key={tab.key}
                         onClick={() => setActiveTab(tab.key)}
-                        className={`relative w-full flex items-center space-x-3 px-4 py-3 rounded-xl text-sm font-medium transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
-                          activeTab === tab.key
-                            ? "text-white"
-                            : "text-gray-400 hover:text-white hover:bg-gray-800/50"
+                        className={`relative flex w-full items-center gap-3 rounded-onyx px-3 py-2.5 text-left text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
+                          active ? "text-brass-200" : "text-gray-400 hover:text-gray-200"
                         }`}
                       >
-                        {activeTab === tab.key && (
-                          <motion.div
+                        {active && (
+                          <motion.span
                             layoutId="tab-indicator"
-                            className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-500 rounded-xl"
+                            className="absolute inset-0 rounded-onyx border border-brass-500/25 bg-brass-500/[0.07]"
                             initial={false}
-                            transition={{
-                              type: "spring",
-                              stiffness: 500,
-                              damping: 30,
-                            }}
+                            transition={{ type: "spring", stiffness: 500, damping: 30 }}
                           />
                         )}
-                        <span className="relative z-10 flex items-center space-x-3">
-                          <Icon className="w-4 h-4" />
+                        <span className="relative z-10 flex items-center gap-3">
+                          <Icon
+                            className={`h-4 w-4 ${active ? "text-brass-300" : "text-gray-500"}`}
+                          />
                           <span>{tab.label}</span>
                         </span>
                       </button>
                     );
                   })}
                 </nav>
-              </GlassCard>
+              </div>
               <button
                 onClick={handleSaveSettings}
                 disabled={saveSettingsMutation.isPending}
-                className="w-full mt-6 inline-flex items-center justify-center px-4 py-2.5 rounded-full bg-gradient-to-r from-cyan-400 via-violet-500 to-cyan-400 text-white font-semibold hover:from-cyan-300 hover:via-violet-400 hover:to-cyan-300 shadow-lg hover:shadow-xl hover:shadow-cyan-500/20 transition-all duration-200 disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900"
+                className="mt-4 inline-flex w-full items-center justify-center gap-2 rounded-onyx bg-brass-400 px-4 py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-300 disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
               >
                 {saveSettingsMutation.isPending ? (
                   <>
-                    <ArrowPathIcon className="h-4 w-4 mr-2 animate-spin" /> Saving...
+                    <ArrowPathIcon className="h-4 w-4 animate-spin" /> Saving...
                   </>
                 ) : (
                   "Save Settings"
                 )}
               </button>
             </div>
-            <div className="flex-1">
-              <GlassCard>
+            <div className="min-w-0 flex-1">
+              <section className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5 sm:p-6">
                 <motion.div
                   key={activeTab}
                   variants={contentAnim}
@@ -232,7 +229,7 @@ const Settings = () => {
                 >
                   {tabContent[activeTab]}
                 </motion.div>
-              </GlassCard>
+              </section>
             </div>
           </div>
         </div>

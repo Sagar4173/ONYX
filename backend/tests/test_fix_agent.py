@@ -1,5 +1,4 @@
 """Fix-agent offline tests — scripted FunctionModel, no network, no provider."""
-import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -99,7 +98,6 @@ async def test_wrong_file_is_rejected_by_allowlist_in_tool(workspace, finding):
 
 
 async def test_path_traversal_read_is_rejected(workspace, finding):
-    from pydantic_ai import ModelRetry
     from services.ai.agent_tools import resolve_in_workspace
 
     with pytest.raises(ModelRetry):

@@ -1,0 +1,65 @@
+- generic [active] [ref=f1e1]:
+  - link "Skip to main content" [ref=f1e2] [cursor=pointer]:
+    - /url: "#main-content"
+  - generic [ref=f1e4]:
+    - link "Skip to content" [ref=f1e5] [cursor=pointer]:
+      - /url: "#main-content"
+    - complementary [ref=f1e6]:
+      - generic [ref=f1e8]:
+        - generic [ref=f1e21]:
+          - heading "ONYX" [level=1] [ref=f1e22]
+          - paragraph [ref=f1e23]: Security Intelligence
+        - navigation [ref=f1e24]:
+          - link "Dashboard" [ref=f1e26] [cursor=pointer]:
+            - /url: /dashboard
+          - link "Projects" [ref=f1e33] [cursor=pointer]:
+            - /url: /projects
+          - link "Reports" [ref=f1e40] [cursor=pointer]:
+            - /url: /reports
+          - link "Analytics" [ref=f1e47] [cursor=pointer]:
+            - /url: /analytics
+          - link "Compliance" [ref=f1e54] [cursor=pointer]:
+            - /url: /compliance
+          - link "Scheduled Scans" [ref=f1e61] [cursor=pointer]:
+            - /url: /scheduled-scans
+          - link "Secret History" [ref=f1e68] [cursor=pointer]:
+            - /url: /secret-history
+          - link "Settings" [ref=f1e75] [cursor=pointer]:
+            - /url: /settings
+        - button "Collapse sidebar" [expanded] [ref=f1e83] [cursor=pointer]:
+          - generic [ref=f1e86]: Collapse
+    - generic [ref=f1e87]:
+      - banner [ref=f1e88]:
+        - generic [ref=f1e91]:
+          - button "Open search" [ref=f1e93] [cursor=pointer]:
+            - generic [ref=f1e96]: Search anything...
+            - generic [ref=f1e97]: K
+          - button "Notifications" [ref=f1e102] [cursor=pointer]
+          - button "Open user menu" [ref=f1e106] [cursor=pointer]:
+            - generic [ref=f1e107]: QL
+            - generic [ref=f1e108]:
+              - paragraph [ref=f1e109]: QA Live
+              - paragraph [ref=f1e110]: viewer
+      - main [ref=f1e113]:
+        - generic [ref=f1e116]:
+          - heading "Access Denied" [level=1] [ref=f1e120]
+          - paragraph [ref=f1e121]: You don't have permission to access this page. This area is restricted to administrators only.
+          - link "Return to Dashboard" [ref=f1e122] [cursor=pointer]:
+            - /url: /dashboard
+      - contentinfo [ref=f1e123]:
+        - generic [ref=f1e126]:
+          - generic [ref=f1e127]:
+            - generic [ref=f1e128]: ONYX
+            - generic [ref=f1e136]: © 2026 All rights reserved
+          - generic [ref=f1e137]:
+            - link "Documentation" [ref=f1e138] [cursor=pointer]:
+              - /url: /docs
+            - link "API Reference" [ref=f1e142] [cursor=pointer]:
+              - /url: /api-docs
+            - link "Security" [ref=f1e146] [cursor=pointer]:
+              - /url: /security
+            - link "Support" [ref=f1e150] [cursor=pointer]:
+              - /url: /support
+          - generic [ref=f1e155]:
+            - generic [ref=f1e156]: Version
+            - generic [ref=f1e157]: 1.0.0

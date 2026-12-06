@@ -1,0 +1,348 @@
+﻿=== COMMITS 8eac328..5406af5 ===
+5406af5 feat(fix-pr): hydrate fix state into useFixRun and persist reject
+
+=== STAT ===
+ frontend/src/hooks/useFixRun.js       | 61 ++++++++++++++++++++++---
+ frontend/src/hooks/useFixRun.test.jsx | 84 +++++++++++++++++++++++++++++++++--
+ 2 files changed, 135 insertions(+), 10 deletions(-)
+
+=== DIFF -U10 ===
+diff --git a/frontend/src/hooks/useFixRun.js b/frontend/src/hooks/useFixRun.js
+index 526791c..8a2e0e6 100644
+--- a/frontend/src/hooks/useFixRun.js
++++ b/frontend/src/hooks/useFixRun.js
+@@ -1,13 +1,18 @@
+ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+ import toast from "react-hot-toast";
+-import { autoFixApprove, autoFixPropose } from "../services/aiClient";
++import {
++  autoFixApprove,
++  autoFixDiscard,
++  autoFixGetState,
++  autoFixPropose,
++} from "../services/aiClient";
+ 
+ const MAX_HISTORY = 10;
+ const EMPTY_STATE = { run: null, error: null, history: [] };
+ const CACHE_MS = 30 * 60 * 1000;
+ 
+ const keyFor = (scanId, findingId) => ["fix-run", scanId, findingId];
+ 
+ export function classifyFixError(error) {
+   const status = error?.response?.status ?? 0;
+   const rawDetail = error?.response?.data?.detail;
+@@ -26,28 +31,56 @@ export function classifyFixError(error) {
+   return { status, detail, kind };
+ }
+ 
+ const PROPOSE_TOASTS = {
+   dry_run: "Dry run complete ΓÇö no changes persisted",
+   awaiting_approval: "Fix proposed ΓÇö awaiting your approval",
+   pr_created: "Pull request opened",
+   verified: "Fix verified by re-scan",
+ };
+ 
++const mapStateToRun = (state) => {
++  if (!state || state.status === "none") return null;
++  if (state.status === "awaiting_approval") {
++    return {
++      status: state.status,
++      finding_id: state.finding_id,
++      file_path: state.file_path || "",
++      diff: state.diff || "",
++      model_used: state.model_used || "",
++      created_at: state.created_at ?? null,
++    };
++  }
++  return {
++    status: state.status,
++    finding_id: state.finding_id,
++    file_path: state.file_path || "",
++    diff: "",
++    pr_url: state.pr_url ?? null,
++  };
++};
++
+ export function useFixRun({ scanId, findingId }) {
+   const queryClient = useQueryClient();
+   const queryKey = keyFor(scanId, findingId);
+ 
+   const { data } = useQuery({
+     queryKey,
+-    queryFn: () => EMPTY_STATE,
+-    enabled: false,
++    queryFn: async () => {
++      try {
++        const state = await autoFixGetState({ scanId, findingId });
++        return { ...EMPTY_STATE, run: mapStateToRun(state) };
++      } catch {
++        return EMPTY_STATE;
++      }
++    },
++    enabled: Boolean(scanId && findingId),
+     staleTime: Infinity,
+     gcTime: CACHE_MS,
+     retry: false,
+     refetchInterval: false,
+     refetchOnReconnect: false,
+   });
+ 
+   const update = (vars, updater) => {
+     queryClient.setQueryData(keyFor(vars.scanId, vars.findingId), (prev) =>
+       updater(prev ?? EMPTY_STATE)
+@@ -105,26 +138,40 @@ export function useFixRun({ scanId, findingId }) {
+         withHistory(
+           { ...prev, run: staleRun ? null : prev.run, error: classified },
+           "approve",
+           "error",
+           false
+         )
+       );
+     },
+   });
+ 
++  const discard = useMutation({
++    mutationFn: () => {
++      if (!scanId || !findingId) throw new Error("Fix run requires scanId and findingId");
++      return autoFixDiscard({ scanId, findingId });
++    },
++    retry: false,
++    onSuccess: () => {
++      update({ scanId, findingId }, (prev) =>
++        withHistory({ ...prev, run: null, error: null }, "reject", "dismissed", true)
++      );
++      toast.success("Proposal rejected ΓÇö nothing was applied");
++    },
++    onError: () => {
++      toast.error("Could not discard the proposal");
++    },
++  });
++
+   const reject = () => {
+     if (!scanId || !findingId) return;
+-    update({ scanId, findingId }, (prev) =>
+-      withHistory({ ...prev, run: null, error: null }, "reject", "dismissed", true)
+-    );
+-    toast.success("Proposal rejected ΓÇö nothing was applied");
++    discard.mutate();
+   };
+ 
+   const state = data ?? EMPTY_STATE;
+   return {
+     run: state.run,
+     error: state.error,
+     history: state.history,
+     propose: propose.mutate,
+     approve: approve.mutate,
+     reject,
+diff --git a/frontend/src/hooks/useFixRun.test.jsx b/frontend/src/hooks/useFixRun.test.jsx
+index 5bdbced..afd4811 100644
+--- a/frontend/src/hooks/useFixRun.test.jsx
++++ b/frontend/src/hooks/useFixRun.test.jsx
+@@ -1,23 +1,30 @@
+ import { describe, it, expect, vi, beforeEach } from "vitest";
+ import { renderHook, act, waitFor } from "@testing-library/react";
+ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+ 
+ vi.mock("../services/aiClient", () => ({
+   autoFixPropose: vi.fn(),
+   autoFixApprove: vi.fn(),
++  autoFixGetState: vi.fn(),
++  autoFixDiscard: vi.fn(),
+ }));
+ vi.mock("react-hot-toast", () => ({
+   default: { success: vi.fn(), error: vi.fn() },
+ }));
+ 
+-import { autoFixPropose, autoFixApprove } from "../services/aiClient";
++import {
++  autoFixPropose,
++  autoFixApprove,
++  autoFixGetState,
++  autoFixDiscard,
++} from "../services/aiClient";
+ import toast from "react-hot-toast";
+ import { useFixRun, classifyFixError } from "./useFixRun";
+ 
+ const AWAITING = {
+   status: "awaiting_approval",
+   finding_id: "f-1",
+   file_path: "src/app.py",
+   diff: "@@ -1,1 +1,1 @@\n-a\n+b",
+ };
+ const VERIFIED = { ...AWAITING, status: "verified", pr_url: "https://x/pull/1", pr_number: 1 };
+@@ -27,43 +34,48 @@ const axiosError = (status, detail) => ({ response: { status, data: { detail } }
+ function makeWrapper() {
+   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+   const wrapper = ({ children }) => (
+     <QueryClientProvider client={client}>{children}</QueryClientProvider>
+   );
+   return { client, wrapper };
+ }
+ 
+ beforeEach(() => {
+   vi.clearAllMocks();
++  autoFixGetState.mockResolvedValue({ status: "none", finding_id: "f-1" });
+ });
+ 
+ describe("classifyFixError", () => {
+   it("maps network, 404, race, and generic 400s", () => {
+     expect(classifyFixError(new Error("boom")).kind).toBe("network");
+     expect(classifyFixError(axiosError(404, "Report not found")).kind).toBe("not_found");
+     expect(classifyFixError(axiosError(400, "No pending fix for finding f-1")).kind).toBe("race");
+     expect(classifyFixError(axiosError(409, "Already approved")).kind).toBe("race");
+     expect(classifyFixError(axiosError(400, "Daily AI quota exhausted")).kind).toBe("rejected");
+     expect(classifyFixError(axiosError(502, "Auto-fix failed")).kind).toBe("server");
+   });
+ 
+   it("extracts only status and detail ΓÇö never the raw error", () => {
+     const classified = classifyFixError(axiosError(400, "gate: secret detected"));
+     expect(classified).toEqual({ status: 400, detail: "gate: secret detected", kind: "rejected" });
+     expect(classified).not.toHaveProperty("config");
+   });
+ });
+ 
+ describe("useFixRun", () => {
+-  it("stays idle with no calls on mount", () => {
++  it("hydrates a no-state finding from the server on mount", async () => {
+     const { wrapper } = makeWrapper();
+     const { result } = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
++
++    await waitFor(() =>
++      expect(autoFixGetState).toHaveBeenCalledWith({ scanId: "s1", findingId: "f-1" })
++    );
+     expect(result.current.run).toBeNull();
+     expect(result.current.error).toBeNull();
+     expect(autoFixPropose).not.toHaveBeenCalled();
+   });
+ 
+   it("proposes, exposes pending scoped to the finding, and toasts the transition", async () => {
+     let resolvePropose;
+     autoFixPropose.mockImplementation(
+       () =>
+         new Promise((r) => {
+@@ -152,45 +164,49 @@ describe("useFixRun", () => {
+     const { wrapper } = makeWrapper();
+     const { result } = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
+ 
+     act(() => result.current.propose({ scanId: "s1", findingId: "f-1" }));
+     await waitFor(() => expect(result.current.run).not.toBeNull());
+     act(() => result.current.approve({ scanId: "s1", findingId: "f-1" }));
+     await waitFor(() => expect(result.current.error?.kind).toBe("server"));
+     expect(result.current.run?.status).toBe("awaiting_approval");
+   });
+ 
+-  it("rejects client-side with a toast", async () => {
++  it("discards a pending proposal server-side on reject", async () => {
+     autoFixPropose.mockResolvedValue(AWAITING);
++    autoFixDiscard.mockResolvedValue({ status: "discarded" });
+     const { wrapper } = makeWrapper();
+     const { result } = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
+ 
+     act(() => result.current.propose({ scanId: "s1", findingId: "f-1" }));
+     await waitFor(() => expect(result.current.run).not.toBeNull());
+     act(() => result.current.reject());
+     await waitFor(() => expect(result.current.run).toBeNull());
++    expect(autoFixDiscard).toHaveBeenCalledWith({ scanId: "s1", findingId: "f-1" });
+     expect(result.current.history.at(-1)).toMatchObject({ action: "reject", status: "dismissed" });
+     expect(toast.success).toHaveBeenCalledWith("Proposal rejected ΓÇö nothing was applied");
+   });
+ 
+   it("restores cached state on remount without re-proposing", async () => {
+     autoFixPropose.mockResolvedValue(AWAITING);
+     const { wrapper } = makeWrapper();
+     const first = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
+     act(() => first.result.current.propose({ scanId: "s1", findingId: "f-1" }));
+     await waitFor(() => expect(first.result.current.run).not.toBeNull());
+     first.unmount();
++    autoFixGetState.mockClear();
+     autoFixPropose.mockClear();
+ 
+     const second = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
+     expect(second.result.current.run?.status).toBe("awaiting_approval");
+     expect(autoFixPropose).not.toHaveBeenCalled();
++    expect(autoFixGetState).not.toHaveBeenCalled();
+   });
+ 
+   it("scopes isProposing to the current finding", async () => {
+     let resolvePropose;
+     autoFixPropose.mockImplementation(
+       () =>
+         new Promise((r) => {
+           resolvePropose = r;
+         })
+     );
+@@ -205,11 +221,73 @@ describe("useFixRun", () => {
+ 
+     act(() => result.current.propose({ scanId: "s1", findingId: "f-1" }));
+     await waitFor(() => expect(result.current.isProposing).toBe(true));
+ 
+     rerender({ findingId: "f-2" });
+     expect(result.current.isProposing).toBe(false);
+     expect(result.current.run).toBeNull();
+ 
+     await act(async () => resolvePropose(AWAITING));
+   });
++
++  it("hydrates a pending proposal from the server on mount", async () => {
++    autoFixGetState.mockResolvedValue({
++      status: "awaiting_approval",
++      finding_id: "f-1",
++      file_path: "src/app.py",
++      diff: "@@ -1,1 +1,1 @@\n-a\n+b",
++      model_used: "groq/openai/gpt-oss-120b",
++      created_at: "2026-10-19T00:00:00Z",
++    });
++    const { wrapper } = makeWrapper();
++    const { result } = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
++
++    await waitFor(() => expect(result.current.run?.status).toBe("awaiting_approval"));
++    expect(result.current.run.diff).toContain("+b");
++    expect(result.current.run.model_used).toBe("groq/openai/gpt-oss-120b");
++    expect(result.current.history).toEqual([]);
++    expect(autoFixPropose).not.toHaveBeenCalled();
++    expect(autoFixApprove).not.toHaveBeenCalled();
++  });
++
++  it("hydrates an opened PR without diff or session history", async () => {
++    autoFixGetState.mockResolvedValue({
++      status: "verified",
++      finding_id: "f-1",
++      file_path: "src/app.py",
++      pr_url: "https://x/pull/1",
++    });
++    const { wrapper } = makeWrapper();
++    const { result } = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
++
++    await waitFor(() => expect(result.current.run?.status).toBe("verified"));
++    expect(result.current.run.pr_url).toBe("https://x/pull/1");
++    expect(result.current.run.diff).toBe("");
++    expect(result.current.history).toEqual([]);
++  });
++
++  it("fails soft when the state read fails", async () => {
++    autoFixGetState.mockRejectedValue(axiosError(502, "Auto-fix failed"));
++    const { client, wrapper } = makeWrapper();
++    const { result } = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
++
++    await waitFor(() =>
++      expect(client.getQueryState(["fix-run", "s1", "f-1"])?.status).toBe("success")
++    );
++    expect(result.current.run).toBeNull();
++    expect(result.current.error).toBeNull();
++  });
++
++  it("keeps the run and warns when discard fails", async () => {
++    autoFixPropose.mockResolvedValue(AWAITING);
++    autoFixDiscard.mockRejectedValue(axiosError(502, "boom"));
++    const { wrapper } = makeWrapper();
++    const { result } = renderHook(() => useFixRun({ scanId: "s1", findingId: "f-1" }), { wrapper });
++
++    act(() => result.current.propose({ scanId: "s1", findingId: "f-1" }));
++    await waitFor(() => expect(result.current.run).not.toBeNull());
++    act(() => result.current.reject());
++    await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Could not discard the proposal"));
++    expect(result.current.run?.status).toBe("awaiting_approval");
++    expect(result.current.error).toBeNull();
++  });
+ });

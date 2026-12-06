@@ -4,6 +4,9 @@
   "description": "ONYX - Security Intelligence Platform",
   "private": true,
   "dependencies": {
+    "@fontsource-variable/instrument-sans": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/instrument-serif": "^5.3.1",
     "@heroicons/react": "^2.0.18",
     "@tailwindcss/forms": "^0.5.10",
     "@tailwindcss/typography": "^0.5.16",

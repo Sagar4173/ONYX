@@ -60,28 +60,32 @@ const Reports = () => {
         breadcrumb={["Reports"]}
         actions={
           <div className="flex items-center gap-2">
-            <div className="flex bg-gray-800/50 border border-gray-700/50 rounded-lg p-0.5">
+            <div className="flex rounded-onyx border border-gray-800/80 bg-[#0b0c0d] p-0.5">
               <button
                 onClick={() => setViewMode("list")}
-                className={`p-2 rounded-md transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                className={`rounded-[7px] p-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
                   viewMode === "list"
-                    ? "bg-gray-700/70 text-white"
-                    : "text-gray-400 hover:text-white"
+                    ? "bg-brass-400/10 text-brass-300"
+                    : "text-gray-600 hover:text-gray-300"
                 }`}
                 title="List view"
+                aria-label="List view"
+                aria-pressed={viewMode === "list"}
               >
-                <Bars3Icon className="w-4 h-4" />
+                <Bars3Icon className="h-4 w-4" />
               </button>
               <button
                 onClick={() => setViewMode("grid")}
-                className={`p-2 rounded-md transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 ${
+                className={`rounded-[7px] p-2 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
                   viewMode === "grid"
-                    ? "bg-gray-700/70 text-white"
-                    : "text-gray-400 hover:text-white"
+                    ? "bg-brass-400/10 text-brass-300"
+                    : "text-gray-600 hover:text-gray-300"
                 }`}
                 title="Grid view"
+                aria-label="Grid view"
+                aria-pressed={viewMode === "grid"}
               >
-                <Squares2X2Icon className="w-4 h-4" />
+                <Squares2X2Icon className="h-4 w-4" />
               </button>
             </div>
             <Button

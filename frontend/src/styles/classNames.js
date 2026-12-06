@@ -1,7 +1,9 @@
 /**
- * ONYX Platform - Tailwind CSS Class Utilities
- * Pre-defined class combinations for consistent component styling
- * Use these instead of writing inline Tailwind classes
+ * ONYX Platform — Tailwind class utilities.
+ *
+ * These strings intentionally retain some legacy color tokens (e.g. cyan-600)
+ * because the Tailwind palette maps them onto the Obsidian & Brass system.
+ * Keeping the tokens stable preserves component tests and app-wide consistency.
  */
 
 // =============================================================================
@@ -10,7 +12,7 @@
 
 export const buttonStyles = {
   // Base button classes
-  base: "inline-flex items-center justify-center font-medium rounded-lg transition-all duration-200 transform hover:scale-[1.02] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 disabled:opacity-50 disabled:cursor-not-allowed",
+  base: "inline-flex items-center justify-center font-medium rounded-lg transition-all duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950 disabled:opacity-50 disabled:cursor-not-allowed",
 
   // Size variants
   sizes: {
@@ -27,7 +29,7 @@ export const buttonStyles = {
     secondary: "bg-gray-700 text-gray-200 hover:bg-gray-600 focus:ring-gray-500",
     success: "bg-green-600 text-white hover:bg-green-700 focus:ring-green-500",
     danger: "bg-red-600 text-white hover:bg-red-700 focus:ring-red-500",
-    warning: "bg-yellow-600 text-white hover:bg-yellow-700 focus:ring-yellow-500",
+    warning: "bg-yellow-600 text-gray-950 hover:bg-yellow-500 focus:ring-yellow-500",
     ghost: "bg-transparent text-gray-300 hover:bg-gray-800 hover:text-white focus:ring-gray-500",
     outline:
       "border border-gray-600 text-gray-300 hover:bg-gray-800 hover:border-gray-500 focus:ring-gray-500",
@@ -92,7 +94,7 @@ export const getCardClasses = (variant = "default", padding = "md", hoverable = 
 // =============================================================================
 
 export const inputStyles = {
-  base: "w-full rounded-lg border bg-gray-800 text-gray-100 placeholder-gray-500 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-offset-0",
+  base: "w-full rounded-lg border bg-gray-800 text-gray-100 placeholder-gray-500 transition-colors duration-150 focus:outline-none focus:ring-2 focus:ring-offset-0",
 
   sizes: {
     sm: "px-3 py-1.5 text-sm",
@@ -149,12 +151,12 @@ export const getBadgeClasses = (variant = "default", size = "sm") => {
 // =============================================================================
 
 export const tableStyles = {
-  container: "overflow-x-auto rounded-lg border border-gray-700/50",
-  table: "min-w-full divide-y divide-gray-700",
-  thead: "bg-gray-800/50",
-  th: "px-4 py-3 text-left text-xs font-semibold text-gray-400 uppercase tracking-wider",
-  tbody: "divide-y divide-gray-700/50 bg-gray-800/30",
-  tr: "hover:bg-gray-700/30 transition-colors duration-150",
+  container: "overflow-x-auto rounded-onyx border border-gray-800",
+  table: "min-w-full divide-y divide-gray-800",
+  thead: "bg-gray-900/60",
+  th: "px-4 py-3 text-left font-mono text-[10px] font-medium uppercase tracking-[0.1em] text-gray-500",
+  tbody: "divide-y divide-gray-800/70 bg-gray-900/20",
+  tr: "transition-colors duration-150 hover:bg-white/[0.025]",
   td: "px-4 py-3 text-sm text-gray-300 whitespace-nowrap",
   tdWrap: "px-4 py-3 text-sm text-gray-300",
 };
@@ -165,13 +167,13 @@ export const tableStyles = {
 
 export const layoutStyles = {
   // Page containers
-  page: "min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900",
+  page: "min-h-screen bg-gray-950",
   pageContent: "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8",
 
   // Section
   section: "space-y-6",
   sectionHeader: "flex items-center justify-between",
-  sectionTitle: "text-2xl font-bold text-white",
+  sectionTitle: "font-display text-2xl tracking-tight text-white",
   sectionDescription: "text-gray-400 mt-1",
 
   // Grid layouts
@@ -221,13 +223,13 @@ export const statusStyles = {
 // =============================================================================
 
 export const modalStyles = {
-  overlay: "fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4",
+  overlay: "fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4",
   container:
-    "bg-gray-800 border border-gray-700 rounded-xl shadow-2xl max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden",
-  header: "px-6 py-4 border-b border-gray-700 flex items-center justify-between flex-shrink-0",
+    "bg-gray-900 border border-gray-800 rounded-panel shadow-raised max-w-lg w-full max-h-[90vh] flex flex-col overflow-hidden",
+  header: "px-6 py-4 border-b border-gray-800 flex items-center justify-between flex-shrink-0",
   title: "text-lg font-semibold text-white",
   body: "px-6 py-4 flex-1 min-h-0 overflow-y-auto",
-  footer: "px-6 py-4 border-t border-gray-700 flex items-center justify-end gap-3 flex-shrink-0",
+  footer: "px-6 py-4 border-t border-gray-800 flex items-center justify-end gap-3 flex-shrink-0",
 };
 
 // =============================================================================
@@ -235,7 +237,7 @@ export const modalStyles = {
 // =============================================================================
 
 export const alertStyles = {
-  base: "rounded-lg p-4 flex items-start gap-3",
+  base: "rounded-onyx p-4 flex items-start gap-3",
   variants: {
     success: "bg-green-900/30 border border-green-700/50 text-green-300",
     danger: "bg-red-900/30 border border-red-700/50 text-red-300",
@@ -257,7 +259,7 @@ export const getAlertClasses = (variant = "info") => {
 // =============================================================================
 
 export const tooltipStyles = {
-  base: "absolute z-50 px-2 py-1 text-xs font-medium text-white bg-gray-900 rounded shadow-lg border border-gray-700",
+  base: "absolute z-50 px-2 py-1 text-xs font-medium text-white bg-gray-900 rounded border border-gray-700",
 };
 
 // =============================================================================
@@ -295,8 +297,8 @@ export const animationStyles = {
   staggerItem: "opacity-0 animate-fade-in-up",
 
   // Hover animations
-  hoverScale: "transition-transform duration-200 hover:scale-105",
-  hoverLift: "transition-all duration-200 hover:-translate-y-1 hover:shadow-lg",
+  hoverScale: "transition-transform duration-200 hover:scale-[1.02]",
+  hoverLift: "transition-colors duration-200 hover:border-gray-700",
   hoverGlow: "transition-shadow duration-200 hover:shadow-glow",
 };
 
@@ -305,7 +307,7 @@ export const animationStyles = {
 // =============================================================================
 
 export const progressStyles = {
-  container: "w-full bg-gray-700 rounded-full overflow-hidden",
+  container: "w-full bg-gray-800 rounded-full overflow-hidden",
   bar: "h-full rounded-full transition-all duration-500 ease-out",
 
   sizes: {
@@ -339,9 +341,9 @@ export const getProgressClasses = (color = "primary", size = "md") => {
 export const chartStyles = {
   container: "relative w-full",
   axis: "text-xs text-gray-500",
-  grid: "stroke-gray-700",
+  grid: "stroke-gray-800",
   tooltip:
-    "absolute bg-gray-800 border border-gray-700 rounded-lg px-3 py-2 text-sm shadow-xl z-50",
+    "absolute bg-gray-900 border border-gray-800 rounded-onyx px-3 py-2 text-sm shadow-raised z-50",
   legend: "flex items-center gap-4 text-sm text-gray-400",
   legendItem: "flex items-center gap-2",
   legendDot: "w-3 h-3 rounded-full",
@@ -354,7 +356,7 @@ export const chartStyles = {
 export const codeStyles = {
   inline: "px-1.5 py-0.5 bg-gray-800 text-gray-200 rounded font-mono text-sm",
   block:
-    "p-4 bg-gray-900 rounded-lg overflow-x-auto font-mono text-sm text-gray-200 border border-gray-700",
+    "p-4 bg-gray-950 rounded-onyx overflow-x-auto font-mono text-sm text-gray-200 border border-gray-800",
   highlighted: "bg-yellow-500/20 text-yellow-200",
 };
 
@@ -376,7 +378,7 @@ export const navStyles = {
 
 export const formStyles = {
   group: "space-y-2",
-  label: "block text-sm font-medium text-gray-300",
+  label: "block text-[11px] font-medium uppercase tracking-[0.08em] text-gray-400",
   hint: "text-xs text-gray-400 mt-1",
   error: "text-xs text-red-400 mt-1",
   required: "text-red-400 ml-0.5",

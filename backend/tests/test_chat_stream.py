@@ -6,8 +6,12 @@ from fastapi.testclient import TestClient
 
 from app import app
 from models.report import (
-    GitMetadata, ScanReport, ScanResult, ScannerType, ScanStatus,
-    SeverityLevel, VulnerabilityFinding,
+    ScannerType,
+    ScanReport,
+    ScanResult,
+    ScanStatus,
+    SeverityLevel,
+    VulnerabilityFinding,
 )
 from models.user import User, UserRole
 from routes.dependencies import get_current_user
@@ -93,7 +97,7 @@ def _patch_report():
 
 
 async def test_build_messages_matches_chat_shape():
-    from routes.ai_chat import _build_scan_context, _build_messages
+    from routes.ai_chat import _build_messages, _build_scan_context
     with patch.object(ScanReport, "find_one", AsyncMock(return_value=_report())), \
          patch("routes.reports.report_dependencies.get_user_project_ids", AsyncMock(return_value=["proj-1"])):
         ctx = await _build_scan_context("scan-001", MagicMock(id="user-test-123"))

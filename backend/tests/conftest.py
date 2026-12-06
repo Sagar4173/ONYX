@@ -2,13 +2,12 @@
 Pytest Configuration and Fixtures
 """
 import asyncio
+import sys
 from contextlib import asynccontextmanager
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-import sys
-from pathlib import Path
-
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
@@ -142,8 +141,9 @@ def test_app():
 @pytest.fixture
 def mock_scan_report():
     """Mock ScanReport class methods for integration tests."""
-    from models.report import ScanReport, ScanStatus
     from datetime import datetime, timezone
+
+    from models.report import ScanStatus
 
     mock_report = MagicMock()
     mock_report.configure_mock(scan_id="scan-001")
@@ -165,8 +165,9 @@ def patch_auth(test_app):
     """Patch auth_service.get_current_user for testing auth-guarded endpoints.
     Yields a dict with user, admin flags for easy setup in tests."""
 
-    from models.user import UserRole, UserStatus
     from unittest.mock import patch as _patch
+
+    from models.user import UserRole, UserStatus
     from routes.dependencies import auth_service
 
     mock_admin = MagicMock(
@@ -197,8 +198,8 @@ def patch_auth(test_app):
 @pytest.fixture
 def admin_auth(test_app):
     """Patch auth_service to return an admin user for all guarded endpoints."""
-    from routes.dependencies import auth_service
     from models.user import UserRole, UserStatus
+    from routes.dependencies import auth_service
 
     mock_admin = MagicMock(
         id="admin-user-id-456",
@@ -215,8 +216,8 @@ def admin_auth(test_app):
 @pytest.fixture
 def user_auth(test_app):
     """Patch auth_service to return a non-admin user for all guarded endpoints."""
-    from routes.dependencies import auth_service
     from models.user import UserRole, UserStatus
+    from routes.dependencies import auth_service
 
     mock_user = MagicMock(
         id="test-user-id-123",

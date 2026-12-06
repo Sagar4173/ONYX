@@ -1,0 +1,223 @@
+﻿9406c09 feat: FindingCard deep links and compact labels
+ frontend/src/components/reports/FindingCard.jsx    | 51 +++++++------
+ .../src/components/reports/FindingCard.test.jsx    | 83 ++++++++++++++++++++++
+ frontend/src/components/reports/ReportDetails.jsx  |  7 +-
+ 3 files changed, 117 insertions(+), 24 deletions(-)
+diff --git a/frontend/src/components/reports/FindingCard.jsx b/frontend/src/components/reports/FindingCard.jsx
+index 79b2534..449c535 100644
+--- a/frontend/src/components/reports/FindingCard.jsx
++++ b/frontend/src/components/reports/FindingCard.jsx
+@@ -1,64 +1,69 @@
+ import { motion } from "framer-motion";
+-import {
+-  InformationCircleIcon,
+-  ExclamationTriangleIcon,
+-  DocumentIcon,
+-  LightBulbIcon,
+-} from "@heroicons/react/24/outline";
++import { Link } from "react-router-dom";
++import { DocumentIcon, LightBulbIcon } from "@heroicons/react/24/outline";
+ import { SeverityBadge } from "./ReportBadges";
++import { SecretFindingChips } from "./SecretFindingChips";
++import { LabelControls } from "../triage/LabelControls";
++import { useLabelFinding } from "../../hooks/useLabelFinding";
+ 
+-const FindingCard = ({ finding, index }) => {
+-  const isPlaceholder = finding.metadata?.is_placeholder;
++const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSelect }) => {
++  const { labelFinding, isPending } = useLabelFinding({ reportId, scanId });
+   const isExampleFile = finding.metadata?.is_example_file;
+   const isLikelyReal = finding.metadata?.is_likely_real !== false;
+   const isSecretFinding =
+     finding.scanner?.toLowerCase() === "gitleaks" ||
+     finding.title?.toLowerCase().includes("secret") ||
+     finding.title?.toLowerCase().includes("credential");
+ 
+   return (
+     <motion.div
+       key={index}
++      data-finding-card
++      onMouseDown={() => onSelect?.()}
+       initial={{ opacity: 0, y: 15 }}
+       animate={{ opacity: 1, y: 0 }}
+       transition={{ delay: index * 0.03, duration: 0.3 }}
+       className={`glass-container rounded-xl p-4 sm:p-6 ${
+         isSecretFinding && !isLikelyReal
+           ? "border-l-4 border-l-cyan-500 bg-cyan-900/10"
+           : isSecretFinding && isExampleFile && isLikelyReal
+             ? "border-l-4 border-l-orange-500 bg-orange-900/10"
+             : ""
+-      }`}
++      }${focused ? " ring-1 ring-cyan-500/50" : ""}`}
+     >
+       <div className="flex items-start justify-between mb-4">
+         <div className="flex-1 min-w-0">
+           <div className="flex items-center gap-2 flex-wrap mb-2">
+             <SeverityBadge severity={finding.severity} />
+             <span className="text-sm text-gray-400">{finding.scanner}</span>
+ 
+-            {isSecretFinding && !isLikelyReal && (
+-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+-                <InformationCircleIcon className="h-3 w-3 mr-1" />
+-                {isPlaceholder ? "Placeholder Credential" : "Example File"}
+-              </span>
+-            )}
+-
+-            {isSecretFinding && isLikelyReal && isExampleFile && (
+-              <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-orange-500/20 text-orange-300 border border-orange-500/30">
+-                <ExclamationTriangleIcon className="h-3 w-3 mr-1" />
+-                Verify - May Be Real
+-              </span>
+-            )}
++            <SecretFindingChips finding={finding} />
+           </div>
+ 
+-          <h4 className="text-base sm:text-lg font-semibold text-white mb-2 break-words">{finding.title}</h4>
++          <h4 className="text-base sm:text-lg font-semibold mb-2 break-words">
++            <Link
++              to={`/report/${reportId}/finding/${finding.id}`}
++              className="text-white hover:text-cyan-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 rounded"
++            >
++              {finding.title}
++            </Link>
++          </h4>
++
++          <div className="mb-3" onMouseDown={(e) => e.stopPropagation()}>
++            <LabelControls
++              compact
++              value={finding.triage_label}
++              disabled={isPending}
++              onChange={(label) => labelFinding({ findingId: finding.id, label })}
++            />
++          </div>
+ 
+           {isSecretFinding && finding.metadata?.calculated_entropy && (
+             <div className="flex items-center text-xs text-gray-400 mb-2">
+               <span className="mr-2">Entropy:</span>
+               <div className="flex items-center">
+                 <div className="w-24 h-1.5 bg-gray-700 rounded-full overflow-hidden mr-2">
+                   <div
+                     className={`h-full ${
+                       finding.metadata.calculated_entropy > 4
+                         ? "bg-red-500"
+diff --git a/frontend/src/components/reports/FindingCard.test.jsx b/frontend/src/components/reports/FindingCard.test.jsx
+new file mode 100644
+index 0000000..7c329f9
+--- /dev/null
++++ b/frontend/src/components/reports/FindingCard.test.jsx
+@@ -0,0 +1,83 @@
++import { describe, it, expect, vi, beforeEach } from "vitest";
++import { render, screen } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { MemoryRouter } from "react-router-dom";
++import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
++import { labelsAPI } from "../../services/api";
++import FindingCard from "./FindingCard";
++
++vi.mock("../../services/api", () => ({
++  labelsAPI: { setFindingLabel: vi.fn() },
++}));
++
++vi.mock("react-hot-toast", () => {
++  const toastMock = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
++  return { default: toastMock };
++});
++
++const FINDING = {
++  id: "f-1",
++  severity: "high",
++  scanner: "semgrep",
++  title: "SQL Injection",
++  description: "User input flows into query",
++  file_path: "app.py",
++  line_number: 12,
++  remediation: "Use parameterized queries",
++  triage_label: null,
++};
++
++function renderCard(props = {}) {
++  const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false } } });
++  return render(
++    <QueryClientProvider client={queryClient}>
++      <MemoryRouter>
++        <FindingCard finding={FINDING} index={0} reportId="r1" scanId="s1" {...props} />
++      </MemoryRouter>
++    </QueryClientProvider>
++  );
++}
++
++beforeEach(() => {
++  vi.clearAllMocks();
++  labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
++});
++
++describe("FindingCard", () => {
++  it("deep-links the title to the finding route", () => {
++    renderCard();
++    expect(screen.getByRole("link", { name: "SQL Injection" })).toHaveAttribute(
++      "href",
++      "/report/r1/finding/f-1"
++    );
++    expect(screen.getByText("app.py")).toBeInTheDocument();
++  });
++
++  it("labels compactly via the inline controls", async () => {
++    const user = userEvent.setup();
++    renderCard();
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(labelsAPI.setFindingLabel).toHaveBeenCalledWith("s1", "f-1", "accepted");
++  });
++
++  it("renders secret heuristic chips from the shared component", () => {
++    renderCard({
++      finding: {
++        ...FINDING,
++        scanner: "gitleaks",
++        title: "Secret key leaked",
++        metadata: { is_likely_real: false, is_placeholder: true },
++      },
++    });
++    expect(screen.getByText("Placeholder Credential")).toBeInTheDocument();
++  });
++
++  it("marks the focused card and reports selection", async () => {
++    const user = userEvent.setup();
++    const onSelect = vi.fn();
++    const { container } = renderCard({ focused: true, onSelect });
++    expect(container.querySelector("[data-finding-card]")).toHaveClass("ring-1");
++    await user.click(screen.getByRole("heading", { name: /SQL Injection/ }));
++    expect(onSelect).toHaveBeenCalled();
++  });
++});
+diff --git a/frontend/src/components/reports/ReportDetails.jsx b/frontend/src/components/reports/ReportDetails.jsx
+index a786a3f..6bf976a 100644
+--- a/frontend/src/components/reports/ReportDetails.jsx
++++ b/frontend/src/components/reports/ReportDetails.jsx
+@@ -373,21 +373,26 @@ const ReportDetails = () => {
+                   >
+                     {filteredFindings.length > 0 ? (
+                       filteredFindings.map((finding, i) => (
+                         <motion.div
+                           key={finding.id || i}
+                           variants={{
+                             hidden: { opacity: 0, x: -10 },
+                             show: { opacity: 1, x: 0 },
+                           }}
+                         >
+-                          <FindingCard finding={finding} index={i} />
++                          <FindingCard
++                            finding={finding}
++                            index={i}
++                            reportId={reportId}
++                            scanId={report.scan_id}
++                          />
+                         </motion.div>
+                       ))
+                     ) : (
+                       <div className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-8 text-center">
+                         <CheckCircleIcon className="h-12 w-12 text-green-400 mx-auto mb-4" />
+                         <h3 className="text-lg font-semibold text-white mb-2">
+                           No Findings
+                         </h3>
+                         <p className="text-gray-400">
+                           {severityFilter === "all"

@@ -11,10 +11,17 @@ const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.06 } } };
 const item = { hidden: { opacity: 0, y: 15 }, show: { opacity: 1, y: 0 } };
 
 const cardColors = {
-  total: "#06b6d4",
-  active: "#10b981",
-  pending: "#f59e0b",
-  suspended: "#ef4444",
+  total: "#d3a747",
+  active: "#5daf78",
+  pending: "#d78a4e",
+  suspended: "#d06f66",
+};
+
+const roleBarColors = {
+  admin: "bg-red-400",
+  security_manager: "bg-orange-400",
+  developer: "bg-brass-400",
+  viewer: "bg-gray-500",
 };
 
 const UserStatsTab = ({ statistics, statsLoading }) => {
@@ -26,7 +33,7 @@ const UserStatsTab = ({ statistics, statsLoading }) => {
   return (
     <motion.div className="space-y-6" variants={stagger} initial="hidden" animate="show">
       <motion.div
-        className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6"
+        className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4"
         variants={stagger}
       >
         <motion.div variants={item}>
@@ -66,31 +73,27 @@ const UserStatsTab = ({ statistics, statsLoading }) => {
       {Object.keys(roleDist).length > 0 && (
         <motion.div
           variants={item}
-          className="bg-gray-800/40 backdrop-blur-sm border border-gray-700/50 rounded-xl p-6"
+          className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6"
         >
-          <h3 className="text-xl font-bold text-white mb-4">Role Distribution</h3>
+          <h3 className="mb-4 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+            Role Distribution
+          </h3>
           <div className="space-y-3">
             {Object.entries(roleDist).map(([role, count]) => {
               const pct = Math.round((count / roleTotal) * 100);
-              const colors = {
-                admin: "bg-gradient-to-r from-red-500 to-red-400",
-                security_manager: "bg-gradient-to-r from-orange-500 to-orange-400",
-                developer: "bg-gradient-to-r from-cyan-500 to-cyan-400",
-                viewer: "bg-gradient-to-r from-gray-500 to-gray-400",
-              };
               return (
                 <div key={role}>
-                  <div className="flex items-center justify-between mb-1">
-                    <span className="text-sm text-gray-300 capitalize">
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className="text-sm capitalize text-gray-300">
                       {role.replace("_", " ")}
                     </span>
-                    <span className="text-sm text-gray-400">
+                    <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                       {count} ({pct}%)
                     </span>
                   </div>
-                  <div className="h-2 bg-gray-700/50 rounded-full overflow-hidden">
+                  <div className="h-1.5 overflow-hidden rounded-full bg-gray-800/80">
                     <motion.div
-                      className={`h-full rounded-full ${colors[role] || colors.viewer}`}
+                      className={`h-full rounded-full ${roleBarColors[role] || roleBarColors.viewer}`}
                       initial={{ width: 0 }}
                       animate={{ width: `${pct}%` }}
                       transition={{ duration: 0.8, ease: "easeOut" }}

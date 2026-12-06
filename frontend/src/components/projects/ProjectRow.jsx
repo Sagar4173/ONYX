@@ -5,17 +5,17 @@ import { Badge, StatusDot } from "../ui/StyleComponents";
 const priorityBadgeMap = { critical: "danger", high: "warning", medium: "warning", low: "info" };
 const statusDotMap = { active: "success", inactive: "warning", archived: "neutral" };
 
-const getScoreColor = (score) => {
+const getScoreTone = (score) => {
   if (score >= 80) return "text-green-400";
-  if (score >= 50) return "text-yellow-400";
-  return "text-red-400";
+  if (score >= 50) return "text-brass-300";
+  return "text-red-300";
 };
 
 const severityDotMap = [
-  { key: "critical", color: "bg-red-500" },
-  { key: "high", color: "bg-orange-500" },
-  { key: "medium", color: "bg-yellow-500" },
-  { key: "low", color: "bg-cyan-500" },
+  { key: "critical", color: "#d06f66" },
+  { key: "high", color: "#d78a4e" },
+  { key: "medium", color: "#d3a747" },
+  { key: "low", color: "#719fb4" },
 ];
 
 const ProjectRow = ({ project, selected, onSelect, onView, onEdit, onDelete }) => {
@@ -24,9 +24,11 @@ const ProjectRow = ({ project, selected, onSelect, onView, onEdit, onDelete }) =
 
   return (
     <div
-      className={`flex items-center gap-4 px-4 py-3 rounded-xl transition-all duration-200 cursor-pointer
-        hover:bg-gray-800/50 border border-transparent hover:border-gray-700/50
-        ${selected ? "bg-gray-800/50 border-gray-700/50" : ""}`}
+      className={`flex cursor-pointer items-center gap-4 rounded-onyx border px-4 py-3 transition-colors ${
+        selected
+          ? "border-gray-700 bg-[#0e1011]"
+          : "border-transparent hover:border-gray-800 hover:bg-[#0e1011]"
+      }`}
       onClick={() => onView?.(project)}
     >
       {onSelect && (
@@ -35,73 +37,76 @@ const ProjectRow = ({ project, selected, onSelect, onView, onEdit, onDelete }) =
             type="checkbox"
             checked={selected}
             onChange={() => onSelect(project.id)}
-            className="w-4 h-4 rounded border-gray-600 bg-gray-800 text-cyan-500 focus:ring-cyan-500 focus:ring-offset-0 cursor-pointer"
+            aria-label={`Select ${project.name}`}
+            className="h-4 w-4 cursor-pointer rounded border-gray-700 bg-[#0b0c0d] accent-brass-400 focus:ring-brass-400 focus:ring-offset-0"
           />
         </div>
       )}
 
       <StatusDot status={statusDotMap[project.status] || "neutral"} />
 
-      <div className="flex-1 min-w-0">
+      <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2">
-          <span className="text-white font-medium truncate">{project.name}</span>
+          <span className="truncate text-sm font-medium text-white">{project.name}</span>
           <Badge variant={priorityBadgeMap[project.priority] || "default"} size="xs">
             {project.priority}
           </Badge>
         </div>
         {project.description && (
-          <p className="text-gray-500 text-sm truncate">{project.description}</p>
+          <p className="truncate text-xs text-gray-600">{project.description}</p>
         )}
       </div>
 
-      <div className="flex items-center gap-2 text-sm">
-        <span className={`font-mono font-bold ${getScoreColor(project.security_score)}`}>
-          {project.security_score ?? "—"}
-        </span>
-      </div>
+      <span
+        className={`w-10 text-right font-mono text-sm font-medium ${getScoreTone(project.security_score)}`}
+      >
+        {project.security_score ?? "—"}
+      </span>
 
       <div className="flex items-center gap-1.5">
         {severityDotMap.map(({ key, color }) => (
           <span
             key={key}
-            className={`w-2 h-2 rounded-full ${color} ${(issues[key] || 0) > 0 ? "" : "opacity-20"}`}
+            className="h-1.5 w-1.5 rounded-full"
+            style={{ backgroundColor: color, opacity: (issues[key] || 0) > 0 ? 1 : 0.18 }}
             title={`${key}: ${issues[key] || 0}`}
           />
         ))}
       </div>
 
-      <span className="text-sm text-gray-500 w-24 text-right">
+      <span className="w-24 text-right font-mono text-[10px] uppercase tracking-wider text-gray-600">
         {project.last_scan ? new Date(project.last_scan).toLocaleDateString() : "—"}
       </span>
 
       <div className="relative" onClick={(e) => e.stopPropagation()}>
         <button
           onClick={() => setShowActions(!showActions)}
-          className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-gray-800 transition-all"
+          aria-label="Project actions"
+          className="rounded-onyx p-1.5 text-gray-600 transition-colors hover:bg-white/[0.04] hover:text-white"
         >
-          <EllipsisVerticalIcon className="w-5 h-5" />
+          <EllipsisVerticalIcon className="h-5 w-5" />
         </button>
         {showActions && (
           <>
             <div className="fixed inset-0 z-10" onClick={() => setShowActions(false)} />
-            <div className="absolute right-0 top-full mt-1 w-40 z-20 bg-gray-800 border border-gray-700 rounded-xl shadow-xl py-1">
+            <div className="absolute right-0 top-full z-20 mt-1 w-40 rounded-onyx border border-gray-800 bg-[#111314] py-1 shadow-panel">
               <button
                 onClick={() => {
                   setShowActions(false);
                   onEdit?.(project);
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-sm text-gray-300 hover:text-white hover:bg-gray-700/50"
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-gray-300 transition-colors hover:bg-white/[0.04] hover:text-white"
               >
-                <PencilIcon className="w-4 h-4" /> Edit
+                <PencilIcon className="h-4 w-4" /> Edit
               </button>
               <button
                 onClick={() => {
                   setShowActions(false);
                   onDelete?.(project);
                 }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-gray-700/50"
+                className="flex w-full items-center gap-2 px-4 py-2 text-sm text-red-300 transition-colors hover:bg-red-500/10 hover:text-red-200"
               >
-                <TrashIcon className="w-4 h-4" /> Delete
+                <TrashIcon className="h-4 w-4" /> Delete
               </button>
             </div>
           </>

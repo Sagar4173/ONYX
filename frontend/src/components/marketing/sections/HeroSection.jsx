@@ -1,150 +1,127 @@
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { SparklesIcon, ArrowRightIcon, PlayIcon, ArrowDownIcon } from "@heroicons/react/24/outline";
-import { CheckBadgeIcon } from "@heroicons/react/24/solid";
+import { ArrowRightIcon, ArrowDownIcon } from "@heroicons/react/24/outline";
 import { AnimatedCounter } from "../../../components/ui/StyleComponents";
 import TypeWriter from "../TypeWriter";
-import FloatingParticles from "../FloatingParticles";
 
 const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, heroWords }) => {
   const navigate = useNavigate();
 
   return (
-    <section ref={heroRef} className="relative min-h-screen flex items-center justify-center pt-20">
-      <FloatingParticles />
-      <div className="max-w-7xl mx-auto px-6 py-20">
-        <div className="text-center">
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5 }}
-            className="inline-flex items-center gap-2 px-4 py-2 rounded-full bg-gradient-to-r from-cyan-500/10 to-violet-500/10 border border-cyan-500/20 mb-8"
-          >
-            <SparklesIcon className="w-4 h-4 text-cyan-400" />
-            <span className="text-sm text-gray-300">AI-Powered Security Intelligence Platform</span>
-            <span className="flex h-2 w-2">
-              <span className="animate-ping absolute inline-flex h-2 w-2 rounded-full bg-cyan-400 opacity-75" />
-              <span className="relative inline-flex rounded-full h-2 w-2 bg-cyan-500" />
-            </span>
-          </motion.div>
+    <section
+      ref={heroRef}
+      className="relative flex min-h-screen items-center justify-center overflow-hidden pt-20"
+    >
+      <div className="mx-auto w-full max-w-7xl px-6 py-24">
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+          className="mb-10 flex items-center gap-4"
+        >
+          <span className="h-px w-10 bg-brass-500/60" aria-hidden="true" />
+          <span className="eyebrow text-brass-400/90">Security intelligence</span>
+          <span className="hidden font-mono text-[10px] uppercase tracking-[0.14em] text-gray-600 sm:block">
+            Evidence over noise
+          </span>
+        </motion.div>
 
-          <motion.h1
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.15 }}
-            className="text-5xl sm:text-6xl md:text-7xl lg:text-8xl font-black mb-6 leading-tight"
-          >
-            <span className="block text-white mb-2">Stop</span>
-            <span className="block bg-gradient-to-r from-cyan-400 via-violet-400 to-purple-400 bg-clip-text text-transparent min-h-[1.2em]">
-              <TypeWriter words={heroWords} />
-            </span>
-            <span className="block text-white mt-2">Before They Start</span>
-          </motion.h1>
+        <motion.h1
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.08 }}
+          className="max-w-5xl font-display text-[3.6rem] leading-[0.95] tracking-tight text-white sm:text-[5rem] lg:text-[6.6rem]"
+        >
+          Stop
+          <span className="block text-brass-400">
+            <TypeWriter words={heroWords} />
+          </span>
+          <span className="block">before they start.</span>
+        </motion.h1>
 
-          <motion.p
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.3 }}
-            className="text-xl md:text-2xl text-gray-400 max-w-3xl mx-auto mb-10 leading-relaxed"
-          >
-            AI-powered security platform that scans, analyzes, and protects your codebase with 10
-            specialized scanners.
-            <span className="text-cyan-400 font-medium">
-              {" "}
-              Find vulnerabilities before they ship.
-            </span>
-          </motion.p>
+        <motion.div
+          initial={{ opacity: 0, y: 12 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.2 }}
+          className="mt-10 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end"
+        >
+          <p className="max-w-2xl text-base leading-relaxed text-gray-400 sm:text-lg">
+            ONYX scans, analyzes, and explains your codebase with ten specialized scanners and dual
+            AI review — so every finding reaches your team with the evidence to act on it.
+          </p>
 
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.45 }}
-            className="flex items-center justify-center gap-6 mb-10 text-sm text-gray-500"
-          >
-            <div className="flex items-center gap-2">
-              <CheckBadgeIcon className="w-5 h-5 text-green-500" />
-              <span>10 Security Scanners</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckBadgeIcon className="w-5 h-5 text-green-500" />
-              <span>9 Compliance Frameworks</span>
-            </div>
-            <div className="flex items-center gap-2">
-              <CheckBadgeIcon className="w-5 h-5 text-green-500" />
-              <span>Dual AI Analysis</span>
-            </div>
-          </motion.div>
-
-          <motion.div
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.5, delay: 0.6 }}
-            className="flex flex-col sm:flex-row items-center justify-center gap-4 mb-16"
-          >
+          <div className="flex flex-col gap-3 sm:flex-row lg:justify-end">
             <button
               onClick={() => navigate("/register")}
-              className="group relative px-8 py-4 rounded-2xl font-bold text-lg overflow-hidden w-full sm:w-auto"
+              className="group inline-flex items-center justify-center gap-2.5 rounded-onyx bg-white px-6 py-3 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
             >
-              <div className="absolute inset-0 bg-gradient-to-r from-cyan-500 to-violet-600" />
-              <div className="absolute inset-0 bg-gradient-to-r from-cyan-400 to-violet-500 opacity-0 group-hover:opacity-100 transition-opacity" />
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_50%_-20%,rgba(255,255,255,0.3),transparent_70%)]" />
-              <span className="relative text-white flex items-center justify-center gap-3">
-                Start Free Trial
-                <ArrowRightIcon className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
-              </span>
+              Start free trial
+              <ArrowRightIcon
+                className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
+                aria-hidden="true"
+              />
             </button>
             <button
               onClick={() => scrollToSection("features")}
-              className="group px-8 py-4 rounded-2xl font-bold text-lg border border-gray-700 hover:border-gray-600 bg-gray-900/50 hover:bg-gray-800/50 transition-all w-full sm:w-auto"
+              className="inline-flex items-center justify-center gap-2 rounded-onyx border border-gray-700 px-6 py-3 text-sm font-medium text-gray-300 transition-colors hover:border-brass-500/40 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
             >
-              <span className="flex items-center justify-center gap-3 text-gray-300 group-hover:text-white">
-                <PlayIcon className="w-5 h-5" />
-                See It In Action
-              </span>
+              See how it works
             </button>
-          </motion.div>
+          </div>
+        </motion.div>
 
-          <motion.div
-            initial={{ opacity: 0, y: 30 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.75 }}
-            className="grid grid-cols-2 md:grid-cols-4 gap-6 max-w-4xl mx-auto"
-          >
-            {securityMetrics.map((stat, index) => (
-              <motion.div
-                key={stat.label}
-                initial={{ opacity: 0, y: 20 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.4, delay: 0.9 + index * 0.1 }}
-                className="relative group p-6 rounded-2xl bg-gray-900/50 border border-gray-800/50 hover:border-cyan-500/30 transition-all hover:transform hover:-translate-y-1"
-              >
-                <div className="absolute inset-0 bg-gradient-to-br from-cyan-500/5 to-violet-500/5 rounded-2xl opacity-0 group-hover:opacity-100 transition-opacity" />
-                <div className="inline-flex p-3 rounded-xl bg-gradient-to-br from-cyan-500/20 to-violet-500/20 mb-3">
-                  <stat.icon className="w-5 h-5 text-cyan-400" />
-                </div>
-                <div className="text-3xl md:text-4xl font-black text-white mb-1">
-                  {counters[Object.keys(counters)[index]] > 0 ? (
+        <motion.div
+          initial={{ opacity: 0, y: 16 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.5, delay: 0.32 }}
+          className="mt-16 grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-gray-800/80 bg-gray-800/60 sm:grid-cols-4"
+        >
+          {securityMetrics.map((stat, index) => {
+            const value = counters[Object.keys(counters)[index]];
+            return (
+              <div key={stat.label} className="bg-[#0f1112] p-5 sm:p-6">
+                <p className="font-display text-3xl leading-none tracking-tight text-white sm:text-4xl">
+                  {value > 0 ? (
                     <AnimatedCounter
-                      value={counters[Object.keys(counters)[index]]}
+                      value={value}
                       suffix={stat.label.includes("Uptime") ? "%" : "+"}
-                      duration={2000}
+                      duration={1800}
                     />
                   ) : (
-                    <span className="text-gray-600">--</span>
+                    <span className="text-gray-700">—</span>
                   )}
-                </div>
-                <div className="text-sm text-gray-500">{stat.label}</div>
-              </motion.div>
-            ))}
-          </motion.div>
-        </div>
+                </p>
+                <p className="mt-3 font-mono text-[9px] uppercase tracking-eyebrow text-gray-500">
+                  {stat.label}
+                </p>
+              </div>
+            );
+          })}
+        </motion.div>
+
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.5, delay: 0.5 }}
+          className="mt-10 flex flex-wrap items-center gap-x-7 gap-y-3 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-600"
+        >
+          <span>10 scanners</span>
+          <span className="h-3 w-px bg-gray-800" aria-hidden="true" />
+          <span>9 compliance frameworks</span>
+          <span className="h-3 w-px bg-gray-800" aria-hidden="true" />
+          <span>Dual AI analysis</span>
+        </motion.div>
       </div>
-      <div className="absolute bottom-8 left-1/2 -translate-x-1/2 flex flex-col items-center gap-2">
-        <span className="text-xs text-gray-500 uppercase tracking-widest">Explore</span>
-        <div className="w-6 h-10 rounded-full border-2 border-gray-700 flex items-start justify-center p-2">
-          <ArrowDownIcon className="w-3 h-3 text-cyan-400 animate-bounce" />
-        </div>
-      </div>
+
+      <button
+        type="button"
+        onClick={() => scrollToSection("features")}
+        className="absolute bottom-7 left-1/2 flex -translate-x-1/2 flex-col items-center gap-2 text-gray-600 transition-colors hover:text-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+        aria-label="Scroll to features"
+      >
+        <span className="font-mono text-[9px] uppercase tracking-[0.2em]">Explore</span>
+        <ArrowDownIcon className="h-3.5 w-3.5" aria-hidden="true" />
+      </button>
     </section>
   );
 };

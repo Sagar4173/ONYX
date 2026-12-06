@@ -1,0 +1,170 @@
+﻿5d3ab08 feat: LabelControls triage primitive
+ frontend/src/components/triage/LabelControls.jsx   | 71 ++++++++++++++++++++++
+ .../src/components/triage/LabelControls.test.jsx   | 58 ++++++++++++++++++
+ frontend/src/stories/LabelControls.stories.jsx     | 18 ++++++
+ 3 files changed, 147 insertions(+)
+diff --git a/frontend/src/components/triage/LabelControls.jsx b/frontend/src/components/triage/LabelControls.jsx
+new file mode 100644
+index 0000000..93fbfdf
+--- /dev/null
++++ b/frontend/src/components/triage/LabelControls.jsx
+@@ -0,0 +1,71 @@
++import {
++  ArrowUturnLeftIcon,
++  CheckCircleIcon,
++  MinusCircleIcon,
++  XCircleIcon,
++} from "@heroicons/react/24/outline";
++import { Badge } from "../ui/StyleComponents";
++import { LABEL_OPTIONS, UNTRIAGE_VALUE, displayLabel } from "../../utils/labels";
++
++const OPTION_ICONS = {
++  accepted: CheckCircleIcon,
++  false_positive: XCircleIcon,
++  dismissed: MinusCircleIcon,
++};
++
++const ACTIVE_CLASSES = {
++  accepted: "bg-emerald-500/20 text-emerald-300 border-emerald-500/50",
++  false_positive: "bg-rose-500/20 text-rose-300 border-rose-500/50",
++  dismissed: "bg-gray-500/25 text-gray-200 border-gray-500/50",
++};
++
++const IDLE_CLASSES =
++  "bg-gray-800/60 text-gray-300 border-gray-600/60 hover:border-gray-500 hover:text-white";
++
++export function LabelControls({ value = null, onChange, compact = false, disabled = false }) {
++  const handle = (optionValue) => {
++    if (disabled) return;
++    onChange?.(optionValue === value ? UNTRIAGE_VALUE : optionValue);
++  };
++
++  return (
++    <div role="group" aria-label="Triage label" className="flex flex-wrap items-center gap-2">
++      {LABEL_OPTIONS.map((option) => {
++        const Icon = OPTION_ICONS[option.value];
++        const isActive = value === option.value;
++        const a11y = isActive ? `Your label: ${option.past}` : `Label as ${option.label}`;
++        return (
++          <button
++            key={option.value}
++            type="button"
++            aria-pressed={isActive}
++            aria-label={a11y}
++            title={a11y}
++            disabled={disabled}
++            onClick={() => handle(option.value)}
++            className={`inline-flex items-center justify-center gap-1.5 rounded-lg border font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-50 ${
++              compact ? "h-7 w-7" : "px-3 py-1.5 text-sm"
++            } ${isActive ? ACTIVE_CLASSES[option.value] : IDLE_CLASSES}`}
++          >
++            <Icon className="h-4 w-4" />
++            {!compact && option.label}
++          </button>
++        );
++      })}
++
++      {value && !compact && (
++        <button
++          type="button"
++          disabled={disabled}
++          onClick={() => onChange?.(UNTRIAGE_VALUE)}
++          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm text-gray-400 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 disabled:opacity-50"
++        >
++          <ArrowUturnLeftIcon className="h-4 w-4" />
++          Untriage
++        </button>
++      )}
++
++      {value && !compact && <Badge variant="info">Your label: {displayLabel(value)}</Badge>}
++    </div>
++  );
++}
+diff --git a/frontend/src/components/triage/LabelControls.test.jsx b/frontend/src/components/triage/LabelControls.test.jsx
+new file mode 100644
+index 0000000..9fefb1b
+--- /dev/null
++++ b/frontend/src/components/triage/LabelControls.test.jsx
+@@ -0,0 +1,58 @@
++import { describe, it, expect, vi } from "vitest";
++import { render, screen } from "@testing-library/react";
++import userEvent from "@testing-library/user-event";
++import { LabelControls } from "./LabelControls";
++
++describe("LabelControls", () => {
++  it("renders the three label actions and reports selection", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls onChange={onChange} />);
++
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(onChange).toHaveBeenCalledWith("accepted");
++    await user.click(screen.getByRole("button", { name: "Label as False positive" }));
++    expect(onChange).toHaveBeenCalledWith("false_positive");
++    await user.click(screen.getByRole("button", { name: "Label as Dismissed" }));
++    expect(onChange).toHaveBeenCalledWith("dismissed");
++  });
++
++  it("shows current label, offers Untriage, and toggles via the active button", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls value="accepted" onChange={onChange} />);
++
++    expect(screen.getByRole("button", { name: "Your label: Accepted" })).toHaveAttribute(
++      "aria-pressed",
++      "true"
++    );
++    expect(screen.getByText("Your label: Accepted")).toBeInTheDocument();
++
++    await user.click(screen.getByRole("button", { name: "Untriage" }));
++    expect(onChange).toHaveBeenCalledWith("untriaged");
++
++    await user.click(screen.getByRole("button", { name: "Your label: Accepted" }));
++    expect(onChange).toHaveBeenLastCalledWith("untriaged");
++  });
++
++  it("renders a compact icon row with accessible names", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls compact value="dismissed" onChange={onChange} />);
++
++    const active = screen.getByRole("button", { name: "Your label: Dismissed" });
++    expect(active).toHaveAttribute("aria-pressed", "true");
++    expect(screen.queryByRole("button", { name: "Untriage" })).toBeNull();
++
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(onChange).toHaveBeenCalledWith("accepted");
++  });
++
++  it("ignores interaction while disabled", async () => {
++    const user = userEvent.setup();
++    const onChange = vi.fn();
++    render(<LabelControls disabled onChange={onChange} />);
++    await user.click(screen.getByRole("button", { name: "Label as Accept" }));
++    expect(onChange).not.toHaveBeenCalled();
++  });
++});
+diff --git a/frontend/src/stories/LabelControls.stories.jsx b/frontend/src/stories/LabelControls.stories.jsx
+new file mode 100644
+index 0000000..e0fc1f2
+--- /dev/null
++++ b/frontend/src/stories/LabelControls.stories.jsx
+@@ -0,0 +1,18 @@
++import { useState } from "react";
++import { LabelControls } from "../components/triage/LabelControls";
++
++export default {
++  title: "Triage/LabelControls",
++  component: LabelControls,
++};
++
++function Stateful(args) {
++  const [value, setValue] = useState(args.value ?? null);
++  return <LabelControls {...args} value={value} onChange={setValue} />;
++}
++
++export const FullUntriaged = { render: Stateful, args: { value: null } };
++export const FullAccepted = { render: Stateful, args: { value: "accepted" } };
++export const FullFalsePositive = { render: Stateful, args: { value: "false_positive" } };
++export const Compact = { render: Stateful, args: { compact: true, value: "dismissed" } };
++export const Disabled = { render: Stateful, args: { value: "accepted", disabled: true } };

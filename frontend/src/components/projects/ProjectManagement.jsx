@@ -147,7 +147,6 @@ const ProjectManagement = () => {
         actions={
           <Button
             variant="primary"
-            gradient
             leftIcon={<PlusIcon className="w-5 h-5" />}
             onClick={handleCreate}
           >

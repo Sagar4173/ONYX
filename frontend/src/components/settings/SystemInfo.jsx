@@ -2,11 +2,11 @@ import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 
 const statusDot = {
-  connected: "bg-green-500 shadow-lg shadow-green-500/30",
-  disconnected: "bg-red-500 shadow-lg shadow-red-500/30",
-  error: "bg-red-500 shadow-lg shadow-red-500/30",
-  checking: "bg-yellow-500 shadow-lg shadow-yellow-500/30",
-  offline: "bg-gray-500 shadow-lg shadow-gray-500/30",
+  connected: "bg-green-400",
+  disconnected: "bg-red-400",
+  error: "bg-red-400",
+  checking: "bg-brass-400",
+  offline: "bg-gray-500",
 };
 
 const statusLabel = {
@@ -15,6 +15,11 @@ const statusLabel = {
   error: "Error",
   checking: "Checking...",
   offline: "Offline",
+};
+
+const rowVariants = {
+  hidden: { opacity: 0, x: -10 },
+  visible: { opacity: 1, x: 0 },
 };
 
 const SystemInfo = () => {
@@ -88,63 +93,43 @@ const SystemInfo = () => {
       variants={{
         visible: { transition: { staggerChildren: 0.05 } },
       }}
-      className="mt-3 space-y-2 text-sm"
+      className="mt-4 space-y-2.5"
     >
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, x: -10 },
-          visible: { opacity: 1, x: 0 },
-        }}
-        className="flex justify-between items-center"
-      >
-        <span className="text-gray-400">Version</span>
-        <span className="text-white font-mono text-xs">{systemInfo.version}</span>
+      <motion.div variants={rowVariants} className="flex items-center justify-between gap-4">
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+          Version
+        </span>
+        <span className="font-mono text-xs text-gray-200">{systemInfo.version}</span>
       </motion.div>
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, x: -10 },
-          visible: { opacity: 1, x: 0 },
-        }}
-        className="flex justify-between items-center"
-      >
-        <span className="text-gray-400">Build</span>
-        <span className="text-white font-mono text-xs">{systemInfo.build}</span>
+      <motion.div variants={rowVariants} className="flex items-center justify-between gap-4">
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+          Build
+        </span>
+        <span className="font-mono text-xs text-gray-200">{systemInfo.build}</span>
       </motion.div>
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, x: -10 },
-          visible: { opacity: 1, x: 0 },
-        }}
-        className="flex justify-between items-center"
-      >
-        <span className="text-gray-400">Environment</span>
-        <span className="text-white">{systemInfo.environment}</span>
+      <motion.div variants={rowVariants} className="flex items-center justify-between gap-4">
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+          Environment
+        </span>
+        <span className="text-xs text-gray-200">{systemInfo.environment}</span>
       </motion.div>
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, x: -10 },
-          visible: { opacity: 1, x: 0 },
-        }}
-        className="flex justify-between items-center"
-      >
-        <span className="text-gray-400">Database</span>
+      <motion.div variants={rowVariants} className="flex items-center justify-between gap-4">
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+          Database
+        </span>
         <span className="flex items-center gap-2">
-          <span className={`inline-block w-2 h-2 rounded-full ${dbDot}`} />
-          <span className="text-gray-300">{dbLabel}</span>
+          <span className={`inline-block h-1.5 w-1.5 rounded-full ${dbDot}`} />
+          <span className="text-xs text-gray-300">{dbLabel}</span>
         </span>
       </motion.div>
-      <motion.div
-        variants={{
-          hidden: { opacity: 0, x: -10 },
-          visible: { opacity: 1, x: 0 },
-        }}
-        className="flex justify-between items-center"
-      >
-        <span className="text-gray-400">Scanners</span>
+      <motion.div variants={rowVariants} className="flex items-center justify-between gap-4">
+        <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+          Scanners
+        </span>
         <span className="flex items-center gap-2">
-          <div className="h-1.5 w-16 bg-gray-700/50 rounded-full overflow-hidden">
+          <div className="h-1.5 w-16 overflow-hidden rounded-full bg-gray-800">
             <div
-              className="h-full bg-gradient-to-r from-green-500 to-emerald-400 rounded-full transition-all"
+              className="h-full rounded-full bg-green-400 transition-all"
               style={{
                 width: `${
                   systemInfo.scanners.total > 0
@@ -154,7 +139,11 @@ const SystemInfo = () => {
               }}
             />
           </div>
-          <span className={systemInfo.scanners.active > 0 ? "text-green-400" : "text-yellow-400"}>
+          <span
+            className={`font-mono text-xs ${
+              systemInfo.scanners.active > 0 ? "text-green-400" : "text-brass-300"
+            }`}
+          >
             {systemInfo.scanners.active}/{systemInfo.scanners.total}
           </span>
         </span>

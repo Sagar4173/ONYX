@@ -75,7 +75,7 @@ export const MainLayout = () => {
     websocketService.on("connected", (connected) => {
       if (connected) {
         if (wasConnectedRef.current) {
-          toast.success("🔗 Real-time connection restored");
+          toast.success("Real-time connection restored");
         }
         wasConnectedRef.current = true;
       }
@@ -83,7 +83,7 @@ export const MainLayout = () => {
 
     websocketService.on("disconnected", () => {
       if (wasConnectedRef.current) {
-        toast.error("🔴 Connection lost");
+        toast.error("Connection lost");
       }
       wasConnectedRef.current = false;
     });
@@ -102,14 +102,14 @@ export const MainLayout = () => {
         notificationMessage = customMessage;
       } else if (projectName && scanStatus) {
         if (scanStatus === "started") {
-          notificationMessage = `🔍 Scan started for ${projectName}`;
+          notificationMessage = `Scan started for ${projectName}`;
         } else if (scanStatus === "running") {
-          notificationMessage = `⏳ Scanning ${projectName}... ${progress || 0}%`;
+          notificationMessage = `Scanning ${projectName} — ${progress || 0}%`;
         } else if (scanStatus === "completed") {
           const findings = scanData.total_findings || 0;
-          notificationMessage = `✅ Scan completed for ${projectName} - ${findings} findings`;
+          notificationMessage = `Scan completed for ${projectName} — ${findings} findings`;
         } else if (scanStatus === "failed") {
-          notificationMessage = `❌ Scan failed for ${projectName}`;
+          notificationMessage = `Scan failed for ${projectName}`;
         } else {
           notificationMessage = `${scanType.toUpperCase()} scan ${scanStatus} for ${projectName}`;
         }
@@ -135,20 +135,20 @@ export const MainLayout = () => {
         const critical = scanData.findings_by_severity?.critical || 0;
         const high = scanData.findings_by_severity?.high || 0;
         if (critical > 0) {
-          toast.error(`🚨 ${critical} CRITICAL issues found in ${projectName}!`, {
+          toast.error(`${critical} critical issues found in ${projectName}`, {
             duration: 6000,
           });
         } else if (high > 0) {
-          toast.warning(`⚠️ ${high} high severity issues in ${projectName}`, {
+          toast(`${high} high-severity issues in ${projectName}`, {
             duration: 5000,
           });
         } else {
-          toast.success(`✅ Scan completed for ${projectName}`);
+          toast.success(`Scan completed for ${projectName}`);
         }
       } else if (scanStatus === "failed" && projectName) {
-        toast.error(`❌ Scan failed for ${projectName}`);
+        toast.error(`Scan failed for ${projectName}`);
       } else if (scanStatus === "started" && projectName) {
-        toast(`🔍 Security scan started for ${projectName}`, { icon: "🔍" });
+        toast(`Security scan started for ${projectName}`);
       }
     });
 
@@ -173,11 +173,11 @@ export const MainLayout = () => {
 
       // Show toast based on alert type
       if (alertType === "vulnerability" && (severity === "critical" || severity === "high")) {
-        toast.error(`🚨 ${message}`, { duration: 8000 });
+        toast.error(message, { duration: 8000 });
       } else if (alertType === "new_login") {
-        toast(`🔐 ${message}`, { duration: 5000 });
+        toast(message, { duration: 5000 });
       } else {
-        toast(message, { icon: "⚠️" });
+        toast(message);
       }
     });
 
@@ -200,12 +200,12 @@ export const MainLayout = () => {
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.3 }}
-      className="min-h-screen bg-slate-950 flex"
+      transition={{ duration: 0.2 }}
+      className="flex min-h-screen bg-[#0b0c0d]"
     >
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[60] focus:px-4 focus:py-2 focus:bg-gray-900 focus:text-cyan-400 focus:rounded-lg focus:outline-none focus:ring-2 focus:ring-cyan-500"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[60] focus:rounded-onyx focus:bg-[#111314] focus:px-4 focus:py-2 focus:text-brass-300 focus:outline-none focus:ring-2 focus:ring-brass-400"
         onClick={(e) => {
           e.preventDefault();
           document.getElementById("main-content")?.focus();
@@ -223,8 +223,8 @@ export const MainLayout = () => {
 
       {/* Main Content - Adjusts for sidebar width */}
       <div
-        className={`flex-1 flex flex-col min-h-screen transition-all duration-300 ${
-          sidebarCollapsed ? "lg:ml-[80px]" : "lg:ml-[280px]"
+        className={`flex min-h-screen min-w-0 flex-1 flex-col transition-[margin] duration-200 ${
+          sidebarCollapsed ? "lg:ml-[76px]" : "lg:ml-[256px]"
         }`}
       >
         <Header
@@ -243,17 +243,17 @@ export const MainLayout = () => {
           <Suspense
             fallback={
               <div className="animate-pulse space-y-6 p-6">
-                <div className="h-8 w-64 bg-gray-700 rounded-lg" />
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-6">
-                  <div className="h-28 bg-gray-700/50 rounded-xl" />
-                  <div className="h-28 bg-gray-700/50 rounded-xl" />
-                  <div className="h-28 bg-gray-700/50 rounded-xl" />
-                  <div className="h-28 bg-gray-700/50 rounded-xl" />
+                <div className="h-8 w-64 rounded-onyx bg-gray-800" />
+                <div className="grid grid-cols-2 gap-6 lg:grid-cols-4">
+                  <div className="h-28 rounded-panel bg-gray-800/60" />
+                  <div className="h-28 rounded-panel bg-gray-800/60" />
+                  <div className="h-28 rounded-panel bg-gray-800/60" />
+                  <div className="h-28 rounded-panel bg-gray-800/60" />
                 </div>
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-                  <div className="h-64 bg-gray-700/50 rounded-xl" />
-                  <div className="h-64 bg-gray-700/50 rounded-xl" />
-                  <div className="h-64 bg-gray-700/50 rounded-xl" />
+                <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+                  <div className="h-64 rounded-panel bg-gray-800/60" />
+                  <div className="h-64 rounded-panel bg-gray-800/60" />
+                  <div className="h-64 rounded-panel bg-gray-800/60" />
                 </div>
               </div>
             }

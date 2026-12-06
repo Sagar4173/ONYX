@@ -173,7 +173,7 @@ export const CommandPalette = ({ isOpen, onClose }) => {
           transition={{ duration: 0.15 }}
         >
           <motion.div
-            className="fixed inset-0 bg-black/60 backdrop-blur-sm"
+            className="fixed inset-0 bg-black/70"
             onClick={onClose}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -187,10 +187,10 @@ export const CommandPalette = ({ isOpen, onClose }) => {
             exit={{ opacity: 0, scale: 0.95, y: -10 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
           >
-            <div className="relative bg-gray-900/95 backdrop-blur-xl border border-gray-700/50 rounded-2xl shadow-2xl overflow-hidden">
-              <div className="flex items-center gap-3 px-5 py-4 border-b border-gray-800/50">
+            <div className="relative overflow-hidden rounded-panel border border-gray-800 bg-[#0e1011] shadow-panel">
+              <div className="flex items-center gap-3 border-b border-gray-800/70 px-5 py-4">
                 <MagnifyingGlassIcon
-                  className="w-5 h-5 text-gray-500 flex-shrink-0"
+                  className="w-5 h-5 text-gray-600 flex-shrink-0"
                   aria-hidden="true"
                 />
                 <input
@@ -203,7 +203,7 @@ export const CommandPalette = ({ isOpen, onClose }) => {
                   className="flex-1 bg-transparent text-white placeholder-gray-500 outline-none text-base"
                 />
                 <kbd
-                  className="hidden sm:flex items-center gap-1 text-[10px] px-2 py-1 bg-gray-700/50 rounded text-gray-500"
+                  className="hidden items-center gap-1 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-2 py-1 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500 sm:flex"
                   aria-label="Close"
                 >
                   ESC
@@ -220,7 +220,7 @@ export const CommandPalette = ({ isOpen, onClose }) => {
                   <div className="px-5 py-4 space-y-3" role="status" aria-live="polite">
                     {[1, 2, 3].map((i) => (
                       <div key={i} className="flex items-center gap-4 animate-pulse">
-                        <div className="w-8 h-8 rounded-full bg-gray-800/80 flex-shrink-0" />
+                        <div className="w-8 h-8 rounded-onyx bg-[#151618] flex-shrink-0" />
                         <div className="flex-1 h-4 bg-gray-800/60 rounded" />
                       </div>
                     ))}
@@ -231,7 +231,7 @@ export const CommandPalette = ({ isOpen, onClose }) => {
                     role="status"
                     aria-live="polite"
                   >
-                    <div className="p-4 rounded-2xl bg-gray-800/50 mb-4">
+                    <div className="mb-4 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-4">
                       <MagnifyingGlassIcon className="w-8 h-8 text-gray-500" aria-hidden="true" />
                     </div>
                     <p className="text-gray-400">No matching pages or projects</p>
@@ -239,7 +239,7 @@ export const CommandPalette = ({ isOpen, onClose }) => {
                 ) : (
                   Object.entries(grouped).map(([category, categoryItems]) => (
                     <div key={category}>
-                      <div className="px-5 py-2 text-xs font-medium text-gray-500 uppercase tracking-wider">
+                      <div className="px-5 py-2 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                         {category}
                       </div>
                       {categoryItems.map((item) => {
@@ -256,15 +256,15 @@ export const CommandPalette = ({ isOpen, onClose }) => {
                             aria-selected={isSelected}
                             className={`w-full flex items-center gap-4 px-5 py-3 text-left transition-colors ${
                               isSelected
-                                ? "bg-gradient-to-r from-cyan-500/10 to-violet-500/10 text-cyan-300"
-                                : "text-gray-300 hover:bg-gray-800/50"
+                                ? "bg-brass-500/10 text-brass-200"
+                                : "text-gray-300 hover:bg-white/[0.02]"
                             }`}
                           >
                             <span
-                              className={`flex items-center justify-center w-8 h-8 text-sm flex-shrink-0 ${
+                              className={`flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-onyx text-sm ${
                                 isSelected
-                                  ? "rounded-full bg-gradient-to-br from-cyan-500/20 to-violet-500/20 border border-cyan-500/30"
-                                  : "rounded-full bg-gray-800/80"
+                                  ? "border border-brass-500/30 bg-brass-500/10 text-brass-300"
+                                  : "border border-gray-800 bg-[#0b0c0d] text-gray-500"
                               }`}
                               aria-hidden="true"
                             >
@@ -287,16 +287,24 @@ export const CommandPalette = ({ isOpen, onClose }) => {
               </div>
 
               {itemCount > 0 && (
-                <div className="flex items-center gap-4 px-5 py-3 border-t border-gray-800/50 text-xs text-gray-600">
+                <div className="flex items-center gap-4 border-t border-gray-800/70 px-5 py-3 text-xs text-gray-600">
                   <span className="flex items-center gap-1">
-                    <kbd className="px-1.5 py-0.5 bg-gray-800 rounded text-gray-400">↑↓</kbd>{" "}
+                    <kbd className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-1.5 py-0.5 font-mono text-gray-400">
+                      ↑↓
+                    </kbd>{" "}
                     Navigate
                   </span>
                   <span className="flex items-center gap-1">
-                    <kbd className="px-1.5 py-0.5 bg-gray-800 rounded text-gray-400">↵</kbd> Open
+                    <kbd className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-1.5 py-0.5 font-mono text-gray-400">
+                      ↵
+                    </kbd>{" "}
+                    Open
                   </span>
                   <span className="flex items-center gap-1">
-                    <kbd className="px-1.5 py-0.5 bg-gray-800 rounded text-gray-400">ESC</kbd> Close
+                    <kbd className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-1.5 py-0.5 font-mono text-gray-400">
+                      ESC
+                    </kbd>{" "}
+                    Close
                   </span>
                 </div>
               )}

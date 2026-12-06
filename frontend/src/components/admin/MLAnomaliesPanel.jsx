@@ -37,7 +37,7 @@ const MLAnomaliesPanel = ({ data }) => {
         <p className="text-sm text-gray-400">{countLabel}</p>
         {statistics.length > 0 && (
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-medium uppercase tracking-wide text-gray-500">
+            <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
               Last 30 days
             </span>
             {statistics.map(([severity, count]) => (
@@ -56,15 +56,15 @@ const MLAnomaliesPanel = ({ data }) => {
           description="The model has not flagged any unusual scan activity."
         />
       ) : (
-        <ul className="divide-y divide-gray-700/50 bg-gray-800/50 border border-gray-700/50 rounded-xl">
+        <ul className="divide-y divide-gray-800/60 rounded-onyx border border-gray-800/70 bg-[#0b0c0d]">
           {data.recent_alerts.map((alert) => (
-            <li key={alert.alert_id} className="p-4 space-y-1">
+            <li key={alert.alert_id} className="space-y-1 p-4">
               <div className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2">
                   <SeverityBadge severity={alert.severity} />
                   <span className="text-sm font-medium text-white">{alert.anomaly_type}</span>
                 </div>
-                <span className="text-xs text-gray-500">
+                <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
                   {new Date(alert.timestamp).toLocaleString()}
                 </span>
               </div>

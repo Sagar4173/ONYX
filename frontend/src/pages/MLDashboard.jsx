@@ -1,5 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { motion } from "framer-motion";
 import { BeakerIcon, LockClosedIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "../components/auth";
 import { mlAPI } from "../services/api";
@@ -32,31 +31,29 @@ const MLDashboard = () => {
 
   if (!isAdmin) {
     return (
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-900 to-black p-4 sm:p-6 lg:p-8"
-      >
-        <div className="max-w-2xl mx-auto mt-20">
-          <div className="bg-gray-900/50 backdrop-blur-sm border border-red-500/30 rounded-2xl p-8 text-center">
-            <div className="w-20 h-20 bg-red-500/20 rounded-2xl flex items-center justify-center mx-auto mb-6">
-              <LockClosedIcon className="w-10 h-10 text-red-400" />
-            </div>
-            <h2 className="text-2xl font-bold text-white mb-3">Admin Access Required</h2>
-            <p className="text-gray-400 mb-6">This area is restricted to administrators only.</p>
-            <p className="text-sm text-gray-500">
-              Your current role:{" "}
-              <span className="text-cyan-400 font-medium">{user?.role || "Unknown"}</span>
-            </p>
+      <PageContainer>
+        <div className="mx-auto mt-16 max-w-2xl rounded-panel border border-gray-800 bg-[#0e1011] p-8 text-center">
+          <div className="mx-auto mb-6 flex h-16 w-16 items-center justify-center rounded-onyx border border-red-500/25 bg-red-500/10">
+            <LockClosedIcon className="h-8 w-8 text-red-300" />
           </div>
+          <h2 className="font-display text-2xl tracking-tight text-white">Admin Access Required</h2>
+          <p className="mt-3 text-sm text-gray-400">
+            This area is restricted to administrators only.
+          </p>
+          <p className="mt-4 text-xs text-gray-500">
+            Your current role:{" "}
+            <span className="font-mono uppercase tracking-eyebrow text-brass-300">
+              {user?.role || "Unknown"}
+            </span>
+          </p>
         </div>
-      </motion.div>
+      </PageContainer>
     );
   }
 
   return (
     <PageContainer>
-      <div className="max-w-7xl mx-auto relative z-10">
+      <div className="relative z-10 mx-auto max-w-7xl">
         <PageHeader
           title="ML Dashboard"
           description="Anomaly detection model status, training, and recent alerts"
@@ -64,8 +61,10 @@ const MLDashboard = () => {
           breadcrumb={["Admin", "ML Dashboard"]}
         />
 
-        <div className="bg-gray-900/50 backdrop-blur-sm border border-gray-800/50 rounded-2xl p-6 mb-6">
-          <h2 className="text-lg font-semibold text-white mb-4">Model Status &amp; Training</h2>
+        <div className="mb-6 rounded-panel border border-gray-800/80 bg-[#0e1011] p-6">
+          <h2 className="mb-4 font-display text-lg tracking-tight text-white">
+            Model Status &amp; Training
+          </h2>
           {statusQuery.isLoading ? (
             <LoadingState message="Loading ML status..." cards={3} />
           ) : statusQuery.isError ? (
@@ -77,15 +76,15 @@ const MLDashboard = () => {
           ) : (
             <div className="space-y-6">
               <MLStatusPanel status={statusQuery.data} />
-              <div className="border-t border-gray-800/50 pt-4">
+              <div className="border-t border-gray-800/70 pt-4">
                 <MLTrainPanel status={statusQuery.data} />
               </div>
             </div>
           )}
         </div>
 
-        <div className="bg-gray-900/50 backdrop-blur-sm border border-gray-800/50 rounded-2xl p-6">
-          <h2 className="text-lg font-semibold text-white mb-4">Recent Anomalies</h2>
+        <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6">
+          <h2 className="mb-4 font-display text-lg tracking-tight text-white">Recent Anomalies</h2>
           {anomaliesQuery.isLoading ? (
             <LoadingState message="Loading anomaly data..." cards={2} />
           ) : anomaliesQuery.isError ? (

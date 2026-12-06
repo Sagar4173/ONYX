@@ -1,6 +1,7 @@
 /**
- * Enhanced Register Form Component
- * Modern UI with real-time password validation
+ * Register Form Component
+ * Obsidian & Brass: flat stone surfaces, bone type, one brass accent.
+ * Includes real-time password validation.
  */
 import { useState, useEffect } from "react";
 import { motion } from "framer-motion";
@@ -86,7 +87,7 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
 
   return (
     <motion.div
-      className="p-6 md:p-8"
+      className="p-6 sm:p-8"
       initial="hidden"
       animate="visible"
       variants={{
@@ -99,10 +100,15 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="text-center mb-6"
+        className="mb-6"
       >
-        <h2 className="text-2xl font-bold text-white mb-1">Create Account</h2>
-        <p className="text-sm text-gray-400">Join ONYX Security Platform</p>
+        <p className="eyebrow mb-3 text-brass-400/80">New account</p>
+        <h2 className="font-display text-3xl leading-[1.02] tracking-tight text-white">
+          Create your workspace
+        </h2>
+        <p className="mt-2 text-xs leading-relaxed text-gray-500">
+          Start scanning, triaging, and building an evidence trail.
+        </p>
       </motion.div>
 
       <motion.form
@@ -123,8 +129,8 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
           className="grid grid-cols-2 gap-4"
         >
           <div>
-            <label className="flex items-center gap-1.5 text-xs font-medium text-gray-400 mb-1.5">
-              <AtSymbolIcon className="w-3.5 h-3.5 text-cyan-400" />
+            <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-gray-400">
+              <AtSymbolIcon className="w-3.5 h-3.5 text-brass-400" />
               Username
             </label>
             <Input
@@ -138,9 +144,9 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
             />
           </div>
           <div>
-            <label className="flex items-center gap-1.5 text-xs font-medium text-gray-400 mb-1.5">
-              <UserIcon className="w-3.5 h-3.5 text-violet-400" />
-              Full Name
+            <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-gray-400">
+              <UserIcon className="w-3.5 h-3.5 text-brass-400" />
+              Full name
             </label>
             <Input
               type="text"
@@ -165,8 +171,8 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
             visible: { opacity: 1, y: 0 },
           }}
         >
-          <label className="flex items-center gap-1.5 text-xs font-medium text-gray-400 mb-1.5">
-            <EnvelopeIcon className="w-3.5 h-3.5 text-cyan-400" />
+          <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <EnvelopeIcon className="w-3.5 h-3.5 text-brass-400" />
             Email
           </label>
           <Input
@@ -186,8 +192,8 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
             visible: { opacity: 1, y: 0 },
           }}
         >
-          <label className="flex items-center gap-1.5 text-xs font-medium text-gray-400 mb-1.5">
-            <LockClosedIcon className="w-3.5 h-3.5 text-violet-400" />
+          <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <LockClosedIcon className="w-3.5 h-3.5 text-brass-400" />
             Password
           </label>
           <div className="relative">
@@ -252,9 +258,9 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
             visible: { opacity: 1, y: 0 },
           }}
         >
-          <label className="flex items-center gap-1.5 text-xs font-medium text-gray-400 mb-1.5">
-            <LockClosedIcon className="w-3.5 h-3.5 text-violet-400" />
-            Confirm Password
+          <label className="mb-1.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-gray-400">
+            <LockClosedIcon className="w-3.5 h-3.5 text-brass-400" />
+            Confirm password
           </label>
           <div className="relative">
             <Input
@@ -298,13 +304,13 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
         >
           <Button
             type="submit"
+            size="lg"
             disabled={isLoading}
-            gradient
-            rightIcon={isLoading ? undefined : <ArrowRightIcon className="w-5 h-5" />}
+            rightIcon={isLoading ? undefined : <ArrowRightIcon className="w-4 h-4" />}
             isLoading={isLoading}
             className="w-full"
           >
-            Create Account
+            Create account
           </Button>
         </motion.div>
       </motion.form>
@@ -314,13 +320,13 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="mt-8 text-center"
+        className="mt-7 text-center"
       >
-        <span className="text-gray-400">Already have an account? </span>
+        <span className="text-xs text-gray-500">Already have an account? </span>
         <button
           type="button"
           onClick={onSwitchToLogin}
-          className="font-semibold text-transparent bg-gradient-to-r from-cyan-400 to-violet-400 bg-clip-text hover:from-cyan-300 hover:to-violet-300 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-cyan-500 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-900 rounded"
+          className="rounded-sm text-xs font-medium text-brass-300 transition-colors hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
         >
           Sign in
         </button>
@@ -331,20 +337,20 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
-        className="mt-8 pt-6 border-t border-gray-700/50"
+        className="mt-7 border-t border-gray-800/80 pt-5"
       >
-        <div className="flex items-center justify-center gap-6 text-gray-500 text-xs">
-          <div className="flex items-center gap-1">
-            <CheckCircleIcon className="w-4 h-4 text-cyan-400" />
-            <span>Free Forever</span>
+        <div className="flex items-center justify-center gap-6 font-mono text-[9px] uppercase tracking-[0.12em] text-gray-600">
+          <div className="flex items-center gap-1.5">
+            <CheckCircleIcon className="h-3.5 w-3.5 text-brass-500" />
+            <span>Free forever</span>
           </div>
-          <div className="flex items-center gap-1">
-            <LockClosedIcon className="w-4 h-4 text-violet-400" />
+          <div className="flex items-center gap-1.5">
+            <LockClosedIcon className="h-3.5 w-3.5 text-brass-500" />
             <span>Secure</span>
           </div>
-          <div className="flex items-center gap-1">
-            <SparklesIcon className="w-4 h-4 text-cyan-300" />
-            <span>No Credit Card</span>
+          <div className="flex items-center gap-1.5">
+            <SparklesIcon className="h-3.5 w-3.5 text-brass-500" />
+            <span>No card</span>
           </div>
         </div>
       </motion.div>

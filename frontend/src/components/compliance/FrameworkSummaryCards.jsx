@@ -1,6 +1,5 @@
 import { motion } from "framer-motion";
-import { Card } from "../ui/StyleComponents";
-import { frameworks, getScoreGradient } from "./complianceHelpers";
+import { frameworks, getScoreBar } from "./complianceHelpers";
 
 const FrameworkSummaryCards = ({ summaryData }) => {
   if (!summaryData) return null;
@@ -12,10 +11,12 @@ const FrameworkSummaryCards = ({ summaryData }) => {
       variants={{
         visible: { transition: { staggerChildren: 0.1 } },
       }}
-      className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8"
+      className="mb-8 grid grid-cols-1 gap-6 md:grid-cols-3"
     >
-      {frameworks.slice(0, 3).map((framework) => {
+      {frameworks.slice(0, 3).map((framework, index) => {
         const summary = summaryData.frameworks?.find((f) => f.framework === framework.id);
+        const score = summary?.average_score ?? 0;
+
         return (
           <motion.div
             key={framework.id}
@@ -23,38 +24,41 @@ const FrameworkSummaryCards = ({ summaryData }) => {
               hidden: { opacity: 0, y: 20 },
               visible: { opacity: 1, y: 0 },
             }}
+            className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-6"
           >
-            <Card padding="lg" className="shadow-xl">
-              <div className="flex items-center justify-between mb-4">
-                <div className="flex items-center gap-3">
-                  <span className="text-3xl">{framework.icon}</span>
-                  <div>
-                    <h3 className="text-lg font-semibold text-white">{framework.name}</h3>
-                    <p className="text-sm text-gray-400">
-                      {summary?.total_assessments || 0} assessments
-                    </p>
-                  </div>
+            <div className="mb-4 flex items-start justify-between">
+              <div>
+                <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                  {framework.name}
+                </p>
+                <p className="mt-1 text-sm text-gray-400">
+                  {summary?.total_assessments || 0} assessments
+                </p>
+              </div>
+              <span className="font-display text-lg text-gray-600">
+                {String(index + 1).padStart(2, "0")}
+              </span>
+            </div>
+            {summary && (
+              <div className="space-y-2">
+                <div className="flex items-baseline justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                    Avg Score
+                  </span>
+                  <span
+                    className={`font-display text-xl ${score >= 70 ? "text-brass-200" : "text-orange-300"}`}
+                  >
+                    {score.toFixed(1)}%
+                  </span>
+                </div>
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-gray-800/80">
+                  <div
+                    className={`h-full rounded-full ${getScoreBar(score)} transition-all`}
+                    style={{ width: `${score}%` }}
+                  />
                 </div>
               </div>
-              {summary && (
-                <div className="space-y-2">
-                  <div className="flex justify-between text-sm">
-                    <span className="text-gray-400">Avg Score:</span>
-                    <span
-                      className={`font-semibold ${summary.average_score >= 70 ? "text-green-400" : "text-yellow-400"}`}
-                    >
-                      {summary.average_score?.toFixed(1)}%
-                    </span>
-                  </div>
-                  <div className="w-full bg-gray-700/50 rounded-full h-2">
-                    <div
-                      className={`bg-gradient-to-r ${getScoreGradient(summary.average_score)} h-2 rounded-full transition-all`}
-                      style={{ width: `${summary.average_score}%` }}
-                    />
-                  </div>
-                </div>
-              )}
-            </Card>
+            )}
           </motion.div>
         );
       })}
