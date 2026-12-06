@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { pricingPlans } from "../landingPageData";
 
-const PricingSection = () => {
+const PricingSection = ({ id }) => {
   const navigate = useNavigate();
 
   return (
@@ -12,7 +12,7 @@ const PricingSection = () => {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-60px" }}
       transition={{ duration: 0.4 }}
-      id="pricing"
+      id={id || "pricing"}
       className="border-b border-gray-800/80 py-24"
     >
       <div className="mx-auto max-w-7xl px-6">

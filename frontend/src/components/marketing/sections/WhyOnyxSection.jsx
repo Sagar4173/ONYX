@@ -1,13 +1,13 @@
 import { motion } from "framer-motion";
 import { platformHighlights } from "../landingPageData";
 
-const WhyOnyxSection = ({ currentTestimonial, setCurrentTestimonial }) => (
+const WhyOnyxSection = ({ id, currentTestimonial, setCurrentTestimonial }) => (
   <motion.section
     initial={{ opacity: 0, y: 12 }}
     whileInView={{ opacity: 1, y: 0 }}
     viewport={{ once: true, margin: "-60px" }}
     transition={{ duration: 0.4 }}
-    id="why-onyx"
+    id={id || "why-onyx"}
     className="border-b border-gray-800/80 py-24"
   >
     <div className="mx-auto max-w-7xl px-6">

@@ -148,6 +148,7 @@ const LandingPage = () => {
       </motion.section>
 
       <FeaturesSection
+        id="features"
         activeFeature={activeFeature}
         setActiveFeature={setActiveFeature}
         setShowFixModal={setShowFixModal}
@@ -155,16 +156,17 @@ const LandingPage = () => {
 
       <ScannersSection activeTab={activeTab} setActiveTab={setActiveTab} />
 
-      <IntegrationsSection />
+      <IntegrationsSection id="integrations" />
 
       <WhyOnyxSection
+        id="changelog"
         currentTestimonial={currentTestimonial}
         setCurrentTestimonial={setCurrentTestimonial}
       />
 
-      <PricingSection />
+      <PricingSection id="pricing" />
 
-      <CTASection />
+      <CTASection id="contact" />
 
       <LandingFooter />
     </div>

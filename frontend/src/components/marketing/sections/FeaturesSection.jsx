@@ -114,12 +114,12 @@ const LiveCodeDemo = ({ setShowFixModal }) => (
   </div>
 );
 
-const FeaturesSection = ({ activeFeature, setActiveFeature, setShowFixModal }) => {
+const FeaturesSection = ({ id, activeFeature, setActiveFeature, setShowFixModal }) => {
   const navigate = useNavigate();
   const active = features[activeFeature];
 
   return (
-    <section id="features" className="border-b border-gray-800/80 py-24">
+    <section id={id || "features"} className="border-b border-gray-800/80 py-24">
       <div className="mx-auto max-w-7xl px-6">
         <motion.div
           initial={{ opacity: 0, y: 12 }}

@@ -8,7 +8,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { OnyxLogo } from "../../common";
 
-const CTASection = () => {
+const CTASection = ({ id }) => {
   const navigate = useNavigate();
 
   return (
@@ -17,6 +17,7 @@ const CTASection = () => {
       whileInView={{ opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-80px" }}
       transition={{ duration: 0.4 }}
+      id={id || "contact"}
       className="border-b border-gray-800/80 py-24"
     >
       <div className="mx-auto max-w-7xl px-6">

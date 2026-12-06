@@ -9,8 +9,8 @@ export default function Footer() {
 
   const footerLinks = [
     { name: "Documentation", href: "/docs" },
-    { name: "Security", href: "/security" },
-    { name: "Support", href: "/support" },
+    { name: "Security", href: "/#security" },
+    { name: "Support", href: "/#contact" },
   ];
 
   return (

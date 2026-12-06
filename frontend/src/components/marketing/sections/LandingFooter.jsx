@@ -3,33 +3,33 @@ import { Link, useNavigate } from "react-router-dom";
 import { OnyxLogo } from "../../common";
 
 const socialLinks = [
-  { name: "GitHub", href: "#" },
-  { name: "X", href: "#" },
-  { name: "LinkedIn", href: "#" },
-  { name: "Discord", href: "#" },
+  { name: "GitHub", href: "https://github.com/Sagar4173/ONYX" },
+  { name: "X", href: "https://x.com" },
+  { name: "LinkedIn", href: "https://linkedin.com" },
+  { name: "Discord", href: "https://discord.gg" },
 ];
 
 const footerLinks = {
   Product: [
-    { name: "Features", action: "features" },
-    { name: "Pricing", action: "pricing" },
-    { name: "Integrations", action: "integrations" },
-    { name: "Changelog", action: "changelog" },
+    { name: "Features", href: "/#features" },
+    { name: "Pricing", href: "/#pricing" },
+    { name: "Integrations", href: "/#integrations" },
+    { name: "Changelog", href: "/#changelog" },
     { name: "Documentation", href: "/docs" },
   ],
   Resources: [
     { name: "Documentation", href: "/docs" },
     { name: "API Reference", href: "/docs" },
-    { name: "Security Blog", href: "#" },
-    { name: "Community", href: "#" },
-    { name: "Support", href: "#" },
+    { name: "Security Blog", href: "/#blog" },
+    { name: "Community", href: "/#community" },
+    { name: "Support", href: "/#contact" },
   ],
   Company: [
     { name: "About", href: "/about" },
     { name: "Terms", href: "/terms" },
-    { name: "Privacy", href: "/legal" },
-    { name: "Contact", href: "#" },
-    { name: "Status", href: "#" },
+    { name: "Privacy", href: "/privacy" },
+    { name: "Contact", href: "/#contact" },
+    { name: "Status", href: "/#status" },
   ],
 };
 
@@ -37,11 +37,26 @@ const LandingFooter = () => {
   const navigate = useNavigate();
 
   const handleClick = (item) => {
-    if (item.action) {
-      const el = document.getElementById(item.action);
-      if (el) el.scrollIntoView({ behavior: "smooth" });
-    } else if (item.href?.startsWith("/")) {
-      navigate(item.href);
+    if (item.href?.startsWith("/")) {
+      if (item.href.startsWith("/#")) {
+        // Anchor link on landing page
+        const el = document.getElementById(item.href.slice(2));
+        if (el) {
+          el.scrollIntoView({ behavior: "smooth" });
+        } else {
+          // Navigate to landing page first, then scroll
+          navigate("/");
+          setTimeout(() => {
+            const targetEl = document.getElementById(item.href.slice(2));
+            if (targetEl) targetEl.scrollIntoView({ behavior: "smooth" });
+          }, 100);
+        }
+      } else {
+        navigate(item.href);
+      }
+    } else if (item.href) {
+      // External link
+      window.open(item.href, "_blank", "noopener,noreferrer");
     }
   };
 
@@ -90,12 +105,29 @@ const LandingFooter = () => {
               <ul className="space-y-2.5">
                 {links.map((item) => (
                   <li key={item.name}>
-                    <button
-                      onClick={() => handleClick(item)}
-                      className="text-[13px] text-gray-500 transition-colors hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
-                    >
-                      {item.name}
-                    </button>
+                    {item.href?.startsWith("/") ? (
+                      <Link
+                        to={item.href}
+                        onClick={(e) => {
+                          if (item.href.startsWith("/#")) {
+                            e.preventDefault();
+                            handleClick(item);
+                          }
+                        }}
+                        className="text-[13px] text-gray-500 transition-colors hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                      >
+                        {item.name}
+                      </Link>
+                    ) : (
+                      <a
+                        href={item.href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[13px] text-gray-500 transition-colors hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                      >
+                        {item.name}
+                      </a>
+                    )}
                   </li>
                 ))}
               </ul>
@@ -108,24 +140,24 @@ const LandingFooter = () => {
             © {new Date().getFullYear()} ONYX Security Intelligence
           </p>
           <div className="flex gap-6">
-            <a
-              href="/terms"
+            <Link
+              to="/terms"
               className="text-[11px] text-gray-600 transition-colors hover:text-gray-300"
             >
               Terms
-            </a>
-            <a
-              href="/legal"
+            </Link>
+            <Link
+              to="/privacy"
               className="text-[11px] text-gray-600 transition-colors hover:text-gray-300"
             >
               Privacy
-            </a>
-            <a
-              href="/docs"
+            </Link>
+            <Link
+              to="/docs"
               className="text-[11px] text-gray-600 transition-colors hover:text-gray-300"
             >
               Docs
-            </a>
+            </Link>
             <span className="font-mono text-[10px] text-gray-700">v1.0.0</span>
           </div>
         </div>

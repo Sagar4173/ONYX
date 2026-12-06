@@ -11,6 +11,23 @@ import { ResetPasswordForm } from "./ResetPasswordForm";
 import { RegistrationSuccess } from "./RegistrationSuccess";
 import { ForgotPasswordSuccess } from "./ForgotPasswordSuccess";
 
+const DEFAULT_STATS = { uptime: "99.9%", scansDaily: "—", organizations: "—" };
+
+const fetchPublicStats = async () => {
+  try {
+    const res = await fetch("/api/stats/public");
+    if (!res.ok) throw new Error("Failed");
+    const data = await res.json();
+    return {
+      uptime: data.uptime != null ? `${data.uptime}%` : "99.9%",
+      scansDaily: data.total_scans ? `${(data.total_scans / 30).toFixed(0)}K+` : "—",
+      organizations: data.total_developers ? `${(data.total_developers / 10).toFixed(0)}+` : "—",
+    };
+  } catch {
+    return DEFAULT_STATS;
+  }
+};
+
 const getBrandingContent = (view) => {
   switch (view) {
     case "login":
@@ -100,7 +117,18 @@ const getBrandingContent = (view) => {
 export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken = null }) => {
   const [currentView, setCurrentView] = useState(initialView);
   const [userEmail, setUserEmail] = useState("");
+  const [stats, setStats] = useState(DEFAULT_STATS);
   const { resendVerificationEmail } = useAuth();
+
+  useEffect(() => {
+    let cancelled = false;
+    fetchPublicStats().then((data) => {
+      if (!cancelled) setStats(data);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -270,9 +298,9 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
 
           <div className="relative flex items-center gap-8 border-t border-gray-800/80 pt-6">
             {[
-              ["99.9%", "Uptime"],
-              ["10K+", "Scans daily"],
-              ["500+", "Organizations"],
+              [stats.uptime, "Uptime"],
+              [stats.scansDaily, "Scans daily"],
+              [stats.organizations, "Organizations"],
             ].map(([value, label]) => (
               <div key={label}>
                 <p className="data-num text-lg text-gray-100">{value}</p>

@@ -27,12 +27,13 @@ const capabilities = [
   { name: "Email alerts", desc: "Notifications" },
 ];
 
-const IntegrationsSection = () => (
+const IntegrationsSection = ({ id }) => (
   <motion.section
     initial={{ opacity: 0, y: 12 }}
     whileInView={{ opacity: 1, y: 0 }}
     viewport={{ once: true, margin: "-60px" }}
     transition={{ duration: 0.4 }}
+    id={id || "integrations"}
     className="border-b border-gray-800/80 bg-[#0e1011] py-24"
   >
     <div className="mx-auto max-w-7xl px-6">
