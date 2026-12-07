@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef, useCallback } from "react";
 import FixSuggestionModal from "./FixSuggestionModal";
-import { securityMetrics } from "./landingPageData";
+import { securityMetrics, scanners } from "./landingPageData";
 import LandingNavbar from "./sections/LandingNavbar";
 import HeroSection from "./sections/HeroSection";
 import ComplianceSection from "./sections/ComplianceSection";
@@ -126,7 +126,7 @@ const LandingPage = () => {
               {
                 step: "02",
                 title: "Scan",
-                desc: "Ten scanners and dual AI review inspect the code.",
+                desc: `${scanners.length} scanners and dual AI review inspect the code.`,
               },
               { step: "03", title: "Fix", desc: "Get a precise location and remediation path." },
               {

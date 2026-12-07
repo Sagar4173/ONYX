@@ -29,7 +29,7 @@ export const features = [
     description:
       "Comprehensive security scanning across SAST, DAST, SCA, secrets detection, and infrastructure analysis.",
     icon: ShieldCheckIcon,
-    stats: "10",
+    stats: "13",
     details: [
       "Static code analysis (SAST) for 15+ languages",
       "Dynamic analysis for running applications",
@@ -133,11 +133,32 @@ export const scanners = [
     what: "Detects hardcoded secrets, API keys, tokens, and credentials in your repositories using entropy analysis and pattern matching.",
   },
   {
+    name: "Detect Secrets",
+    icon: "🕵️",
+    category: "Secrets",
+    description: "Entropy-based secret detection",
+    what: "Finds high-entropy strings, private keys, cloud credentials, OAuth tokens, and database connection strings using entropy analysis and pattern matching.",
+  },
+  {
+    name: "SOPS",
+    icon: "🔐",
+    category: "Secrets",
+    description: "Encrypted configuration audit",
+    what: "Validates SOPS configuration and key setup, and flags sensitive configuration files that should be encrypted but are stored in plaintext.",
+  },
+  {
     name: "Safety",
     icon: "📦",
     category: "SCA",
     description: "Dependency vulnerability check",
     what: "Checks Python dependencies against a database of known vulnerabilities and suggests secure version upgrades.",
+  },
+  {
+    name: "Dependency Governance",
+    icon: "📜",
+    category: "SCA",
+    description: "Dependency policy enforcement",
+    what: "Checks dependency manifests against a blocklist of malicious or deprecated packages, disallowed licenses, and known vulnerable version ranges.",
   },
   {
     name: "Trivy",

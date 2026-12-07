@@ -8,7 +8,7 @@ import {
   ArrowRightIcon,
   CheckCircleIcon,
 } from "@heroicons/react/24/outline";
-import { features } from "../landingPageData";
+import { features, scanners } from "../landingPageData";
 
 const LiveCodeDemo = ({ setShowFixModal }) => (
   <div className="mb-20 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011] shadow-panel">
@@ -133,8 +133,8 @@ const FeaturesSection = ({ id, activeFeature, setActiveFeature, setShowFixModal 
             One stack, from first signal to closure.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-gray-400 md:text-base">
-            Ten scanners and dual AI review produce located findings, an evidence trail, and a
-            remediation path your team can actually execute.
+            {scanners.length} scanners and dual AI review produce located findings, an evidence
+            trail, and a remediation path your team can actually execute.
           </p>
         </motion.div>
 

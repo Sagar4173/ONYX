@@ -2,14 +2,24 @@ import { motion } from "framer-motion";
 import { useMemo } from "react";
 import { scanners } from "../landingPageData";
 
+const categoryTabs = [
+  { id: "sast", label: "SAST" },
+  { id: "secrets", label: "Secrets" },
+  { id: "sca", label: "SCA" },
+  { id: "dast", label: "DAST" },
+  { id: "container", label: "Container" },
+  { id: "iac", label: "IaC" },
+];
+
+const categoryCounts = scanners.reduce((counts, scanner) => {
+  const category = scanner.category.toLowerCase();
+  counts[category] = (counts[category] || 0) + 1;
+  return counts;
+}, {});
+
 const tabs = [
-  { id: "all", label: "All tools", count: 10 },
-  { id: "sast", label: "SAST", count: 3 },
-  { id: "secrets", label: "Secrets", count: 1 },
-  { id: "sca", label: "SCA", count: 1 },
-  { id: "dast", label: "DAST", count: 2 },
-  { id: "container", label: "Container", count: 1 },
-  { id: "iac", label: "IaC", count: 2 },
+  { id: "all", label: "All tools", count: scanners.length },
+  ...categoryTabs.map((tab) => ({ ...tab, count: categoryCounts[tab.id] || 0 })),
 ];
 
 const ScannersSection = ({ activeTab, setActiveTab }) => {
@@ -35,11 +45,11 @@ const ScannersSection = ({ activeTab, setActiveTab }) => {
           <div className="max-w-2xl">
             <p className="eyebrow mb-4 text-brass-400/90">Security arsenal</p>
             <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
-              Ten scanners. One queue.
+              {scanners.length} scanners. One queue.
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-gray-400">
-              Open-source tools run behind a single finding model, so coverage does not mean ten
-              dashboards.
+              Open-source tools run behind a single finding model, so coverage does not mean a
+              dashboard per tool.
             </p>
           </div>
           <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-gray-600">

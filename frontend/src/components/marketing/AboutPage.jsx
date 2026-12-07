@@ -17,6 +17,7 @@ import {
   BoltIcon,
 } from "@heroicons/react/24/outline";
 import { OnyxLogo } from "../common";
+import { scanners } from "./landingPageData";
 
 const AboutPage = () => {
   const navigate = useNavigate();
@@ -50,7 +51,7 @@ const AboutPage = () => {
 
   const stats = [
     { value: "AI", label: "Dual AI Providers", icon: CpuChipIcon },
-    { value: "10", label: "Security Scanners", icon: ShieldCheckIcon },
+    { value: String(scanners.length), label: "Security Scanners", icon: ShieldCheckIcon },
     { value: "9", label: "Compliance Frameworks", icon: BoltIcon },
     { value: "256-bit", label: "Encryption Standard", icon: LockClosedIcon },
   ];
@@ -65,8 +66,7 @@ const AboutPage = () => {
     {
       year: "2024",
       title: "Platform Launch",
-      description:
-        "Released our AI-powered security scanning platform with support for 10 security scanners and 9 compliance frameworks.",
+      description: `Released our AI-powered security scanning platform; it now supports ${scanners.length} security scanners and 9 compliance frameworks.`,
     },
     {
       year: "2025",

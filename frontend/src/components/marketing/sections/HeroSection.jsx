@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRightIcon, ArrowDownIcon } from "@heroicons/react/24/outline";
 import { AnimatedCounter } from "../../../components/ui/StyleComponents";
 import TypeWriter from "../TypeWriter";
+import { scanners } from "../landingPageData";
 
 const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, heroWords }) => {
   const navigate = useNavigate();
@@ -46,8 +47,9 @@ const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, hero
           className="mt-10 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end"
         >
           <p className="max-w-2xl text-base leading-relaxed text-gray-400 sm:text-lg">
-            ONYX scans, analyzes, and explains your codebase with ten specialized scanners and dual
-            AI review — so every finding reaches your team with the evidence to act on it.
+            ONYX scans, analyzes, and explains your codebase with {scanners.length} specialized
+            scanners and dual AI review — so every finding reaches your team with the evidence to
+            act on it.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row lg:justify-end">
@@ -105,7 +107,7 @@ const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, hero
           transition={{ duration: 0.5, delay: 0.5 }}
           className="mt-10 flex flex-wrap items-center gap-x-7 gap-y-3 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-600"
         >
-          <span>10 scanners</span>
+          <span>{scanners.length} scanners</span>
           <span className="h-3 w-px bg-gray-800" aria-hidden="true" />
           <span>9 compliance frameworks</span>
           <span className="h-3 w-px bg-gray-800" aria-hidden="true" />

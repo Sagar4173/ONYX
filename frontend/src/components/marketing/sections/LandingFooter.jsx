@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { OnyxLogo } from "../../common";
+import { scanners } from "../landingPageData";
 
 const socialLinks = [
   { name: "GitHub", href: "https://github.com/Sagar4173/ONYX" },
@@ -77,8 +78,8 @@ const LandingFooter = () => {
               </span>
             </Link>
             <p className="mb-6 max-w-xs text-[13px] leading-relaxed text-gray-500">
-              Security intelligence for teams who need evidence, not noise. Ten specialized
-              scanners, one consistent record.
+              Security intelligence for teams who need evidence, not noise. {scanners.length}{" "}
+              specialized scanners, one consistent record.
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {socialLinks.map((link) => (
