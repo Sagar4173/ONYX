@@ -81,6 +81,7 @@ describe("generateViewPDF", () => {
     expect(content.innerHTML).toContain("#0b0c0d");
     expect(content.innerHTML).toContain("#d3a747");
     expect(content.innerHTML).toContain("Georgia");
+    expect(content.innerHTML.match(/viewBox="8 8 48 48"/g)).toHaveLength(2);
     expect(content.innerHTML).not.toContain("linear-gradient");
     expect(content.innerHTML).not.toContain("#00e5ff");
     expect(content.innerHTML).not.toContain("#7c3aed");

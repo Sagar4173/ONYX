@@ -17,7 +17,7 @@ import {
   ClipboardDocumentIcon,
   CheckIcon,
 } from "@heroicons/react/24/outline";
-import { OnyxLogo } from "../common";
+import { OnyxLockup } from "../common";
 
 const DocumentationPage = () => {
   const navigate = useNavigate();
@@ -143,10 +143,9 @@ console.log('Scan started:', scan.id);`,
       {/* Header */}
       <header className="fixed top-0 left-0 right-0 z-50 border-b border-gray-800/70 bg-gray-950/95">
         <div className="max-w-6xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3">
-            <OnyxLogo className="w-8 h-8" />
-            <span className="font-display text-xl tracking-tight text-brass-300">ONYX</span>
-            <span className="text-gray-500 text-sm ml-2 font-mono text-[10px] uppercase tracking-eyebrow">
+          <Link to="/" className="group flex items-center gap-4 text-white">
+            <OnyxLockup size={40} tagline={false} />
+            <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
               Docs
             </span>
           </Link>

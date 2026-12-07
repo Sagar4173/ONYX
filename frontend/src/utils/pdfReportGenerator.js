@@ -179,6 +179,22 @@ const asText = (value, fallback = "Not provided") => {
 
 const safe = (value, fallback = "Not provided") => escapeHtml(asText(value, fallback));
 
+/**
+ * Inline ONYX ring for report pages.
+ *
+ * PDF pages are rendered by html2canvas, so the mark is emitted as a
+ * self-contained SVG with fixed brand colors rather than relying on currentColor.
+ */
+const onyxMark = (size = 34, ringColor = THEME.bone) => `
+  <svg width="${size}" height="${size}" viewBox="8 8 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
+    <path d="M32 8 L49 15 L56 32 L49 49 L32 56 L15 49 L8 32 L15 15 Z M32 14.5 A17.5 17.5 0 1 0 32 49.5 A17.5 17.5 0 1 0 32 14.5 Z" fill="${ringColor}" fill-rule="evenodd"/>
+    <path d="M49 15 L52.5 23.5 L46.9 25.8 A17.5 17.5 0 0 0 44.37 19.63 Z" fill="#e0c06d"/>
+    <path d="M52.5 23.5 L56 32 L49.5 32 A17.5 17.5 0 0 0 46.9 25.8 Z" fill="#a37128"/>
+    <path d="M52.5 23.5 L46.9 25.8" stroke="#8a6423" stroke-width="0.55" opacity="0.8"/>
+    <path d="M49 15 L56 32" stroke="#e0c06d" stroke-width="0.8"/>
+  </svg>
+`;
+
 const safeLines = (value, fallback = "") =>
   escapeHtml(asText(value, fallback)).replace(/\r?\n/g, "<br/>");
 
@@ -955,7 +971,14 @@ const buildCover = ({
       <table style="width:100%; border-collapse:collapse;">
         <tr>
           <td style="vertical-align:top;">
-            <div class="display" style="font-size:26px; letter-spacing:7px; color:${THEME.white};">ONYX</div>
+            <table style="border-collapse:collapse;">
+              <tr>
+                <td style="vertical-align:middle; padding-right:1px;">${onyxMark(19)}</td>
+                <td style="vertical-align:middle;">
+                  <div class="display" style="font-size:26px; letter-spacing:7px; line-height:1; color:${THEME.white};">NYX</div>
+                </td>
+              </tr>
+            </table>
             <div class="mono" style="color:${THEME.faint}; margin-top:4px;">Security Intelligence Platform</div>
           </td>
           <td style="text-align:right; vertical-align:top;">
@@ -1809,7 +1832,14 @@ const buildAiAnalysis = ({
 const buildFooter = ({ projectName, reportId, totalFindings, securityScore }) => `
   <section class="pdf-footer">
     <div class="mono brass">ONYX / Document notes</div>
-    <div class="final-wordmark" style="margin-top:14px;">ONYX</div>
+    <table style="border-collapse:collapse; margin-top:14px;">
+      <tr>
+        <td style="vertical-align:middle; padding-right:1px;">${onyxMark(22, THEME.brass)}</td>
+        <td style="vertical-align:middle;">
+          <div class="final-wordmark" style="margin:0; line-height:1;">NYX</div>
+        </td>
+      </tr>
+    </table>
     <div class="mono" style="color:${THEME.faint}; margin-top:2px;">Security Intelligence Platform</div>
 
     <div class="rule" style="opacity:0.4; margin-top:24px;"></div>

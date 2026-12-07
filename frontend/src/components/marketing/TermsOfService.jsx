@@ -14,7 +14,7 @@ import {
   CheckCircleIcon,
   ArrowLeftIcon,
 } from "@heroicons/react/24/outline";
-import { OnyxLogo } from "../common";
+import { OnyxLockup } from "../common";
 
 const TermsOfService = () => {
   const navigate = useNavigate();
@@ -193,9 +193,8 @@ Violation of these terms may result in immediate termination of your account.`,
       {/* Header */}
       <header className="fixed top-0 left-0 right-0 z-50 border-b border-gray-800/70 bg-gray-950/95">
         <div className="max-w-5xl mx-auto px-6 py-4 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-3 group">
-            <OnyxLogo className="w-8 h-8" />
-            <span className="font-display text-xl tracking-tight text-brass-300">ONYX</span>
+          <Link to="/" className="group text-white">
+            <OnyxLockup size={40} tagline={false} />
           </Link>
           <button
             onClick={() => navigate(-1)}
