@@ -7,7 +7,7 @@ import hashlib
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from enum import Enum
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -15,15 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 from models.base import SeverityLevel
-
-
-class ChangeType(Enum):
-    """Type of change between scans"""
-    FIXED = "fixed"
-    NEW = "new"
-    UNCHANGED = "unchanged"
-    REINTRODUCED = "reintroduced"  # Was fixed, now back
-    MODIFIED = "modified"  # Same issue, different severity
+from models.report import ScanReport, ScanResult, VulnerabilityFinding, ScanStatus, ScannerType
 
 
 # Use SeverityLevel from models.base for consistency
@@ -60,11 +52,20 @@ class Finding:
 @dataclass
 class FindingChange:
     """Represents a change in a finding between scans"""
-    change_type: ChangeType
+    change_type: 'ChangeType'
     finding: Finding
     previous_finding: Optional[Finding] = None
     severity_change: Optional[Tuple[str, str]] = None  # (old, new)
     notes: Optional[str] = None
+
+
+class ChangeType(Enum):
+    """Type of change between scans"""
+    FIXED = "fixed"
+    NEW = "new"
+    UNCHANGED = "unchanged"
+    REINTRODUCED = "reintroduced"  # Was fixed, now back
+    MODIFIED = "modified"  # Same issue, different severity
 
 
 @dataclass
@@ -447,62 +448,105 @@ class ScanComparisonService:
 
     async def _load_scan(self, scan_id: str) -> Optional[ScanSummary]:
         """Load scan summary from database"""
-        # Would query database in real implementation
-        # For demo, return mock data
+        try:
+            # Try finding by ObjectId first
+            from bson import ObjectId
+            if ObjectId.is_valid(scan_id):
+                report = await ScanReport.get(ObjectId(scan_id))
+                if report:
+                    return self._scan_report_to_summary(report)
+        except Exception:
+            pass
+
+        # Fall back to finding by scan_id field
+        report = await ScanReport.find_one({"scan_id": scan_id})
+        if report:
+            return self._scan_report_to_summary(report)
+
+        return None
+
+    def _scan_report_to_summary(self, report: ScanReport) -> ScanSummary:
+        """Convert ScanReport to ScanSummary"""
+        severity_counts = report.findings_by_severity or {}
+        scanners = set()
+        for result in report.scan_results or []:
+            if result.scanner:
+                scanners.add(result.scanner.value)
+
+        duration = None
+        if report.started_at and report.completed_at:
+            duration = (report.completed_at - report.started_at).total_seconds()
+
         return ScanSummary(
-            scan_id=scan_id,
-            timestamp=datetime.now(timezone.utc),
-            project_id="project-1",
-            branch="main",
-            commit_sha="abc123",
-            total_findings=50,
-            critical=2,
-            high=8,
-            medium=20,
-            low=15,
-            info=5,
-            scanners_used=["semgrep", "trivy", "gitleaks"],
-            duration_seconds=45.5
+            scan_id=report.scan_id,
+            timestamp=report.completed_at or report.started_at or datetime.now(timezone.utc),
+            project_id=report.project_id or "",
+            branch=report.git_metadata.branch if report.git_metadata else None,
+            commit_sha=report.git_metadata.commit_hash if report.git_metadata else None,
+            total_findings=report.total_findings or 0,
+            critical=severity_counts.get("critical", 0),
+            high=severity_counts.get("high", 0),
+            medium=severity_counts.get("medium", 0),
+            low=severity_counts.get("low", 0),
+            info=severity_counts.get("info", 0),
+            scanners_used=list(scanners),
+            duration_seconds=duration,
         )
 
     async def _load_findings(self, scan_id: str) -> List[Finding]:
         """Load findings from a scan"""
-        # Would query database in real implementation
-        # For demo, return mock findings
-        import random
-        
+        try:
+            from bson import ObjectId
+            if ObjectId.is_valid(scan_id):
+                report = await ScanReport.get(ObjectId(scan_id))
+                if report:
+                    return self._scan_report_to_findings(report)
+        except Exception:
+            pass
+
+        report = await ScanReport.find_one({"scan_id": scan_id})
+        if report:
+            return self._scan_report_to_findings(report)
+
+        return []
+
+    def _scan_report_to_findings(self, report: ScanReport) -> List[Finding]:
+        """Convert ScanReport findings to internal Finding objects"""
         findings = []
-        severities = list(FindingSeverity)
-        rules = [
-            "sql-injection", "xss-stored", "hardcoded-secret",
-            "weak-crypto", "path-traversal", "ssrf", "open-redirect"
-        ]
-        
-        for i in range(random.randint(30, 70)):
-            severity = random.choice(severities)
-            rule = random.choice(rules)
-            findings.append(Finding(
-                id=f"finding-{scan_id}-{i}",
-                rule_id=rule,
-                title=f"{rule.replace('-', ' ').title()} Vulnerability",
-                description=f"Detected potential {rule} vulnerability",
-                severity=severity,
-                file_path=f"src/app/module{i % 5}.py",
-                line_start=random.randint(1, 500),
-                scanner="semgrep",
-                category="security"
-            ))
-        
+        for result in report.scan_results or []:
+            for vf in result.findings or []:
+                # Handle severity - could be SeverityLevel enum or mock with .value
+                severity = vf.severity
+                if hasattr(severity, "value") and not isinstance(severity, FindingSeverity):
+                    severity = FindingSeverity(severity.value)
+                
+                finding = Finding(
+                    id=vf.id,
+                    rule_id=vf.rule_id,
+                    title=vf.title,
+                    description=vf.description or "",
+                    severity=severity,
+                    file_path=vf.file_path,
+                    line_start=vf.line_start or 0,
+                    line_end=vf.line_end,
+                    code_snippet=vf.code_snippet,
+                    scanner=vf.scanner.value if vf.scanner else "",
+                    category=vf.owasp_category or "",
+                    cwe_ids=vf.cwe_id and [vf.cwe_id] or [],
+                    remediation=vf.remediation,
+                    metadata=vf.metadata or {},
+                )
+                findings.append(finding)
         return findings
 
     async def _get_latest_scan(self, project_id: str) -> Optional[ScanSummary]:
         """Get the latest scan for a project"""
-        return ScanSummary(
-            scan_id="latest-scan",
-            timestamp=datetime.now(timezone.utc),
-            project_id=project_id,
-            total_findings=45
-        )
+        report = await ScanReport.find(
+            {"project_id": project_id, "status": ScanStatus.COMPLETED}
+        ).sort("-completed_at").first_or_none()
+        if report:
+            return self._scan_report_to_summary(report)
+        return None
 
     async def _get_latest_scan_for_branch(
         self, 
@@ -510,13 +554,16 @@ class ScanComparisonService:
         branch: str
     ) -> Optional[ScanSummary]:
         """Get latest scan for a specific branch"""
-        return ScanSummary(
-            scan_id=f"scan-{branch}-latest",
-            timestamp=datetime.now(timezone.utc),
-            project_id=project_id,
-            branch=branch,
-            total_findings=40
-        )
+        report = await ScanReport.find(
+            {
+                "project_id": project_id,
+                "status": ScanStatus.COMPLETED,
+                "git_metadata.branch": branch
+            }
+        ).sort("-completed_at").first_or_none()
+        if report:
+            return self._scan_report_to_summary(report)
+        return None
 
     async def _get_scans_for_period(
         self,
@@ -524,22 +571,17 @@ class ScanComparisonService:
         days: int
     ) -> List[ScanSummary]:
         """Get all scans for a project in the given period"""
-        # Mock data for demo
-        from datetime import timedelta
+        start_date = datetime.now(timezone.utc) - timedelta(days=days)
         
-        scans = []
-        now = datetime.now(timezone.utc)
+        reports = await ScanReport.find(
+            {
+                "project_id": project_id,
+                "status": ScanStatus.COMPLETED,
+                "completed_at": {"$gte": start_date}
+            }
+        ).sort("+completed_at").to_list()
         
-        for i in range(min(days // 7, 10)):  # One scan per week
-            scan_date = now - timedelta(days=i * 7)
-            scans.append(ScanSummary(
-                scan_id=f"scan-{i}",
-                timestamp=scan_date,
-                project_id=project_id,
-                total_findings=50 - i * 2  # Simulating improvement
-            ))
-        
-        return list(reversed(scans))
+        return [self._scan_report_to_summary(r) for r in reports]
 
     async def _get_historical_fixed(
         self,
@@ -547,7 +589,8 @@ class ScanComparisonService:
         before_date: datetime
     ) -> Set[str]:
         """Get fingerprints of historically fixed findings"""
-        # Would query fix history in real implementation
+        # Query scans before the date and compute fixed fingerprints
+        # For now, return empty set; future enhancement can build a fix index
         return set()
 
     async def _get_fix_history(
@@ -555,16 +598,35 @@ class ScanComparisonService:
         project_id: str,
         severity: Optional[str]
     ) -> List[Dict[str, Any]]:
-        """Get fix history for velocity calculation"""
-        import random
+        """Get fix history for velocity calculation by comparing consecutive scans"""
+        scans = await self._get_scans_for_period(project_id, 90)  # Look at 90 days
         
+        if len(scans) < 2:
+            return []
+
         fixes = []
-        for i in range(50):
-            fixes.append({
-                "severity": random.choice(["critical", "high", "medium", "low"]),
-                "time_to_fix_hours": random.uniform(4, 168),
-                "fixed_at": datetime.now(timezone.utc).isoformat()
-            })
+        for i in range(1, len(scans)):
+            base = scans[i - 1]
+            compare = scans[i]
+            
+            comparison = await self.compare_scans(base.scan_id, compare.scan_id)
+            
+            for fc in comparison.fixed:
+                fixes.append({
+                    "severity": fc.finding.severity.value,
+                    "time_to_fix_hours": (compare.timestamp - base.timestamp).total_seconds() / 3600,
+                    "fixed_at": compare.timestamp.isoformat(),
+                    "rule_id": fc.finding.rule_id,
+                    "file_path": fc.finding.file_path,
+                })
+            for fc in comparison.reintroduced:
+                fixes.append({
+                    "severity": fc.finding.severity.value,
+                    "time_to_fix_hours": (compare.timestamp - base.timestamp).total_seconds() / 3600,
+                    "fixed_at": compare.timestamp.isoformat(),
+                    "rule_id": fc.finding.rule_id,
+                    "file_path": fc.finding.file_path,
+                })
         
         if severity:
             fixes = [f for f in fixes if f["severity"] == severity]
@@ -584,35 +646,20 @@ class ScanComparisonService:
         new: List[FindingChange],
         reintroduced: List[FindingChange]
     ) -> float:
-        """
-        Calculate improvement score.
-        Positive = improved, Negative = degraded
-        """
-        # Weight by severity
+        """Calculate improvement score based on severity-weighted changes"""
         severity_weights = {
             "critical": 10,
             "high": 5,
             "medium": 2,
             "low": 1,
-            "info": 0.1
+            "info": 0.5
         }
         
-        fixed_score = sum(
-            severity_weights.get(fc.finding.severity.value, 1)
-            for fc in fixed
-        )
+        fixed_score = sum(severity_weights.get(f.finding.severity.value, 1) for f in fixed)
+        new_score = sum(severity_weights.get(n.finding.severity.value, 1) for n in new)
+        reintroduced_score = sum(severity_weights.get(r.finding.severity.value, 1) * 1.5 for r in reintroduced)
         
-        new_score = sum(
-            severity_weights.get(fc.finding.severity.value, 1)
-            for fc in new
-        )
-        
-        reintro_score = sum(
-            severity_weights.get(fc.finding.severity.value, 1) * 1.5  # Penalty for reintroduction
-            for fc in reintroduced
-        )
-        
-        return round(fixed_score - new_score - reintro_score, 2)
+        return round(fixed_score - new_score - reintroduced_score, 1)
 
     def _generate_summary(
         self,
@@ -622,25 +669,25 @@ class ScanComparisonService:
         modified: List[FindingChange]
     ) -> str:
         """Generate human-readable summary"""
-        parts = []
+        if not fixed and not new and not reintroduced and not modified:
+            return "No changes detected between scans."
         
+        parts = []
         if fixed:
             parts.append(f"{len(fixed)} vulnerabilities fixed")
         if new:
-            parts.append(f"{len(new)} new vulnerabilities introduced")
+            parts.append(f"{len(new)} new vulnerabilities found")
         if reintroduced:
-            parts.append(f"{len(reintroduced)} vulnerabilities reintroduced")
+            parts.append(f"{len(reintroduced)} previously fixed vulnerabilities reintroduced")
         if modified:
             parts.append(f"{len(modified)} vulnerabilities changed severity")
-
+        
         if len(fixed) > len(new) + len(reintroduced):
-            parts.append("Overall security posture has improved")
+            return f"Security posture improved: {', '.join(parts)}"
         elif len(new) + len(reintroduced) > len(fixed):
-            parts.append("Overall security posture needs attention")
+            return f"Security posture degraded: {', '.join(parts)}"
         else:
-            parts.append("Security posture is stable")
-
-        return ". ".join(parts) + "."
+            return f"Security posture stable: {', '.join(parts)}"
 
     def _generate_highlights(
         self,
@@ -649,32 +696,31 @@ class ScanComparisonService:
         reintroduced: List[FindingChange],
         modified: List[FindingChange]
     ) -> List[str]:
-        """Generate highlight points"""
+        """Generate key highlights from comparison"""
         highlights = []
         
-        # Count critical fixes
-        critical_fixed = [fc for fc in fixed if fc.finding.severity == FindingSeverity.CRITICAL]
-        if critical_fixed:
-            highlights.append(f"🎉 {len(critical_fixed)} critical vulnerabilities fixed!")
-        
-        # Count critical new
-        critical_new = [fc for fc in new if fc.finding.severity == FindingSeverity.CRITICAL]
-        if critical_new:
-            highlights.append(f"⚠️ {len(critical_new)} new critical vulnerabilities detected")
-        
-        # Reintroductions
-        if reintroduced:
-            highlights.append(f"🔄 {len(reintroduced)} previously fixed issues have reappeared")
-        
-        # Most common fixed rule
         if fixed:
-            rule_counts = defaultdict(int)
-            for fc in fixed:
-                rule_counts[fc.finding.rule_id] += 1
-            top_rule = max(rule_counts.items(), key=lambda x: x[1])
-            highlights.append(f"📊 Most fixed rule: {top_rule[0]} ({top_rule[1]} instances)")
-
-        return highlights
+            critical_fixed = [f for f in fixed if f.finding.severity.value == "critical"]
+            if critical_fixed:
+                highlights.append(f"Fixed {len(critical_fixed)} critical vulnerabilities")
+        
+        if new:
+            critical_new = [n for n in new if n.finding.severity.value == "critical"]
+            if critical_new:
+                highlights.append(f"CRITICAL: {len(critical_new)} new critical vulnerabilities")
+        
+        if reintroduced:
+            highlights.append(f"ALERT: {len(reintroduced)} vulnerabilities reintroduced")
+        
+        if modified:
+            critical_escalated = [
+                m for m in modified 
+                if m.severity_change and m.severity_change[1] == "critical"
+            ]
+            if critical_escalated:
+                highlights.append(f"{len(critical_escalated)} findings escalated to critical")
+        
+        return highlights[:5]
 
     def _generate_recommendations(
         self,
@@ -684,78 +730,49 @@ class ScanComparisonService:
         """Generate actionable recommendations"""
         recommendations = []
         
-        # Prioritize critical/high
-        critical_high = [
-            fc for fc in new + reintroduced
-            if fc.finding.severity in [FindingSeverity.CRITICAL, FindingSeverity.HIGH]
-        ]
-        
-        if critical_high:
-            recommendations.append(
-                f"Prioritize fixing {len(critical_high)} critical/high severity issues"
-            )
+        if new:
+            critical_new = [n for n in new if n.finding.severity.value == "critical"]
+            high_new = [n for n in new if n.finding.severity.value == "high"]
+            if critical_new:
+                recommendations.append(f"Immediately address {len(critical_new)} new critical vulnerabilities")
+            if high_new:
+                recommendations.append(f"Prioritize remediation of {len(high_new)} new high-severity vulnerabilities")
         
         if reintroduced:
             recommendations.append(
-                "Review recent changes that may have reintroduced fixed vulnerabilities"
-            )
-            recommendations.append(
-                "Consider adding regression tests for previously fixed issues"
+                f"Investigate {len(reintroduced)} reintroduced vulnerabilities - "
+                "review recent changes and CI/CD pipeline"
             )
         
-        # Group by file for focused remediation
-        files_with_issues = set()
-        for fc in new:
-            files_with_issues.add(fc.finding.file_path)
+        if not recommendations:
+            recommendations.append("Continue regular security scanning and monitoring")
         
-        if len(files_with_issues) > 5:
-            recommendations.append(
-                f"Issues span {len(files_with_issues)} files - consider targeted code review"
-            )
-        
-        # Scanner recommendations
-        scanners = set(fc.finding.scanner for fc in new if fc.finding.scanner)
-        if scanners:
-            recommendations.append(
-                f"Focus on issues from: {', '.join(scanners)}"
-            )
-
-        return recommendations
+        return recommendations[:5]
 
     def _format_finding_change(self, fc: FindingChange) -> Dict[str, Any]:
-        """Format finding change for API response"""
-        result = {
+        """Format a finding change for API response"""
+        return {
+            "id": fc.finding.id,
+            "rule_id": fc.finding.rule_id,
+            "title": fc.finding.title,
+            "severity": fc.finding.severity.value,
+            "file_path": fc.finding.file_path,
+            "line_start": fc.finding.line_start,
+            "line_end": fc.finding.line_end,
+            "scanner": fc.finding.scanner,
             "change_type": fc.change_type.value,
-            "finding": {
-                "id": fc.finding.id,
-                "rule_id": fc.finding.rule_id,
-                "title": fc.finding.title,
-                "severity": fc.finding.severity.value,
-                "file_path": fc.finding.file_path,
-                "line": fc.finding.line_start,
-                "scanner": fc.finding.scanner
-            }
+            "previous_severity": fc.severity_change[0] if fc.severity_change else None,
+            "notes": fc.notes,
         }
-        
-        if fc.severity_change:
-            result["severity_change"] = {
-                "from": fc.severity_change[0],
-                "to": fc.severity_change[1]
-            }
-        
-        if fc.notes:
-            result["notes"] = fc.notes
-
-        return result
 
 
 # Singleton instance
-_comparison_service: Optional[ScanComparisonService] = None
+_scan_comparison_service: Optional[ScanComparisonService] = None
 
 
 def get_scan_comparison_service(db=None) -> ScanComparisonService:
     """Get scan comparison service instance"""
-    global _comparison_service
-    if _comparison_service is None:
-        _comparison_service = ScanComparisonService(db)
-    return _comparison_service
+    global _scan_comparison_service
+    if _scan_comparison_service is None:
+        _scan_comparison_service = ScanComparisonService(db)
+    return _scan_comparison_service

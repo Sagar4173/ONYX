@@ -3,6 +3,7 @@ Authentication Service for ONYX Security Intelligence Platform
 Handles JWT token generation, validation, password management, and user sessions
 """
 import hashlib
+import ipaddress
 import logging
 import secrets
 import uuid
@@ -38,6 +39,79 @@ from models.user import (
 from utils.datetime_utils import ensure_utc, utc_now
 
 logger = logging.getLogger(__name__)
+
+_READ_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
+
+# API tokens are intentionally limited to data-plane endpoints. Management,
+# authentication, and token-administration endpoints remain JWT-only.
+_API_TOKEN_SCOPE_RULES = (
+    ("/api/reports", ("read:reports",), ("write:reports",)),
+    ("/api/scans", ("read:scans",), ("write:scans",)),
+    ("/api/projects", ("read:projects",), ("write:projects",)),
+    ("/api/analytics", ("read:analytics",), ()),
+    ("/api/stats", ("read:analytics",), ()),
+    ("/api/compliance", ("read:reports",), ()),
+    ("/api/enterprise-security/vulnerabilities", ("read:reports",), ()),
+    ("/api/enterprise-security/sbom", ("read:scans",), ()),
+    ("/api/enterprise-security/scans", ("read:scans",), ()),
+    ("/api/enterprise-security/trends", ("read:reports", "read:analytics"), ()),
+)
+
+
+def _client_ip(request: Optional[Request]) -> Optional[str]:
+    """Resolve the client IP, optionally trusting proxy headers."""
+    if request is None or request.client is None:
+        return None
+
+    if settings.trust_proxy_headers:
+        forwarded = request.headers.get("x-forwarded-for")
+        if forwarded:
+            return forwarded.split(",", 1)[0].strip()
+
+    return request.client.host
+
+
+def _ip_matches_allowlist(client_ip: Optional[str], allowed_ips: list[str]) -> bool:
+    """Return True when the client address matches an exact IP or CIDR entry."""
+    if not allowed_ips:
+        return True
+    if not client_ip:
+        return False
+
+    try:
+        address = ipaddress.ip_address(client_ip)
+    except ValueError:
+        return False
+
+    for entry in allowed_ips:
+        try:
+            if "/" in entry:
+                if address in ipaddress.ip_network(entry, strict=False):
+                    return True
+            elif address == ipaddress.ip_address(entry):
+                return True
+        except ValueError:
+            logger.warning("Ignoring malformed API token IP allowlist entry")
+            continue
+
+    return False
+
+
+def _allowed_api_token_scopes(request: Optional[Request]) -> Optional[tuple[str, ...]]:
+    """Return accepted scopes for the request path, or None when not permitted."""
+    if request is None:
+        return ()
+
+    path = request.url.path
+    method = request.method.upper()
+
+    for prefix, read_scopes, write_scopes in _API_TOKEN_SCOPE_RULES:
+        if path == prefix or path.startswith(prefix + "/"):
+            if method in _READ_METHODS:
+                return read_scopes
+            return write_scopes or read_scopes
+
+    return None
 
 
 class AuthService:
@@ -745,17 +819,103 @@ class AuthService:
     
     # Token Dependency
     
-    async def get_current_user(self, credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer())) -> User:
-        """Get current user from JWT token"""
-        token = credentials.credentials
-        payload = self.verify_token(token, "access")
-        
-        if not payload:
+    async def _authenticate_api_token(
+        self,
+        token: str,
+        request: Optional[Request] = None,
+    ) -> User:
+        """Authenticate an API token, enforcing path scope, expiry, and IP rules."""
+        token_hash = hashlib.sha256(token.encode()).hexdigest()
+
+        api_token = await APIToken.find_one({
+            "token_hash": token_hash,
+            "is_active": True,
+        })
+
+        if not api_token:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token"
+                detail="Invalid API token",
             )
-        
+
+        if api_token.expires_at and ensure_utc(api_token.expires_at) < utc_now():
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="API token has expired",
+            )
+
+        required_scopes = _allowed_api_token_scopes(request)
+        if required_scopes is None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="API tokens are not permitted for this endpoint",
+            )
+
+        token_scopes = set(api_token.scopes or [])
+        if "*" not in token_scopes:
+            if not required_scopes:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="API token has no scopes for this operation",
+                )
+            if not token_scopes.intersection(required_scopes):
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="API token is missing the required scope",
+                )
+
+        if api_token.allowed_ips and not _ip_matches_allowlist(
+            _client_ip(request), api_token.allowed_ips
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="API token is not permitted from this IP address",
+            )
+
+        user = await User.get(api_token.user_id)
+        if not user:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="User not found",
+            )
+
+        if user.status != UserStatus.ACTIVE:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="User account is not active",
+            )
+
+        api_token.last_used = utc_now()
+        api_token.usage_count = (api_token.usage_count or 0) + 1
+        await api_token.save()
+
+        return user
+
+    async def get_current_user(
+        self,
+        credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer()),
+        request: Request = None,
+    ) -> User:
+        """Get current user from a JWT or an API token."""
+        token = credentials.credentials
+
+        jwt_error: Optional[HTTPException] = None
+        try:
+            payload = self.verify_token(token, "access")
+        except HTTPException as exc:
+            payload = None
+            jwt_error = exc
+
+        if not payload:
+            # A three-segment token is JWT-shaped; do not downgrade an expired
+            # or malformed JWT into an API-token lookup.
+            if token.count(".") == 2:
+                raise jwt_error or HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid token",
+                )
+            return await self._authenticate_api_token(token, request)
+
         user_id = payload["sub"]
         user = await User.get(user_id)
         
@@ -797,42 +957,20 @@ class AuthService:
         """Get current active user (wrapper for dependency injection)"""
         return current_user
 
-    async def get_optional_current_user(self, 
-                                      credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False))) -> Optional[User]:
-        """Get current user from JWT token (optional - for endpoints that allow anonymous access)"""
+    async def get_optional_current_user(
+        self,
+        credentials: Optional[HTTPAuthorizationCredentials] = Depends(HTTPBearer(auto_error=False)),
+        request: Request = None,
+    ) -> Optional[User]:
+        """Get the current user for either a JWT or an API token, if valid."""
         if not credentials:
             return None
-            
+
         try:
-            token = credentials.credentials
-            payload = self.verify_token(token, "access")
-            
-            if not payload:
-                return None
-            
-            user_id = payload["sub"]
-            user = await User.get(user_id)
-            
-            if not user or user.status != UserStatus.ACTIVE:
-                return None
-            
-            # Verify session is still active
-            session = await UserSession.find_one({
-                "user_id": user_id,
-                "access_token": token,
-                "is_active": True
-            })
-            
-            if not session:
-                return None
-            
-            # Update last activity
-            session.last_activity = utc_now()
-            await session.save()
-            
-            return user
+            return await self.get_current_user(credentials, request)
         except Exception:
-            # If anything goes wrong with authentication, just return None for optional auth
+            # Optional authentication must never turn an anonymous request into
+            # an error response.
             return None
     
     async def get_current_user_for_verification(self, credentials: HTTPAuthorizationCredentials = Depends(HTTPBearer())) -> User:
@@ -1002,7 +1140,14 @@ class AuthService:
     
     # API Token Management
     
-    async def create_api_token(self, user_id: str, name: str, scopes: list = None, expires_in_days: int = None) -> str:
+    async def create_api_token(
+        self,
+        user_id: str,
+        name: str,
+        scopes: list = None,
+        expires_in_days: int = None,
+        allowed_ips: list = None,
+    ) -> str:
         """Create API token for programmatic access"""
         # Generate token
         token = secrets.token_urlsafe(32)
@@ -1019,6 +1164,7 @@ class AuthService:
             token_hash=token_hash,
             prefix=prefix,
             scopes=scopes or [],
+            allowed_ips=allowed_ips or [],
             expires_at=expires_at,
             created_by=user_id
         )
@@ -1027,29 +1173,11 @@ class AuthService:
         return token
     
     async def verify_api_token(self, token: str) -> Optional[User]:
-        """Verify API token and return associated user"""
-        token_hash = hashlib.sha256(token.encode()).hexdigest()
-        
-        api_token = await APIToken.find_one({
-            "token_hash": token_hash,
-            "is_active": True
-        })
-        
-        if not api_token:
+        """Verify an API token and return the associated active user."""
+        try:
+            return await self._authenticate_api_token(token)
+        except HTTPException:
             return None
-        
-        # Check expiration
-        if api_token.expires_at and ensure_utc(api_token.expires_at) < utc_now():
-            return None
-        
-        # Update usage stats
-        api_token.last_used = utc_now()
-        api_token.usage_count += 1
-        await api_token.save()
-        
-        # Get user
-        user = await User.get(api_token.user_id)
-        return user
 
     # Email Services
     

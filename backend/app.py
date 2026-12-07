@@ -402,48 +402,6 @@ async def health_check():
     
     return health_data
 
-
-@app.get("/api/stats/public")
-async def get_public_stats():
-    """Get public statistics for landing page - no auth required"""
-    try:
-        from models.report import ScanReport
-        from models.user import User
-        
-        if db_manager.db is None:
-            return {
-                "total_scans": 0,
-                "total_vulnerabilities": 0,
-                "total_users": 0,
-                "uptime_percentage": None
-            }
-        
-        # Get real counts from database
-        total_scans = await ScanReport.count()
-        total_users = await User.count()
-        
-        # Calculate total vulnerabilities from all reports
-        reports = await ScanReport.find_all().to_list()
-        total_vulnerabilities = sum(
-            r.total_findings for r in reports if r.total_findings
-        )
-        
-        return {
-            "total_scans": total_scans,
-            "total_vulnerabilities": total_vulnerabilities,
-            "total_users": total_users,
-            "uptime_percentage": None  # Requires external monitoring (e.g., UptimeRobot, Betterstack)
-        }
-        
-    except Exception as e:
-        logger.error(f"Error getting public stats: {e}")
-        return {
-            "total_scans": 0,
-            "total_vulnerabilities": 0,
-            "total_users": 0,
-            "uptime_percentage": None
-        }
-
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket, token: str = Query(default=None)):
     """

@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional
 
 # Import canonical enums from models.base (SINGLE SOURCE OF TRUTH)
 from models.base import TrendDirection, TrendPeriod
+from models.report import ScanReport, ScanStatus
 
 logger = logging.getLogger(__name__)
 
@@ -442,53 +443,154 @@ class SecurityTrendsService:
     ) -> List[TrendDataPoint]:
         """Aggregate scan data into period buckets"""
         
-        # This would normally query the database
-        # For now, generate sample data for demonstration
         data_points = []
         current = start_date
         
         period_delta = self._get_period_delta(period)
         
-        # Simulate getting data from database
+        # Query scans for the entire date range
+        scans = await self._get_scans_in_range(project_id, start_date, end_date)
+        
+        # Group scans by period
+        scans_by_period = defaultdict(list)
+        for scan in scans:
+            period_start = self._get_period_bucket(scan.completed_at or scan.started_at, period)
+            scans_by_period[period_start].append(scan)
+        
+        # Generate data points for each period
         while current < end_date:
-            # In real implementation, query DB for this period
-            severity = await self._get_severity_for_period(project_id, current, current + period_delta)
-            fixed = await self._get_fixed_for_period(project_id, current, current + period_delta)
-            new = await self._get_new_for_period(project_id, current, current + period_delta)
+            period_scans = scans_by_period.get(current, [])
             
-            security_score = self._calculate_security_score(severity)
-            risk_score = self._calculate_risk_score(severity)
-            
-            data_points.append(TrendDataPoint(
-                timestamp=current,
-                severity_counts=severity,
-                security_score=security_score,
-                risk_score=risk_score,
-                scan_count=1,  # Would be from DB
-                fixed_count=fixed,
-                new_count=new,
-                scanner_breakdown={
-                    "semgrep": severity.high + severity.medium,
-                    "trivy": severity.critical + severity.high,
-                    "gitleaks": severity.low,
-                    "bandit": severity.medium
-                }
-            ))
+            if period_scans:
+                # Aggregate severity counts across all scans in this period
+                severity = SeverityCount()
+                scanner_counts = defaultdict(int)
+                total_fixed = 0
+                total_new = 0
+                
+                for scan in period_scans:
+                    severity_counts = scan.findings_by_severity or {}
+                    severity.critical += severity_counts.get("critical", 0)
+                    severity.high += severity_counts.get("high", 0)
+                    severity.medium += severity_counts.get("medium", 0)
+                    severity.low += severity_counts.get("low", 0)
+                    severity.info += severity_counts.get("info", 0)
+                    
+                    # Count scanners used
+                    for result in scan.scan_results or []:
+                        if result.scanner:
+                            scanner_counts[result.scanner.value] += 1
+                
+                # Calculate fixed/new for this period (compare with previous period)
+                prev_period_start = current - period_delta
+                prev_scans = scans_by_period.get(prev_period_start, [])
+                if prev_scans:
+                    total_fixed, total_new = await self._calculate_period_changes(prev_scans, period_scans)
+                
+                security_score = self._calculate_security_score(severity)
+                risk_score = self._calculate_risk_score(severity)
+                
+                data_points.append(TrendDataPoint(
+                    timestamp=current,
+                    severity_counts=severity,
+                    security_score=security_score,
+                    risk_score=risk_score,
+                    scan_count=len(period_scans),
+                    fixed_count=total_fixed,
+                    new_count=total_new,
+                    scanner_breakdown=dict(scanner_counts)
+                ))
+            else:
+                # No scans in this period - add empty data point
+                data_points.append(TrendDataPoint(
+                    timestamp=current,
+                    severity_counts=SeverityCount(),
+                    security_score=100.0,
+                    risk_score=0.0,
+                    scan_count=0,
+                    fixed_count=0,
+                    new_count=0,
+                    scanner_breakdown={}
+                ))
             
             current += period_delta
 
         return data_points
 
+    async def _get_scans_in_range(
+        self,
+        project_id: Optional[str],
+        start_date: datetime,
+        end_date: datetime
+    ) -> List[ScanReport]:
+        """Get all completed scans in a date range"""
+        query = {
+            "status": ScanStatus.COMPLETED,
+            "completed_at": {"$gte": start_date, "$lte": end_date}
+        }
+        if project_id:
+            query["project_id"] = project_id
+        
+        scans = await ScanReport.find(query).sort("+completed_at").to_list()
+        return scans
+
+    def _get_period_bucket(self, dt: datetime, period: TrendPeriod) -> datetime:
+        """Get the period bucket start for a datetime"""
+        if period == TrendPeriod.DAILY:
+            return dt.replace(hour=0, minute=0, second=0, microsecond=0)
+        elif period == TrendPeriod.WEEKLY:
+            # Start of week (Monday)
+            days_since_monday = dt.weekday()
+            return (dt - timedelta(days=days_since_monday)).replace(hour=0, minute=0, second=0, microsecond=0)
+        elif period == TrendPeriod.MONTHLY:
+            return dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        else:
+            return dt.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    async def _calculate_period_changes(
+        self,
+        prev_scans: List[ScanReport],
+        curr_scans: List[ScanReport]
+    ) -> tuple[int, int]:
+        """Calculate fixed and new findings between two periods"""
+        # Use the comparison service for accurate delta
+        from services.scanning.utils.comparison import get_scan_comparison_service
+        
+        comparison_service = get_scan_comparison_service()
+        
+        # Compare the latest scan from each period
+        if prev_scans and curr_scans:
+            prev_latest = prev_scans[-1]
+            curr_latest = curr_scans[-1]
+            
+            try:
+                comparison = await comparison_service.compare_scans(
+                    prev_latest.scan_id, 
+                    curr_latest.scan_id
+                )
+                return comparison.fixed_count, comparison.new_count
+            except Exception:
+                pass
+        
+        return 0, 0
+
     async def _get_current_severity_counts(self, project_id: Optional[str]) -> SeverityCount:
-        """Get current open findings by severity"""
-        # In real implementation, query database
-        # For demo, return sample data
+        """Get current open findings by severity from latest scan"""
+        query = {"status": ScanStatus.COMPLETED}
+        if project_id:
+            query["project_id"] = project_id
+        
+        report = await ScanReport.find(query).sort("-completed_at").first_or_none()
+        if not report:
+            return SeverityCount()
+        
+        severity_counts = report.findings_by_severity or {}
         return SeverityCount(
-            critical=2,
-            high=8,
-            medium=15,
-            low=25,
-            info=10
+            critical=severity_counts.get("critical", 0),
+            high=severity_counts.get("high", 0),
+            medium=severity_counts.get("medium", 0),
+            low=severity_counts.get("low", 0),
+            info=severity_counts.get("info", 0)
         )
 
     async def _get_severity_for_period(
@@ -497,16 +599,19 @@ class SecurityTrendsService:
         start: datetime,
         end: datetime
     ) -> SeverityCount:
-        """Get severity counts for a time period"""
-        # Would query database in real implementation
-        import random
-        return SeverityCount(
-            critical=random.randint(0, 5),
-            high=random.randint(3, 15),
-            medium=random.randint(10, 30),
-            low=random.randint(15, 40),
-            info=random.randint(5, 20)
-        )
+        """Get aggregated severity counts for a time period"""
+        scans = await self._get_scans_in_range(project_id, start, end)
+        
+        severity = SeverityCount()
+        for scan in scans:
+            counts = scan.findings_by_severity or {}
+            severity.critical += counts.get("critical", 0)
+            severity.high += counts.get("high", 0)
+            severity.medium += counts.get("medium", 0)
+            severity.low += counts.get("low", 0)
+            severity.info += counts.get("info", 0)
+        
+        return severity
 
     async def _get_fixed_for_period(
         self,
@@ -515,8 +620,20 @@ class SecurityTrendsService:
         end: datetime
     ) -> int:
         """Count fixed findings in period"""
-        import random
-        return random.randint(5, 25)
+        scans = await self._get_scans_in_range(project_id, start, end)
+        
+        if len(scans) < 2:
+            return 0
+        
+        from services.scanning.utils.comparison import get_scan_comparison_service
+        comparison_service = get_scan_comparison_service()
+        
+        # Compare first and last scan in period
+        try:
+            comparison = await comparison_service.compare_scans(scans[0].scan_id, scans[-1].scan_id)
+            return comparison.fixed_count
+        except Exception:
+            return 0
 
     async def _get_new_for_period(
         self,
@@ -525,33 +642,153 @@ class SecurityTrendsService:
         end: datetime
     ) -> int:
         """Count new findings in period"""
-        import random
-        return random.randint(3, 20)
+        scans = await self._get_scans_in_range(project_id, start, end)
+        
+        if len(scans) < 2:
+            return 0
+        
+        from services.scanning.utils.comparison import get_scan_comparison_service
+        comparison_service = get_scan_comparison_service()
+        
+        try:
+            comparison = await comparison_service.compare_scans(scans[0].scan_id, scans[-1].scan_id)
+            return comparison.new_count
+        except Exception:
+            return 0
 
     async def _count_fixed_findings(self, project_id: Optional[str], days: int) -> int:
         """Count findings fixed in last N days"""
-        import random
-        return random.randint(10, 50) * (days // 7)
+        end_date = datetime.now(timezone.utc)
+        start_date = end_date - timedelta(days=days)
+        
+        scans = await self._get_scans_in_range(project_id, start_date, end_date)
+        
+        if len(scans) < 2:
+            return 0
+        
+        from services.scanning.utils.comparison import get_scan_comparison_service
+        comparison_service = get_scan_comparison_service()
+        
+        total_fixed = 0
+        for i in range(1, len(scans)):
+            try:
+                comparison = await comparison_service.compare_scans(scans[i-1].scan_id, scans[i].scan_id)
+                total_fixed += comparison.fixed_count
+            except Exception:
+                continue
+        
+        return total_fixed
 
     async def _count_new_findings(self, project_id: Optional[str], days: int) -> int:
         """Count new findings in last N days"""
-        import random
-        return random.randint(5, 30) * (days // 7)
+        end_date = datetime.now(timezone.utc)
+        start_date = end_date - timedelta(days=days)
+        
+        scans = await self._get_scans_in_range(project_id, start_date, end_date)
+        
+        if len(scans) < 2:
+            return 0
+        
+        from services.scanning.utils.comparison import get_scan_comparison_service
+        comparison_service = get_scan_comparison_service()
+        
+        total_new = 0
+        for i in range(1, len(scans)):
+            try:
+                comparison = await comparison_service.compare_scans(scans[i-1].scan_id, scans[i].scan_id)
+                total_new += comparison.new_count
+            except Exception:
+                continue
+        
+        return total_new
 
     async def _calculate_mttr(self, project_id: Optional[str]) -> Optional[float]:
         """Calculate Mean Time To Remediate in hours"""
-        import random
-        return random.uniform(24, 168)  # 1-7 days in hours
+        # Get scans from last 90 days
+        end_date = datetime.now(timezone.utc)
+        start_date = end_date - timedelta(days=90)
+        
+        scans = await self._get_scans_in_range(project_id, start_date, end_date)
+        
+        if len(scans) < 2:
+            return None
+        
+        from services.scanning.utils.comparison import get_scan_comparison_service
+        comparison_service = get_scan_comparison_service()
+        
+        fix_times = []
+        for i in range(1, len(scans)):
+            try:
+                comparison = await comparison_service.compare_scans(scans[i-1].scan_id, scans[i].scan_id)
+                for fc in comparison.fixed:
+                    # Time between scans when this was fixed
+                    time_hours = (scans[i].completed_at - scans[i-1].completed_at).total_seconds() / 3600
+                    fix_times.append(time_hours)
+                for fc in comparison.reintroduced:
+                    # Reintroduced items that were fixed in this period
+                    time_hours = (scans[i].completed_at - scans[i-1].completed_at).total_seconds() / 3600
+                    fix_times.append(time_hours)
+            except Exception:
+                continue
+        
+        if not fix_times:
+            return None
+        
+        return statistics.mean(fix_times)
 
     async def _calculate_compliance_rate(self, project_id: Optional[str]) -> float:
         """Calculate overall compliance rate"""
-        import random
-        return random.uniform(0.7, 0.95)
+        # Based on findings that have been addressed vs total
+        end_date = datetime.now(timezone.utc)
+        start_date = end_date - timedelta(days=30)
+        
+        scans = await self._get_scans_in_range(project_id, start_date, end_date)
+        
+        if not scans:
+            return 0.0
+        
+        # Simple heuristic: if findings are decreasing, compliance is improving
+        latest = scans[-1]
+        total = latest.total_findings or 0
+        if total == 0:
+            return 1.0
+        
+        # Count critical/high as non-compliant
+        severity = latest.findings_by_severity or {}
+        non_compliant = severity.get("critical", 0) + severity.get("high", 0)
+        
+        return max(0.0, 1.0 - (non_compliant / total))
 
     async def _calculate_coverage(self, project_id: Optional[str]) -> float:
         """Calculate scan coverage percentage"""
-        import random
-        return random.uniform(0.8, 1.0)
+        # Percentage of repositories/branches that have been scanned recently
+        end_date = datetime.now(timezone.utc)
+        start_date = end_date - timedelta(days=30)
+        
+        query = {
+            "status": ScanStatus.COMPLETED,
+            "completed_at": {"$gte": start_date}
+        }
+        if project_id:
+            query["project_id"] = project_id
+        
+        recent_scans = await ScanReport.find(query).to_list()
+        
+        # Get unique repositories scanned
+        scanned_repos = set()
+        for scan in recent_scans:
+            if scan.git_metadata and scan.git_metadata.repository_url:
+                scanned_repos.add(scan.git_metadata.repository_url)
+        
+        # For now, return a reasonable default based on scan activity
+        if len(recent_scans) >= 4:
+            return 0.9
+        elif len(recent_scans) >= 2:
+            return 0.7
+        elif len(recent_scans) >= 1:
+            return 0.5
+        else:
+            return 0.0
 
     def _calculate_security_score(self, severity: SeverityCount) -> float:
         """
@@ -563,7 +800,6 @@ class SecurityTrendsService:
 
         weighted = severity.weighted_score
         # Normalize: 0 vulns = 100, heavy vulns = low score
-        # Max theoretical score for normalization
         max_weighted = 100  # Assume 10 critical vulns as worst case
         
         score = max(0, 100 - (weighted / max_weighted * 100))

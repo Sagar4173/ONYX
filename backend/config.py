@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     debug: bool = Field(default=False, env="DEBUG")
     host: str = Field(default="0.0.0.0", env="HOST")
     port: int = Field(default=8000, env="PORT")
-    workers: int = Field(default=4, env="WORKERS")
+    workers: int = Field(default=1, env="WORKERS")
     environment: str = Field(default="development", env="ENVIRONMENT")
     
     # URLs
@@ -135,6 +135,11 @@ class Settings(BaseSettings):
         env="CORS_ORIGINS"
     )
     allowed_origins: str = Field(default="", env="ALLOWED_ORIGINS")
+
+    # Proxy handling
+    # Only enable when the app is behind a trusted reverse proxy that strips
+    # client-supplied X-Forwarded-For headers.
+    trust_proxy_headers: bool = Field(default=False, env="TRUST_PROXY_HEADERS")
     
     # ============================================================================
     # Scanner Configuration - Core Scanners (Always Available)
