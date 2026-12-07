@@ -3,12 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { OnyxLogo } from "../../common";
 import { scanners } from "../landingPageData";
 
-const socialLinks = [
-  { name: "GitHub", href: "https://github.com/Sagar4173/ONYX" },
-  { name: "X", href: "https://x.com" },
-  { name: "LinkedIn", href: "https://linkedin.com" },
-  { name: "Discord", href: "https://discord.gg" },
-];
+const socialLinks = [{ name: "GitHub", href: "https://github.com/Sagar4173/ONYX" }];
 
 const footerLinks = {
   Product: [

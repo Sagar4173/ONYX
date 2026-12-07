@@ -78,7 +78,7 @@ const AboutPage = () => {
       year: "Future",
       title: "Continuous Innovation",
       description:
-        "Expanding AI capabilities, adding new scanners like Redis caching and Elasticsearch indexing.",
+        "Expanding AI capabilities, adding new scanners, and improving platform performance with Redis caching and Elasticsearch indexing.",
     },
   ];
 
