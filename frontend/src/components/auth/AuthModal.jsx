@@ -3,7 +3,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import toast from "react-hot-toast";
 import { XMarkIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "./AuthContext";
-import { OnyxLogo } from "../common";
+import { OnyxLogo, OnyxLockup } from "../common";
 import { LoginForm } from "./LoginForm";
 import { RegisterForm } from "./RegisterForm";
 import { ForgotPasswordForm } from "./ForgotPasswordForm";
@@ -243,15 +243,7 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
           />
 
           <div className="relative">
-            <div className="flex items-center gap-3">
-              <OnyxLogo className="h-9 w-9" />
-              <div>
-                <p className="font-display text-2xl leading-none tracking-wide text-white">ONYX</p>
-                <p className="mt-1 font-mono text-[9px] uppercase tracking-[0.22em] text-gray-500">
-                  Security Intelligence
-                </p>
-              </div>
-            </div>
+            <OnyxLockup size={52} />
           </div>
 
           <div className="relative max-w-[540px] py-10">

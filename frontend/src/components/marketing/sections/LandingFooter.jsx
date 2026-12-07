@@ -67,7 +67,7 @@ const LandingFooter = () => {
               to="/"
               className="mb-5 inline-flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
             >
-              <OnyxLogo className="h-7 w-7" />
+              <OnyxLogo variant="mini" className="h-7 w-7" />
               <span className="font-display text-2xl leading-none tracking-wide text-white">
                 ONYX
               </span>

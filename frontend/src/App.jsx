@@ -7,7 +7,7 @@ import { BrowserRouter as Router, Navigate, useLocation } from "react-router-dom
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
 import { Toaster } from "react-hot-toast";
-import { OnyxLogo } from "./components/common";
+import { OnyxLockup } from "./components/common";
 
 // Core Components
 import { AuthProvider, useAuth, AuthRoutingHandler } from "./components/auth";
@@ -34,11 +34,7 @@ const queryClient = new QueryClient({
 const LoadingScreen = () => (
   <div className="onyx-canvas flex min-h-screen items-center justify-center">
     <div className="flex flex-col items-center">
-      <OnyxLogo className="h-14 w-14" />
-      <p className="mt-5 font-display text-3xl tracking-wide text-white">ONYX</p>
-      <p className="mt-2 font-mono text-[9px] uppercase tracking-[0.24em] text-gray-500">
-        Security Intelligence
-      </p>
+      <OnyxLockup size={72} />
       <div className="mt-7 h-px w-40 overflow-hidden bg-gray-800">
         <div className="h-full w-1/3 animate-pulse bg-brass-400" />
       </div>

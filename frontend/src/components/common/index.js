@@ -3,6 +3,7 @@
  * Export all shared/common components
  */
 export { default as OnyxLogo } from "./OnyxLogo";
+export { default as OnyxLockup } from "./OnyxLockup";
 export { default as ErrorBoundary } from "./ErrorBoundary";
 export { CommandPalette } from "./CommandPalette";
 export {

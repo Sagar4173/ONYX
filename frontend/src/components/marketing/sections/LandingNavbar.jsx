@@ -1,7 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
-import { OnyxLogo } from "../../common";
+import { OnyxLockup } from "../../common";
 
 const navLinks = [
   { name: "Features", id: "features" },
@@ -25,18 +25,10 @@ const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) =>
         <div className="flex h-[72px] items-center justify-between">
           <Link
             to="/"
-            className="flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+            className="focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
             aria-label="ONYX home"
           >
-            <OnyxLogo className="h-8 w-8" />
-            <span className="flex flex-col">
-              <span className="font-display text-2xl leading-none tracking-wide text-white">
-                ONYX
-              </span>
-              <span className="mt-1 font-mono text-[8px] uppercase tracking-[0.22em] text-gray-600">
-                Security Intelligence
-              </span>
-            </span>
+            <OnyxLockup size={44} taglineClassName="text-gray-600" />
           </Link>
 
           <div className="hidden items-center gap-8 md:flex">
