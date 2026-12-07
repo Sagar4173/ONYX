@@ -14,14 +14,12 @@ const footerLinks = {
     { name: "Features", href: "/#features" },
     { name: "Pricing", href: "/#pricing" },
     { name: "Integrations", href: "/#integrations" },
-    { name: "Changelog", href: "/#changelog" },
     { name: "Documentation", href: "/docs" },
   ],
   Resources: [
     { name: "Documentation", href: "/docs" },
     { name: "API Reference", href: "/docs" },
-    { name: "Security Blog", href: "/#blog" },
-    { name: "Community", href: "/#community" },
+    { name: "Community", href: "https://github.com/Sagar4173/ONYX" },
     { name: "Support", href: "/#contact" },
   ],
   Company: [
@@ -29,7 +27,6 @@ const footerLinks = {
     { name: "Terms", href: "/terms" },
     { name: "Privacy", href: "/privacy" },
     { name: "Contact", href: "/#contact" },
-    { name: "Status", href: "/#status" },
   ],
 };
 

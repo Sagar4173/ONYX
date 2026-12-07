@@ -9,6 +9,7 @@ from pydantic import BaseModel
 
 from models.user import EmailVerificationRequest, User, UserRole, UserStatus
 from services.auth.auth_service import auth_service
+from services.notifications.templates.base_template import get_base_template
 from utils.datetime_utils import utc_now
 
 logger = logging.getLogger(__name__)
@@ -131,22 +132,36 @@ async def test_email_configuration(
             }
 
         timestamp = utc_now().isoformat()
+        html_body = get_base_template(
+            title="Email Configuration Test — ONYX",
+            header_label="System test",
+            header_subtitle="Email delivery is configured correctly.",
+            content=f'''
+            <h2 style="margin: 0 0 12px; font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif; font-size: 25px; line-height: 1.25; font-weight: 400; letter-spacing: -0.01em; color: #f4f1ea;">
+                Email configuration test
+            </h2>
+            <p style="margin: 0 0 18px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 14px; line-height: 1.65; color: #b1ada2;">
+                Your SMTP settings are working. This message confirms that ONYX can deliver account and security notifications.
+            </p>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0;">
+                <tr>
+                    <td style="padding: 18px 20px; background-color: #111314; border: 1px solid #232426; border-radius: 10px;">
+                        <p style="margin: 0 0 6px; font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace; font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: #8b877c;">
+                            Test performed at
+                        </p>
+                        <p style="margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 13px; color: #e9e7e1;">
+                            {timestamp}
+                        </p>
+                    </td>
+                </tr>
+            </table>
+            ''',
+            footer_text="This is a configuration test sent from ONYX Security Intelligence Platform.",
+        )
         success = await email_service.send_email(
             to_email=current_user.email,
-            subject="Test Email - ONYX Platform",
-            html_body=f"""
-            <html>
-            <body style="font-family: Arial, sans-serif; padding: 20px;">
-                <h2 style="color: #4F46E5;">Email Configuration Test</h2>
-                <p>Congratulations! Your email configuration is working correctly.</p>
-                <p>This test email was sent from the ONYX Platform.</p>
-                <hr style="margin: 20px 0;">
-                <p style="color: #666; font-size: 12px;">
-                    Test performed at: {timestamp}
-                </p>
-            </body>
-            </html>
-            """
+            subject="Email configuration test — ONYX",
+            html_body=html_body
         )
 
         if success:

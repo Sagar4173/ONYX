@@ -146,7 +146,7 @@ class EmailService:
             message['Auto-Submitted'] = 'auto-generated'
             
             # List-Unsubscribe helps with Gmail spam classification
-            unsubscribe_url = f"{settings.frontend_url}/profile?tab=notifications"
+            unsubscribe_url = f"{settings.frontend_url}/settings?tab=notifications"
             message['List-Unsubscribe'] = f'<{unsubscribe_url}>'
             message['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'
             
@@ -238,7 +238,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject="🔐 Verify Your Email - ONYX Platform",
+                subject="Verify your email — ONYX",
                 html_body=html_body
             )
             
@@ -259,7 +259,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject="🔑 Password Reset - ONYX Platform",
+                subject="Reset your password — ONYX",
                 html_body=html_body
             )
             
@@ -270,7 +270,7 @@ class EmailService:
     async def send_welcome_email(self, email: str, user_name: str) -> bool:
         """Send welcome email to new users"""
         try:
-            dashboard_url = f"{settings.frontend_url}/"
+            dashboard_url = f"{settings.frontend_url}/dashboard"
             
             template = self.jinja_env.get_template('welcome')
             html_body = template.render(
@@ -281,7 +281,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject="🎉 Welcome to ONYX Platform - Let's Get Started!",
+                subject="Welcome to ONYX",
                 html_body=html_body
             )
             
@@ -314,28 +314,25 @@ class EmailService:
             
             # Determine score styling based on risk level
             if risk_score >= 80:
-                score_bg_start = "rgba(34, 197, 94, 0.15)"
-                score_bg_end = "rgba(16, 185, 129, 0.15)"
-                score_border = "rgba(34, 197, 94, 0.3)"
-                score_color = "#4ade80"
-                score_label_color = "#86efac"
+                score_bg = "rgba(93, 175, 120, 0.08)"
+                score_border = "rgba(93, 175, 120, 0.3)"
+                score_color = "#92b38c"
+                score_label_color = "#9e9a8f"
             elif risk_score >= 60:
-                score_bg_start = "rgba(234, 179, 8, 0.15)"
-                score_bg_end = "rgba(245, 158, 11, 0.15)"
-                score_border = "rgba(234, 179, 8, 0.3)"
-                score_color = "#fbbf24"
-                score_label_color = "#fcd34d"
+                score_bg = "rgba(211, 167, 71, 0.08)"
+                score_border = "rgba(211, 167, 71, 0.3)"
+                score_color = "#e0c06d"
+                score_label_color = "#9e9a8f"
             else:
-                score_bg_start = "rgba(239, 68, 68, 0.15)"
-                score_bg_end = "rgba(220, 38, 38, 0.15)"
-                score_border = "rgba(239, 68, 68, 0.3)"
-                score_color = "#f87171"
-                score_label_color = "#fca5a5"
+                score_bg = "rgba(208, 111, 102, 0.08)"
+                score_border = "rgba(208, 111, 102, 0.3)"
+                score_color = "#d98a80"
+                score_label_color = "#9e9a8f"
             
             # Generate top findings HTML from detailed_findings
             top_findings_html = ""
             if detailed_findings:
-                sev_colors = {"critical": "#ef4444", "high": "#f97316", "medium": "#eab308", "low": "#22c55e", "info": "#3b82f6"}
+                sev_colors = {"critical": "#a8433a", "high": "#a4612c", "medium": "#846a22", "low": "#4f7455", "info": "#55534c"}
                 # Show top 5 critical/high findings
                 priority_findings = sorted(
                     detailed_findings,
@@ -346,20 +343,24 @@ class EmailService:
                 
                 for f in priority_findings:
                     sev = f.get("severity", "medium").lower()
-                    sc = sev_colors.get(sev, "#94a3b8")
+                    sc = sev_colors.get(sev, "#6d6a61")
                     title = f.get("title", "Unknown Finding")[:80]
                     desc = f.get("description", "")[:150]
                     file_path = f.get("file_path", "")
                     
                     top_findings_html += f'''
-                    <div style="padding: 14px 16px; margin-bottom: 10px; background: rgba(255,255,255,0.03); border-radius: 12px; border-left: 4px solid {sc};">
-                        <div style="margin-bottom: 6px;">
-                            <span style="color: #e2e8f0; font-size: 14px; font-weight: 600;">{title}</span>
-                            <span style="background: {sc}; color: white; padding: 2px 10px; border-radius: 10px; font-size: 10px; font-weight: 600; margin-left: 8px; display: inline-block;">{sev.upper()}</span>
-                        </div>
-                        {"<p style='color: #94a3b8; font-size: 12px; margin: 0 0 4px 0; line-height: 1.4;'>" + desc + "</p>" if desc else ""}
-                        {"<p style='color: #64748b; font-size: 11px; margin: 0; font-family: monospace;'>" + file_path + "</p>" if file_path else ""}
-                    </div>'''
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 10px;">
+                        <tr>
+                            <td style="padding: 14px 16px; background-color: #0b0c0d; border: 1px solid #232426; border-left: 2px solid {sc}; border-radius: 8px;">
+                                <div style="margin-bottom: 6px;">
+                                    <span style="color: #e9e7e1; font-size: 14px; font-weight: 600;">{title}</span>
+                                    <span style="background: {sc}; color: white; padding: 2px 10px; border-radius: 10px; font-size: 10px; font-weight: 600; margin-left: 8px; display: inline-block;">{sev.upper()}</span>
+                                </div>
+                                {"<p style='color: #8b877c; font-size: 12px; margin: 0 0 4px 0; line-height: 1.5;'>" + desc + "</p>" if desc else ""}
+                                {"<p style='color: #6d6a61; font-size: 11px; margin: 0; font-family: monospace;'>" + file_path + "</p>" if file_path else ""}
+                            </td>
+                        </tr>
+                    </table>'''
             
             # Use the premium scan report email template
             template = self.jinja_env.get_template('scan_report_email')
@@ -373,8 +374,7 @@ class EmailService:
                 total_findings=total_findings,
                 duration=duration,
                 risk_score=risk_score,
-                score_bg_start=score_bg_start,
-                score_bg_end=score_bg_end,
+                score_bg=score_bg,
                 score_border=score_border,
                 score_color=score_color,
                 score_label_color=score_label_color,
@@ -387,13 +387,13 @@ class EmailService:
             
             # Determine urgency based on findings
             if critical_count > 0:
-                subject = f"🚨 CRITICAL: Scan Complete - {critical_count} critical issues in {project_name}"
+                subject = f"Critical findings in {project_name}: scan complete"
             elif high_count > 0:
-                subject = f"⚠️ Scan Complete - {high_count} high severity issues in {project_name}"
+                subject = f"High severity findings in {project_name}: scan complete"
             elif total_findings > 0:
-                subject = f"✅ Scan Complete - {total_findings} findings in {project_name}"
+                subject = f"Scan complete — {total_findings} findings in {project_name}"
             else:
-                subject = f"🎉 Scan Complete - No issues found in {project_name}"
+                subject = f"Scan complete — no issues found in {project_name}"
             
             return await self.send_email(
                 to_email=email,
@@ -422,7 +422,7 @@ class EmailService:
     ) -> bool:
         """Send security alert notification email"""
         try:
-            alert_url = f"{settings.frontend_url}/alerts/{alert_id}" if alert_id else f"{settings.frontend_url}/dashboard"
+            alert_url = f"{settings.frontend_url}/dashboard"
             severity_color = SEVERITY_COLORS.get(severity.lower(), "#6b7280")
             
             template = self.jinja_env.get_template('security_alert')
@@ -443,7 +443,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject=f"🚨 Security Alert: {severity.upper()} - {alert_title}",
+                subject=f"Security alert: {severity.upper()} — {alert_title}",
                 html_body=html_body
             )
             
@@ -465,7 +465,7 @@ class EmailService:
     ) -> bool:
         """Send new vulnerability notification email"""
         try:
-            vulnerability_url = f"{settings.frontend_url}/vulnerabilities/{vulnerability_id}" if vulnerability_id else f"{settings.frontend_url}/dashboard"
+            vulnerability_url = f"{settings.frontend_url}/reports"
             severity_color = SEVERITY_COLORS.get(severity.lower(), "#6b7280")
             
             template = self.jinja_env.get_template('new_vulnerability')
@@ -483,7 +483,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject=f"🔓 New {severity.upper()} Vulnerability: {vulnerability_title}",
+                subject=f"New {severity.upper()} vulnerability: {vulnerability_title}",
                 html_body=html_body
             )
             
@@ -502,8 +502,7 @@ class EmailService:
     ) -> bool:
         """Send new login alert email"""
         try:
-            secure_account_url = f"{settings.frontend_url}/profile?tab=security"
-            review_sessions_url = f"{settings.frontend_url}/profile?tab=sessions"
+            secure_account_url = f"{settings.frontend_url}/settings?tab=security"
             
             template = self.jinja_env.get_template('login_alert')
             html_body = template.render(
@@ -512,13 +511,12 @@ class EmailService:
                 device=device,
                 browser=browser,
                 ip_address=ip_address,
-                secure_account_url=secure_account_url,
-                review_sessions_url=review_sessions_url
+                secure_account_url=secure_account_url
             )
             
             return await self.send_email(
                 to_email=email,
-                subject="🔐 New Login to Your Account - ONYX Platform",
+                subject="New sign-in to your ONYX account",
                 html_body=html_body
             )
             
@@ -558,15 +556,25 @@ class EmailService:
             top_issues_html = ""
             if top_issues:
                 for issue in top_issues[:5]:
-                    color = SEVERITY_COLORS.get(issue.get('severity', '').lower(), '#94a3b8')
+                    color = SEVERITY_COLORS.get(issue.get('severity', '').lower(), '#6d6a61')
                     top_issues_html += f'''
-                    <div style="padding: 12px; background: rgba(0,0,0,0.2); border-radius: 8px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center;">
-                        <span style="color: #e2e8f0; font-size: 14px;">{issue.get('title', 'Unknown Issue')}</span>
-                        <span style="background: {color}; color: white; padding: 2px 8px; border-radius: 12px; font-size: 11px;">{issue.get('severity', 'Unknown').upper()}</span>
-                    </div>
+                    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 8px;">
+                        <tr>
+                            <td style="padding: 12px 14px; background-color: #0b0c0d; border: 1px solid #232426; border-radius: 8px;">
+                                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                                    <tr>
+                                        <td style="color: #e9e7e1; font-size: 13px;">{issue.get('title', 'Unknown Issue')}</td>
+                                        <td align="right" style="padding-left: 10px;">
+                                            <span style="background: {color}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 9px; letter-spacing: 0.08em;">{issue.get('severity', 'Unknown').upper()}</span>
+                                        </td>
+                                    </tr>
+                                </table>
+                            </td>
+                        </tr>
+                    </table>
                     '''
             else:
-                top_issues_html = '<p style="color: #4ade80; font-size: 14px;">🎉 No critical issues this week!</p>'
+                top_issues_html = '<p style="margin: 0; color: #92b38c; font-size: 13px;">No critical issues this week.</p>'
             
             template = self.jinja_env.get_template('weekly_digest')
             html_body = template.render(
@@ -589,7 +597,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject=f"📊 Weekly Security Digest - {week_start} to {week_end}",
+                subject=f"Weekly security digest — {week_start} to {week_end}",
                 html_body=html_body
             )
             
@@ -600,7 +608,7 @@ class EmailService:
     async def send_2fa_enabled_email(self, email: str, user_name: str, enabled_at: str, device_info: str = None) -> bool:
         """Send email when 2FA is enabled"""
         try:
-            security_url = f"{settings.frontend_url}/profile"
+            security_url = f"{settings.frontend_url}/settings?tab=security"
             
             template = self.jinja_env.get_template('2fa_enabled')
             html_body = template.render(
@@ -613,7 +621,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject="✅ Two-Factor Authentication Enabled - ONYX Platform",
+                subject="Two-factor authentication enabled — ONYX",
                 html_body=html_body
             )
             
@@ -624,8 +632,8 @@ class EmailService:
     async def send_2fa_disabled_email(self, email: str, user_name: str, disabled_at: str, ip_address: str = None) -> bool:
         """Send warning email when 2FA is disabled"""
         try:
-            security_url = f"{settings.frontend_url}/profile"
-            enable_2fa_url = f"{settings.frontend_url}/profile?tab=security"
+            security_url = f"{settings.frontend_url}/settings?tab=security"
+            enable_2fa_url = f"{settings.frontend_url}/settings?tab=security"
             
             template = self.jinja_env.get_template('2fa_disabled')
             html_body = template.render(
@@ -639,7 +647,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject="⚠️ Two-Factor Authentication Disabled - ONYX Platform",
+                subject="Two-factor authentication disabled — ONYX",
                 html_body=html_body
             )
             
@@ -650,7 +658,7 @@ class EmailService:
     async def send_2fa_recovery_used_email(self, email: str, user_name: str, used_at: str, ip_address: str = None, remaining_codes: int = 0) -> bool:
         """Send alert when a 2FA recovery code is used"""
         try:
-            security_url = f"{settings.frontend_url}/profile?tab=security"
+            security_url = f"{settings.frontend_url}/settings?tab=security"
             
             template = self.jinja_env.get_template('2fa_recovery_used')
             html_body = template.render(
@@ -664,7 +672,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject="🔑 Recovery Code Used - ONYX Platform",
+                subject="Recovery code used — ONYX",
                 html_body=html_body
             )
             
@@ -675,7 +683,7 @@ class EmailService:
     async def send_password_changed_email(self, email: str, user_name: str, changed_at: str, ip_address: str = None, device: str = None) -> bool:
         """Send notification when password is changed"""
         try:
-            security_url = f"{settings.frontend_url}/profile?tab=security"
+            security_url = f"{settings.frontend_url}/settings?tab=security"
             
             template = self.jinja_env.get_template('password_changed')
             html_body = template.render(
@@ -689,7 +697,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject="🔐 Password Changed - ONYX Platform",
+                subject="Password changed — ONYX",
                 html_body=html_body
             )
             

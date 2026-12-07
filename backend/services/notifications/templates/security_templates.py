@@ -1,307 +1,287 @@
 """
 Security Email Templates
 Handles scan results, security alerts, vulnerability notifications, and weekly digests
-All templates follow ONYX design language with consistent card, button, and typography patterns
+All templates follow the ONYX Obsidian & Brass design language:
+stone surfaces, bone type, flat brass accents, serif headings, mono labels.
 """
 
-from .base_template import GRADIENTS, get_base_template
+from .base_template import (
+    BONE,
+    BORDER,
+    BRASS,
+    DIM,
+    DISPLAY_FONT,
+    FAINT,
+    MONO_FONT,
+    MUTED,
+    SANS_FONT,
+    WELL,
+    get_base_template,
+)
+from .components import (
+    GREEN,
+    ORANGE,
+    RED,
+    btn,
+    card,
+    eyebrow,
+    h2,
+    info_row,
+    info_table,
+    notice,
+    p,
+)
 
-
-def _btn(gradient: str, url_var: str, label: str, width: str = "auto") -> str:
-    return f'''
-    <div style="text-align: center; margin: 32px 0;">
-        <a href="{{{{ {url_var} }}}}"
-           style="background: {gradient};
-                  color: #ffffff;
-                  padding: 14px 36px;
-                  text-decoration: none;
-                  border-radius: 12px;
-                  display: inline-block;
-                  font-weight: 600;
-                  font-size: 15px;
-                  letter-spacing: 0.3px;
-                  box-shadow: 0 8px 24px -4px rgba(99, 102, 241, 0.3);">
-            {label} &rarr;
-        </a>
-    </div>'''
-
-
-def _card(content: str, border_left: str = None) -> str:
-    border = f'border-left: 4px solid {border_left};' if border_left else ''
-    return f'''
-    <div style="margin: 24px 0; padding: 20px 24px; background: rgba(255,255,255,0.03); border-radius: 12px; border: 1px solid rgba(255,255,255,0.08); {border}">
-        {content}
-    </div>'''
+# Legible warm severity tones used for text and thin borders on dark surfaces.
+CRITICAL_TONE = "#d98a80"
+HIGH_TONE = "#d9a06b"
+MEDIUM_TONE = "#d6bd70"
+LOW_TONE = "#92b38c"
 
 
 def _severity_grid(*items) -> str:
     cells = ""
-    for sev, count_var, bg, border, text_color, label in items:
+    for count_var, border, text_color, label in items:
         cells += f'''
-        <td class="badge-cell" style="padding: 6px; width: 25%;">
-            <div style="background: {bg}; padding: 16px 8px; border-radius: 12px; text-align: center; border: 1px solid {border};">
-                <div style="font-size: 28px; font-weight: 700; color: {text_color};">{{{{ {count_var} }}}}</div>
-                <div style="font-size: 10px; color: {text_color}; text-transform: uppercase; letter-spacing: 1.5px; margin-top: 4px; font-weight: 600;">{label}</div>
+        <td class="badge-cell" style="padding: 4px; width: 25%;">
+            <div style="padding: 14px 6px; background-color: {WELL}; border: 1px solid {border}; border-radius: 10px; text-align: center;">
+                <div style="font-family: {DISPLAY_FONT}; font-size: 26px; line-height: 1.1; color: {text_color};">{{{{ {count_var} }}}}</div>
+                <div style="padding-top: 4px; font-family: {MONO_FONT}; font-size: 8px; line-height: 1.3; letter-spacing: 0.16em; text-transform: uppercase; color: {FAINT};">{label}</div>
             </div>
         </td>'''
     return f'''
-    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 24px 0; width: 100%;">
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0; width: 100%;">
         <tr>{cells}</tr>
     </table>'''
 
 
-def _info_row(label: str, value_var: str) -> str:
+def _severity_bar(label: str, count_var: str, percent_var: str, color: str) -> str:
     return f'''
     <tr>
-        <td style="color: #64748b; padding: 8px 0; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.04);">{label}</td>
-        <td style="color: #e2e8f0; padding: 8px 0; font-size: 13px; text-align: right;">{{{{ {value_var} }}}}</td>
+        <td style="padding: 0 0 14px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                <tr>
+                    <td style="font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: {color};">{label}</td>
+                    <td align="right" style="font-family: {SANS_FONT}; font-size: 12px; font-weight: 600; color: {color};">{{{{ {count_var} }}}}</td>
+                </tr>
+            </table>
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 5px;">
+                <tr>
+                    <td width="100%" style="padding: 0; background-color: {BORDER}; font-size: 1px; line-height: 1px;">
+                        <table role="presentation" width="{{{{ {percent_var}|round|int }}}}%" cellpadding="0" cellspacing="0" border="0">
+                            <tr>
+                                <td style="height: 4px; background-color: {color}; font-size: 1px; line-height: 1px;">&nbsp;</td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            </table>
+        </td>
     </tr>'''
+
+
+def _alert_strip(text: str) -> str:
+    return f'''
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 22px;">
+        <tr>
+            <td style="padding: 10px 14px; background-color: {WELL}; border: 1px solid {BORDER}; border-left: 2px solid {RED}; border-radius: 8px;">
+                <p style="margin: 0; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: {RED};">{text}</p>
+            </td>
+        </tr>
+    </table>'''
 
 
 def get_scan_completed_template():
     return get_base_template(
         title="Scan Completed — ONYX",
-        header_gradient=GRADIENTS["blue"],
-        header_icon="✅",
+        header_label="Scan complete",
         header_subtitle="Security scan completed — review your findings",
         content=f'''
-        <h2 style="color: #f1f5f9; font-size: 22px; margin: 0 0 8px; font-weight: 700; line-height: 1.3;">
-            Scan Complete: {{{{ project_name }}}}
-        </h2>
-        <p style="color: #64748b; font-size: 14px; margin: 0 0 24px; line-height: 1.6;">
-            Your {{{{ scan_type }}}} scan has finished. Here's a summary of the findings.
-        </p>
-
+        {h2("Scan complete: {{ project_name }}")}
+        {p("Your {{ scan_type }} scan has finished. Here is the summary of findings.")}
         {_severity_grid(
-            ("critical", "critical_count", "rgba(239,68,68,0.12)", "rgba(239,68,68,0.25)", "#f87171", "Critical"),
-            ("high", "high_count", "rgba(249,115,22,0.12)", "rgba(249,115,22,0.25)", "#fb923c", "High"),
-            ("medium", "medium_count", "rgba(234,179,8,0.12)", "rgba(234,179,8,0.25)", "#fbbf24", "Medium"),
-            ("low", "low_count", "rgba(34,197,94,0.12)", "rgba(34,197,94,0.25)", "#4ade80", "Low"),
+            ("critical_count", "rgba(168, 67, 58, 0.4)", CRITICAL_TONE, "Critical"),
+            ("high_count", "rgba(164, 97, 44, 0.4)", HIGH_TONE, "High"),
+            ("medium_count", "rgba(132, 106, 34, 0.45)", MEDIUM_TONE, "Medium"),
+            ("low_count", "rgba(79, 116, 85, 0.45)", LOW_TONE, "Low"),
         )}
-
-        {_card(f'''
-            <h3 style="color: #93c5fd; margin: 0 0 12px; font-size: 14px; font-weight: 600;">Scan Details</h3>
-            <table style="width: 100%; border-collapse: collapse;">
-                {_info_row("Scan Type", "scan_type")}
-                {_info_row("Duration", "duration")}
-                {_info_row("Files Scanned", "files_scanned")}
-                {_info_row("Completed At", "completed_at")}
-            </table>
-        ''', border_left="#3b82f6")}
-
-        {_btn("linear-gradient(135deg, #3b82f6 0%, #6366f1 100%)", "report_url", "View Full Report")}
+        {card(
+            eyebrow("Scan details", BRASS)
+            + info_table(
+                info_row("Scan type", "scan_type")
+                + info_row("Duration", "duration")
+                + info_row("Files scanned", "files_scanned")
+                + info_row("Completed at", "completed_at")
+            ),
+            accent=BRASS,
+        )}
+        {btn("report_url", "View Full Report")}
         ''',
-        footer_text="You received this because scan notifications are enabled for your project."
+        footer_text="You received this because scan notifications are enabled for your project.",
+        accent=BRASS,
     )
 
 
 def get_security_alert_template():
+    details = info_table(
+        f'''
+        <tr>
+            <td style="padding: 9px 0; border-bottom: 1px solid #1b1c1e; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: {DIM};">Severity</td>
+            <td style="padding: 9px 0; border-bottom: 1px solid #1b1c1e; text-align: right;">
+                <span style="display: inline-block; padding: 3px 10px; background-color: {{{{ severity_color }}}}; border-radius: 999px; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: #ffffff;">{{{{ severity }}}}</span>
+            </td>
+        </tr>'''
+        + info_row("Project", "project_name")
+        + info_row("File", "file_path")
+        + info_row("Detected at", "detected_at")
+    )
+
+    vuln_details = info_table(
+        f'''
+        <tr>
+            <td style="padding: 5px 0; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM};">Type</td>
+            <td style="padding: 5px 0; font-family: {SANS_FONT}; font-size: 13px; color: {BONE};">{{{{ vulnerability_type }}}}</td>
+        </tr>
+        <tr>
+            <td style="padding: 5px 0; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM};">CWE</td>
+            <td style="padding: 5px 0; font-family: {SANS_FONT}; font-size: 13px; color: {BONE};">{{{{ cwe_id }}}}</td>
+        </tr>
+        <tr>
+            <td style="padding: 5px 0; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: {DIM};">CVSS</td>
+            <td style="padding: 5px 0; font-family: {SANS_FONT}; font-size: 13px; color: {BONE};">{{{{ cvss_score }}}}</td>
+        </tr>'''
+    )
+
     return get_base_template(
         title="Security Alert — ONYX",
-        header_gradient=GRADIENTS["dark_red"],
-        header_icon="🚨",
+        header_label="Security alert",
         header_subtitle="Immediate attention required",
         content=f'''
-        <div style="background: rgba(239,68,68,0.12); padding: 12px 16px; border-radius: 10px; margin-bottom: 20px; border: 1px solid rgba(239,68,68,0.25);">
-            <p style="color: #fca5a5; margin: 0; font-size: 13px; font-weight: 500;">&#9888; Immediate attention required</p>
-        </div>
-
-        <h2 style="color: #f1f5f9; font-size: 22px; margin: 0 0 8px; font-weight: 700; line-height: 1.3;">
-            {{{{ alert_title }}}}
-        </h2>
-        <p style="color: #64748b; font-size: 14px; margin: 0 0 24px; line-height: 1.6;">
-            {{{{ alert_description }}}}
-        </p>
-
-        {_card(f'''
-            <h3 style="color: #f87171; margin: 0 0 12px; font-size: 14px; font-weight: 600;">Alert Details</h3>
-            <table style="width: 100%; border-collapse: collapse;">
-                <tr>
-                    <td style="color: #64748b; padding: 8px 0; font-size: 13px; border-bottom: 1px solid rgba(255,255,255,0.04);">Severity</td>
-                    <td style="padding: 8px 0; text-align: right;">
-                        <span style="background: {{{{ severity_color }}}}; color: white; padding: 3px 12px; border-radius: 12px; font-size: 11px; font-weight: 600;">{{{{ severity }}}}</span>
-                    </td>
-                </tr>
-                {_info_row("Project", "project_name")}
-                {_info_row("File", "file_path")}
-                {_info_row("Detected At", "detected_at")}
-            </table>
-        ''', border_left="#ef4444")}
-
-        {_card('''
-            <h3 style="color: #e2e8f0; margin: 0 0 8px; font-size: 14px; font-weight: 600;">&#128270; Vulnerability Details</h3>
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                <tr><td style="color: #94a3b8; padding: 3px 0; font-size: 13px;"><span style="color: #64748b;">Type:</span> {{ vulnerability_type }}</td></tr>
-                <tr><td style="color: #94a3b8; padding: 3px 0; font-size: 13px;"><span style="color: #64748b;">CWE:</span> {{ cwe_id }}</td></tr>
-                <tr><td style="color: #94a3b8; padding: 3px 0; font-size: 13px;"><span style="color: #64748b;">CVSS:</span> {{ cvss_score }}</td></tr>
-            </table>
-        ''')}
-
-        {_card('''
-            <h3 style="color: #34d399; margin: 0 0 8px; font-size: 14px; font-weight: 600;">&#128161; Recommended Action</h3>
-            <p style="color: #6ee7b7; margin: 0; font-size: 13px; line-height: 1.5;">{{ recommendation }}</p>
-        ''', border_left="#10b981")}
-
-        {_btn("linear-gradient(135deg, #dc2626 0%, #ef4444 100%)", "alert_url", "View & Remediate")}
+        {_alert_strip("Immediate attention required")}
+        {h2("{{ alert_title }}")}
+        {p("{{ alert_description }}")}
+        {card(eyebrow("Alert details", RED) + details, accent=RED)}
+        {card(eyebrow("Vulnerability details") + vuln_details)}
+        {notice("Recommended action", "{{ recommendation }}", GREEN)}
+        {btn("alert_url", "View &amp; Remediate")}
         ''',
-        footer_text="This is an automated security alert. Please review and act immediately."
+        footer_text="This is an automated security alert. Please review and act immediately.",
+        accent=RED,
     )
 
 
 def get_new_vulnerability_template():
+    location = f'''
+    <div style="padding: 14px 16px; background-color: #0b0c0d; border: 1px solid {BORDER}; border-radius: 8px;">
+        <p style="margin: 0 0 6px; font-family: {MONO_FONT}; font-size: 12px; line-height: 1.5; color: {BONE};">
+            <span style="color: {DIM};">File:</span> {{{{ file_path }}}}
+        </p>
+        <p style="margin: 0; font-family: {MONO_FONT}; font-size: 12px; line-height: 1.5; color: {BONE};">
+            <span style="color: {DIM};">Line:</span> {{{{ line_number }}}}
+        </p>
+    </div>'''
+
+    severity_pill = f'''
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 20px auto;">
+        <tr>
+            <td style="padding: 5px 14px; background-color: {{{{ severity_color }}}}; border-radius: 999px; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.16em; text-transform: uppercase; color: #ffffff;">
+                {{{{ severity }}}} severity
+            </td>
+        </tr>
+    </table>'''
+
     return get_base_template(
         title="New Vulnerability Found — ONYX",
-        header_gradient=GRADIENTS["orange"],
-        header_icon="🔓",
+        header_label="New finding",
         header_subtitle="A new vulnerability has been detected",
         content=f'''
-        <h2 style="color: #f1f5f9; font-size: 22px; margin: 0 0 8px; font-weight: 700; line-height: 1.3;">
-            {{{{ vulnerability_title }}}}
-        </h2>
-        <p style="color: #64748b; font-size: 14px; margin: 0 0 24px; line-height: 1.6;">
-            A <strong style="color: {{{{ severity_color }}}};">{{{{ severity }}}}</strong> severity vulnerability was found in <strong style="color: #e2e8f0;">{{{{ project_name }}}}</strong>.
-        </p>
-
-        <div style="text-align: center; margin: 24px 0;">
-            <span style="background: {{{{ severity_color }}}}; color: white; padding: 6px 24px; border-radius: 20px; font-size: 13px; font-weight: 700; text-transform: uppercase; letter-spacing: 1.5px;">
-                {{{{ severity }}}} SEVERITY
-            </span>
-        </div>
-
-        {_card('''
-            <h3 style="color: #fdba74; margin: 0 0 12px; font-size: 14px; font-weight: 600;">&#128205; Location</h3>
-            <div style="background: rgba(0,0,0,0.3); padding: 14px; border-radius: 10px; font-family: 'Monaco', 'Menlo', 'Consolas', monospace;">
-                <p style="color: #e2e8f0; margin: 0 0 6px; font-size: 13px;">
-                    <span style="color: #64748b;">File:</span> {{ file_path }}
-                </p>
-                <p style="color: #e2e8f0; margin: 0; font-size: 13px;">
-                    <span style="color: #64748b;">Line:</span> {{ line_number }}
-                </p>
-            </div>
-        ''', border_left="#f97316")}
-
-        {_card('''
-            <h3 style="color: #e2e8f0; margin: 0 0 8px; font-size: 14px; font-weight: 600;">&#128221; Description</h3>
-            <p style="color: #94a3b8; margin: 0; font-size: 13px; line-height: 1.5;">{{ description }}</p>
-        ''')}
-
-        {_card('''
-            <h3 style="color: #34d399; margin: 0 0 8px; font-size: 14px; font-weight: 600;">&#128736; How to Fix</h3>
-            <p style="color: #6ee7b7; margin: 0; font-size: 13px; line-height: 1.5;">{{ fix_suggestion }}</p>
-        ''', border_left="#10b981")}
-
-        {_btn("linear-gradient(135deg, #f97316 0%, #ea580c 100%)", "vulnerability_url", "View Details & Fix")}
+        {h2("{{ vulnerability_title }}")}
+        {p("A vulnerability was found in <strong style=\"color: #e9e7e1;\">{{ project_name }}</strong>.")}
+        {severity_pill}
+        {card(eyebrow("Location", ORANGE) + location, accent=ORANGE)}
+        {card(eyebrow("Description") + f'<p style="margin: 0; font-family: {SANS_FONT}; font-size: 13px; line-height: 1.6; color: {MUTED};">{{{{ description }}}}</p>')}
+        {notice("How to fix", "{{ fix_suggestion }}", GREEN)}
+        {btn("vulnerability_url", "View Details &amp; Fix")}
         ''',
-        footer_text="Act quickly on high and critical vulnerabilities to maintain your security posture."
+        footer_text="Act quickly on high and critical vulnerabilities to maintain your security posture.",
+        accent=ORANGE,
     )
 
 
 def get_weekly_digest_template():
+    overview = f'''
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
+        <tr>
+            <td class="stat-cell" width="33%" align="center" style="padding: 10px 6px; width: 33%;">
+                <div style="font-family: {DISPLAY_FONT}; font-size: 30px; line-height: 1.1; color: {BONE};">{{{{ total_scans }}}}</div>
+                <div style="padding-top: 4px; font-family: {MONO_FONT}; font-size: 8px; letter-spacing: 0.14em; text-transform: uppercase; color: {FAINT};">Scans run</div>
+            </td>
+            <td class="stat-cell" width="33%" align="center" style="padding: 10px 6px; width: 33%; border-left: 1px solid {BORDER}; border-right: 1px solid {BORDER};">
+                <div style="font-family: {DISPLAY_FONT}; font-size: 30px; line-height: 1.1; color: {CRITICAL_TONE};">{{{{ total_vulnerabilities }}}}</div>
+                <div style="padding-top: 4px; font-family: {MONO_FONT}; font-size: 8px; letter-spacing: 0.14em; text-transform: uppercase; color: {FAINT};">Vulnerabilities</div>
+            </td>
+            <td class="stat-cell" width="33%" align="center" style="padding: 10px 6px; width: 33%;">
+                <div style="font-family: {DISPLAY_FONT}; font-size: 30px; line-height: 1.1; color: {LOW_TONE};">{{{{ resolved_count }}}}</div>
+                <div style="padding-top: 4px; font-family: {MONO_FONT}; font-size: 8px; letter-spacing: 0.14em; text-transform: uppercase; color: {FAINT};">Resolved</div>
+            </td>
+        </tr>
+    </table>'''
+
+    breakdown = f'''
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
+        {_severity_bar("Critical", "critical_count", "critical_percent", CRITICAL_TONE)}
+        {_severity_bar("High", "high_count", "high_percent", HIGH_TONE)}
+        {_severity_bar("Medium", "medium_count", "medium_percent", MEDIUM_TONE)}
+        <tr>
+            <td style="padding: 0;">
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+                    <tr>
+                        <td style="font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.14em; text-transform: uppercase; color: {LOW_TONE};">Low</td>
+                        <td align="right" style="font-family: {SANS_FONT}; font-size: 12px; font-weight: 600; color: {LOW_TONE};">{{{{ low_count }}}}</td>
+                    </tr>
+                </table>
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top: 5px;">
+                    <tr>
+                        <td width="100%" style="padding: 0; background-color: {BORDER}; font-size: 1px; line-height: 1px;">
+                            <table role="presentation" width="{{{{ low_percent|round|int }}}}%" cellpadding="0" cellspacing="0" border="0">
+                                <tr>
+                                    <td style="height: 4px; background-color: {LOW_TONE}; font-size: 1px; line-height: 1px;">&nbsp;</td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>'''
+
     return get_base_template(
         title="Weekly Security Digest — ONYX",
-        header_gradient=GRADIENTS["purple_blue"],
-        header_icon="📊",
+        header_label="Weekly digest",
         header_subtitle="Your weekly security summary",
         content=f'''
-        <h2 style="color: #f1f5f9; font-size: 22px; margin: 0 0 4px; font-weight: 700; line-height: 1.3;">
-            Week of {{{{ week_start }}}} — {{{{ week_end }}}}
-        </h2>
-        <p style="color: #64748b; font-size: 14px; margin: 0 0 24px; line-height: 1.6;">
-            Here's your security summary for the past week across all projects.
-        </p>
-
-        {_card('''
-            <h3 style="color: #c4b5fd; margin: 0 0 16px; font-size: 14px; font-weight: 600;">&#128200; Overview</h3>
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">
-                <tr>
-                    <td style="text-align: center; padding: 8px; width: 33%;">
-                        <div style="font-size: 32px; font-weight: 700; color: #a78bfa;">{{{{ total_scans }}}}</div>
-                        <div style="font-size: 10px; color: #c4b5fd; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px;">Scans Run</div>
-                    </td>
-                    <td style="text-align: center; padding: 8px; width: 33%; border-left: 1px solid rgba(139,92,246,0.2); border-right: 1px solid rgba(139,92,246,0.2);">
-                        <div style="font-size: 32px; font-weight: 700; color: #f87171;">{{{{ total_vulnerabilities }}}}</div>
-                        <div style="font-size: 10px; color: #fca5a5; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px;">Vulnerabilities</div>
-                    </td>
-                    <td style="text-align: center; padding: 8px; width: 33%;">
-                        <div style="font-size: 32px; font-weight: 700; color: #4ade80;">{{{{ resolved_count }}}}</div>
-                        <div style="font-size: 10px; color: #86efac; text-transform: uppercase; letter-spacing: 1px; margin-top: 4px;">Resolved</div>
-                    </td>
-                </tr>
-            </table>
-        ''', border_left="#8b5cf6")}
-
-        {_card('''
-            <h3 style="color: #e2e8f0; margin: 0 0 16px; font-size: 14px; font-weight: 600;">&#127919; Severity Breakdown</h3>
-            <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="width: 100%;">
-                <tr>
-                    <td style="padding: 0 0 12px;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                            <span style="color: #f87171; font-size: 12px;">Critical</span>
-                            <span style="color: #f87171; font-size: 12px; font-weight: 600;">{{ critical_count }}</span>
-                        </div>
-                        <div style="background: rgba(255,255,255,0.06); border-radius: 6px; height: 6px; overflow: hidden;">
-                            <div style="background: linear-gradient(90deg, #ef4444, #f87171); height: 100%; width: {{ critical_percent }}%; border-radius: 6px;"></div>
-                        </div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="padding: 0 0 12px;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                            <span style="color: #fb923c; font-size: 12px;">High</span>
-                            <span style="color: #fb923c; font-size: 12px; font-weight: 600;">{{ high_count }}</span>
-                        </div>
-                        <div style="background: rgba(255,255,255,0.06); border-radius: 6px; height: 6px; overflow: hidden;">
-                            <div style="background: linear-gradient(90deg, #f97316, #fb923c); height: 100%; width: {{ high_percent }}%; border-radius: 6px;"></div>
-                        </div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="padding: 0 0 12px;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                            <span style="color: #fbbf24; font-size: 12px;">Medium</span>
-                            <span style="color: #fbbf24; font-size: 12px; font-weight: 600;">{{ medium_count }}</span>
-                        </div>
-                        <div style="background: rgba(255,255,255,0.06); border-radius: 6px; height: 6px; overflow: hidden;">
-                            <div style="background: linear-gradient(90deg, #eab308, #fbbf24); height: 100%; width: {{ medium_percent }}%; border-radius: 6px;"></div>
-                        </div>
-                    </td>
-                </tr>
-                <tr>
-                    <td style="padding: 0;">
-                        <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
-                            <span style="color: #4ade80; font-size: 12px;">Low</span>
-                            <span style="color: #4ade80; font-size: 12px; font-weight: 600;">{{ low_count }}</span>
-                        </div>
-                        <div style="background: rgba(255,255,255,0.06); border-radius: 6px; height: 6px; overflow: hidden;">
-                            <div style="background: linear-gradient(90deg, #22c55e, #4ade80); height: 100%; width: {{ low_percent }}%; border-radius: 6px;"></div>
-                        </div>
-                    </td>
-                </tr>
-            </table>
-        ''')}
-
-        {_card('''
-            <h3 style="color: #fca5a5; margin: 0 0 12px; font-size: 14px; font-weight: 600;">&#9888; Top Issues</h3>
-            {{ top_issues_html }}
-        ''', border_left="#ef4444")}
-
-        {_btn("linear-gradient(135deg, #8b5cf6 0%, #6366f1 100%)", "dashboard_url", "View Full Dashboard")}
+        {h2("Week of {{ week_start }} — {{ week_end }}")}
+        {p("Here is your security summary for the past week across all projects.")}
+        {card(eyebrow("Overview", BRASS) + overview, accent=BRASS)}
+        {card(eyebrow("Severity breakdown") + breakdown)}
+        {card(eyebrow("Top issues", RED) + "{{ top_issues_html }}", accent=RED)}
+        {btn("dashboard_url", "View Full Dashboard")}
         ''',
-        footer_text="You're receiving this weekly digest based on your notification preferences."
+        footer_text="You're receiving this weekly digest based on your notification preferences.",
+        accent=BRASS,
     )
 
 
 def get_scan_report_attachment_template():
     return get_base_template(
         title="Security Scan Report — ONYX",
-        header_gradient=GRADIENTS["blue"],
-        header_icon="📋",
+        header_label="Scan report",
         header_subtitle="Detailed security scan report attached",
         content='''
-        <h2 style="color: #f1f5f9; font-size: 22px; margin: 0 0 8px; font-weight: 700; line-height: 1.3;">
-            Scan Report: {{ project_name }}
+        <h2 style="margin: 0 0 12px; font-family: Georgia, 'Iowan Old Style', 'Times New Roman', serif; font-size: 25px; line-height: 1.25; font-weight: 400; letter-spacing: -0.01em; color: #f4f1ea;">
+            Scan report: {{ project_name }}
         </h2>
-        <p style="color: #64748b; font-size: 14px; margin: 0 0 24px; line-height: 1.6;">
+        <p style="margin: 0 0 18px; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 14px; line-height: 1.65; color: #b1ada2;">
             Generated on {{ generated_at }} &mdash; {{ total_findings }} finding(s) across {{ scanner_count }} scanner(s).
         </p>
 
@@ -309,78 +289,83 @@ def get_scan_report_attachment_template():
 
         {{ findings_section }}
 
-        <div style="text-align: center; margin: 28px 0; padding: 20px; background: rgba(255,255,255,0.03); border-radius: 12px;">
-            <p style="color: #64748b; font-size: 12px; margin: 0; line-height: 1.5;">
-                This report was generated automatically by ONYX Security Intelligence Platform.
-            </p>
-        </div>
+        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 22px 0;">
+            <tr>
+                <td style="padding: 18px 20px; background-color: #111314; border: 1px solid #232426; border-radius: 10px;">
+                    <p style="margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif; font-size: 12px; line-height: 1.6; color: #8b877c;">
+                        This report was generated automatically by ONYX Security Intelligence Platform.
+                    </p>
+                </td>
+            </tr>
+        </table>
         ''',
-        footer_text="Detailed security scan report attached to this email."
+        footer_text="Detailed security scan report attached to this email.",
+        accent=BRASS,
     )
 
 
 def get_scan_report_email_template():
-    return get_base_template(
-        title="Security Scan Report — ONYX",
-        header_gradient=GRADIENTS["purple_blue"],
-        header_icon="🛡️",
-        header_subtitle="Your security scan report is ready",
-        content=f'''
-        {_card('''
-            <h2 style="color: #f1f5f9; font-size: 20px; margin: 0 0 6px; font-weight: 700;">&#128202; Executive Summary</h2>
-            <p style="color: #c4b5fd; margin: 0; font-size: 13px; line-height: 1.5;">
-                Security scan completed for <strong style="color: #f1f5f9;">{{{{ project_name }}}}</strong>
-            </p>
-        ''', border_left="#8b5cf6")}
-
-        <div style="text-align: center; margin: 28px 0;">
-            <div style="display: inline-block; background: linear-gradient(135deg, {{{{ score_bg_start }}}} 0%, {{{{ score_bg_end }}}} 100%); border-radius: 16px; padding: 20px 40px; border: 1px solid {{{{ score_border }}}};">
-                <div style="font-size: 42px; font-weight: 800; color: {{{{ score_color }}}}; letter-spacing: -2px; line-height: 1;">
+    score_tile = f'''
+    <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center" style="margin: 24px auto;">
+        <tr>
+            <td align="center" style="padding: 22px 40px; background-color: {{{{ score_bg }}}}; border: 1px solid {{{{ score_border }}}}; border-radius: 12px;">
+                <div style="font-family: {DISPLAY_FONT}; font-size: 42px; line-height: 1; letter-spacing: -0.02em; color: {{{{ score_color }}}};">
                     {{{{ risk_score }}}}
                 </div>
-                <div style="font-size: 11px; color: {{{{ score_label_color }}}}; text-transform: uppercase; letter-spacing: 2px; margin-top: 4px; font-weight: 600;">
-                    Security Score
+                <div style="padding-top: 6px; font-family: {MONO_FONT}; font-size: 9px; letter-spacing: 0.18em; text-transform: uppercase; color: {{{{ score_label_color }}}};">
+                    Security score / 100
                 </div>
-            </div>
-        </div>
+            </td>
+        </tr>
+    </table>'''
 
-        {_card(f'''
-            <h3 style="color: #e2e8f0; margin: 0 0 12px; font-size: 14px; font-weight: 600;">&#128203; Scan Details</h3>
-            <table style="width: 100%; border-collapse: collapse;">
-                {_info_row("Project", "project_name")}
-                {_info_row("Scan Type", "scan_type")}
-                {_info_row("Duration", "duration")}
-                {_info_row("Total Findings", "total_findings")}
-                {_info_row("Completed", "completed_at")}
-            </table>
-        ''')}
+    return get_base_template(
+        title="Security Scan Report — ONYX",
+        header_label="Scan report",
+        header_subtitle="Your security scan report is ready",
+        content=f'''
+        {card(
+            eyebrow("Executive summary", BRASS)
+            + f'<p style="margin: 0; font-family: {SANS_FONT}; font-size: 13px; line-height: 1.6; color: {MUTED};">Security scan completed for <strong style="color: #f4f1ea;">{{{{ project_name }}}}</strong>.</p>',
+            accent=BRASS,
+        )}
+
+        {score_tile}
+
+        {card(
+            eyebrow("Scan details")
+            + info_table(
+                info_row("Project", "project_name")
+                + info_row("Scan type", "scan_type")
+                + info_row("Duration", "duration")
+                + info_row("Total findings", "total_findings")
+                + info_row("Completed", "completed_at")
+            )
+        )}
 
         {_severity_grid(
-            ("critical", "critical_count", "rgba(239,68,68,0.12)", "rgba(239,68,68,0.25)", "#f87171", "Critical"),
-            ("high", "high_count", "rgba(249,115,22,0.12)", "rgba(249,115,22,0.25)", "#fb923c", "High"),
-            ("medium", "medium_count", "rgba(234,179,8,0.12)", "rgba(234,179,8,0.25)", "#fbbf24", "Medium"),
-            ("low", "low_count", "rgba(34,197,94,0.12)", "rgba(34,197,94,0.25)", "#4ade80", "Low"),
+            ("critical_count", "rgba(168, 67, 58, 0.4)", CRITICAL_TONE, "Critical"),
+            ("high_count", "rgba(164, 97, 44, 0.4)", HIGH_TONE, "High"),
+            ("medium_count", "rgba(132, 106, 34, 0.45)", MEDIUM_TONE, "Medium"),
+            ("low_count", "rgba(79, 116, 85, 0.45)", LOW_TONE, "Low"),
         )}
 
         {{{{ top_findings_html }}}}
 
         {{% if has_critical %}}
-        <div style="margin: 28px 0; padding: 16px 20px; background: rgba(239,68,68,0.1); border-radius: 12px; border: 1px solid rgba(239,68,68,0.2); border-left: 4px solid #ef4444;">
-            <h3 style="color: #fca5a5; margin: 0 0 6px; font-size: 14px; font-weight: 600;">&#128680; Immediate Action Required</h3>
-            <p style="color: #fda4af; margin: 0; font-size: 13px; line-height: 1.5;">
-                {{{{ critical_count }}}} critical vulnerabilities require immediate attention. Review the full report and prioritize remediation.
-            </p>
-        </div>
+        {notice(
+            "Immediate action required",
+            "{{ critical_count }} critical vulnerabilities require immediate attention. Review the full report and prioritize remediation.",
+            RED,
+        )}
         {{% endif %}}
 
-        {_btn("linear-gradient(135deg, #6366f1 0%, #8b5cf6 50%, #a855f7 100%)", "report_url", "View Full Report")}
+        {btn("report_url", "View Full Report")}
 
-        <div style="text-align: center; margin: 20px 0; padding: 14px; background: rgba(255,255,255,0.02); border-radius: 10px;">
-            <p style="color: #64748b; font-size: 11px; margin: 0; line-height: 1.5;">
-                {{% if has_attachment %}}&#128206; A detailed PDF report is attached to this email.{{% endif %}}
-                This report was generated by ONYX Security Intelligence Platform.
-            </p>
-        </div>
+        {card(
+            f'<p style="margin: 0; font-family: {SANS_FONT}; font-size: 11px; line-height: 1.6; color: {DIM};">{{% if has_attachment %}}A detailed PDF report is attached to this email. {{% endif %}}This report was generated by ONYX Security Intelligence Platform.</p>'
+        )}
         ''',
-        footer_text="You received this because scan notifications are enabled for your project."
+        footer_text="You received this because scan notifications are enabled for your project.",
+        accent=BRASS,
     )

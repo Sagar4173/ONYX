@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { motion } from "framer-motion";
+import { useSearchParams } from "react-router-dom";
 import {
   CogIcon,
   ShieldCheckIcon,
@@ -32,9 +33,26 @@ const contentAnim = {
   show: { opacity: 1, x: 0 },
 };
 
+const isKnownTab = (value) => TABS.some((tab) => tab.key === value);
+
 const Settings = () => {
-  const [activeTab, setActiveTab] = useState("security");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const tabParam = searchParams.get("tab");
+  const [activeTab, setActiveTab] = useState(isKnownTab(tabParam) ? tabParam : "security");
   const { user } = useAuth();
+
+  useEffect(() => {
+    if (tabParam && isKnownTab(tabParam) && tabParam !== activeTab) {
+      setActiveTab(tabParam);
+    }
+  }, [tabParam, activeTab]);
+
+  const handleTabChange = (key) => {
+    setActiveTab(key);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set("tab", key);
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const settingsApiUrl = `${import.meta.env.DEV ? "http://127.0.0.1:8000" : ""}/api/users/me/settings`;
 
@@ -180,7 +198,7 @@ const Settings = () => {
                     return (
                       <button
                         key={tab.key}
-                        onClick={() => setActiveTab(tab.key)}
+                        onClick={() => handleTabChange(tab.key)}
                         className={`relative flex w-full items-center gap-3 rounded-onyx px-3 py-2.5 text-left text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
                           active ? "text-brass-200" : "text-gray-400 hover:text-gray-200"
                         }`}

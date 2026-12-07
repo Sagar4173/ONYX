@@ -159,7 +159,7 @@ const LandingPage = () => {
       <IntegrationsSection id="integrations" />
 
       <WhyOnyxSection
-        id="changelog"
+        id="why-onyx"
         currentTestimonial={currentTestimonial}
         setCurrentTestimonial={setCurrentTestimonial}
       />
