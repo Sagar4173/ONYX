@@ -284,9 +284,12 @@ async def get_retention_policies(
             policies = await policies_collection.find().to_list(100)
 
             for policy in policies:
-                if "_id" in policy:
-                    policy["id"] = str(policy["_id"])
-                    del policy["_id"]
+                mongo_id = str(policy["_id"]) if "_id" in policy else None
+                policy_id = policy.get("policy_id") or mongo_id
+                policy["id"] = policy_id
+                if policy_id and not policy.get("policy_id"):
+                    policy["policy_id"] = policy_id
+                policy.pop("_id", None)
 
             return {
                 "success": True,

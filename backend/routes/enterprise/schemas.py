@@ -20,6 +20,16 @@ class RetentionPolicyCreate(BaseModel):
     retention_days: int = Field(gt=0)
     action: str
     enabled: bool = True
+    compliance_requirement: Optional[str] = None
+    metadata: Optional[Dict[str, Any]] = None
+
+
+class RetentionPolicyUpdate(BaseModel):
+    policy_type: Optional[str] = None
+    retention_days: Optional[int] = Field(default=None, gt=0)
+    action: Optional[str] = None
+    enabled: Optional[bool] = None
+    compliance_requirement: Optional[str] = None
     metadata: Optional[Dict[str, Any]] = None
 
 

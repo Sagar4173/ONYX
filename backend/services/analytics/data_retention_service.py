@@ -10,6 +10,8 @@ from enum import Enum
 from typing import Any, Dict
 
 import structlog
+from bson import ObjectId
+from bson.errors import InvalidId
 
 from utils.datetime_utils import utc_now
 
@@ -31,6 +33,16 @@ class RetentionAction(str, Enum):
     ARCHIVE = "archive"
     COMPRESS = "compress"
     ANONYMIZE = "anonymize"
+
+
+def build_retention_policy_filter(policy_id: str) -> Dict[str, Any]:
+    """Match a policy by its public id or legacy MongoDB id."""
+    candidates = [{"policy_id": policy_id}]
+    try:
+        candidates.append({"_id": ObjectId(policy_id)})
+    except (InvalidId, TypeError):
+        pass
+    return {"$or": candidates}
 
 
 class DataRetentionService:
@@ -57,6 +69,7 @@ class DataRetentionService:
         retention_days: int,
         action: RetentionAction,
         enabled: bool = True,
+        compliance_requirement: str = None,
         metadata: Dict[str, Any] = None,
     ) -> Dict[str, Any]:
         """Create a new data retention policy"""
@@ -69,6 +82,7 @@ class DataRetentionService:
                 "retention_days": retention_days,
                 "action": action.value,
                 "enabled": enabled,
+                "compliance_requirement": compliance_requirement,
                 "metadata": metadata or {},
                 "created_at": utc_now(),
                 "last_executed": None,
@@ -96,7 +110,9 @@ class DataRetentionService:
     ) -> Dict[str, Any]:
         """Execute a specific retention policy"""
         try:
-            policy = await self.db.retention_policies.find_one({"policy_id": policy_id})
+            policy = await self.db.retention_policies.find_one(
+                build_retention_policy_filter(policy_id)
+            )
 
             if not policy:
                 return {"success": False, "error": "Policy not found"}
@@ -130,7 +146,7 @@ class DataRetentionService:
 
             # Update policy execution stats
             await self.db.retention_policies.update_one(
-                {"policy_id": policy_id},
+                build_retention_policy_filter(policy_id),
                 {
                     "$set": {"last_executed": utc_now()},
                     "$inc": {

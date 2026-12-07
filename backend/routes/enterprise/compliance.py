@@ -2,8 +2,11 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 
+from bson import ObjectId
+from bson.errors import InvalidId
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from routes.dependencies import get_current_user
 from routes.enterprise.dependencies import get_database
 from routes.enterprise.schemas import (
     ComplianceAssessmentRequest,
@@ -18,7 +21,7 @@ from utils.error_handling import get_safe_error_detail
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(get_current_user)])
 
 
 @router.post("/compliance/assess")
@@ -293,56 +296,144 @@ async def create_compliance_assessment(
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))
 
 
+def _framework_metrics_for(
+    assessment: Dict[str, Any], framework: str
+) -> Optional[Dict[str, Any]]:
+    """Extract per-framework metrics from either stored assessment shape."""
+    for result in assessment.get("framework_results") or []:
+        if result.get("framework") == framework:
+            return {
+                "score": result.get("score"),
+                "status": result.get("status"),
+                "passed": result.get("passed_controls"),
+                "failed": result.get("failed_controls"),
+                "total": result.get("total_controls"),
+            }
+
+    # Assessments created by the compliance service store a single framework.
+    if assessment.get("framework") == framework:
+        return {
+            "score": assessment.get("compliance_score"),
+            "status": assessment.get("overall_status"),
+            "passed": assessment.get("controls_compliant"),
+            "failed": assessment.get("controls_non_compliant"),
+            "total": assessment.get("controls_assessed"),
+        }
+
+    return None
+
+
+def _to_isoformat(value: Any) -> Optional[str]:
+    if value is None:
+        return None
+    if hasattr(value, "isoformat"):
+        return value.isoformat()
+    return str(value)
+
+
+@router.get("/compliance/assessments/{assessment_id}/export")
+async def export_compliance_assessment(
+    assessment_id: str,
+    format: str = Query("json"),
+    db=Depends(get_database),
+):
+    try:
+        if format.lower() != "json":
+            raise HTTPException(status_code=400, detail="Only JSON export is supported")
+
+        try:
+            query = {
+                "$or": [
+                    {"_id": ObjectId(assessment_id)},
+                    {"id": assessment_id},
+                ]
+            }
+        except (InvalidId, TypeError):
+            query = {"id": assessment_id}
+
+        assessment = await db["compliance_assessments"].find_one(query)
+        if not assessment:
+            raise HTTPException(status_code=404, detail="Compliance assessment not found")
+
+        assessment["id"] = str(assessment.pop("_id", assessment_id))
+        for date_field in ("assessed_at", "created_at", "assessment_date"):
+            value = assessment.get(date_field)
+            if hasattr(value, "isoformat"):
+                assessment[date_field] = value.isoformat()
+
+        return {"success": True, "assessment": assessment}
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=get_safe_error_detail(e))
+
+
 @router.get("/compliance/framework-summary")
 async def get_compliance_framework_summary(
     db=Depends(get_database),
 ):
     try:
         frameworks = [f.value for f in ComplianceFramework]
+        assessments_collection = db["compliance_assessments"]
 
         summary = []
         for framework in frameworks:
             try:
-                assessments_collection = db["compliance_assessments"]
-                latest = await assessments_collection.find_one(
-                    {"framework": framework},
-                    sort=[("assessed_at", -1)]
+                cursor = (
+                    assessments_collection.find({
+                        "$or": [
+                            {"frameworks": framework},
+                            {"framework": framework},
+                        ]
+                    })
+                    .sort("assessed_at", -1)
+                    .limit(200)
                 )
-
-                if latest:
-                    summary.append({
-                        "framework": framework,
-                        "name": framework.upper(),
-                        "status": latest.get("status", "unknown"),
-                        "score": latest.get("score", 0),
-                        "last_assessed": latest.get("assessed_at").isoformat() if latest.get("assessed_at") else None,
-                        "controls_passed": latest.get("controls_passed", 0),
-                        "controls_failed": latest.get("controls_failed", 0),
-                        "controls_total": latest.get("controls_total", 0)
-                    })
-                else:
-                    summary.append({
-                        "framework": framework,
-                        "name": framework.upper(),
-                        "status": "not_assessed",
-                        "score": 0,
-                        "last_assessed": None,
-                        "controls_passed": 0,
-                        "controls_failed": 0,
-                        "controls_total": 0
-                    })
+                assessments = await cursor.to_list(length=200)
             except Exception as e:
                 logger.warning("Failed to fetch summary for framework %s: %s", framework, e)
+                assessments = []
+
+            pairs = []
+            for assessment in assessments:
+                metrics = _framework_metrics_for(assessment, framework)
+                if metrics is not None:
+                    pairs.append((assessment, metrics))
+
+            if not pairs:
                 summary.append({
                     "framework": framework,
                     "name": framework.upper(),
                     "status": "not_assessed",
                     "score": 0,
+                    "average_score": 0,
+                    "total_assessments": 0,
                     "last_assessed": None,
                     "controls_passed": 0,
                     "controls_failed": 0,
                     "controls_total": 0
                 })
+                continue
+
+            latest_assessment, latest = pairs[0]
+            scores = [float(metrics.get("score") or 0) for _, metrics in pairs]
+
+            summary.append({
+                "framework": framework,
+                "name": framework.upper(),
+                "status": latest.get("status") or latest_assessment.get("status", "unknown"),
+                "score": round(float(latest.get("score") or 0), 1),
+                "average_score": round(sum(scores) / len(scores), 1),
+                "total_assessments": len(pairs),
+                "last_assessed": _to_isoformat(
+                    latest_assessment.get("assessed_at")
+                    or latest_assessment.get("created_at")
+                ),
+                "controls_passed": int(latest.get("passed") or 0),
+                "controls_failed": int(latest.get("failed") or 0),
+                "controls_total": int(latest.get("total") or 0)
+            })
 
         return {
             "success": True,
