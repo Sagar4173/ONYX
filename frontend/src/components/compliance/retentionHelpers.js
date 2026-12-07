@@ -11,11 +11,11 @@ import {
 export const policyTypes = [
   { value: "scan_results", label: "Scan Results", icon: DocumentTextIcon },
   { value: "audit_logs", label: "Audit Logs", icon: ShieldCheckIcon },
-  { value: "user_data", label: "User Data", icon: UserIcon },
-  { value: "reports", label: "Reports", icon: FolderIcon },
-  { value: "vulnerability_data", label: "Vulnerability Data", icon: ExclamationTriangleIcon },
-  { value: "compliance_records", label: "Compliance Records", icon: CheckCircleIcon },
-  { value: "backup_data", label: "Backup Data", icon: ArchiveBoxIcon },
+  { value: "user_sessions", label: "User Sessions", icon: UserIcon },
+  { value: "notifications", label: "Notifications", icon: FolderIcon },
+  { value: "temporary_files", label: "Temporary Files", icon: ExclamationTriangleIcon },
+  { value: "archived_reports", label: "Archived Reports", icon: CheckCircleIcon },
+  { value: "compliance_reports", label: "Compliance Reports", icon: ArchiveBoxIcon },
 ];
 
 export const retentionActions = [
@@ -49,5 +49,8 @@ export const getActionColor = (action) => {
   const actionConfig = retentionActions.find((a) => a.value === action);
   return actionConfig?.color || "text-gray-400";
 };
+
+export const getProcessedCount = (result) =>
+  result?.execution_result?.processed_count ?? result?.items_processed ?? 0;
 
 export const formatDate = (dateString) => new Date(dateString).toLocaleString();

@@ -9,6 +9,7 @@ import { PageContainer, PageHeader } from "../../layouts";
 import RetentionPolicyCard from "./RetentionPolicyCard";
 import RetentionFormModal from "./RetentionFormModal";
 import RetentionConfirmDialog from "./RetentionConfirmDialog";
+import { getProcessedCount } from "./retentionHelpers";
 
 const INITIAL_FORM = {
   policy_type: "scan_results",
@@ -76,7 +77,7 @@ const DataRetentionPolicies = () => {
   const executePolicyMutation = useMutation({
     mutationFn: enterpriseAPI.executeRetentionPolicy,
     onSuccess: (data) => {
-      toast.success(`Policy executed: ${data.items_processed} items processed`);
+      toast.success(`Policy executed: ${getProcessedCount(data)} items processed`);
       queryClient.invalidateQueries({ queryKey: ["retentionPolicies"] });
     },
     onError: (error) => {

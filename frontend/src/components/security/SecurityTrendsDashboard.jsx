@@ -3,9 +3,9 @@
  * Displays security posture trends, metrics, and analytics
  * Features: severity trends, fix velocity, period comparison, projections
  */
-import { useState } from "react";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
+import { enterpriseAPI } from "../../services/api";
 import {
   ArrowTrendingUpIcon,
   ArrowTrendingDownIcon,
@@ -22,11 +22,6 @@ import {
   ChartBarIcon,
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
-
-// API Configuration - Production ready with environment variable support
-const API_BASE_URL = import.meta.env.DEV
-  ? "http://127.0.0.1:8000/api"
-  : import.meta.env.VITE_API_URL || "/api";
 
 const PANEL = "rounded-panel border border-gray-800/80 bg-[#0e1011] p-5";
 const WELL = "rounded-onyx border border-gray-800/70 bg-[#0b0c0d]";
@@ -216,8 +211,6 @@ const SeverityTrendChart = ({ data }) => {
 
 // Main component
 const SecurityTrendsDashboard = ({ projectId = null }) => {
-  const [period, setPeriod] = useState("weekly");
-
   // Fetch dashboard data
   const {
     data: dashboardData,
@@ -226,19 +219,10 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
     refetch,
   } = useQuery({
     queryKey: ["security-trends-dashboard", projectId],
-    queryFn: async () => {
-      const params = new URLSearchParams();
-      if (projectId) params.append("project_id", projectId);
-
-      const token = localStorage.getItem("access_token");
-      const response = await fetch(`${API_BASE_URL}/enterprise/trends/dashboard?${params}`, {
-        headers: {
-          Authorization: token ? `Bearer ${token}` : "",
-        },
-      });
-      if (!response.ok) throw new Error("Failed to fetch trends data");
-      return response.json();
-    },
+    queryFn: () =>
+      enterpriseAPI.getSecurityTrendsDashboard({
+        project_id: projectId || undefined,
+      }),
     staleTime: 5 * 60 * 1000, // 5 minutes
     refetchInterval: 10 * 60 * 1000, // Refetch every 10 minutes
   });
@@ -299,24 +283,13 @@ const SecurityTrendsDashboard = ({ projectId = null }) => {
             <h2 className="font-display text-2xl text-white">Security Trends</h2>
             <p className="mt-1 text-sm text-gray-500">Track your security posture over time</p>
           </div>
-          <div className="flex items-center gap-2">
-            <select
-              value={period}
-              onChange={(e) => setPeriod(e.target.value)}
-              className="cursor-pointer rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 font-mono text-[10px] uppercase tracking-wider text-gray-300 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30 [&>option]:bg-[#0e1011]"
-            >
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="monthly">Monthly</option>
-            </select>
-            <button
-              onClick={() => refetch()}
-              aria-label="Refresh trends"
-              className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-2 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-            >
-              <ArrowPathIcon className="h-4 w-4" />
-            </button>
-          </div>
+          <button
+            onClick={() => refetch()}
+            aria-label="Refresh trends"
+            className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-2 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+          >
+            <ArrowPathIcon className="h-4 w-4" />
+          </button>
         </div>
       </motion.div>
 

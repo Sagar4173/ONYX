@@ -19,6 +19,7 @@ import RecentScansTimeline from "../components/analytics/RecentScansTimeline";
 import TopProjects from "../components/analytics/TopProjects";
 import ScannerPerformance from "../components/analytics/ScannerPerformance";
 import TimePeriodSelector from "../components/analytics/TimePeriodSelector";
+import SecurityTrendsDashboard from "../components/security/SecurityTrendsDashboard";
 
 const containerAnim = {
   hidden: {},
@@ -230,6 +231,10 @@ const Analytics = () => {
               <RecentScansTimeline scans={reports || []} />
             </GlassCard>
           </motion.div>
+
+          <div className="mt-8">
+            <SecurityTrendsDashboard />
+          </div>
         </div>
       </PageContainer>
     </div>

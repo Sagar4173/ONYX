@@ -12,7 +12,7 @@ export const frameworks = [
     description: "Healthcare data privacy and security",
   },
   {
-    id: "iso27001",
+    id: "iso_27001",
     name: "ISO 27001",
     fullName: "ISO/IEC 27001",
     description: "Information security management",

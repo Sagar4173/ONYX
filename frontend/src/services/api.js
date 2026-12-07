@@ -312,7 +312,7 @@ export const reportsAPI = {
   // Get all reports with filtering and pagination
   getReports: async (params = {}) => {
     try {
-      const response = await api.get("/reports", {
+      const response = await api.get("/reports/", {
         params: cleanParams(params),
       });
       return response.data;
@@ -576,39 +576,6 @@ export const projectsAPI = {
       throw error;
     }
   },
-
-  // Add member to project
-  addMember: async (projectId, memberData) => {
-    try {
-      const response = await api.post(`/projects/${projectId}/members`, memberData);
-      return response.data;
-    } catch (error) {
-      console.error("Error adding project member:", error);
-      throw error;
-    }
-  },
-
-  // Remove member from project
-  removeMember: async (projectId, memberId) => {
-    try {
-      const response = await api.delete(`/projects/${projectId}/members/${memberId}`);
-      return response.data;
-    } catch (error) {
-      console.error("Error removing project member:", error);
-      throw error;
-    }
-  },
-
-  // Update member role
-  updateMemberRole: async (projectId, memberId, roleData) => {
-    try {
-      const response = await api.put(`/projects/${projectId}/members/${memberId}`, roleData);
-      return response.data;
-    } catch (error) {
-      console.error("Error updating member role:", error);
-      throw error;
-    }
-  },
 };
 
 /**
@@ -633,17 +600,6 @@ export const usersAPI = {
       return response.data;
     } catch (error) {
       console.error("Error fetching user:", error);
-      throw error;
-    }
-  },
-
-  // Create new user (admin only)
-  createUser: async (userData) => {
-    try {
-      const response = await api.post("/users", userData);
-      return response.data;
-    } catch (error) {
-      console.error("Error creating user:", error);
       throw error;
     }
   },
@@ -837,98 +793,6 @@ export const adminAPI = {
       return response.data;
     } catch (error) {
       console.error("Error deleting project:", error);
-      throw error;
-    }
-  },
-
-  // Get system audit summary
-  getAuditSummary: async (params = {}) => {
-    try {
-      const response = await api.get("/admin/audit-summary", {
-        params: cleanParams(params),
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error fetching audit summary:", error);
-      throw error;
-    }
-  },
-};
-
-/**
- * Webhook API
- */
-export const webhookAPI = {
-  // Get webhook events
-  getWebhookEvents: async (params = {}) => {
-    try {
-      // Webhook endpoints are not under /api prefix
-      const backendBaseUrl = API_BASE_URL.replace("/api", "");
-      const queryParams = new URLSearchParams(params).toString();
-      const url = `${backendBaseUrl}/webhook/events${queryParams ? "?" + queryParams : ""}`;
-
-      const token = localStorage.getItem("access_token");
-      const response = await fetch(url, {
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-      });
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      console.error("Error fetching webhook events:", error);
-      throw error;
-    }
-  },
-
-  // Trigger webhook
-  triggerWebhook: async (webhookData) => {
-    try {
-      // Webhook endpoints are not under /api prefix
-      const backendBaseUrl = API_BASE_URL.replace("/api", "");
-      const response = await fetch(`${backendBaseUrl}/webhook`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(webhookData),
-      });
-
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-
-      return await response.json();
-    } catch (error) {
-      console.error("Error triggering webhook:", error);
-      throw error;
-    }
-  },
-};
-
-/**
- * System API
- */
-export const systemAPI = {
-  // Get system health
-  getHealth: async () => {
-    try {
-      const response = await api.get("/health");
-      return response.data;
-    } catch (error) {
-      console.error("Error fetching system health:", error);
-      throw error;
-    }
-  },
-
-  // Get scanner health
-  getScannersHealth: async () => {
-    try {
-      const response = await api.get("/scanners/health");
-      return response.data;
-    } catch (error) {
-      console.error("Error fetching scanner health:", error);
       throw error;
     }
   },
@@ -1289,17 +1153,6 @@ export const enterpriseAPI = {
     }
   },
 
-  // Get audit log by ID
-  getAuditLogById: async (logId) => {
-    try {
-      const response = await api.get(`/enterprise/audit-logs/${logId}`);
-      return response.data;
-    } catch (error) {
-      console.error("Get audit log error:", error);
-      throw error;
-    }
-  },
-
   // Get audit users for filtering
   getAuditUsers: async () => {
     try {
@@ -1307,17 +1160,6 @@ export const enterpriseAPI = {
       return response.data;
     } catch (error) {
       console.error("Get audit users error:", error);
-      throw error;
-    }
-  },
-
-  // Get audit event types
-  getAuditEventTypes: async () => {
-    try {
-      const response = await api.get("/enterprise/audit-logs/event-types");
-      return response.data;
-    } catch (error) {
-      console.error("Get audit event types error:", error);
       throw error;
     }
   },
@@ -1332,31 +1174,6 @@ export const enterpriseAPI = {
       return response.data;
     } catch (error) {
       console.error("Export audit logs error:", error);
-      throw error;
-    }
-  },
-
-  // Get audit statistics
-  getAuditStatistics: async (params = {}) => {
-    try {
-      const cleanedParams = cleanParams(params);
-      const response = await api.get("/enterprise/audit-logs/statistics", {
-        params: cleanedParams,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Get audit statistics error:", error);
-      throw error;
-    }
-  },
-
-  // Verify audit log integrity
-  verifyAuditLogIntegrity: async (logId) => {
-    try {
-      const response = await api.post(`/enterprise/audit-logs/${logId}/verify`);
-      return response.data;
-    } catch (error) {
-      console.error("Verify audit log integrity error:", error);
       throw error;
     }
   },
@@ -1377,21 +1194,10 @@ export const enterpriseAPI = {
     }
   },
 
-  // Get retention policy by ID
-  getRetentionPolicyById: async (policyId) => {
-    try {
-      const response = await api.get(`/enterprise/retention-policies/${policyId}`);
-      return response.data;
-    } catch (error) {
-      console.error("Get retention policy error:", error);
-      throw error;
-    }
-  },
-
   // Create retention policy
   createRetentionPolicy: async (policyData) => {
     try {
-      const response = await api.post("/enterprise/retention-policies", policyData);
+      const response = await api.post("/enterprise/retention/policies", policyData);
       return response.data;
     } catch (error) {
       console.error("Create retention policy error:", error);
@@ -1402,7 +1208,7 @@ export const enterpriseAPI = {
   // Update retention policy
   updateRetentionPolicy: async (policyId, policyData) => {
     try {
-      const response = await api.put(`/enterprise/retention-policies/${policyId}`, policyData);
+      const response = await api.put(`/enterprise/retention/policies/${policyId}`, policyData);
       return response.data;
     } catch (error) {
       console.error("Update retention policy error:", error);
@@ -1413,7 +1219,7 @@ export const enterpriseAPI = {
   // Delete retention policy
   deleteRetentionPolicy: async (policyId) => {
     try {
-      const response = await api.delete(`/enterprise/retention-policies/${policyId}`);
+      const response = await api.delete(`/enterprise/retention/policies/${policyId}`);
       return response.data;
     } catch (error) {
       console.error("Delete retention policy error:", error);
@@ -1424,7 +1230,7 @@ export const enterpriseAPI = {
   // Execute retention policy
   executeRetentionPolicy: async (policyId) => {
     try {
-      const response = await api.post(`/enterprise/retention-policies/${policyId}/execute`);
+      const response = await api.post(`/enterprise/retention/policies/${policyId}/execute`);
       return response.data;
     } catch (error) {
       console.error("Execute retention policy error:", error);
@@ -1444,17 +1250,6 @@ export const enterpriseAPI = {
       return response.data;
     } catch (error) {
       console.error("Get compliance assessments error:", error);
-      throw error;
-    }
-  },
-
-  // Get compliance assessment by ID
-  getComplianceAssessmentById: async (assessmentId) => {
-    try {
-      const response = await api.get(`/enterprise/compliance/assessments/${assessmentId}`);
-      return response.data;
-    } catch (error) {
-      console.error("Get compliance assessment error:", error);
       throw error;
     }
   },
@@ -1494,151 +1289,18 @@ export const enterpriseAPI = {
     }
   },
 
-  // Get compliance gap analysis
-  getComplianceGapAnalysis: async (assessmentId) => {
-    try {
-      const response = await api.get(
-        `/enterprise/compliance/assessments/${assessmentId}/gap-analysis`
-      );
-      return response.data;
-    } catch (error) {
-      console.error("Get compliance gap analysis error:", error);
-      throw error;
-    }
-  },
-
-  // ---------- OSV/NVD Integration ----------
-
-  // Query OSV database for package vulnerabilities
-  queryOSV: async ({ ecosystem, packageName, version }) => {
-    try {
-      const response = await api.post("/enterprise/osv/query", {
-        ecosystem,
-        package_name: packageName,
-        version,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("OSV query error:", error);
-      throw error;
-    }
-  },
-
-  // Query NVD for CVE details
-  queryNVD: async (cveId) => {
-    try {
-      const response = await api.get(`/enterprise/nvd/cve/${cveId}`);
-      return response.data;
-    } catch (error) {
-      console.error("NVD query error:", error);
-      throw error;
-    }
-  },
-
-  // Get vulnerability enrichment for findings
-  enrichVulnerabilities: async (findings) => {
-    try {
-      const response = await api.post("/enterprise/vulnerabilities/enrich", {
-        findings,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Vulnerability enrichment error:", error);
-      throw error;
-    }
-  },
-
-  // ---------- SBOM Generation ----------
-
-  // Generate SBOM for repository
-  generateSBOM: async ({ repositoryPath, format = "cyclonedx" }) => {
-    try {
-      const response = await api.post("/enterprise/sbom/generate", {
-        repository_path: repositoryPath,
-        format,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("SBOM generation error:", error);
-      throw error;
-    }
-  },
-
-  // Get SBOM for project
-  getSBOM: async (projectId) => {
-    try {
-      const response = await api.get(`/enterprise/sbom/${projectId}`);
-      return response.data;
-    } catch (error) {
-      console.error("Get SBOM error:", error);
-      throw error;
-    }
-  },
-
-  // Export SBOM in different format
-  exportSBOM: async ({ sbomId, format }) => {
-    try {
-      const response = await api.get(`/enterprise/sbom/${sbomId}/export`, {
-        params: { format },
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Export SBOM error:", error);
-      throw error;
-    }
-  },
-
   // ---------- Security Trends ----------
 
   // Get security trends dashboard data
-  getSecurityTrends: async (params = {}) => {
+  getSecurityTrendsDashboard: async (params = {}) => {
     try {
       const cleanedParams = cleanParams(params);
-      const response = await api.get("/enterprise/trends/security", {
+      const response = await api.get("/enterprise-security/trends/dashboard", {
         params: cleanedParams,
       });
       return response.data;
     } catch (error) {
-      console.error("Get security trends error:", error);
-      throw error;
-    }
-  },
-
-  // Get severity trends over time
-  getSeverityTrends: async ({ projectId, period = "30d" }) => {
-    try {
-      const response = await api.get("/enterprise/trends/severity", {
-        params: { project_id: projectId, period },
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Get severity trends error:", error);
-      throw error;
-    }
-  },
-
-  // Get fix velocity metrics
-  getFixVelocity: async (projectId) => {
-    try {
-      const response = await api.get("/enterprise/trends/fix-velocity", {
-        params: { project_id: projectId },
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Get fix velocity error:", error);
-      throw error;
-    }
-  },
-
-  // Get security posture score
-  getSecurityPosture: async (projectId) => {
-    try {
-      const response = await api.get("/enterprise/trends/security-posture", {
-        params: { project_id: projectId },
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Get security posture error:", error);
+      console.error("Get security trends dashboard error:", error);
       throw error;
     }
   },
@@ -1655,287 +1317,6 @@ export const enterpriseAPI = {
       return response.data;
     } catch (error) {
       console.error("Scan comparison error:", error);
-      throw error;
-    }
-  },
-
-  // Get available scans for comparison
-  getAvailableScans: async (projectId) => {
-    try {
-      const response = await api.get("/enterprise/scans/list", {
-        params: { project_id: projectId },
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Get available scans error:", error);
-      throw error;
-    }
-  },
-
-  // Get scan delta summary
-  getScanDelta: async (comparisonId) => {
-    try {
-      const response = await api.get(`/enterprise/scans/comparison/${comparisonId}/delta`);
-      return response.data;
-    } catch (error) {
-      console.error("Get scan delta error:", error);
-      throw error;
-    }
-  },
-};
-
-/**
- * Advanced Security API (Consolidated)
- * Combines threat intelligence, vulnerability management, security metrics,
- * rule management, baseline scanning, and policy enforcement.
- */
-export const advancedSecurityAPI = {
-  // ===== STATUS & HEALTH =====
-
-  // Get comprehensive security system status
-  getStatus: async () => {
-    try {
-      const response = await api.get("/v1/security/status");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting security status:", error);
-      throw error;
-    }
-  },
-
-  // Health check
-  healthCheck: async () => {
-    try {
-      const response = await api.get("/v1/security/health");
-      return response.data;
-    } catch (error) {
-      console.error("Error checking security health:", error);
-      throw error;
-    }
-  },
-
-  // ===== THREAT INTELLIGENCE =====
-
-  // Get threat intelligence feeds
-  getThreatFeeds: async () => {
-    try {
-      const response = await api.get("/v1/security/threat-intel/feeds");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting threat feeds:", error);
-      throw error;
-    }
-  },
-
-  // Analyze threat indicators
-  analyzeThreats: async (indicators) => {
-    try {
-      const response = await api.post("/v1/security/threat-intel/analyze", {
-        indicators,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error analyzing threats:", error);
-      throw error;
-    }
-  },
-
-  // ===== VULNERABILITY MANAGEMENT =====
-
-  // Get vulnerability dashboard
-  getVulnerabilityDashboard: async () => {
-    try {
-      const response = await api.get("/v1/security/vulnerabilities/dashboard");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting vulnerability dashboard:", error);
-      throw error;
-    }
-  },
-
-  // Initiate vulnerability scan
-  scanVulnerabilities: async (config = {}) => {
-    try {
-      const response = await api.post("/v1/security/vulnerabilities/scan", {
-        config,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error initiating vulnerability scan:", error);
-      throw error;
-    }
-  },
-
-  // ===== SECURITY METRICS =====
-
-  // Get security score
-  getSecurityScore: async () => {
-    try {
-      const response = await api.get("/v1/security/metrics/security-score");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting security score:", error);
-      throw error;
-    }
-  },
-
-  // Get metrics dashboard
-  getMetricsDashboard: async () => {
-    try {
-      const response = await api.get("/v1/security/metrics/dashboard");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting metrics dashboard:", error);
-      throw error;
-    }
-  },
-
-  // ===== PENETRATION TESTING =====
-
-  // Execute penetration test
-  executePentest: async (config = {}) => {
-    try {
-      const response = await api.post("/v1/security/pentest/execute", {
-        config,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error executing pentest:", error);
-      throw error;
-    }
-  },
-
-  // ===== RULE ENGINE =====
-
-  // Parse security rules
-  parseRules: async (rules) => {
-    try {
-      const response = await api.post("/v1/security/rules/parse", { rules });
-      return response.data;
-    } catch (error) {
-      console.error("Error parsing rules:", error);
-      throw error;
-    }
-  },
-
-  // Get rule test status
-  getRuleTestStatus: async (ruleId) => {
-    try {
-      const response = await api.get(`/v1/security/rules/test-status/${ruleId}`);
-      return response.data;
-    } catch (error) {
-      console.error("Error getting rule test status:", error);
-      throw error;
-    }
-  },
-
-  // ===== BASELINE MANAGEMENT =====
-
-  // Get baseline status
-  getBaselineStatus: async (repository = null, branch = "main") => {
-    try {
-      const params = {};
-      if (repository) params.repository = repository;
-      if (branch) params.branch = branch;
-      const response = await api.get("/v1/security/baseline/status", {
-        params,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error getting baseline status:", error);
-      throw error;
-    }
-  },
-
-  // ===== POLICY ENGINE =====
-
-  // Evaluate policy
-  evaluatePolicy: async (repository, commitHash, policies = []) => {
-    try {
-      const response = await api.post("/v1/security/policy/evaluate", {
-        repository,
-        commit_hash: commitHash,
-        policies,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error evaluating policy:", error);
-      throw error;
-    }
-  },
-
-  // Enforce policy
-  enforcePolicy: async (policy) => {
-    try {
-      const response = await api.post("/v1/security/policy/enforce", {
-        policy,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error enforcing policy:", error);
-      throw error;
-    }
-  },
-
-  // ===== ADVANCED SCANNING =====
-
-  // Execute advanced scan
-  executeAdvancedScan: async (config = {}) => {
-    try {
-      const response = await api.post("/v1/security/scan/execute", { config });
-      return response.data;
-    } catch (error) {
-      console.error("Error executing advanced scan:", error);
-      throw error;
-    }
-  },
-
-  // Test security boundaries
-  testBoundaries: async (ruleId, testInput, boundaryType = "resource") => {
-    try {
-      const response = await api.post("/v1/security/scan/boundaries/test", {
-        rule_id: ruleId,
-        test_input: testInput,
-        boundary_type: boundaryType,
-      });
-      return response.data;
-    } catch (error) {
-      console.error("Error testing boundaries:", error);
-      throw error;
-    }
-  },
-
-  // Get security boundaries status
-  getBoundariesStatus: async () => {
-    try {
-      const response = await api.get("/v1/security/boundaries/status");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting boundaries status:", error);
-      throw error;
-    }
-  },
-
-  // ===== COMPLIANCE =====
-
-  // Get compliance frameworks
-  getComplianceFrameworks: async () => {
-    try {
-      const response = await api.get("/v1/security/compliance/frameworks");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting compliance frameworks:", error);
-      throw error;
-    }
-  },
-
-  // Get compliance dashboard
-  getComplianceDashboard: async () => {
-    try {
-      const response = await api.get("/v1/security/compliance/dashboard");
-      return response.data;
-    } catch (error) {
-      console.error("Error getting compliance dashboard:", error);
       throw error;
     }
   },
@@ -2038,7 +1419,9 @@ export const schedulesAPI = {
 export const triageAPI = {
   getTriage: async (scanId, topN = 20) => {
     try {
-      const response = await api.get(`/triage/${scanId}?top_n=${topN}`);
+      const response = await api.get(`/triage/${scanId}`, {
+        params: { top_n: topN },
+      });
       return response.data;
     } catch (error) {
       console.error("Error getting triage data:", error);
@@ -2048,7 +1431,9 @@ export const triageAPI = {
 
   rescoreTriage: async (scanId, context, topN = 20) => {
     try {
-      const response = await api.post(`/triage/${scanId}?top_n=${topN}`, context);
+      const response = await api.post(`/triage/${scanId}`, context, {
+        params: { top_n: topN },
+      });
       return response.data;
     } catch (error) {
       console.error("Error re-scoring triage:", error);
