@@ -59,6 +59,10 @@ node_modules/
 # OpenCode agent files
 .opencode/
 
+# Agent and browser tooling artifacts
+.playwright-mcp/
+.superpowers/
+
 # Runtime data
 *.pid
 *.seed
