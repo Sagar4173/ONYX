@@ -1,10 +1,82 @@
 import { generatePDF } from "./pdfGenerator";
 
+/**
+ * Report PDF theme.
+ *
+ * The report uses the same Obsidian & Brass language as the product: a dark
+ * obsidian cover, warm bone interior pages, brass rules, serif display type,
+ * and monospace metadata labels. Interior pages stay light so the document is
+ * legible when printed, while the cover carries the dark brand statement.
+ */
+const THEME = {
+  ink: "#0b0c0d",
+  panel: "#0e1011",
+  well: "#111314",
+  borderDark: "#232426",
+  paper: "#f4f1ea",
+  paperAlt: "#ece7db",
+  paperDeep: "#e2dccf",
+  paperCard: "#f8f5ee",
+  border: "#d8d2c6",
+  bone: "#e9e7e1",
+  white: "#f4f1ea",
+  text: "#1b1c1e",
+  muted: "#6d6a61",
+  faint: "#8b877c",
+  dim: "#55534c",
+  brass: "#d3a747",
+  brassDeep: "#8a6423",
+};
+
+const DISPLAY_FONT = "Georgia, 'Times New Roman', serif";
+const MONO_FONT = "'Courier New', Consolas, monospace";
+const SANS_FONT = "'Segoe UI', Arial, sans-serif";
+
+const SEVERITY = {
+  critical: {
+    label: "Critical",
+    color: "#9c3d34",
+    dark: "#d98a80",
+    bg: "#f3e5e1",
+    border: "#d9b4ad",
+  },
+  high: {
+    label: "High",
+    color: "#9a5a29",
+    dark: "#d9a06b",
+    bg: "#f5e9dc",
+    border: "#dfc3a7",
+  },
+  medium: {
+    label: "Medium",
+    color: "#7d631f",
+    dark: "#d6bd70",
+    bg: "#f3eed9",
+    border: "#d9cd9e",
+  },
+  low: {
+    label: "Low",
+    color: "#476b4d",
+    dark: "#92b38c",
+    bg: "#e7eee4",
+    border: "#bfcdb9",
+  },
+  info: {
+    label: "Info",
+    color: "#5f5c54",
+    dark: "#b1ada2",
+    bg: "#ece9e2",
+    border: "#cec9be",
+  },
+};
+
+const SEVERITY_ORDER = ["critical", "high", "medium", "low", "info"];
+
 export const COMPLIANCE_STANDARDS = {
   OWASP: {
     name: "OWASP Top 10",
     version: "2021",
-    icon: "🔐",
+    short: "OWASP",
     description: "Open Web Application Security Project Top 10 Security Risks",
     categories: {
       A01: "Broken Access Control",
@@ -22,7 +94,7 @@ export const COMPLIANCE_STANDARDS = {
   NIST: {
     name: "NIST Cybersecurity Framework",
     version: "1.1",
-    icon: "🏛️",
+    short: "NIST",
     description: "National Institute of Standards and Technology Cybersecurity Framework",
     categories: {
       ID: "Identify",
@@ -35,7 +107,7 @@ export const COMPLIANCE_STANDARDS = {
   ISO27001: {
     name: "ISO/IEC 27001",
     version: "2013",
-    icon: "📋",
+    short: "ISO",
     description: "Information Security Management Systems Requirements",
     categories: {
       "A.8": "Asset Management",
@@ -54,7 +126,7 @@ export const COMPLIANCE_STANDARDS = {
   PCI_DSS: {
     name: "PCI DSS",
     version: "4.0",
-    icon: "💳",
+    short: "PCI",
     description: "Payment Card Industry Data Security Standard",
     categories: {
       1: "Install and maintain network security controls",
@@ -73,1441 +145,1883 @@ export const COMPLIANCE_STANDARDS = {
   },
 };
 
-export const getAllFindings = (report) => {
-  let allFindings = [];
-  if (report?.findings && Array.isArray(report.findings)) {
-    allFindings = report.findings;
-  } else if (report?.scan_results) {
-    report.scan_results.forEach((scanResult) => {
-      if (scanResult.findings && Array.isArray(scanResult.findings)) {
-        allFindings = [...allFindings, ...scanResult.findings];
-      }
-    });
+const escapeHtml = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (character) =>
+      ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      })[character]
+  );
+
+const asText = (value, fallback = "Not provided") => {
+  if (value === null || value === undefined || value === "") return fallback;
+  if (Array.isArray(value)) {
+    const joined = value
+      .map((entry) => asText(entry, ""))
+      .filter((entry) => entry.trim().length > 0)
+      .join(", ");
+    return joined || fallback;
   }
-  return allFindings;
+  if (typeof value === "object") {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return fallback;
+    }
+  }
+  return String(value);
 };
+
+const safe = (value, fallback = "Not provided") => escapeHtml(asText(value, fallback));
+
+const safeLines = (value, fallback = "") =>
+  escapeHtml(asText(value, fallback)).replace(/\r?\n/g, "<br/>");
+
+const safeCode = (value) => {
+  const raw = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+  return escapeHtml(raw ?? "");
+};
+
+const formatDate = (value, withTime = false) => {
+  if (!value) return "Not recorded";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return asText(value);
+  return date.toLocaleString("en-US", {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+    ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
+  });
+};
+
+const clamp = (value, minimum = 0, maximum = 100) =>
+  Math.min(maximum, Math.max(minimum, Number.isFinite(value) ? value : minimum));
+
+const normalizeSeverity = (finding) => {
+  let severity = finding?.severity;
+  if (severity && typeof severity === "object") severity = severity.value;
+  const key = String(severity || "info").toLowerCase();
+  return SEVERITY[key] ? key : "info";
+};
+
+const getDefaultRemediation = (finding) => {
+  const title = String(finding?.title || finding?.message || "").toLowerCase();
+  const description = String(finding?.description || "").toLowerCase();
+
+  if (title.includes("sql") || description.includes("sql injection")) {
+    return "Use parameterized queries or prepared statements instead of string concatenation. Validate input and use the project's ORM or query builder.";
+  }
+  if (title.includes("xss") || description.includes("cross-site scripting")) {
+    return "Encode user-supplied data before rendering it. Add a Content Security Policy and sanitize any HTML input.";
+  }
+  if (
+    title.includes("hardcoded") ||
+    description.includes("secret") ||
+    description.includes("password")
+  ) {
+    return "Remove hardcoded credentials. Move secrets into environment variables or a managed secret store, then rotate the exposed value.";
+  }
+  if (title.includes("auth") || description.includes("authentication")) {
+    return "Use a vetted authentication mechanism with secure session management, short-lived tokens, and multi-factor authentication where possible.";
+  }
+  if (title.includes("crypto") || description.includes("encryption")) {
+    return "Use modern algorithms and key sizes such as AES-256 and RSA-2048 or stronger. Remove deprecated hashes and ciphers.";
+  }
+  if (title.includes("injection") || description.includes("command injection")) {
+    return "Validate and sanitize untrusted input. Avoid passing user data to shell commands, and use safe APIs with explicit argument lists.";
+  }
+  if (title.includes("path") || description.includes("traversal")) {
+    return "Normalize and validate file paths against an allowlisted directory. Never pass user input directly into filesystem operations.";
+  }
+  if (title.includes("ssrf") || description.includes("server-side request")) {
+    return "Validate outbound URLs against an allowlist of hosts and schemes. Block private address ranges and unnecessary redirects.";
+  }
+  if (title.includes("insecure") || description.includes("http://")) {
+    return "Use HTTPS for all transport. Enable HSTS and ensure internal service calls are encrypted as well.";
+  }
+  if (title.includes("log") || description.includes("sensitive data")) {
+    return "Remove sensitive values from logs. Apply masking at the logging boundary and restrict access to retained logs.";
+  }
+  return "Review the affected code and apply the relevant secure coding guidance. Consult OWASP guidance for this vulnerability class and add a regression test.";
+};
+
+export const getAllFindings = (report) => {
+  if (report?.findings && Array.isArray(report.findings)) {
+    return [...report.findings];
+  }
+
+  if (!Array.isArray(report?.scan_results)) return [];
+
+  return report.scan_results.flatMap((scanResult) =>
+    Array.isArray(scanResult?.findings) ? scanResult.findings : []
+  );
+};
+
+const PDF_CSS = `
+  .pdf-doc {
+    width: 794px;
+    margin: 0;
+    padding: 0;
+    background: ${THEME.paper};
+    color: ${THEME.text};
+    font-family: ${SANS_FONT};
+    font-size: 12px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .pdf-doc * { box-sizing: border-box; }
+  .pdf-page {
+    width: 794px;
+    height: 1122px;
+    position: relative;
+    overflow: hidden;
+    background: ${THEME.paper};
+  }
+  .pdf-section {
+    width: 794px;
+    padding: 54px 56px 60px;
+    background: ${THEME.paper};
+  }
+  .pdf-cover {
+    height: 1122px;
+    padding: 54px 56px 42px;
+    background: ${THEME.ink};
+    color: ${THEME.bone};
+    position: relative;
+  }
+  .pdf-toc {
+    padding: 54px 56px 48px;
+  }
+  .pdf-footer {
+    min-height: 1122px;
+    padding: 54px 56px 48px;
+    background: ${THEME.ink};
+    color: ${THEME.bone};
+  }
+  .mono {
+    font-family: ${MONO_FONT};
+    font-size: 9px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+  }
+  .display { font-family: ${DISPLAY_FONT}; font-weight: normal; }
+  .muted { color: ${THEME.muted}; }
+  .faint { color: ${THEME.faint}; }
+  .brass { color: ${THEME.brassDeep}; }
+  .pdf-cover .brass, .pdf-footer .brass { color: ${THEME.brass}; }
+  .rule {
+    height: 1px;
+    background: ${THEME.brass};
+    opacity: 0.55;
+    margin: 18px 0 24px;
+  }
+  .cover-rule {
+    height: 2px;
+    background: ${THEME.brass};
+    margin: 0 0 28px;
+  }
+  .cover-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 44px;
+    line-height: 1.04;
+    letter-spacing: -0.5px;
+    color: ${THEME.white};
+    margin: 12px 0 0;
+    font-weight: normal;
+  }
+  .cover-subtitle {
+    font-size: 13px;
+    line-height: 1.7;
+    color: ${THEME.faint};
+    margin: 20px 0 0;
+    max-width: 500px;
+  }
+  .cover-project {
+    font-family: ${DISPLAY_FONT};
+    font-size: 18px;
+    color: ${THEME.bone};
+    margin: 10px 0 0;
+  }
+  .cover-stats {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 34px;
+  }
+  .cover-stats td {
+    width: 25%;
+    padding: 16px 14px;
+    border: 1px solid ${THEME.borderDark};
+    background: ${THEME.panel};
+    vertical-align: top;
+  }
+  .cover-stats .value {
+    font-family: ${DISPLAY_FONT};
+    font-size: 28px;
+    line-height: 1.1;
+    color: ${THEME.white};
+  }
+  .cover-stats .label {
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: ${THEME.faint};
+    margin-top: 6px;
+  }
+  .cover-meta {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 36px;
+    font-family: ${MONO_FONT};
+    font-size: 9px;
+    color: ${THEME.faint};
+  }
+  .cover-meta td {
+    padding: 4px 0;
+    vertical-align: top;
+    line-height: 1.7;
+  }
+  .cover-meta .value { color: ${THEME.bone}; }
+  .cover-foot {
+    position: absolute;
+    left: 56px;
+    right: 56px;
+    bottom: 38px;
+    border-top: 1px solid ${THEME.borderDark};
+    padding-top: 16px;
+    font-size: 9px;
+    color: ${THEME.faint};
+    line-height: 1.6;
+  }
+  .toc-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 34px;
+    line-height: 1.1;
+    color: ${THEME.text};
+    margin: 8px 0 0;
+    font-weight: normal;
+  }
+  .toc-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 30px;
+  }
+  .toc-table td {
+    padding: 15px 0;
+    border-bottom: 1px solid ${THEME.border};
+    vertical-align: top;
+  }
+  .toc-index {
+    width: 54px;
+    font-family: ${MONO_FONT};
+    font-size: 10px;
+    color: ${THEME.brassDeep};
+    letter-spacing: 1px;
+  }
+  .toc-name {
+    font-family: ${DISPLAY_FONT};
+    font-size: 17px;
+    color: ${THEME.text};
+    line-height: 1.3;
+  }
+  .toc-desc {
+    font-size: 11px;
+    color: ${THEME.muted};
+    margin-top: 3px;
+    line-height: 1.5;
+  }
+  .snapshot {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 34px;
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paperAlt};
+  }
+  .snapshot td {
+    width: 25%;
+    padding: 14px 14px;
+    vertical-align: top;
+    border-right: 1px solid ${THEME.border};
+  }
+  .snapshot td:last-child { border-right: none; }
+  .snapshot .value {
+    font-size: 12px;
+    color: ${THEME.text};
+    line-height: 1.45;
+    margin-top: 4px;
+    word-break: break-word;
+  }
+  .section-head {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .section-head td { vertical-align: top; }
+  .section-index {
+    width: 56px;
+    padding-right: 18px;
+    border-right: 1px solid ${THEME.border};
+    font-family: ${MONO_FONT};
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: ${THEME.brassDeep};
+  }
+  .section-body { padding-left: 20px; }
+  .section-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 28px;
+    line-height: 1.15;
+    color: ${THEME.text};
+    margin: 3px 0 8px;
+    font-weight: normal;
+  }
+  .section-intro {
+    font-size: 12px;
+    color: ${THEME.muted};
+    line-height: 1.65;
+    margin: 0;
+    max-width: 610px;
+  }
+  .metric-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 12px 0;
+    margin: 0 -12px;
+  }
+  .metric-card {
+    width: 50%;
+    padding: 20px 22px;
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paperCard};
+    vertical-align: top;
+  }
+  .metric-value {
+    font-family: ${DISPLAY_FONT};
+    font-size: 48px;
+    line-height: 1;
+    margin: 8px 0 2px;
+  }
+  .metric-note {
+    font-size: 11px;
+    color: ${THEME.muted};
+    line-height: 1.55;
+    margin-top: 8px;
+  }
+  .card {
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paperCard};
+    padding: 18px 20px;
+  }
+  .dark-card {
+    border: 1px solid ${THEME.borderDark};
+    background: ${THEME.ink};
+    color: ${THEME.bone};
+    padding: 20px 22px;
+  }
+  .dark-card .card-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 18px;
+    color: ${THEME.white};
+    margin: 0 0 10px;
+    font-weight: normal;
+  }
+  .dark-card p, .dark-card li { color: ${THEME.bone}; }
+  .card-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 18px;
+    color: ${THEME.text};
+    margin: 0 0 10px;
+    font-weight: normal;
+  }
+  .bar-track {
+    height: 8px;
+    background: ${THEME.paperDeep};
+    overflow: hidden;
+  }
+  .bar-fill {
+    display: block;
+    height: 8px;
+    min-width: 0;
+  }
+  .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 14px;
+  }
+  .data-table th {
+    background: ${THEME.ink};
+    color: ${THEME.bone};
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    font-weight: normal;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-align: left;
+    padding: 10px 12px;
+  }
+  .data-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid ${THEME.border};
+    font-size: 11px;
+    color: ${THEME.text};
+    vertical-align: top;
+    line-height: 1.55;
+  }
+  .data-table .label {
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: ${THEME.muted};
+    width: 16%;
+  }
+  .severity-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 7px 0;
+    margin: 0 -7px;
+  }
+  .severity-cell {
+    width: 20%;
+    padding: 14px 10px;
+    border: 1px solid ${THEME.border};
+    text-align: center;
+    vertical-align: top;
+  }
+  .severity-count {
+    font-family: ${DISPLAY_FONT};
+    font-size: 30px;
+    line-height: 1;
+  }
+  .severity-label {
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-top: 5px;
+  }
+  .severity-note {
+    font-size: 9px;
+    color: ${THEME.muted};
+    margin-top: 2px;
+  }
+  .finding-group {
+    margin-top: 26px;
+  }
+  .group-head {
+    width: 100%;
+    border-collapse: collapse;
+    border-bottom: 1px solid;
+    margin-bottom: 12px;
+  }
+  .group-head td { padding: 0 0 8px; vertical-align: bottom; }
+  .group-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 19px;
+    line-height: 1.2;
+    font-weight: normal;
+  }
+  .group-count {
+    text-align: right;
+    font-family: ${MONO_FONT};
+    font-size: 9px;
+    color: ${THEME.muted};
+  }
+  .finding {
+    border: 1px solid ${THEME.border};
+    border-left-width: 4px;
+    background: ${THEME.paperCard};
+    padding: 17px 18px;
+    margin-bottom: 14px;
+  }
+  .finding-title-row {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .finding-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 17px;
+    line-height: 1.35;
+    color: ${THEME.text};
+    margin: 0;
+    font-weight: normal;
+  }
+  .finding-tags {
+    text-align: right;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+  .tag {
+    display: inline-block;
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    letter-spacing: 0.4px;
+    padding: 3px 7px;
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paper};
+    color: ${THEME.muted};
+    margin-left: 4px;
+  }
+  .meta-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    background: ${THEME.paper};
+    border: 1px solid ${THEME.border};
+  }
+  .meta-table td {
+    padding: 8px 10px;
+    vertical-align: top;
+    font-size: 10px;
+    border-bottom: 1px solid ${THEME.border};
+  }
+  .meta-table tr:last-child td { border-bottom: none; }
+  .meta-table .label {
+    width: 18%;
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: ${THEME.muted};
+  }
+  .meta-table .value {
+    color: ${THEME.text};
+    word-break: break-word;
+    font-family: ${MONO_FONT};
+    font-size: 9px;
+  }
+  .description {
+    margin-top: 12px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: ${THEME.text};
+  }
+  .sub-label {
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: ${THEME.muted};
+    margin-bottom: 5px;
+  }
+  pre.code {
+    margin: 0;
+    background: ${THEME.ink};
+    color: ${THEME.bone};
+    border: 1px solid ${THEME.borderDark};
+    padding: 12px 14px;
+    font-family: ${MONO_FONT};
+    font-size: 10px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .fix {
+    margin-top: 12px;
+    border: 1px solid ${THEME.border};
+    border-left: 3px solid ${THEME.brass};
+    background: ${THEME.paperAlt};
+    padding: 12px 14px;
+    font-size: 11px;
+    line-height: 1.65;
+    color: ${THEME.text};
+  }
+  .empty-state {
+    margin-top: 24px;
+    padding: 30px 24px;
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paperCard};
+    text-align: center;
+  }
+  .standard {
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paperCard};
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .standard-head {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .standard-code {
+    font-family: ${MONO_FONT};
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: ${THEME.brassDeep};
+  }
+  .standard-name {
+    font-family: ${DISPLAY_FONT};
+    font-size: 18px;
+    color: ${THEME.text};
+    margin: 3px 0 0;
+    font-weight: normal;
+  }
+  .standard-score {
+    text-align: right;
+    font-family: ${DISPLAY_FONT};
+    font-size: 30px;
+    line-height: 1;
+  }
+  .category-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 5px;
+    margin-top: 12px;
+  }
+  .category-grid td {
+    width: 50%;
+    padding: 7px 9px;
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paper};
+    vertical-align: top;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+  .category-grid .code {
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    color: ${THEME.muted};
+    margin-right: 5px;
+  }
+  .category-grid .affected {
+    background: ${SEVERITY.critical.bg};
+    border-color: ${SEVERITY.critical.border};
+  }
+  .category-grid .affected .code { color: ${SEVERITY.critical.color}; }
+  .priority-group {
+    border-top: 1px solid ${THEME.border};
+    padding: 16px 0 4px;
+  }
+  .priority-title {
+    font-family: ${DISPLAY_FONT};
+    font-size: 17px;
+    margin: 0 0 8px;
+    font-weight: normal;
+  }
+  .priority-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.8;
+  }
+  .ai-header {
+    border: 1px solid ${THEME.borderDark};
+    background: ${THEME.ink};
+    color: ${THEME.bone};
+    padding: 20px 22px;
+  }
+  .ai-header-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .ai-header-table td { vertical-align: top; }
+  .ai-stat {
+    width: 112px;
+    padding: 10px 12px;
+    border: 1px solid ${THEME.borderDark};
+    background: ${THEME.panel};
+    text-align: center;
+  }
+  .ai-stat .value {
+    font-family: ${DISPLAY_FONT};
+    font-size: 24px;
+    line-height: 1.1;
+  }
+  .ai-stat .label {
+    font-family: ${MONO_FONT};
+    font-size: 8px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: ${THEME.faint};
+    margin-top: 4px;
+  }
+  .grid-2 {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 8px;
+    margin: 0 -8px;
+  }
+  .grid-2 td {
+    width: 50%;
+    padding: 11px 12px;
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paperCard};
+    vertical-align: top;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .roadmap-step {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 10px;
+  }
+  .roadmap-step td { vertical-align: top; }
+  .roadmap-index {
+    width: 30px;
+    font-family: ${MONO_FONT};
+    font-size: 10px;
+    color: ${THEME.brassDeep};
+  }
+  .roadmap-body {
+    border: 1px solid ${THEME.border};
+    background: ${THEME.paperCard};
+    padding: 10px 12px;
+  }
+  .doc-note {
+    font-size: 11px;
+    line-height: 1.75;
+    color: ${THEME.bone};
+  }
+  .doc-note .muted { color: ${THEME.faint}; }
+  .final-wordmark {
+    font-family: ${DISPLAY_FONT};
+    font-size: 30px;
+    letter-spacing: 5px;
+    color: ${THEME.brass};
+  }
+  .final-meta {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 26px;
+  }
+  .final-meta td {
+    padding: 14px 12px;
+    border: 1px solid ${THEME.borderDark};
+    background: ${THEME.panel};
+    vertical-align: top;
+  }
+  .final-meta .value {
+    font-family: ${MONO_FONT};
+    font-size: 9px;
+    color: ${THEME.bone};
+    margin-top: 5px;
+    word-break: break-word;
+  }
+  .page-break { page-break-after: always; }
+`;
+
+const sectionHeader = (index, eyebrow, title, intro = "") => `
+  <table class="section-head">
+    <tr>
+      <td class="section-index">${safe(index, "")}</td>
+      <td class="section-body">
+        <div class="mono brass">${safe(eyebrow, "")}</div>
+        <h2 class="section-title">${safe(title, "")}</h2>
+        ${intro ? `<p class="section-intro">${safe(intro, "")}</p>` : ""}
+      </td>
+    </tr>
+  </table>
+  <div class="rule"></div>
+`;
+
+const severityCountsFor = (report, findings) => {
+  const reported = report?.findings_by_severity || {};
+  const derived = { critical: 0, high: 0, medium: 0, low: 0, info: 0 };
+
+  findings.forEach((finding) => {
+    derived[normalizeSeverity(finding)] += 1;
+  });
+
+  return SEVERITY_ORDER.reduce((counts, severity) => {
+    counts[severity] = Math.max(Number(reported[severity]) || 0, derived[severity]);
+    return counts;
+  }, {});
+};
+
+const buildCover = ({
+  projectName,
+  report,
+  reportId,
+  securityScore,
+  securityGrade,
+  gradeColorDark,
+  riskLevel,
+  riskColorDark,
+  severity,
+  totalFindings,
+  generatedAt,
+}) => {
+  const priorityFindings = severity.critical + severity.high;
+  const repo = report?.git_metadata?.repository_url;
+  const branch = report?.git_metadata?.branch || "main";
+
+  return `
+    <section class="pdf-cover html2pdf__page-break">
+      <div class="cover-rule"></div>
+      <table style="width:100%; border-collapse:collapse;">
+        <tr>
+          <td style="vertical-align:top;">
+            <div class="display" style="font-size:26px; letter-spacing:7px; color:${THEME.white};">ONYX</div>
+            <div class="mono" style="color:${THEME.faint}; margin-top:4px;">Security Intelligence Platform</div>
+          </td>
+          <td style="text-align:right; vertical-align:top;">
+            <div class="mono" style="color:${THEME.brass};">Confidential</div>
+            <div class="mono" style="color:${THEME.faint}; margin-top:4px;">Security assessment</div>
+          </td>
+        </tr>
+      </table>
+
+      <div style="margin-top:118px;">
+        <div class="mono" style="color:${THEME.brass};">Security assessment report</div>
+        <h1 class="cover-title">Security<br/>Vulnerability<br/>Assessment</h1>
+        <div style="width:76px; height:2px; background:${THEME.brass}; margin:26px 0 0;"></div>
+        <p class="cover-subtitle">A complete review of the scanned codebase, with severity-ranked findings, remediation guidance, and compliance context.</p>
+        <p class="cover-project">${safe(projectName)}</p>
+      </div>
+
+      <table class="cover-stats">
+        <tr>
+          <td>
+            <div class="value" style="color:${gradeColorDark};">${securityScore}</div>
+            <div class="label">Security score</div>
+          </td>
+          <td>
+            <div class="value" style="color:${riskColorDark}; font-size:22px; padding-top:6px;">${safe(riskLevel)}</div>
+            <div class="label">Risk level</div>
+          </td>
+          <td>
+            <div class="value">${totalFindings}</div>
+            <div class="label">Total findings</div>
+          </td>
+          <td>
+            <div class="value" style="color:${priorityFindings > 0 ? SEVERITY.critical.dark : THEME.bone};">${priorityFindings}</div>
+            <div class="label">Critical + high</div>
+          </td>
+        </tr>
+      </table>
+
+      <table class="cover-meta">
+        <tr>
+          <td style="width:50%;">
+            <div>Report ID</div>
+            <div class="value">${safe(reportId, "Not assigned")}</div>
+          </td>
+          <td style="width:50%;">
+            <div>Generated</div>
+            <div class="value">${safe(generatedAt)}</div>
+          </td>
+        </tr>
+        <tr>
+          <td>
+            <div>Scan ID</div>
+            <div class="value">${safe(report?.scan_id, "Not recorded")}</div>
+          </td>
+          <td>
+            <div>Branch</div>
+            <div class="value">${safe(branch, "Not recorded")}</div>
+          </td>
+        </tr>
+        ${
+          repo
+            ? `<tr><td colspan="2"><div>Repository</div><div class="value" style="word-break:break-all;">${safe(repo)}</div></td></tr>`
+            : ""
+        }
+      </table>
+
+      <div class="cover-foot">
+        <div class="mono" style="color:${THEME.brass}; margin-bottom:6px;">Grade ${safe(securityGrade, "N/A")}</div>
+        <div>This document contains sensitive security information. Restrict distribution to authorized personnel.</div>
+      </div>
+    </section>
+  `;
+};
+
+const buildToc = ({ projectName, reportId, totalFindings, securityScore }) => {
+  const entries = [
+    ["01", "Executive Summary", "Security posture, scan details, and severity distribution"],
+    ["02", "Detailed Findings", "Every finding with location, context, and remediation guidance"],
+    ["03", "Compliance Assessment", "Coverage across OWASP, NIST, ISO 27001, and PCI DSS"],
+    ["04", "Remediation Roadmap", "Prioritized actions and secure engineering practices"],
+    ["05", "Security Analysis", "Generated AI context or deterministic scan guidance"],
+    ["06", "Report Notes", "Methodology, limitations, and confidentiality"],
+  ];
+
+  return `
+    <section class="pdf-page pdf-toc html2pdf__page-break">
+      <div class="mono brass">ONYX / Report</div>
+      <h2 class="toc-title">Contents</h2>
+      <p class="section-intro" style="margin-top:10px;">A structured record of the security assessment, prepared for review and remediation planning.</p>
+      <table class="toc-table">
+        ${entries
+          .map(
+            ([index, name, description]) => `
+          <tr>
+            <td class="toc-index">${safe(index, "")}</td>
+            <td>
+              <div class="toc-name">${safe(name, "")}</div>
+              <div class="toc-desc">${safe(description, "")}</div>
+            </td>
+          </tr>
+        `
+          )
+          .join("")}
+      </table>
+
+      <table class="snapshot">
+        <tr>
+          <td><div class="mono faint">Project</div><div class="value">${safe(projectName)}</div></td>
+          <td><div class="mono faint">Report ID</div><div class="value">${safe(reportId, "Not assigned")}</div></td>
+          <td><div class="mono faint">Findings</div><div class="value" style="font-family:${DISPLAY_FONT}; font-size:22px;">${totalFindings}</div></td>
+          <td><div class="mono faint">Security score</div><div class="value" style="font-family:${DISPLAY_FONT}; font-size:22px; color:${THEME.brassDeep};">${securityScore}/100</div></td>
+        </tr>
+      </table>
+    </section>
+  `;
+};
+
+const buildSummary = ({
+  report,
+  projectName,
+  reportId,
+  securityScore,
+  securityGrade,
+  gradeColor,
+  riskLevel,
+  riskColor,
+  riskDescription,
+  severity,
+  totalFindings,
+}) => {
+  const distribution = SEVERITY_ORDER.map((key) => {
+    const count = severity[key];
+    const percent = totalFindings > 0 ? (count / totalFindings) * 100 : 0;
+    return { key, count, percent };
+  });
+
+  const duration =
+    report?.duration_seconds === null || report?.duration_seconds === undefined
+      ? null
+      : Number(report.duration_seconds);
+  const scannerCount = Array.isArray(report?.scan_results) ? report.scan_results.length : 0;
+  const immediateActions =
+    severity.critical > 0 || severity.high > 0
+      ? `<div class="card" style="border-left:4px solid ${SEVERITY.critical.color}; background:${SEVERITY.critical.bg};">
+          <div class="mono" style="color:${SEVERITY.critical.color};">Immediate attention</div>
+          <p style="margin:8px 0 0; font-size:12px; line-height:1.7;">
+            ${severity.critical > 0 ? `<strong style="color:${SEVERITY.critical.color};">${severity.critical} critical</strong> ${severity.critical === 1 ? "finding" : "findings"} should be fixed within 24 hours.` : ""}
+            ${severity.critical > 0 && severity.high > 0 ? " " : ""}
+            ${severity.high > 0 ? `<strong style="color:${SEVERITY.high.color};">${severity.high} high</strong> ${severity.high === 1 ? "finding" : "findings"} should be scheduled for the current sprint.` : ""}
+          </p>
+        </div>`
+      : `<div class="card" style="border-left:4px solid ${SEVERITY.low.color}; background:${SEVERITY.low.bg};">
+          <div class="mono" style="color:${SEVERITY.low.color};">No urgent findings</div>
+          <p style="margin:8px 0 0; font-size:12px; line-height:1.7;">No critical or high-severity findings were reported. Continue routine scanning and maintenance.</p>
+        </div>`;
+
+  return `
+    <section class="pdf-section html2pdf__page-break">
+      ${sectionHeader(
+        "01",
+        "Overview",
+        "Executive Summary",
+        "The scan result at a glance, including the composite score, risk posture, and distribution of reported findings."
+      )}
+
+      <table class="metric-grid">
+        <tr>
+          <td class="metric-card">
+            <div class="mono faint">Security score</div>
+            <div class="metric-value" style="color:${gradeColor};">${securityScore}</div>
+            <div class="mono" style="color:${gradeColor};">Grade ${safe(securityGrade, "N/A")}</div>
+            <div class="metric-note">Composite score derived from finding severity and any available AI assessment.</div>
+          </td>
+          <td class="metric-card">
+            <div class="mono faint">Risk level</div>
+            <div class="metric-value" style="color:${riskColor}; font-size:34px; padding-top:12px;">${safe(riskLevel)}</div>
+            <div class="metric-note">${safe(riskDescription)}</div>
+          </td>
+        </tr>
+      </table>
+
+      <div class="card" style="margin-top:18px;">
+        <div class="mono faint" style="margin-bottom:14px;">Finding distribution</div>
+        ${distribution
+          .map(({ key, count, percent }) => {
+            const tone = SEVERITY[key];
+            return `
+              <table style="width:100%; border-collapse:collapse; margin-bottom:9px;">
+                <tr>
+                  <td style="width:82px; font-family:${MONO_FONT}; font-size:9px; letter-spacing:0.7px; text-transform:uppercase; color:${tone.color};">${tone.label}</td>
+                  <td style="padding:0 12px;">
+                    <div class="bar-track">
+                      <span class="bar-fill" style="width:${Math.max(percent, count > 0 ? 2 : 0)}%; background:${tone.color};"></span>
+                    </div>
+                  </td>
+                  <td style="width:72px; text-align:right; font-family:${MONO_FONT}; font-size:10px; color:${tone.color};">${count} / ${Math.round(percent)}%</td>
+                </tr>
+              </table>
+            `;
+          })
+          .join("")}
+      </div>
+
+      <div class="dark-card" style="margin-top:18px;">
+        <div class="mono brass">Assessment overview</div>
+        <p style="margin:10px 0 0; font-size:12px; line-height:1.75;">
+          This assessment reviewed <strong style="color:${THEME.white};">${safe(projectName)}</strong> and recorded
+          <strong style="color:${THEME.white};">${totalFindings}</strong> ${totalFindings === 1 ? "finding" : "findings"}.
+          ${severity.critical > 0 ? `<strong style="color:${SEVERITY.critical.dark};"> ${severity.critical} critical</strong> and` : ""}
+          ${severity.high > 0 ? `<strong style="color:${SEVERITY.high.dark};"> ${severity.high} high-severity</strong> findings` : " no high-severity findings"}
+          are present in the current result. The composite security score is
+          <strong style="color:${THEME.brass};">${securityScore}/100</strong> and the assessed risk level is
+          <strong style="color:${riskColor};">${safe(riskLevel)}</strong>.
+        </p>
+      </div>
+
+      <table class="severity-grid" style="margin-top:18px;">
+        <tr>
+          ${SEVERITY_ORDER.map((key) => {
+            const tone = SEVERITY[key];
+            return `
+              <td class="severity-cell" style="background:${tone.bg}; border-color:${tone.border};">
+                <div class="severity-count" style="color:${tone.color};">${severity[key]}</div>
+                <div class="severity-label" style="color:${tone.color};">${tone.label}</div>
+                <div class="severity-note">${key === "critical" ? "Fix now" : key === "high" ? "This sprint" : key === "medium" ? "Plan fix" : key === "low" ? "Monitor" : "Review"}</div>
+              </td>
+            `;
+          }).join("")}
+        </tr>
+      </table>
+
+      <div class="mono faint" style="margin-top:24px;">Scan details</div>
+      <table class="data-table">
+        <tr><td class="label">Project</td><td>${safe(projectName)}</td><td class="label">Report ID</td><td>${safe(reportId, "Not assigned")}</td></tr>
+        <tr><td class="label">Scan ID</td><td>${safe(report?.scan_id, "Not recorded")}</td><td class="label">Status</td><td>${safe(report?.status, "Not recorded").toUpperCase()}</td></tr>
+        <tr><td class="label">Created</td><td>${safe(formatDate(report?.created_at, true))}</td><td class="label">Completed</td><td>${safe(formatDate(report?.completed_at, true))}</td></tr>
+        <tr><td class="label">Duration</td><td>${Number.isFinite(duration) ? `${Math.round(duration)} seconds` : "Not recorded"}</td><td class="label">Scanners</td><td>${scannerCount || "Not recorded"}</td></tr>
+        <tr><td class="label">Repository</td><td colspan="3" style="word-break:break-all;">${safe(report?.git_metadata?.repository_url, "Not recorded")}</td></tr>
+        <tr><td class="label">Branch</td><td>${safe(report?.git_metadata?.branch, "Not recorded")}</td><td class="label">Commit</td><td style="word-break:break-all;">${safe(report?.git_metadata?.commit_hash, "Not recorded")}</td></tr>
+      </table>
+
+      <div style="margin-top:20px;">${immediateActions}</div>
+    </section>
+  `;
+};
+
+const buildFindings = ({ findings, totalFindings }) => {
+  const ordered = SEVERITY_ORDER.map((key) => ({
+    key,
+    findings: findings.filter((finding) => normalizeSeverity(finding) === key),
+  })).filter((group) => group.findings.length > 0);
+
+  let body = "";
+
+  if (ordered.length === 0) {
+    body = `
+      <div class="empty-state">
+        <div class="mono brass">Scan result</div>
+        <h3 class="card-title" style="margin-top:8px;">${totalFindings === 0 ? "No findings were reported" : "Detailed findings were not included"}</h3>
+        <p class="muted" style="margin:0 auto; max-width:480px; font-size:12px; line-height:1.7;">
+          ${
+            totalFindings === 0
+              ? "The scan completed without reporting any vulnerabilities. Continue regular scanning and keep dependencies current."
+              : "Severity totals are available in the executive summary, but this report payload does not contain individual finding records."
+          }
+        </p>
+      </div>
+    `;
+  } else {
+    body = ordered
+      .map(({ key, findings: groupFindings }) => {
+        const tone = SEVERITY[key];
+        return `
+          <div class="finding-group">
+            <table class="group-head" style="border-color:${tone.color};">
+              <tr>
+                <td class="group-title" style="color:${tone.color};">${tone.label}</td>
+                <td class="group-count">${groupFindings.length} ${groupFindings.length === 1 ? "finding" : "findings"}</td>
+              </tr>
+            </table>
+            ${groupFindings
+              .map((finding, index) => {
+                const title = safe(
+                  finding?.title || finding?.message || finding?.rule_id,
+                  `Finding ${index + 1}`
+                );
+                const filePath = safe(finding?.file_path || finding?.path || finding?.location?.path, "Not specified");
+                const lineNumber = finding?.line_number || finding?.line || finding?.location?.line;
+                const endLine = finding?.end_line || finding?.location?.end_line;
+                const column = finding?.column || finding?.col || finding?.location?.column;
+                const scanner = safe(finding?.scanner || finding?.tool || finding?.source, "Not recorded");
+                const ruleId = finding?.rule_id || finding?.check_id || finding?.id;
+                const cwe = finding?.cwe || finding?.cwe_id;
+                const owasp = finding?.owasp || finding?.owasp_category;
+                const description = finding?.description || finding?.message;
+                const recommendation =
+                  finding?.recommendation ||
+                  finding?.fix ||
+                  finding?.remediation ||
+                  getDefaultRemediation(finding);
+                const codeSnippet =
+                  finding?.code_snippet ||
+                  finding?.snippet ||
+                  finding?.vulnerable_code ||
+                  finding?.extra?.lines;
+                const category = finding?.category || finding?.vulnerability_class;
+                const confidence = finding?.confidence || finding?.certainty;
+
+                const lineLabel = lineNumber
+                  ? `${lineNumber}${endLine && endLine !== lineNumber ? `-${endLine}` : ""}${column ? `, col ${column}` : ""}`
+                  : "Not recorded";
+
+                const tags = [
+                  ruleId ? `<span class="tag">${safe(ruleId, "")}</span>` : "",
+                  cwe ? `<span class="tag">${safe(String(cwe).startsWith("CWE") ? cwe : `CWE-${cwe}`, "")}</span>` : "",
+                  owasp ? `<span class="tag">${safe(owasp, "")}</span>` : "",
+                ]
+                  .filter(Boolean)
+                  .join("");
+
+                return `
+                  <div class="finding" style="border-left-color:${tone.color};">
+                    <table class="finding-title-row">
+                      <tr>
+                        <td><h3 class="finding-title">${title}</h3></td>
+                        <td class="finding-tags">${tags}</td>
+                      </tr>
+                    </table>
+
+                    <table class="meta-table">
+                      <tr><td class="label">File</td><td class="value">${filePath}</td><td class="label">Line</td><td class="value">${safe(lineLabel)}</td></tr>
+                      <tr><td class="label">Scanner</td><td class="value">${scanner}</td><td class="label">Severity</td><td class="value" style="color:${tone.color};">${tone.label}</td></tr>
+                      ${category || confidence ? `<tr><td class="label">Category</td><td class="value">${safe(category, "Not recorded")}</td><td class="label">Confidence</td><td class="value">${safe(confidence, "Not recorded")}</td></tr>` : ""}
+                    </table>
+
+                    ${description ? `<div class="description">${safeLines(description, "")}</div>` : ""}
+                    ${codeSnippet ? `<div style="margin-top:12px;"><div class="sub-label">Vulnerable code</div><pre class="code">${safeCode(codeSnippet)}</pre></div>` : ""}
+                    <div class="fix">
+                      <div class="sub-label" style="color:${THEME.brassDeep};">Recommended fix</div>
+                      ${safeLines(recommendation, "Review the finding and apply the relevant secure coding guidance.")}
+                    </div>
+                  </div>
+                `;
+              })
+              .join("")}
+          </div>
+        `;
+      })
+      .join("");
+  }
+
+  return `
+    <section class="pdf-section html2pdf__page-break">
+      ${sectionHeader(
+        "02",
+        "Findings",
+        "Detailed Vulnerability Analysis",
+        "Individual findings are grouped by severity with source location, scanner metadata, and a recommended remediation direction."
+      )}
+      ${body}
+    </section>
+  `;
+};
+
+const buildCompliance = ({ findings }) => {
+  const standards = Object.entries(COMPLIANCE_STANDARDS).map(([key, standard]) => {
+    const categories = Object.entries(standard.categories);
+    const affected = categories.filter(([code, name]) => {
+      const needle = `${code} ${name}`.toLowerCase();
+      const shortNeedle = name.toLowerCase().split(" ")[0];
+      return findings.some((finding) => {
+        const haystack = `${finding?.description || ""} ${finding?.title || ""} ${finding?.message || ""}`.toLowerCase();
+        return haystack.includes(code.toLowerCase()) || haystack.includes(shortNeedle) || haystack.includes(needle);
+      });
+    });
+    const affectedCodes = new Set(affected.map(([code]) => code));
+    const score = categories.length
+      ? Math.round(((categories.length - affected.length) / categories.length) * 100)
+      : 100;
+    const tone = score >= 80 ? SEVERITY.low : score >= 50 ? SEVERITY.medium : SEVERITY.critical;
+
+    const cells = categories.map(([code, name]) => {
+      const isAffected = affectedCodes.has(code);
+      return `
+        <td class="${isAffected ? "affected" : ""}">
+          <span class="code">${safe(code, "")}</span>${safe(name, "")}
+        </td>
+      `;
+    });
+
+    const rows = [];
+    for (let index = 0; index < cells.length; index += 2) {
+      rows.push(`<tr>${cells[index]}${cells[index + 1] || "<td></td>"}</tr>`);
+    }
+
+    return `
+      <div class="standard">
+        <table class="standard-head">
+          <tr>
+            <td>
+              <div class="standard-code">${safe(standard.short || key, "")} / ${safe(standard.version, "")}</div>
+              <h3 class="standard-name">${safe(standard.name, "")}</h3>
+            </td>
+            <td class="standard-score" style="color:${tone.color};">${score}%</td>
+          </tr>
+        </table>
+
+        <div class="bar-track" style="margin-top:12px;">
+          <span class="bar-fill" style="width:${score}%; background:${tone.color};"></span>
+        </div>
+        <div class="mono" style="margin-top:7px; font-size:8px; color:${THEME.muted};">
+          ${categories.length - affected.length} unaffected / ${affected.length} affected / ${categories.length} categories
+        </div>
+        <p class="muted" style="font-size:11px; line-height:1.6; margin:8px 0 0;">${safe(standard.description, "")}</p>
+
+        <table class="category-grid">${rows.join("")}</table>
+      </div>
+    `;
+  });
+
+  return `
+    <section class="pdf-section html2pdf__page-break">
+      ${sectionHeader(
+        "03",
+        "Compliance",
+        "Compliance Assessment",
+        "An indicative mapping of reported findings to common control frameworks. This is a coverage view, not a certification."
+      )}
+      ${standards.join("")}
+    </section>
+  `;
+};
+
+const buildRemediation = ({ severity, findingsBySeverity }) => {
+  const groups = [
+    {
+      key: "critical",
+      title: "Immediate",
+      timeframe: "Within 24 hours",
+      items: findingsBySeverity.critical,
+    },
+    {
+      key: "high",
+      title: "High priority",
+      timeframe: "Within 7 days",
+      items: findingsBySeverity.high,
+    },
+    {
+      key: "medium",
+      title: "Medium priority",
+      timeframe: "Within 30 days",
+      items: findingsBySeverity.medium,
+    },
+  ].filter((group) => group.items.length > 0 || severity[group.key] > 0);
+
+  const renderedGroups = groups
+    .map((group) => {
+      const tone = SEVERITY[group.key];
+      const titles = group.items
+        .slice(0, 6)
+        .map((finding) => safe(finding?.title || finding?.message || finding?.rule_id, "Reported finding"));
+      if (titles.length === 0 && severity[group.key] > 0) {
+        titles.push(`${severity[group.key]} findings reported in this severity band`);
+      }
+
+      return `
+        <div class="priority-group">
+          <div class="mono" style="color:${tone.color};">${safe(group.title, "")} / ${safe(group.timeframe, "")}</div>
+          <h3 class="priority-title" style="color:${tone.color};">${severity[group.key]} ${severity[group.key] === 1 ? "finding" : "findings"}</h3>
+          <ul class="priority-list">
+            ${titles.map((title) => `<li>${title}</li>`).join("")}
+          </ul>
+        </div>
+      `;
+    })
+    .join("");
+
+  return `
+    <section class="pdf-section html2pdf__page-break">
+      ${sectionHeader(
+        "04",
+        "Remediation",
+        "Remediation Roadmap",
+        "A practical sequence for reducing exposure, followed by durable engineering practices that prevent recurrence."
+      )}
+
+      ${renderedGroups || `<div class="empty-state"><p class="muted" style="margin:0;">No remediation items were reported.</p></div>`}
+
+      <div class="dark-card" style="margin-top:22px;">
+        <div class="mono brass">General security practices</div>
+        <ul style="margin:10px 0 0; padding-left:18px; font-size:12px; line-height:1.9;">
+          <li>Keep dependencies current and remove packages that are no longer maintained.</li>
+          <li>Use parameterized queries and context-aware output encoding by default.</li>
+          <li>Store secrets in a managed secret store; never commit credentials to source control.</li>
+          <li>Add security checks to CI and require a clean result before merging to protected branches.</li>
+          <li>Validate untrusted input at the boundary and enforce least privilege for service identities.</li>
+          <li>Re-scan after remediation and keep the evidence with the release record.</li>
+        </ul>
+      </div>
+
+      <div class="card" style="margin-top:16px;">
+        <div class="mono faint">Verification</div>
+        <p style="margin:8px 0 0; font-size:12px; line-height:1.7;">
+          After fixes are merged, run the same scanner set against the updated revision. Confirm that the affected rule
+          no longer appears, then review the surrounding code path for equivalent variants before closing the finding.
+        </p>
+      </div>
+    </section>
+  `;
+};
+
+const buildAiAnalysis = ({
+  aiAnalysis,
+  severity,
+  securityScore,
+  riskLevel,
+  riskColorDark,
+}) => {
+  const available = aiAnalysis && aiAnalysis.has_analysis !== false;
+
+  if (!available) {
+    return `
+      <section class="pdf-section html2pdf__page-break">
+        ${sectionHeader(
+          "05",
+          "Intelligence",
+          "AI-Powered Security Analysis",
+          "No generated analysis was available for this report, so the section falls back to deterministic scan signals."
+        )}
+        <div class="dark-card">
+          <div class="mono brass">Automated assessment</div>
+          <h3 class="card-title" style="color:${THEME.white};">AI analysis was not available</h3>
+          <p style="margin:0; font-size:12px; line-height:1.75; color:${THEME.bone};">
+            The scan result still contains severity counts and finding-level detail. The guidance below is derived from
+            those signals and should be treated as a starting point, not as a substitute for application-specific review.
+          </p>
+        </div>
+
+        <table class="severity-grid" style="margin-top:18px;">
+          <tr>
+            <td class="severity-cell" style="background:${SEVERITY.critical.bg}; border-color:${SEVERITY.critical.border};">
+              <div class="severity-count" style="color:${SEVERITY.critical.color};">${severity.critical}</div>
+              <div class="severity-label" style="color:${SEVERITY.critical.color};">Critical</div>
+              <div class="severity-note">Fix immediately</div>
+            </td>
+            <td class="severity-cell" style="background:${SEVERITY.high.bg}; border-color:${SEVERITY.high.border};">
+              <div class="severity-count" style="color:${SEVERITY.high.color};">${severity.high}</div>
+              <div class="severity-label" style="color:${SEVERITY.high.color};">High</div>
+              <div class="severity-note">Prioritize</div>
+            </td>
+            <td class="severity-cell" style="background:${SEVERITY.medium.bg}; border-color:${SEVERITY.medium.border};">
+              <div class="severity-count" style="color:${SEVERITY.medium.color};">${severity.medium}</div>
+              <div class="severity-label" style="color:${SEVERITY.medium.color};">Medium</div>
+              <div class="severity-note">Plan</div>
+            </td>
+            <td class="severity-cell" style="background:${SEVERITY.low.bg}; border-color:${SEVERITY.low.border};">
+              <div class="severity-count" style="color:${SEVERITY.low.color};">${severity.low}</div>
+              <div class="severity-label" style="color:${SEVERITY.low.color};">Low</div>
+              <div class="severity-note">Monitor</div>
+            </td>
+            <td class="severity-cell" style="background:${SEVERITY.info.bg}; border-color:${SEVERITY.info.border};">
+              <div class="severity-count" style="color:${THEME.text};">${securityScore}</div>
+              <div class="severity-label" style="color:${THEME.muted};">Score</div>
+              <div class="severity-note">${safe(riskLevel, "")} risk</div>
+            </td>
+          </tr>
+        </table>
+
+        <div class="card" style="margin-top:18px;">
+          <div class="mono faint">Recommended actions</div>
+          <ul style="margin:8px 0 0; padding-left:18px; font-size:12px; line-height:1.85;">
+            ${severity.critical > 0 ? `<li>Address ${severity.critical} critical ${severity.critical === 1 ? "finding" : "findings"} immediately and verify the fixes with a targeted re-scan.</li>` : ""}
+            ${severity.high > 0 ? `<li>Schedule ${severity.high} high-severity ${severity.high === 1 ? "finding" : "findings"} for the current sprint.</li>` : ""}
+            ${severity.medium > 0 ? `<li>Plan ${severity.medium} medium-severity ${severity.medium === 1 ? "finding" : "findings"} for the next maintenance window.</li>` : ""}
+            <li>Keep scanning in CI so regressions are caught before release.</li>
+            <li>Review authentication, authorization, and input handling paths after remediation.</li>
+          </ul>
+        </div>
+      </section>
+    `;
+  }
+
+  const summary =
+    aiAnalysis.executive_summary || aiAnalysis.summary || aiAnalysis.analysis_summary || "";
+  const recommendations =
+    aiAnalysis.priority_recommendations ||
+    aiAnalysis.recommendations ||
+    aiAnalysis.suggested_fixes ||
+    [];
+  const riskAssessment =
+    aiAnalysis.overall_risk_assessment ||
+    aiAnalysis.risk_assessment ||
+    aiAnalysis.threat_analysis ||
+    "";
+  const aiScore = Number.isFinite(Number(aiAnalysis.security_score))
+    ? Number(aiAnalysis.security_score)
+    : Number.isFinite(Number(aiAnalysis.risk_score))
+      ? Number(aiAnalysis.risk_score)
+      : securityScore;
+  const aiRiskLevel = aiAnalysis.risk_level || aiAnalysis.severity || riskLevel;
+  const threatVectors = aiAnalysis.attack_vectors || aiAnalysis.threat_vectors || [];
+  const priorityFindings = aiAnalysis.priority_findings || aiAnalysis.priority_fixes || [];
+  const complianceImpact = aiAnalysis.compliance_impact || {};
+  const secureCodeExamples = aiAnalysis.secure_code_examples || {};
+  const roadmap = aiAnalysis.remediation_roadmap || [];
+  const threatCategories = aiAnalysis.threat_categories || {};
+  const estimatedFixTime = aiAnalysis.estimated_fix_time || "";
+  const modelUsed = aiAnalysis.model_used || "ONYX analysis engine";
+  const generatedAt = aiAnalysis.generated_at || "";
+
+  const recommendationList = (Array.isArray(recommendations) ? recommendations : [])
+    .slice(0, 8)
+    .map((recommendation) => {
+      const value =
+        typeof recommendation === "object"
+          ? recommendation.recommendation ||
+            recommendation.text ||
+            recommendation.description ||
+            JSON.stringify(recommendation)
+          : recommendation;
+      return `<li>${safeLines(value, "")}</li>`;
+    })
+    .join("");
+
+  const priorityList = (Array.isArray(priorityFindings) ? priorityFindings : [])
+    .slice(0, 5)
+    .map((finding, index) => {
+      const title =
+        typeof finding === "object"
+          ? finding.title || finding.name || finding.finding || JSON.stringify(finding)
+          : finding;
+      const description = typeof finding === "object" ? finding.description : "";
+      const severityKey = typeof finding === "object" ? normalizeSeverity(finding) : "info";
+      const tone = SEVERITY[severityKey];
+      return `
+        <div style="border:1px solid ${THEME.border}; border-left:3px solid ${tone.color}; background:${THEME.paperCard}; padding:11px 13px; margin-bottom:8px;">
+          <table style="width:100%; border-collapse:collapse;">
+            <tr>
+              <td style="width:26px; vertical-align:top; font-family:${MONO_FONT}; font-size:10px; color:${THEME.brassDeep};">${String(index + 1).padStart(2, "0")}</td>
+              <td style="vertical-align:top;">
+                <div style="font-size:12px; color:${THEME.text};">${safe(title, "Priority finding")}</div>
+                ${description ? `<div style="font-size:10px; color:${THEME.muted}; line-height:1.55; margin-top:3px;">${safeLines(description, "")}</div>` : ""}
+                <div class="mono" style="font-size:8px; color:${tone.color}; margin-top:4px;">${tone.label}</div>
+              </td>
+            </tr>
+          </table>
+        </div>
+      `;
+    })
+    .join("");
+
+  const vectorCells = (Array.isArray(threatVectors) ? threatVectors : [])
+    .slice(0, 6)
+    .map((vector) => {
+      const value =
+        typeof vector === "object"
+          ? vector.name || vector.vector || JSON.stringify(vector)
+          : vector;
+      return `<td>${safe(value, "Unnamed vector")}</td>`;
+    });
+  const vectorRows = [];
+  for (let index = 0; index < vectorCells.length; index += 2) {
+    vectorRows.push(`<tr>${vectorCells[index]}${vectorCells[index + 1] || "<td></td>"}</tr>`);
+  }
+
+  const threatCategoryCells = Object.entries(threatCategories)
+    .slice(0, 6)
+    .map(
+      ([category, count]) => `
+        <td style="text-align:center;">
+          <div style="font-family:${DISPLAY_FONT}; font-size:22px; color:${THEME.text};">${safe(count, "0")}</div>
+          <div style="font-size:10px; color:${THEME.muted}; margin-top:3px;">${safe(category, "")}</div>
+        </td>
+      `
+    );
+  const threatCategoryRows = [];
+  for (let index = 0; index < threatCategoryCells.length; index += 3) {
+    threatCategoryRows.push(
+      `<tr>${threatCategoryCells[index]}${threatCategoryCells[index + 1] || "<td></td>"}${threatCategoryCells[index + 2] || "<td></td>"}</tr>`
+    );
+  }
+
+  const roadmapRows = (Array.isArray(roadmap) ? roadmap : [])
+    .slice(0, 6)
+    .map((step, index) => {
+      const title =
+        typeof step === "object" ? step.title || step.step || step.action : step;
+      const description = typeof step === "object" ? step.description : "";
+      return `
+        <table class="roadmap-step">
+          <tr>
+            <td class="roadmap-index">${String(index + 1).padStart(2, "0")}</td>
+            <td>
+              <div class="roadmap-body">
+                <div style="font-size:12px; color:${THEME.text};">${safe(title, "Remediation step")}</div>
+                ${description ? `<div style="font-size:10px; color:${THEME.muted}; line-height:1.55; margin-top:3px;">${safeLines(description, "")}</div>` : ""}
+              </div>
+            </td>
+          </tr>
+        </table>
+      `;
+    })
+    .join("");
+
+  const codeExampleRows = Object.entries(secureCodeExamples)
+    .slice(0, 3)
+    .map(
+      ([title, code]) => `
+        <div style="margin-bottom:12px; border:1px solid ${THEME.border};">
+          <div class="mono" style="background:${THEME.paperAlt}; color:${THEME.text}; padding:8px 11px; border-bottom:1px solid ${THEME.border};">${safe(title, "Example")}</div>
+          <pre class="code" style="border:none;">${safeCode(code)}</pre>
+        </div>
+      `
+    )
+    .join("");
+
+  const complianceImpactCells = Object.entries(complianceImpact)
+    .slice(0, 4)
+    .map(([framework, impact]) => {
+      const value =
+        typeof impact === "object"
+          ? impact.description || impact.impact || JSON.stringify(impact)
+          : impact;
+      return `
+        <td>
+          <div class="mono brass">${safe(framework, "")}</div>
+          <div style="font-size:11px; color:${THEME.text}; line-height:1.55; margin-top:5px;">${safeLines(value, "")}</div>
+        </td>
+      `;
+    });
+  const complianceImpactRows = [];
+  for (let index = 0; index < complianceImpactCells.length; index += 2) {
+    complianceImpactRows.push(
+      `<tr>${complianceImpactCells[index]}${complianceImpactCells[index + 1] || "<td></td>"}</tr>`
+    );
+  }
+
+  return `
+    <section class="pdf-section html2pdf__page-break">
+      ${sectionHeader(
+        "05",
+        "Intelligence",
+        "AI-Powered Security Analysis",
+        "Generated context for the scan result, including risk narrative, priority themes, and remediation guidance."
+      )}
+
+      <div class="ai-header">
+        <table class="ai-header-table">
+          <tr>
+            <td style="padding-right:18px;">
+              <div class="mono brass">Automated security intelligence</div>
+              <h3 class="card-title" style="color:${THEME.white}; margin-top:6px;">Assessment context</h3>
+              <p style="margin:0; font-size:11px; color:${THEME.faint};">Source: ${safe(modelUsed, "ONYX analysis engine")}</p>
+              ${generatedAt ? `<p style="margin:4px 0 0; font-size:10px; color:${THEME.faint};">Generated ${safe(formatDate(generatedAt, true))}</p>` : ""}
+            </td>
+            <td style="width:96px; padding-right:8px;">
+              <div class="ai-stat">
+                <div class="value" style="color:${THEME.brass};">${aiScore}</div>
+                <div class="label">Score</div>
+              </div>
+            </td>
+            <td style="width:96px;">
+              <div class="ai-stat">
+                <div class="value" style="color:${riskColorDark}; font-size:18px; padding-top:5px;">${safe(aiRiskLevel, "")}</div>
+                <div class="label">Risk</div>
+              </div>
+            </td>
+          </tr>
+        </table>
+
+        <div style="margin-top:16px;">
+          <div style="display:flex; justify-content:space-between; font-family:${MONO_FONT}; font-size:8px; color:${THEME.faint}; text-transform:uppercase; letter-spacing:1px; margin-bottom:5px;">
+            <span>Security health</span><span>${aiScore}%</span>
+          </div>
+          <div class="bar-track" style="background:${THEME.borderDark};">
+            <span class="bar-fill" style="width:${clamp(aiScore)}%; background:${THEME.brass};"></span>
+          </div>
+          <div style="display:flex; justify-content:space-between; font-family:${MONO_FONT}; font-size:8px; color:${THEME.faint}; margin-top:4px;">
+            <span>Critical</span><span>Moderate</span><span>Secure</span>
+          </div>
+        </div>
+        ${estimatedFixTime ? `<div class="mono" style="color:${THEME.faint}; margin-top:12px;">Estimated remediation time: <span style="color:${THEME.bone};">${safe(estimatedFixTime, "")}</span></div>` : ""}
+      </div>
+
+      ${
+        summary
+          ? `<div class="card" style="margin-top:16px;">
+              <div class="mono faint">Executive summary</div>
+              <p style="margin:8px 0 0; font-size:12px; line-height:1.75;">${safeLines(summary, "")}</p>
+            </div>`
+          : ""
+      }
+
+      ${
+        riskAssessment
+          ? `<div class="card" style="margin-top:12px; border-left:4px solid ${SEVERITY.high.color};">
+              <div class="mono" style="color:${SEVERITY.high.color};">Risk assessment</div>
+              <p style="margin:8px 0 0; font-size:12px; line-height:1.75;">${safeLines(riskAssessment, "")}</p>
+            </div>`
+          : ""
+      }
+
+      ${
+        priorityList
+          ? `<div style="margin-top:20px;"><div class="mono faint" style="margin-bottom:9px;">Priority findings</div>${priorityList}</div>`
+          : ""
+      }
+
+      ${
+        vectorRows.length
+          ? `<div style="margin-top:20px;"><div class="mono faint" style="margin-bottom:9px;">Identified attack vectors</div><table class="grid-2">${vectorRows.join("")}</table></div>`
+          : ""
+      }
+
+      ${
+        threatCategoryRows.length
+          ? `<div style="margin-top:20px;"><div class="mono faint" style="margin-bottom:9px;">Threat categories</div><table class="grid-2">${threatCategoryRows.join("")}</table></div>`
+          : ""
+      }
+
+      ${
+        recommendationList
+          ? `<div class="card" style="margin-top:20px;">
+              <div class="mono faint">Recommendations</div>
+              <ul style="margin:8px 0 0; padding-left:18px; font-size:12px; line-height:1.85;">${recommendationList}</ul>
+            </div>`
+          : ""
+      }
+
+      ${
+        roadmapRows
+          ? `<div style="margin-top:20px;"><div class="mono faint" style="margin-bottom:9px;">Remediation roadmap</div>${roadmapRows}</div>`
+          : ""
+      }
+
+      ${
+        codeExampleRows
+          ? `<div style="margin-top:20px;"><div class="mono faint" style="margin-bottom:9px;">Secure code examples</div>${codeExampleRows}</div>`
+          : ""
+      }
+
+      ${
+        complianceImpactRows.length
+          ? `<div style="margin-top:20px;"><div class="mono faint" style="margin-bottom:9px;">Compliance impact</div><table class="grid-2">${complianceImpactRows.join("")}</table></div>`
+          : ""
+      }
+    </section>
+  `;
+};
+
+const buildFooter = ({ projectName, reportId, totalFindings, securityScore }) => `
+  <section class="pdf-footer">
+    <div class="mono brass">ONYX / Document notes</div>
+    <div class="final-wordmark" style="margin-top:14px;">ONYX</div>
+    <div class="mono" style="color:${THEME.faint}; margin-top:2px;">Security Intelligence Platform</div>
+
+    <div class="rule" style="opacity:0.4; margin-top:24px;"></div>
+
+    <h2 class="display" style="font-size:26px; color:${THEME.white}; margin:0 0 12px;">Methodology</h2>
+    <p class="doc-note">
+      This report is generated from the stored scan result for the selected revision. Findings are normalized by
+      severity, associated with their scanner and source location where available, and mapped to common control
+      frameworks for coverage context. The composite score is derived from the severity mix and any generated AI
+      assessment included with the report.
+    </p>
+
+    <h3 class="display" style="font-size:18px; color:${THEME.brass}; margin:22px 0 8px;">Limitations</h3>
+    <p class="doc-note">
+      Automated analysis can miss vulnerabilities that require business context, runtime state, or manual review.
+      A clean result does not prove the absence of defects. Treat this document as one input to a broader security
+      review and re-scan after remediation.
+    </p>
+
+    <table class="final-meta">
+      <tr>
+        <td><div class="mono faint">Project</div><div class="value">${safe(projectName)}</div></td>
+        <td><div class="mono faint">Report ID</div><div class="value">${safe(reportId, "Not assigned")}</div></td>
+        <td><div class="mono faint">Findings</div><div class="value" style="color:${totalFindings > 0 ? SEVERITY.critical.dark : SEVERITY.low.dark};">${totalFindings}</div></td>
+        <td><div class="mono faint">Security score</div><div class="value" style="color:${THEME.brass};">${securityScore}/100</div></td>
+      </tr>
+    </table>
+
+    <div style="margin-top:20px; border-top:1px solid ${THEME.borderDark}; padding-top:14px;">
+      <div class="mono" style="color:${THEME.brass};">Confidential</div>
+      <p style="font-size:10px; line-height:1.7; color:${THEME.faint}; margin:7px 0 0; max-width:600px;">
+        This document contains sensitive security information. Distribution should be limited to authorized personnel.
+        Unauthorized disclosure may result in legal action.
+      </p>
+      <p class="mono" style="font-size:8px; color:${THEME.dim}; margin-top:14px;">
+        &copy; ${new Date().getFullYear()} ONYX Security Intelligence Platform
+      </p>
+    </div>
+  </section>
+`;
 
 export const generateViewPDF = async ({ report, aiAnalysis, reportId, setIsGenerating, toast }) => {
   setIsGenerating(true);
   try {
     const allFindings = getAllFindings(report);
-    const totalFindings = allFindings.length;
+    const severity = severityCountsFor(report, allFindings);
+    const severityTotal = SEVERITY_ORDER.reduce((total, key) => total + severity[key], 0);
+    const totalFindings = Math.max(
+      Number(report?.total_findings) || 0,
+      severityTotal,
+      allFindings.length
+    );
 
-    // Prepare report data
-    const reportData = {
-      totalFindings: totalFindings,
-      critical: report?.findings_by_severity?.critical || 0,
-      high: report?.findings_by_severity?.high || 0,
-      medium: report?.findings_by_severity?.medium || 0,
-      low: report?.findings_by_severity?.low || 0,
-      info: report?.findings_by_severity?.info || 0,
-      riskScore:
-        aiAnalysis?.risk_score ||
-        Math.min(
-          100,
-          (report?.findings_by_severity?.critical || 0) * 25 +
-            (report?.findings_by_severity?.high || 0) * 15 +
-            (report?.findings_by_severity?.medium || 0) * 5 +
-            (report?.findings_by_severity?.low || 0) * 1
-        ),
-      securityScore:
-        aiAnalysis?.security_score ||
-        Math.max(
-          0,
-          100 -
-            ((report?.findings_by_severity?.critical || 0) * 20 +
-              (report?.findings_by_severity?.high || 0) * 10 +
-              (report?.findings_by_severity?.medium || 0) * 3)
-        ),
-    };
-
-    // Calculate page estimates for TOC
-    const criticalCount = reportData.critical;
-    const highCount = reportData.high;
-    const mediumCount = reportData.medium;
-    const lowCount = reportData.low;
-    const infoCount = reportData.info;
-
-    // Estimate pages: Cover=1, TOC=1, Summary=1, Findings=variable, Compliance=2, Remediation=1, AI=1
-    const findingsPages = Math.ceil(totalFindings / 4) || 1; // ~4 findings per page
-    const pageEstimates = {
-      cover: 1,
-      toc: 2,
-      summary: 3,
-      findings: 4,
-      compliance: 4 + findingsPages,
-      remediation: 4 + findingsPages + 2,
-      ai: 4 + findingsPages + 3,
-    };
-
-    // Build comprehensive PDF content
-    const pdfContent = document.createElement("div");
-    pdfContent.style.fontFamily = "'Inter', 'Segoe UI', Arial, sans-serif";
-    pdfContent.style.color = "#1f2937";
-    pdfContent.style.backgroundColor = "#ffffff";
-    pdfContent.style.padding = "0";
-    pdfContent.style.width = "100%";
-
-    // ============ COVER PAGE ============
-    const securityScore = reportData.securityScore;
-    const scoreAngle = (securityScore / 100) * 180;
+    const aiScore = Number(aiAnalysis?.security_score);
+    const computedScore =
+      totalFindings === 0
+        ? 100
+        : Math.max(
+            0,
+            100 -
+              (severity.critical * 20 +
+                severity.high * 10 +
+                severity.medium * 3 +
+                severity.low * 1)
+          );
+    const securityScore = clamp(Number.isFinite(aiScore) ? aiScore : computedScore);
     const securityGrade =
-      reportData.securityScore >= 90
+      securityScore >= 90
         ? "A+"
-        : reportData.securityScore >= 80
+        : securityScore >= 80
           ? "A"
-          : reportData.securityScore >= 70
+          : securityScore >= 70
             ? "B"
-            : reportData.securityScore >= 60
+            : securityScore >= 60
               ? "C"
-              : reportData.securityScore >= 50
+              : securityScore >= 50
                 ? "D"
                 : "F";
-    const gradeColor =
-      reportData.securityScore >= 70
-        ? "#10b981"
-        : reportData.securityScore >= 50
-          ? "#f59e0b"
-          : "#ef4444";
-    const riskLevel =
-      reportData.riskScore <= 25
-        ? "Low"
-        : reportData.riskScore <= 50
-          ? "Medium"
-          : reportData.riskScore <= 75
-            ? "High"
-            : "Critical";
-    const riskColor =
-      reportData.riskScore <= 25
-        ? "#059669"
-        : reportData.riskScore <= 50
-          ? "#d97706"
-          : reportData.riskScore <= 75
-            ? "#ea580c"
-            : "#dc2626";
-    const coverPage = `
-        <div style="page-break-after: always; background: linear-gradient(135deg, #0f172a 0%, #1e1b4b 50%, #0f172a 100%); color: white; padding: 50px 40px; min-height: 800px; position: relative;">
-          <!-- Decorative gradient accent -->
-          <div style="position: absolute; top: 0; left: 0; right: 0; height: 6px; background: linear-gradient(90deg, #00e5ff, #7c3aed, #00e5ff);"></div>
-          
-          <!-- Header with Logo -->
-          <table style="width: 100%; margin-bottom: 60px;">
-            <tr>
-              <td style="vertical-align: middle;">
-                <table>
-                  <tr>
-                    <td style="vertical-align: middle; width: 52px;">
-                      <table style="width: 44px; height: 44px;">
-                        <tr>
-                          <td style="width: 44px; height: 44px; border-radius: 50%; background: linear-gradient(135deg, #00e5ff, #7c3aed); text-align: center; vertical-align: middle;">
-                            <div style="width: 18px; height: 18px; border-radius: 50%; background: rgba(255,255,255,0.25); margin: 0 auto;"></div>
-                          </td>
-                        </tr>
-                      </table>
-                    </td>
-                    <td style="vertical-align: middle;">
-                      <span style="font-size: 22px; font-weight: 800; letter-spacing: 3px; color: #00e5ff;">ONYX</span>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-              <td style="text-align: right; font-size: 11px; color: #818cf8;">
-                <div style="font-weight: 600; letter-spacing: 1px;">SECURITY INTELLIGENCE PLATFORM</div>
-                <div style="margin-top: 2px; color: #6366f1;">Enterprise Edition</div>
-              </td>
-            </tr>
-          </table>
-          
-          <!-- Main Title Section -->
-          <div style="text-align: center; margin-bottom: 40px;">
-            <div style="display: inline-block; background: rgba(0,229,255,0.12); border: 1px solid rgba(0,229,255,0.25); padding: 8px 24px; border-radius: 6px; font-size: 11px; font-weight: 700; letter-spacing: 3px; text-transform: uppercase; color: #00e5ff; margin-bottom: 32px;">
-              SECURITY ASSESSMENT REPORT
-            </div>
-            
-            <h1 style="font-size: 52px; font-weight: 900; margin: 0 0 8px 0; letter-spacing: -1px; line-height: 1.1;">
-              Comprehensive
-            </h1>
-            <h1 style="font-size: 52px; font-weight: 900; margin: 0; color: #818cf8; letter-spacing: -1px; line-height: 1.1;">
-              Security Analysis
-            </h1>
-            
-            <p style="font-size: 15px; color: #94a3b8; margin: 20px auto 0 auto; max-width: 480px; line-height: 1.7;">
-              Complete vulnerability assessment with AI-powered insights and compliance mapping for ${report?.project_name || "your repository"}
-            </p>
-          </div>
-          
-          <!-- Security Score Gauge -->
-          <div style="text-align: center; margin-bottom: 40px;">
-            <table style="margin: 0 auto;">
-              <tr>
-                <td style="text-align: center; background: rgba(15,23,42,0.6); border: 1px solid rgba(255,255,255,0.08); border-radius: 16px; padding: 24px 40px;">
-                  <div style="font-size: 10px; color: #64748b; letter-spacing: 2px; text-transform: uppercase; font-weight: 600; margin-bottom: 8px;">Security Score</div>
-                  <div style="font-size: 56px; font-weight: 900; line-height: 1; color: ${gradeColor};">${securityScore}</div>
-                  <div style="font-size: 14px; color: ${gradeColor}; margin-top: 4px; font-weight: 700;">Grade ${securityGrade}</div>
-                  <div style="margin-top: 12px; height: 6px; width: 200px; background: rgba(255,255,255,0.1); border-radius: 3px; overflow: hidden;">
-                    <div style="height: 100%; width: ${securityScore}%; background: linear-gradient(90deg, #00e5ff, ${gradeColor}); border-radius: 3px;"></div>
-                  </div>
-                </td>
-              </tr>
-            </table>
-          </div>
-          
-          <!-- Key Stats -->
-          <div style="background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.1); border-radius: 16px; padding: 28px; max-width: 600px; margin: 0 auto 40px auto;">
-            <h2 style="font-size: 20px; font-weight: 700; margin: 0 0 16px 0; text-align: center; color: #e2e8f0;">${
-              report?.project_name || "Security Assessment"
-            }</h2>
-            <p style="font-size: 11px; color: #818cf8; margin: 0 0 20px 0; text-align: center; word-break: break-all;">${
-              report?.git_metadata?.repository_url || ""
-            }</p>
-            
-            <table style="width: 100%; border-collapse: separate; border-spacing: 8px 0;">
-              <tr>
-                <td style="width: 25%; text-align: center; padding: 14px 8px; border-radius: 10px; ${totalFindings > 0 ? 'background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.25);' : 'background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.25);'}">
-                  <div style="font-size: 28px; font-weight: 800; ${totalFindings > 0 ? 'color: #fca5a5;' : 'color: #86efac;'}">${totalFindings}</div>
-                  <div style="font-size: 9px; color: #94a3b8; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Findings</div>
-                </td>
-                <td style="width: 25%; text-align: center; padding: 14px 8px; border-radius: 10px; background: rgba(239,68,68,0.15); border: 1px solid rgba(239,68,68,0.25);">
-                  <div style="font-size: 28px; font-weight: 800; color: #fca5a5;">${criticalCount}</div>
-                  <div style="font-size: 9px; color: #fca5a5; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Critical</div>
-                </td>
-                <td style="width: 25%; text-align: center; padding: 14px 8px; border-radius: 10px; background: rgba(251,146,60,0.15); border: 1px solid rgba(251,146,60,0.25);">
-                  <div style="font-size: 28px; font-weight: 800; color: #fdba74;">${highCount}</div>
-                  <div style="font-size: 9px; color: #fdba74; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px;">High</div>
-                </td>
-                <td style="width: 25%; text-align: center; padding: 14px 8px; border-radius: 10px; background: rgba(34,197,94,0.15); border: 1px solid rgba(34,197,94,0.25);">
-                  <div style="font-size: 28px; font-weight: 800; color: #86efac;">${reportData.securityScore}</div>
-                  <div style="font-size: 9px; color: #86efac; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.5px;">Score</div>
-                </td>
-              </tr>
-            </table>
-          </div>
-          
-          <!-- Footer Info -->
-          <table style="width: 100%; font-size: 11px; color: #64748b; margin-top: 20px;">
-            <tr>
-              <td>
-                <div>Branch: <strong style="color: #cbd5e1;">${
-                  report?.git_metadata?.branch || "main"
-                }</strong></div>
-                <div style="margin-top: 3px;">Scan ID: <span style="color: #cbd5e1; font-family: monospace;">${report?.scan_id || reportId}</span></div>
-              </td>
-              <td style="text-align: right;">
-                <div>Generated: <strong style="color: #cbd5e1;">${new Date().toLocaleDateString(
-                  "en-US",
-                  { year: "numeric", month: "long", day: "numeric" }
-                )}</strong></div>
-                <div style="margin-top: 3px; color: #64748b;">${new Date().toLocaleTimeString("en-US", {
-                  hour: "2-digit",
-                  minute: "2-digit",
-                })}</div>
-              </td>
-            </tr>
-          </table>
-        </div>
-      `;
 
-    // ============ TABLE OF CONTENTS ============
-    const tocPage = `
-        <div style="page-break-after: always; padding: 40px;">
-          <h2 style="font-size: 24px; font-weight: 800; color: #00e5ff; border-bottom: 3px solid #7c3aed; padding-bottom: 12px; margin-bottom: 28px; letter-spacing: -0.5px;">
-            Table of Contents
-          </h2>
-          <table style="width: 100%; font-size: 14px; border-collapse: collapse;">
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-              <td style="padding: 12px 0; font-weight: 600; color: #1e293b;">1. Executive Summary</td>
-              <td style="padding: 12px 0; text-align: right; color: #64748b;">${
-                pageEstimates.summary
-              }</td>
-            </tr>
-            <tr>
-              <td colspan="2" style="padding: 4px 0 10px 0; font-size: 12px; color: #64748b;">
-                Security score, risk assessment, vulnerability distribution, scan details
-              </td>
-            </tr>
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-              <td style="padding: 12px 0; font-weight: 600; color: #1e293b;">2. Detailed Vulnerability Analysis</td>
-              <td style="padding: 12px 0; text-align: right; color: #64748b;">${
-                pageEstimates.findings
-              }</td>
-            </tr>
-            <tr>
-              <td colspan="2" style="padding: 4px 0 10px 0; font-size: 12px; color: #64748b;">
-                ${
-                  criticalCount > 0
-                    ? `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #dc2626; margin-right: 6px;"></span> Critical (${criticalCount})&nbsp;&nbsp;&nbsp;`
-                    : ""
-                }
-                ${highCount > 0 ? `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ea580c; margin-right: 6px;"></span> High (${highCount})&nbsp;&nbsp;&nbsp;` : ""}
-                ${mediumCount > 0 ? `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #d97706; margin-right: 6px;"></span> Medium (${mediumCount})&nbsp;&nbsp;&nbsp;` : ""}
-                ${lowCount > 0 ? `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #2563eb; margin-right: 6px;"></span> Low (${lowCount})&nbsp;&nbsp;&nbsp;` : ""}
-                ${infoCount > 0 ? `<span style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #6b7280; margin-right: 6px;"></span> Info (${infoCount})` : ""}
-              </td>
-            </tr>
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-              <td style="padding: 12px 0; font-weight: 600; color: #1e293b;">3. Compliance Assessment</td>
-              <td style="padding: 12px 0; text-align: right; color: #64748b;">${
-                pageEstimates.compliance
-              }</td>
-            </tr>
-            <tr>
-              <td colspan="2" style="padding: 4px 0 10px 0; font-size: 12px; color: #64748b;">
-                <span style="display: inline-block; padding: 1px 6px; border: 1px solid #cbd5e1; border-radius: 3px; font-size: 10px; margin-right: 4px;">OWASP</span>
-                <span style="display: inline-block; padding: 1px 6px; border: 1px solid #cbd5e1; border-radius: 3px; font-size: 10px; margin-right: 4px;">NIST</span>
-                <span style="display: inline-block; padding: 1px 6px; border: 1px solid #cbd5e1; border-radius: 3px; font-size: 10px; margin-right: 4px;">ISO 27001</span>
-                <span style="display: inline-block; padding: 1px 6px; border: 1px solid #cbd5e1; border-radius: 3px; font-size: 10px;">PCI DSS</span>
-              </td>
-            </tr>
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-              <td style="padding: 12px 0; font-weight: 600; color: #1e293b;">4. Remediation Roadmap</td>
-              <td style="padding: 12px 0; text-align: right; color: #64748b;">${
-                pageEstimates.remediation
-              }</td>
-            </tr>
-            <tr>
-              <td colspan="2" style="padding: 4px 0 10px 0; font-size: 12px; color: #64748b;">
-                Priority actions, recommended fixes, security best practices
-              </td>
-            </tr>
-            ${
-              aiAnalysis
-                ? `
-            <tr style="border-bottom: 1px solid #e2e8f0;">
-              <td style="padding: 12px 0; font-weight: 600; color: #1e293b;">5. AI-Powered Security Analysis</td>
-              <td style="padding: 12px 0; text-align: right; color: #64748b;">${pageEstimates.ai}</td>
-            </tr>
-            <tr>
-              <td colspan="2" style="padding: 4px 0 10px 0; font-size: 12px; color: #64748b;">
-                AI risk assessment, threat analysis, intelligent recommendations
-              </td>
-            </tr>
-            `
-                : ""
-            }
-          </table>
-          
-          <div style="margin-top: 32px; padding: 20px; background: #f8fafc; border-radius: 10px; border: 1px solid #e2e8f0;">
-            <h4 style="margin: 0 0 12px 0; font-size: 14px; color: #1e293b; font-weight: 700;">Report Summary</h4>
-            <table style="width: 100%; font-size: 12px; border-collapse: collapse;">
-              <tr>
-                <td style="padding: 6px 0; color: #64748b;">Total Vulnerabilities:</td>
-                <td style="padding: 6px 0; font-weight: 700; color: #1e293b;">${totalFindings}</td>
-                <td style="padding: 6px 0; color: #64748b;">Security Score:</td>
-                <td style="padding: 6px 0; font-weight: 700; color: ${gradeColor};">${reportData.securityScore}/100 (${securityGrade})</td>
-              </tr>
-              <tr>
-                <td style="padding: 6px 0; color: #64748b;">Critical + High:</td>
-                <td style="padding: 6px 0; font-weight: 700; color: #dc2626;">${criticalCount + highCount}</td>
-                <td style="padding: 6px 0; color: #64748b;">Risk Level:</td>
-                <td style="padding: 6px 0; font-weight: 700; color: ${riskColor};">${riskLevel}</td>
-              </tr>
-              <tr>
-                <td style="padding: 6px 0; color: #64748b;">Scanners Used:</td>
-                <td style="padding: 6px 0; font-weight: 700; color: #1e293b;">${report?.scan_results?.length || 1}</td>
-                <td style="padding: 6px 0; color: #64748b;">Scan Date:</td>
-                <td style="padding: 6px 0; font-weight: 700; color: #1e293b;">${report?.created_at ? new Date(report.created_at).toLocaleDateString() : new Date().toLocaleDateString()}</td>
-              </tr>
-            </table>
-          </div>
-        </div>
-      `;
-
-    // ============ EXECUTIVE SUMMARY ============
-    const executiveSummary = `
-        <div style="page-break-after: always; padding: 40px;">
-          <h2 style="font-size: 26px; font-weight: 800; color: #00e5ff; border-bottom: 4px solid #7c3aed; padding-bottom: 12px; margin-bottom: 24px; letter-spacing: -0.5px;">
-            Executive Summary
-          </h2>
-          
-          <!-- Key Metrics Cards -->
-          <table style="width: 100%; margin-bottom: 24px;">
-            <tr>
-              <!-- Security Score Card -->
-              <td style="width: 48%; vertical-align: top; background: #f0fdf4; border: 2px solid ${gradeColor}; border-radius: 14px; padding: 24px; text-align: center;">
-                <div style="font-size: 11px; color: #047857; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700; margin-bottom: 12px;">Security Score</div>
-                <div style="font-size: 52px; font-weight: 900; color: ${gradeColor}; margin-bottom: 4px; line-height: 1;">${
-                  reportData.securityScore
-                }</div>
-                <div style="font-size: 28px; font-weight: 800; color: ${gradeColor};">${securityGrade}</div>
-                <div style="margin-top: 12px; height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
-                  <div style="height: 100%; width: ${securityScore}%; background: linear-gradient(90deg, #00e5ff, ${gradeColor}); border-radius: 4px;"></div>
-                </div>
-              </td>
-              <td style="width: 4%;"></td>
-              <!-- Risk Level Card -->
-              <td style="width: 48%; vertical-align: top; background: ${riskLevel === "Low" ? "#f0fdf4" : riskLevel === "Medium" ? "#fffbeb" : "#fef2f2"}; border: 2px solid ${riskColor}; border-radius: 14px; padding: 24px; text-align: center;">
-                <div style="font-size: 11px; color: ${riskColor}; text-transform: uppercase; letter-spacing: 1.5px; font-weight: 700; margin-bottom: 12px;">Risk Level</div>
-                <div style="font-size: 40px; font-weight: 900; color: ${riskColor}; margin-bottom: 4px; line-height: 1;">${riskLevel}</div>
-                <div style="font-size: 14px; color: ${riskColor};">Score: <strong>${Math.round(
-                  reportData.riskScore
-                )}/100</strong></div>
-              </td>
-            </tr>
-          </table>
-
-          <!-- Vulnerability Distribution Bar Chart -->
-          <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
-            <h3 style="font-size: 14px; font-weight: 700; color: #1e293b; margin: 0 0 16px 0;">Vulnerability Distribution</h3>
-            <table style="width: 100%;">
-              <tr>
-                <td style="width: 60px; font-size: 11px; color: #991b1b; font-weight: 600; padding: 4px 0;">Critical</td>
-                <td style="padding: 4px 0;">
-                  <div style="height: 20px; background: #fef2f2; border-radius: 4px; overflow: hidden;">
-                    <div style="height: 100%; width: ${totalFindings > 0 ? (reportData.critical / Math.max(1, totalFindings)) * 100 : 0}%; background: linear-gradient(90deg, #dc2626, #ef4444); border-radius: 4px; min-width: ${reportData.critical > 0 ? '4px' : '0'};"></div>
-                  </div>
-                </td>
-                <td style="width: 40px; font-size: 12px; font-weight: 700; color: #dc2626; text-align: right; padding: 4px 0 4px 12px;">${reportData.critical}</td>
-              </tr>
-              <tr>
-                <td style="width: 60px; font-size: 11px; color: #9a3412; font-weight: 600; padding: 4px 0;">High</td>
-                <td style="padding: 4px 0;">
-                  <div style="height: 20px; background: #fff7ed; border-radius: 4px; overflow: hidden;">
-                    <div style="height: 100%; width: ${totalFindings > 0 ? (reportData.high / Math.max(1, totalFindings)) * 100 : 0}%; background: linear-gradient(90deg, #ea580c, #f97316); border-radius: 4px; min-width: ${reportData.high > 0 ? '4px' : '0'};"></div>
-                  </div>
-                </td>
-                <td style="width: 40px; font-size: 12px; font-weight: 700; color: #ea580c; text-align: right; padding: 4px 0 4px 12px;">${reportData.high}</td>
-              </tr>
-              <tr>
-                <td style="width: 60px; font-size: 11px; color: #92400e; font-weight: 600; padding: 4px 0;">Medium</td>
-                <td style="padding: 4px 0;">
-                  <div style="height: 20px; background: #fffbeb; border-radius: 4px; overflow: hidden;">
-                    <div style="height: 100%; width: ${totalFindings > 0 ? (reportData.medium / Math.max(1, totalFindings)) * 100 : 0}%; background: linear-gradient(90deg, #d97706, #f59e0b); border-radius: 4px; min-width: ${reportData.medium > 0 ? '4px' : '0'};"></div>
-                  </div>
-                </td>
-                <td style="width: 40px; font-size: 12px; font-weight: 700; color: #d97706; text-align: right; padding: 4px 0 4px 12px;">${reportData.medium}</td>
-              </tr>
-              <tr>
-                <td style="width: 60px; font-size: 11px; color: #1e40af; font-weight: 600; padding: 4px 0;">Low</td>
-                <td style="padding: 4px 0;">
-                  <div style="height: 20px; background: #eff6ff; border-radius: 4px; overflow: hidden;">
-                    <div style="height: 100%; width: ${totalFindings > 0 ? (reportData.low / Math.max(1, totalFindings)) * 100 : 0}%; background: linear-gradient(90deg, #2563eb, #3b82f6); border-radius: 4px; min-width: ${reportData.low > 0 ? '4px' : '0'};"></div>
-                  </div>
-                </td>
-                <td style="width: 40px; font-size: 12px; font-weight: 700; color: #2563eb; text-align: right; padding: 4px 0 4px 12px;">${reportData.low}</td>
-              </tr>
-              <tr>
-                <td style="width: 60px; font-size: 11px; color: #4b5563; font-weight: 600; padding: 4px 0;">Info</td>
-                <td style="padding: 4px 0;">
-                  <div style="height: 20px; background: #f9fafb; border-radius: 4px; overflow: hidden;">
-                    <div style="height: 100%; width: ${totalFindings > 0 ? (reportData.info / Math.max(1, totalFindings)) * 100 : 0}%; background: linear-gradient(90deg, #6b7280, #9ca3af); border-radius: 4px; min-width: ${reportData.info > 0 ? '4px' : '0'};"></div>
-                  </div>
-                </td>
-                <td style="width: 40px; font-size: 12px; font-weight: 700; color: #6b7280; text-align: right; padding: 4px 0 4px 12px;">${reportData.info}</td>
-              </tr>
-            </table>
-          </div>
-
-          <!-- Assessment Overview -->
-          <div style="background: linear-gradient(135deg, #f0f9ff, #eef2ff); border: 1px solid #a5b4fc; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
-            <h3 style="font-size: 14px; color: #4338ca; margin: 0 0 12px 0; font-weight: 700;">Assessment Overview</h3>
-            <p style="font-size: 12px; color: #1e293b; line-height: 1.8; margin: 0;">
-              This comprehensive security assessment of <strong>${
-                report?.project_name || "the target repository"
-              }</strong> has identified 
-              <strong style="color: ${
-                totalFindings > 0 ? "#dc2626" : "#059669"
-              };">${totalFindings} security vulnerabilities</strong> across the codebase, 
-              including <strong style="color: #dc2626;">${criticalCount} critical</strong> and <strong style="color: #ea580c;">${highCount} high-severity</strong> issues 
-              requiring immediate attention. The overall security posture is rated <strong style="color: ${riskColor};">${riskLevel} Risk</strong> 
-              with a score of <strong style="color: ${gradeColor};">${reportData.securityScore}/100 (Grade: ${securityGrade})</strong>.
-              ${criticalCount > 0 ? ' <span style="color: #dc2626; font-weight: 700;">Immediate action required.</span>' : ""}
-            </p>
-          </div>
-
-          <!-- Severity Cards -->
-          <table style="width: 100%; margin-bottom: 24px;">
-            <tr>
-              <td style="width: 20%; text-align: center; padding: 16px 8px; background: #fef2f2; border-radius: 10px; border: 1px solid #fecaca;">
-                <div style="font-size: 32px; font-weight: 900; color: #dc2626; line-height: 1;">${reportData.critical}</div>
-                <div style="font-size: 9px; color: #991b1b; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px;">Critical</div>
-                <div style="font-size: 8px; color: #b91c1c; margin-top: 2px;">Fix Now</div>
-              </td>
-              <td style="width: 20%; text-align: center; padding: 16px 8px; background: #fff7ed; border-radius: 10px; border: 1px solid #fed7aa;">
-                <div style="font-size: 32px; font-weight: 900; color: #ea580c; line-height: 1;">${reportData.high}</div>
-                <div style="font-size: 9px; color: #9a3412; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px;">High</div>
-                <div style="font-size: 8px; color: #c2410c; margin-top: 2px;">This Sprint</div>
-              </td>
-              <td style="width: 20%; text-align: center; padding: 16px 8px; background: #fffbeb; border-radius: 10px; border: 1px solid #fde68a;">
-                <div style="font-size: 32px; font-weight: 900; color: #d97706; line-height: 1;">${reportData.medium}</div>
-                <div style="font-size: 9px; color: #92400e; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px;">Medium</div>
-                <div style="font-size: 8px; color: #a16207; margin-top: 2px;">Plan Fix</div>
-              </td>
-              <td style="width: 20%; text-align: center; padding: 16px 8px; background: #eff6ff; border-radius: 10px; border: 1px solid #bfdbfe;">
-                <div style="font-size: 32px; font-weight: 900; color: #2563eb; line-height: 1;">${reportData.low}</div>
-                <div style="font-size: 9px; color: #1e40af; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px;">Low</div>
-                <div style="font-size: 8px; color: #1d4ed8; margin-top: 2px;">Monitor</div>
-              </td>
-              <td style="width: 20%; text-align: center; padding: 16px 8px; background: #f9fafb; border-radius: 10px; border: 1px solid #e5e7eb;">
-                <div style="font-size: 32px; font-weight: 900; color: #6b7280; line-height: 1;">${reportData.info}</div>
-                <div style="font-size: 9px; color: #374151; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-top: 6px;">Info</div>
-                <div style="font-size: 8px; color: #4b5563; margin-top: 2px;">Review</div>
-              </td>
-            </tr>
-          </table>
-
-          <h3 style="font-size: 15px; font-weight: 700; color: #1e293b; margin: 24px 0 12px 0;">Scan Details</h3>
-          <table style="width: 100%; border-collapse: collapse; font-size: 12px; border: 1px solid #e2e8f0; border-radius: 10px;">
-            <tr style="background: linear-gradient(135deg, #0f172a, #1e1b4b); color: white;">
-              <td style="padding: 12px 14px; font-weight: 700; font-size: 13px; letter-spacing: 0.5px;" colspan="4">Repository & Scan Information</td>
-            </tr>
-            <tr style="background: #f8fafc;">
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #64748b; width: 15%;">Project</td>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; color: #1e293b; width: 35%;">${
-                report?.project_name || "N/A"
-              }</td>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #64748b; width: 15%;">Score</td>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; color: ${gradeColor}; font-weight: 700; width: 35%;">${
-                reportData.securityScore
-              }/100 (${securityGrade})</td>
-            </tr>
-            <tr>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #64748b;">Risk</td>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; color: ${riskColor}; font-weight: 700;">${riskLevel}</td>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #64748b;">Duration</td>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; color: #1e293b;">${
-                report?.duration_seconds ? Math.round(report.duration_seconds) + "s" : "N/A"
-              }</td>
-            </tr>
-            <tr style="background: #f8fafc;">
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; font-weight: 600; color: #64748b;">Repository</td>
-              <td style="padding: 10px 14px; border-bottom: 1px solid #e2e8f0; color: #1e293b; word-break: break-all; font-size: 11px;" colspan="3">${
-                report?.git_metadata?.repository_url || "N/A"
-              }</td>
-            </tr>
-            <tr>
-              <td style="padding: 10px 14px; font-weight: 600; color: #64748b;">Branch</td>
-              <td style="padding: 10px 14px; color: #1e293b;">${
-                report?.git_metadata?.branch || "main"
-              }</td>
-              <td style="padding: 10px 14px; font-weight: 600; color: #64748b;">Scan Date</td>
-              <td style="padding: 10px 14px; color: #1e293b;">${
-                report?.created_at
-                  ? new Date(report.created_at).toLocaleString()
-                  : new Date().toLocaleString()
-              }</td>
-            </tr>
-          </table>
-          
-          <!-- Action Items -->
-          ${
-            criticalCount > 0 || highCount > 0
-              ? `
-          <div style="margin-top: 20px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; padding: 16px;">
-            <h4 style="color: #dc2626; margin: 0 0 10px 0; font-size: 13px; font-weight: 700;">Immediate Actions Required</h4>
-            <ul style="margin: 0; padding-left: 18px; font-size: 12px; line-height: 1.8; color: #1e293b;">
-              ${
-                criticalCount > 0
-                  ? `<li><strong style="color: #dc2626;">${criticalCount} Critical vulnerabilities</strong> — fix within 24 hours</li>`
-                  : ""
-              }
-              ${
-                highCount > 0
-                  ? `<li><strong style="color: #ea580c;">${highCount} High-severity issues</strong> — address this sprint</li>`
-                  : ""
-              }
-              <li>Review detailed findings for specific remediation steps</li>
-            </ul>
-          </div>
-          `
-              : `
-          <div style="margin-top: 20px; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 16px;">
-            <h4 style="color: #047857; margin: 0 0 6px 0; font-size: 13px; font-weight: 700;">Security Status</h4>
-            <p style="margin: 0; font-size: 12px; color: #1e293b;">No critical or high-severity vulnerabilities detected. Continue monitoring and maintaining security best practices.</p>
-          </div>
-          `
-          }
-        </div>`;
-    
-    // ============ DETAILED FINDINGS ============
-    const severityOrder = ["critical", "high", "medium", "low", "info"];
-    const findingsBySeverity = {};
-    severityOrder.forEach((sev) => {
-      findingsBySeverity[sev] = [];
-    });
-    allFindings.forEach((f) => {
-      const sev = (f.severity || "info").toLowerCase();
-      if (findingsBySeverity[sev]) {
-        findingsBySeverity[sev].push(f);
-      } else {
-        findingsBySeverity["info"].push(f);
-      }
-    });
-
-    const severityColors = {
-      critical: {
-        bg: "#fef2f2",
-        border: "#dc2626",
-        text: "#dc2626",
-        headerBg: "#dc2626",
-      },
-      high: {
-        bg: "#fff7ed",
-        border: "#ea580c",
-        text: "#ea580c",
-        headerBg: "#ea580c",
-      },
-      medium: {
-        bg: "#fffbeb",
-        border: "#d97706",
-        text: "#d97706",
-        headerBg: "#d97706",
-      },
-      low: {
-        bg: "#eff6ff",
-        border: "#2563eb",
-        text: "#2563eb",
-        headerBg: "#2563eb",
-      },
-      info: {
-        bg: "#f3f4f6",
-        border: "#6b7280",
-        text: "#6b7280",
-        headerBg: "#6b7280",
-      },
-    };
-
-    let findingsHtml =
-      '<div style="padding: 40px; page-break-before: always;">' +
-      '<h2 style="font-size: 24px; font-weight: 800; color: #00e5ff; border-bottom: 3px solid #7c3aed; padding-bottom: 12px; margin-bottom: 24px; letter-spacing: -0.5px;">Detailed Vulnerability Analysis</h2>' +
-      '<p style="font-size: 13px; color: #64748b; margin-bottom: 20px;">Complete list of security vulnerabilities identified during the scan, organized by severity level with file locations, line numbers, and recommended fixes.</p>';
-
-    // Generate default remediation based on finding type
-    const getDefaultRemediation = (finding) => {
-      const title = (finding.title || finding.message || "").toLowerCase();
-      const desc = (finding.description || "").toLowerCase();
-
-      if (title.includes("sql") || desc.includes("sql injection")) {
-        return "Use parameterized queries or prepared statements instead of string concatenation. Implement input validation and use ORM frameworks.";
-      } else if (title.includes("xss") || desc.includes("cross-site scripting")) {
-        return "Encode all user-supplied data before rendering. Use Content Security Policy (CSP) headers and sanitize HTML input.";
-      } else if (
-        title.includes("hardcoded") ||
-        desc.includes("secret") ||
-        desc.includes("password")
-      ) {
-        return "Remove hardcoded credentials. Use environment variables or secure secret management solutions like HashiCorp Vault.";
-      } else if (title.includes("auth") || desc.includes("authentication")) {
-        return "Implement proper authentication mechanisms. Use secure session management and multi-factor authentication where possible.";
-      } else if (title.includes("crypto") || desc.includes("encryption")) {
-        return "Use strong, modern encryption algorithms (AES-256, RSA-2048+). Avoid deprecated algorithms like MD5, SHA1, or DES.";
-      } else if (title.includes("injection") || desc.includes("command injection")) {
-        return "Validate and sanitize all user inputs. Avoid executing shell commands with user-supplied data. Use safe APIs.";
-      } else if (title.includes("path") || desc.includes("traversal")) {
-        return "Validate file paths and use allowlists for permitted directories. Never use user input directly in file operations.";
-      } else if (title.includes("ssrf") || desc.includes("server-side request")) {
-        return "Validate and sanitize URLs. Use allowlists for permitted domains. Disable unnecessary URL schemes.";
-      } else if (title.includes("insecure") || desc.includes("http://")) {
-        return "Use HTTPS instead of HTTP. Implement HSTS headers and ensure all connections are encrypted.";
-      } else if (title.includes("log") || desc.includes("sensitive data")) {
-        return "Avoid logging sensitive information. Implement data masking and secure log storage practices.";
-      }
-      return "Review the code and apply security best practices. Consult OWASP guidelines for specific remediation steps.";
-    };
-
-    severityOrder.forEach((severity) => {
-      const findings = findingsBySeverity[severity];
-      if (findings.length > 0) {
-        const colors = severityColors[severity];
-        findingsHtml += [
-          '<div style="margin-bottom: 32px;">',
-          '<div style="background: ' + colors.headerBg + '; color: white; border-radius: 8px 8px 0 0; padding: 12px 18px;">',
-          '<table style="width: 100%;">',
-          '<tr>',
-          '<td style="vertical-align: middle;">',
-          '<div style="font-size: 13px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase;">' + severity.toUpperCase() + ' SEVERITY</div>',
-          '</td>',
-          '<td style="text-align: right; vertical-align: middle;">',
-          '<span style="background: rgba(255,255,255,0.2); padding: 2px 12px; border-radius: 10px; font-size: 11px; font-weight: 600;">' + findings.length + ' ' + (findings.length === 1 ? "finding" : "findings") + '</span>',
-          '</td>',
-          '</tr>',
-          '</table>',
-          '</div>',
-          '<div style="border: 1px solid ' + colors.border + '; border-top: none; border-radius: 0 0 8px 8px; padding: 16px;">',
-        ].join("");
-
-        // Show ALL findings with complete details
-        findings.forEach((finding, idx) => {
-          const title = finding.title || finding.message || finding.rule_id || ("Finding " + (idx + 1));
-          const filePath =
-            finding.file_path || finding.path || finding.location?.path || "Unknown file";
-          const lineNum = finding.line_number || finding.line || finding.location?.line || "";
-          const endLine = finding.end_line || finding.location?.end_line || "";
-          const colNum = finding.column || finding.col || finding.location?.column || "";
-          const description = finding.description || finding.message || "";
-          const recommendation =
-            finding.recommendation ||
-            finding.fix ||
-            finding.remediation ||
-            getDefaultRemediation(finding);
-          const ruleId = finding.rule_id || finding.check_id || finding.id || "";
-          const scanner = finding.scanner || finding.tool || finding.source || "";
-          const cwe = finding.cwe || finding.cwe_id || "";
-          const owasp = finding.owasp || finding.owasp_category || "";
-          const codeSnippet =
-            finding.code_snippet ||
-            finding.snippet ||
-            finding.vulnerable_code ||
-            finding.extra?.lines ||
-            "";
-          const confidence = finding.confidence || finding.certainty || "";
-          const category = finding.category || finding.vulnerability_class || "";
-
-          // Pre-compute dynamic HTML to avoid nested template literals in the main template
-          const tagsHtml = [
-            ruleId ? '<span style="font-size: 10px; background: ' + colors.border + '; color: white; padding: 2px 10px; border-radius: 4px; font-weight: 700; margin-left: 4px;">' + ruleId + '</span>' : "",
-            cwe ? '<span style="font-size: 10px; background: #7c3aed; color: white; padding: 2px 10px; border-radius: 4px; margin-left: 4px; font-weight: 600;">CWE-' + cwe + '</span>' : "",
-            owasp ? '<span style="font-size: 10px; background: #0891b2; color: white; padding: 2px 10px; border-radius: 4px; margin-left: 4px; font-weight: 600;">' + owasp + '</span>' : "",
-          ].filter(Boolean).join(" ");
-
-          const lineCell = lineNum
-            ? '<td style="padding: 2px 0; text-align: right;"><span style="color: #60a5fa;">Line:</span> <span style="color: #4ade80; font-weight: 600;">' + lineNum + (endLine && endLine !== lineNum ? "-" + endLine : "") + (colNum ? ", Col: " + colNum : "") + "</span></td>"
-            : "";
-
-          const scannerRow = scanner
-            ? '<tr><td style="padding: 2px 0;" colspan="2"><span style="color: #60a5fa;">Scanner:</span> <span style="color: #a78bfa;">' + scanner + '</span></td></tr>'
-            : "";
-
-          const categoryHtml = category
-            ? '<span><strong style="color: #64748b;">Category:</strong> <span style="color: #1e293b;">' + category + '</span></span>'
-            : "";
-
-          const confidenceHtml = confidence
-            ? '<span style="margin-left: 16px;"><strong style="color: #64748b;">Confidence:</strong> <span style="color: #1e293b;">' + confidence + '</span></span>'
-            : "";
-
-          const categorySection = category || confidence
-            ? '<div style="margin-bottom: 12px; font-size: 12px;">' + categoryHtml + confidenceHtml + "</div>"
-            : "";
-
-          const descriptionSection = description
-            ? '<div style="margin-bottom: 14px;"><div style="font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">Description</div><div style="font-size: 13px; color: #334155; line-height: 1.7; background: white; padding: 12px; border-radius: 6px; border: 1px solid #e2e8f0;">' + description + "</div></div>"
-            : "";
-
-          const codeHtml = typeof codeSnippet === "string" ? codeSnippet : JSON.stringify(codeSnippet, null, 2);
-
-          const codeSection = codeSnippet
-            ? '<div style="margin-bottom: 14px;"><div style="font-size: 11px; font-weight: 700; color: #dc2626; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 6px;">Vulnerable Code</div><pre style="background: #0f172a; color: #e2e8f0; padding: 12px 14px; border-radius: 6px; font-size: 11px; overflow-x: auto; margin: 0; font-family: Consolas, Monaco, \'Courier New\', monospace; line-height: 1.6; border: 1px solid rgba(239,68,68,0.2);">' + codeHtml + "</pre></div>"
-            : "";
-
-          findingsHtml += '<div style="margin-bottom: 20px; padding: 18px; background: ' + colors.bg + '; border-radius: 10px; border-left: 5px solid ' + colors.border + ';">' +
-            '<table style="width: 100%; margin-bottom: 12px;"><tr>' +
-            '<td style="vertical-align: top;"><h4 style="margin: 0; font-size: 15px; font-weight: 700; color: #0f172a;">' + (idx + 1) + ". " + title + '</h4></td>' +
-            '<td style="text-align: right; vertical-align: top; white-space: nowrap;">' + tagsHtml + "</td>" +
-            "</tr></table>" +
-            '<div style="background: #1e293b; padding: 10px 14px; border-radius: 6px; margin-bottom: 14px; font-family: Consolas, Monaco, monospace;">' +
-            '<table style="width: 100%; font-size: 12px;"><tr>' +
-            '<td style="padding: 2px 0;"><span style="color: #60a5fa;">File:</span> <span style="color: #fbbf24; font-weight: 600;">' + filePath + "</span></td>" +
-            lineCell +
-            "</tr>" +
-            scannerRow +
-            "</table></div>" +
-            categorySection +
-            descriptionSection +
-            codeSection +
-            '<div style="background: #d1fae5; padding: 14px; border-radius: 8px; border: 1px solid #86efac;">' +
-            '<div style="font-size: 11px; font-weight: 700; color: #065f46; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 8px;">How to Fix</div>' +
-            '<div style="font-size: 13px; color: #064e3b; line-height: 1.7;">' + recommendation + "</div>" +
-            "</div></div>";
-        });
-        findingsHtml += "</div></div>";
-      }
-    });
-
-    if (totalFindings === 0) {
-      findingsHtml +=
-        '<div style="text-align: center; padding: 40px; background: #f0fdf4; border-radius: 12px; border: 1px solid #86efac;">' +
-        '<div style="font-size: 48px; margin-bottom: 16px;">No Vulnerabilities Found</div>' +
-        '<h3 style="color: #059669; margin: 0 0 8px 0; font-size: 20px;">Clean Scan Result</h3>' +
-        '<p style="color: #047857; margin: 0; font-size: 13px;">The security scan did not detect any vulnerabilities in the codebase.</p>' +
-        "</div>";
-    }
-    findingsHtml += "</div>";
-
-    // ============ COMPLIANCE SECTION ============
-    let complianceHtml =
-      '<div style="padding: 40px; page-break-before: always;">' +
-      '<h2 style="font-size: 24px; font-weight: 800; color: #00e5ff; border-bottom: 3px solid #7c3aed; padding-bottom: 12px; margin-bottom: 12px; letter-spacing: -0.5px;">Compliance Assessment</h2>' +
-      '<p style="font-size: 13px; color: #64748b; margin-bottom: 24px; line-height: 1.6;">Assessment of security findings against major compliance frameworks and security standards. Scores reflect the proportion of categories not affected by findings.</p>';
-
-    Object.entries(COMPLIANCE_STANDARDS).forEach(([key, standard]) => {
-      const categories = Object.entries(standard.categories);
-      const affectedCategories = categories.filter(([code, name]) => {
-        return allFindings.some((f) => {
-          const desc = ((f.description || "") + (f.title || "") + (f.message || "")).toLowerCase();
-          return (
-            desc.includes(code.toLowerCase()) || desc.includes(name.toLowerCase().split(" ")[0])
-          );
-        });
-      });
-      const complianceScore =
-        categories.length > 0
-          ? Math.round(((categories.length - affectedCategories.length) / categories.length) * 100)
-          : 100;
-      const complianceColor =
-        complianceScore >= 80 ? "#059669" : complianceScore >= 50 ? "#d97706" : "#dc2626";
-      const affectedCount = affectedCategories.length;
-      const compliantCount = categories.length - affectedCount;
-
-      complianceHtml += `
-          <div style="margin-bottom: 24px; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden;">
-            <div style="background: linear-gradient(135deg, #0f172a, #1e1b4b); padding: 18px 20px;">
-              <table style="width: 100%;">
-                <tr>
-                  <td style="vertical-align: middle;">
-                    <span style="font-size: 22px; margin-right: 10px;">${standard.icon}</span>
-                    <span style="font-size: 16px; font-weight: 700; color: #e2e8f0;">${standard.name}</span>
-                    <span style="font-size: 11px; color: #818cf8; margin-left: 8px; background: rgba(129,140,248,0.15); padding: 1px 8px; border-radius: 4px;">v${standard.version}</span>
-                  </td>
-                  <td style="text-align: right; vertical-align: middle;">
-                    <div style="font-size: 28px; font-weight: 900; color: ${complianceColor};">${complianceScore}%</div>
-                  </td>
-                </tr>
-              </table>
-            </div>
-            <div style="padding: 0 20px; background: #f8fafc;">
-              <div style="padding: 12px 0;">
-                <!-- Progress bar -->
-                <div style="height: 8px; background: #e2e8f0; border-radius: 4px; overflow: hidden;">
-                  <div style="height: 100%; width: ${complianceScore}%; background: linear-gradient(90deg, ${complianceColor}, ${complianceScore >= 80 ? "#10b981" : complianceScore >= 50 ? "#f59e0b" : "#ef4444"}); border-radius: 4px;"></div>
-                </div>
-                <div style="margin-top: 8px; font-size: 11px; color: #64748b;">
-                  <span style="color: #059669; font-weight: 600;">${compliantCount} compliant</span>
-                  ${affectedCount > 0 ? `<span style="color: #94a3b8;"> | </span><span style="color: #dc2626; font-weight: 600;">${affectedCount} affected</span>` : ""}
-                  <span style="color: #94a3b8;"> | </span>
-                  <span>${categories.length} total categories</span>
-                </div>
-              </div>
-              <p style="font-size: 12px; color: #64748b; margin: 0 0 12px 0; line-height: 1.5;">${standard.description}</p>
-              <table style="width: 100%; font-size: 11px; border-collapse: separate; border-spacing: 4px;">
-                ${categories
-                  .map(([code, name], idx) => {
-                    const isAffected = affectedCategories.some(([c]) => c === code);
-                    return `<tr><td style="padding: 6px 10px; background: ${isAffected ? "#fef2f2" : "#f0fdf4"}; border-radius: 6px; border-left: 3px solid ${isAffected ? "#dc2626" : "#059669"};"><span style="font-weight: 700; color: ${isAffected ? "#dc2626" : "#059669"};">${code}</span> <span style="color: #475569;">${name}</span></td></tr>`;
-                  })
-                  .join("")}
-              </table>
-            </div>
-          </div>
-        `;
-    });
-    complianceHtml += `</div>`;
-
-    // ============ REMEDIATION RECOMMENDATIONS ============
-    let remediationHtml = `<div style="padding: 40px; page-break-before: always;">
-        <h2 style="font-size: 24px; font-weight: 800; color: #00e5ff; border-bottom: 3px solid #7c3aed; padding-bottom: 12px; margin-bottom: 24px; letter-spacing: -0.5px;">Remediation Recommendations</h2>`;
-
-    const priorityActions = [
-      {
-        priority: "Immediate",
-        color: "#dc2626",
-        items: findingsBySeverity.critical
-          .slice(0, 5)
-          .map((f) => f.title || f.message || "Critical vulnerability"),
-      },
-      {
-        priority: "High Priority",
-        color: "#ea580c",
-        items: findingsBySeverity.high
-          .slice(0, 5)
-          .map((f) => f.title || f.message || "High severity issue"),
-      },
-      {
-        priority: "Medium Priority",
-        color: "#d97706",
-        items: findingsBySeverity.medium
-          .slice(0, 5)
-          .map((f) => f.title || f.message || "Medium severity issue"),
-      },
-    ];
-
-    priorityActions.forEach(({ priority, color, items }) => {
-      if (items.length > 0) {
-        remediationHtml += `
-            <div style="margin-bottom: 24px;">
-              <h3 style="font-size: 16px; font-weight: 600; color: ${color}; margin-bottom: 12px;">${priority} Actions</h3>
-              <ul style="margin: 0; padding-left: 24px; font-size: 13px; line-height: 2;">
-                ${items.map((item) => `<li style="color: #1e293b;">${item}</li>`).join("")}
-              </ul>
-            </div>
-          `;
-      }
-    });
-
-    remediationHtml += `
-        <div style="background: #f0f9ff; border: 1px solid #0284c7; border-radius: 8px; padding: 20px; margin-top: 24px;">
-          <h4 style="color: #0369a1; margin: 0 0 12px 0;">📚 General Security Best Practices</h4>
-          <ul style="margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.8; color: #1e293b;">
-            <li>Implement secure coding guidelines and conduct regular code reviews</li>
-            <li>Keep all dependencies and frameworks updated to latest secure versions</li>
-            <li>Enable security scanning in CI/CD pipelines for continuous monitoring</li>
-            <li>Conduct regular penetration testing and security assessments</li>
-            <li>Implement proper input validation and output encoding</li>
-            <li>Use parameterized queries to prevent SQL injection attacks</li>
-            <li>Implement proper authentication and session management</li>
-            <li>Enable comprehensive logging and monitoring for security events</li>
-          </ul>
-        </div>
-      </div>`;
-
-    // ============ AI ANALYSIS (if available) ============
-    let aiHtml = "";
-    if (aiAnalysis && aiAnalysis.has_analysis !== false) {
-      // Parse AI analysis data properly - map to backend response fields
-      const aiSummary =
-        aiAnalysis.executive_summary || aiAnalysis.summary || aiAnalysis.analysis_summary || "";
-      const aiRecs =
-        aiAnalysis.priority_recommendations ||
-        aiAnalysis.recommendations ||
-        aiAnalysis.suggested_fixes ||
-        [];
-      const aiRiskAssessment =
-        aiAnalysis.overall_risk_assessment ||
-        aiAnalysis.risk_assessment ||
-        aiAnalysis.threat_analysis ||
-        "";
-      const aiScore =
-        aiAnalysis.security_score || aiAnalysis.risk_score || reportData.securityScore;
-      const aiRiskLevel =
-        aiAnalysis.risk_level ||
-        aiAnalysis.severity ||
-        (aiScore >= 70 ? "Low" : aiScore >= 40 ? "Medium" : "High");
-      const aiThreatVectors = aiAnalysis.attack_vectors || aiAnalysis.threat_vectors || [];
-      const aiPriorityFindings = aiAnalysis.priority_findings || aiAnalysis.priority_fixes || [];
-      const aiComplianceImpact = aiAnalysis.compliance_impact || {};
-      const aiSecureCodeExamples = aiAnalysis.secure_code_examples || {};
-      const aiRemediationRoadmap = aiAnalysis.remediation_roadmap || [];
-      const aiThreatCategories = aiAnalysis.threat_categories || {};
-      const aiEstimatedFixTime = aiAnalysis.estimated_fix_time || "";
-      const aiModelUsed = aiAnalysis.model_used || "AI Analysis Engine";
-      const aiGeneratedAt = aiAnalysis.generated_at || "";
-
-      // Create visual risk meter
-      const riskMeterColor = aiScore >= 70 ? "#10b981" : aiScore >= 40 ? "#f59e0b" : "#ef4444";
-      const riskMeterWidth = Math.min(100, Math.max(0, aiScore));
-
-      aiHtml = `<div style="padding: 40px; page-break-before: always;">
-          <h2 style="font-size: 24px; font-weight: 800; color: #00e5ff; border-bottom: 4px solid #7c3aed; padding-bottom: 12px; margin-bottom: 24px; letter-spacing: -0.5px;">
-            AI-Powered Security Analysis
-          </h2>
-          
-          <!-- AI Analysis Header -->
-          <div style="background: linear-gradient(135deg, #0f172a, #1e1b4b); border-radius: 12px; padding: 24px; margin-bottom: 24px; color: white;">
-            <table style="width: 100%;">
-              <tr>
-                <td style="vertical-align: top; padding-right: 20px;">
-                  <h3 style="margin: 0 0 8px 0; font-size: 18px; font-weight: 700; color: #e2e8f0;">Automated Security Intelligence</h3>
-                  <p style="margin: 0 0 8px 0; font-size: 12px; color: #818cf8;">Powered by ${aiModelUsed}</p>
-                  ${
-                    aiGeneratedAt
-                      ? `<p style="margin: 0; font-size: 10px; color: #a5b4fc;">Generated: ${new Date(
-                          aiGeneratedAt
-                        ).toLocaleString()}</p>`
-                      : ""
-                  }
-                </td>
-                <td style="width: 120px; text-align: center; background: rgba(255,255,255,0.1); padding: 16px; border-radius: 10px;">
-                  <div style="font-size: 32px; font-weight: 800; color: #fbbf24;">${aiScore}</div>
-                  <div style="font-size: 10px; color: #c7d2fe; margin-top: 4px;">Security Score</div>
-                </td>
-                <td style="width: 120px; text-align: center; background: rgba(255,255,255,0.1); padding: 16px; border-radius: 10px;">
-                  <div style="font-size: 18px; font-weight: 700; color: ${
-                    aiRiskLevel === "Low"
-                      ? "#4ade80"
-                      : aiRiskLevel === "Medium"
-                        ? "#fbbf24"
-                        : "#f87171"
-                  };">${aiRiskLevel}</div>
-                  <div style="font-size: 10px; color: #c7d2fe; margin-top: 4px;">Risk Level</div>
-                </td>
-                ${
-                  aiEstimatedFixTime
-                    ? `
-                <td style="width: 120px; text-align: center; background: rgba(255,255,255,0.1); padding: 16px; border-radius: 10px;">
-                  <div style="font-size: 14px; font-weight: 700;">⏱️ ${aiEstimatedFixTime}</div>
-                  <div style="font-size: 10px; color: #c7d2fe; margin-top: 4px;">Est. Fix Time</div>
-                </td>
-                `
-                    : ""
-                }
-              </tr>
-            </table>
-            
-            <!-- Security Health Bar -->
-            <div style="margin-top: 20px; background: rgba(0,0,0,0.3); border-radius: 8px; padding: 12px;">
-              <table style="width: 100%; margin-bottom: 6px;">
-                <tr>
-                  <td style="font-size: 11px; font-weight: 600;">Security Health</td>
-                  <td style="text-align: right; font-size: 11px;">${riskMeterWidth}%</td>
-                </tr>
-              </table>
-              <div style="background: rgba(255,255,255,0.2); border-radius: 6px; height: 10px; overflow: hidden;">
-                <div style="background: #10b981; height: 100%; width: ${riskMeterWidth}%; border-radius: 6px;"></div>
-              </div>
-              <table style="width: 100%; margin-top: 4px;">
-                <tr>
-                  <td style="font-size: 9px; color: #a5b4fc;">Critical</td>
-                  <td style="text-align: center; font-size: 9px; color: #a5b4fc;">Moderate</td>
-                  <td style="text-align: right; font-size: 9px; color: #a5b4fc;">Secure</td>
-                </tr>
-              </table>
-            </div>
-          </div>
-
-          ${
-            aiSummary
-              ? `
-          <!-- AI Summary -->
-          <div style="background: #eff6ff; border: 2px solid #3b82f6; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #1e40af; margin: 0 0 12px 0; font-size: 15px; font-weight: 700;">📊 Executive Summary</h3>
-            <p style="font-size: 13px; color: #1e293b; line-height: 1.8; margin: 0;">${aiSummary}</p>
-          </div>
-          `
-              : ""
-          }
-
-          ${
-            aiRiskAssessment
-              ? `
-          <!-- Risk Assessment -->
-          <div style="background: #fef2f2; border: 2px solid #ef4444; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #dc2626; margin: 0 0 12px 0; font-size: 15px; font-weight: 700;">⚠️ Risk Assessment</h3>
-            <p style="font-size: 13px; color: #1e293b; line-height: 1.8; margin: 0;">${aiRiskAssessment}</p>
-          </div>
-          `
-              : ""
-          }
-
-          ${
-            Array.isArray(aiPriorityFindings) && aiPriorityFindings.length > 0
-              ? `
-          <!-- Priority Findings -->
-          <div style="background: #fefce8; border: 2px solid #eab308; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #a16207; margin: 0 0 14px 0; font-size: 15px; font-weight: 700;">🎯 Priority Findings</h3>
-            ${aiPriorityFindings
-              .slice(0, 5)
-              .map(
-                (finding, idx) => `
-              <div style="background: white; padding: 12px; border-radius: 8px; border-left: 4px solid #eab308; margin-bottom: 10px;">
-                <table style="width: 100%;">
-                  <tr>
-                    <td style="width: 35px; vertical-align: top;">
-                      <div style="background: #fef3c7; color: #a16207; padding: 6px 10px; border-radius: 6px; font-weight: 700; font-size: 13px; text-align: center;">${
-                        idx + 1
-                      }</div>
-                    </td>
-                    <td style="vertical-align: top; padding-left: 10px;">
-                      <div style="font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 4px;">${
-                        typeof finding === "object"
-                          ? finding.title || finding.name || finding.finding
-                          : finding
-                      }</div>
-                      ${
-                        typeof finding === "object" && finding.description
-                          ? `<div style="font-size: 11px; color: #64748b; line-height: 1.5;">${finding.description}</div>`
-                          : ""
-                      }
-                      ${
-                        typeof finding === "object" && finding.severity
-                          ? `<span style="font-size: 9px; background: ${
-                              finding.severity === "critical"
-                                ? "#dc2626"
-                                : finding.severity === "high"
-                                  ? "#ea580c"
-                                  : "#d97706"
-                            }; color: white; padding: 2px 6px; border-radius: 3px; margin-top: 4px; display: inline-block;">${finding.severity.toUpperCase()}</span>`
-                          : ""
-                      }
-                    </td>
-                  </tr>
-                </table>
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-          `
-              : ""
-          }
-
-          ${
-            Array.isArray(aiThreatVectors) && aiThreatVectors.length > 0
-              ? `
-          <!-- Attack Vectors -->
-          <div style="background: #fff7ed; border: 2px solid #f97316; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #c2410c; margin: 0 0 14px 0; font-size: 15px; font-weight: 700;">🎯 Identified Attack Vectors</h3>
-            <table style="width: 100%; border-collapse: separate; border-spacing: 8px;">
-              <tr>
-                ${aiThreatVectors
-                  .slice(0, 6)
-                  .map(
-                    (vector, idx) => `
-                  ${idx > 0 && idx % 2 === 0 ? "</tr><tr>" : ""}
-                  <td style="width: 50%; background: white; padding: 12px; border-radius: 8px; border: 1px solid #fed7aa; vertical-align: top;">
-                    <span style="color: #c2410c; margin-right: 8px;">🔴</span>
-                    <span style="font-size: 12px; color: #1e293b; font-weight: 500;">${
-                      typeof vector === "object"
-                        ? vector.name || vector.vector || JSON.stringify(vector)
-                        : vector
-                    }</span>
-                  </td>
-                `
-                  )
-                  .join("")}
-              </tr>
-            </table>
-          </div>
-          `
-              : ""
-          }
-
-          ${
-            Object.keys(aiThreatCategories).length > 0
-              ? `
-          <!-- Threat Categories -->
-          <div style="background: #fdf4ff; border: 2px solid #d946ef; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #a21caf; margin: 0 0 14px 0; font-size: 15px; font-weight: 700;">📂 Threat Categories</h3>
-            <table style="width: 100%; border-collapse: separate; border-spacing: 8px;">
-              <tr>
-                ${Object.entries(aiThreatCategories)
-                  .slice(0, 6)
-                  .map(
-                    ([category, count], idx) => `
-                  ${idx > 0 && idx % 3 === 0 ? "</tr><tr>" : ""}
-                  <td style="width: 33%; background: white; padding: 14px; border-radius: 8px; text-align: center; border: 1px solid #f5d0fe;">
-                    <div style="font-size: 22px; font-weight: 800; color: #a21caf;">${count}</div>
-                    <div style="font-size: 11px; color: #64748b; margin-top: 4px;">${category}</div>
-                  </td>
-                `
-                  )
-                  .join("")}
-              </tr>
-            </table>
-          </div>
-          `
-              : ""
-          }
-        </div>
-
-        <!-- AI Recommendations Page -->
-        ${
-          (Array.isArray(aiRecs) && aiRecs.length > 0) ||
-          Object.keys(aiSecureCodeExamples).length > 0 ||
-          aiRemediationRoadmap.length > 0 ||
-          Object.keys(aiComplianceImpact).length > 0
-            ? `
-        <div style="padding: 40px; page-break-before: always;">
-          <h2 style="font-size: 22px; font-weight: 700; color: #1e40af; border-bottom: 3px solid #1e40af; padding-bottom: 10px; margin-bottom: 20px;">🤖 AI Recommendations & Remediation</h2>
-
-          ${
-            Array.isArray(aiRecs) && aiRecs.length > 0
-              ? `
-          <!-- AI Recommendations -->
-          <div style="background: #ecfdf5; border: 2px solid #10b981; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #047857; margin: 0 0 14px 0; font-size: 15px; font-weight: 700;">💡 AI Security Recommendations</h3>
-            ${aiRecs
-              .slice(0, 8)
-              .map(
-                (rec, idx) => `
-              <div style="background: white; padding: 12px 14px; border-radius: 8px; border-left: 4px solid #10b981; margin-bottom: 10px;">
-                <table style="width: 100%;">
-                  <tr>
-                    <td style="width: 30px; vertical-align: top;">
-                      <div style="background: #10b981; color: white; width: 24px; height: 24px; border-radius: 50%; text-align: center; line-height: 24px; font-weight: 700; font-size: 12px;">${
-                        idx + 1
-                      }</div>
-                    </td>
-                    <td style="vertical-align: top; padding-left: 10px;">
-                      <span style="font-size: 12px; color: #1e293b; line-height: 1.6;">${
-                        typeof rec === "object"
-                          ? rec.recommendation || rec.text || rec.description || JSON.stringify(rec)
-                          : rec
-                      }</span>
-                    </td>
-                  </tr>
-                </table>
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-          `
-              : ""
-          }
-
-          ${
-            aiRemediationRoadmap.length > 0
-              ? `
-          <!-- Remediation Roadmap -->
-          <div style="background: #f0f9ff; border: 2px solid #0ea5e9; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #0369a1; margin: 0 0 14px 0; font-size: 15px; font-weight: 700;">🗺️ Remediation Roadmap</h3>
-            ${aiRemediationRoadmap
-              .slice(0, 6)
-              .map(
-                (step, idx) => `
-              <table style="width: 100%; margin-bottom: 12px;">
-                <tr>
-                  <td style="width: 36px; vertical-align: top;">
-                    <div style="background: ${idx === 0 ? "#0ea5e9" : "#bae6fd"}; color: ${
-                      idx === 0 ? "white" : "#0369a1"
-                    }; width: 28px; height: 28px; border-radius: 50%; text-align: center; line-height: 28px; font-weight: 700; font-size: 12px;">${
-                      idx + 1
-                    }</div>
-                  </td>
-                  <td style="vertical-align: top;">
-                    <div style="background: white; padding: 12px; border-radius: 8px; border: 1px solid #bae6fd;">
-                      <div style="font-size: 13px; font-weight: 600; color: #1e293b; margin-bottom: 4px;">${
-                        typeof step === "object" ? step.title || step.step || step.action : step
-                      }</div>
-                      ${
-                        typeof step === "object" && step.description
-                          ? `<div style="font-size: 11px; color: #64748b; line-height: 1.5;">${step.description}</div>`
-                          : ""
-                      }
-                    </div>
-                  </td>
-                </tr>
-              </table>
-            `
-              )
-              .join("")}
-          </div>
-          `
-              : ""
-          }
-
-          ${
-            Object.keys(aiSecureCodeExamples).length > 0
-              ? `
-          <!-- Secure Code Examples -->
-          <div style="background: #f8fafc; border: 2px solid #64748b; border-radius: 12px; padding: 20px; margin-bottom: 20px;">
-            <h3 style="color: #334155; margin: 0 0 14px 0; font-size: 15px; font-weight: 700;">💻 Secure Code Examples</h3>
-            ${Object.entries(aiSecureCodeExamples)
-              .slice(0, 3)
-              .map(
-                ([title, code]) => `
-              <div style="margin-bottom: 12px; border-radius: 8px; overflow: hidden; border: 1px solid #e2e8f0;">
-                <div style="background: #1e293b; color: #e2e8f0; padding: 10px 14px; font-size: 12px; font-weight: 600;">📝 ${title}</div>
-                <pre style="background: #0f172a; color: #e2e8f0; padding: 14px; font-size: 10px; overflow-x: auto; margin: 0; font-family: Consolas, Monaco, monospace; line-height: 1.5; white-space: pre-wrap;">${
-                  typeof code === "string"
-                    ? code.replace(/</g, "&lt;").replace(/>/g, "&gt;")
-                    : JSON.stringify(code, null, 2)
-                }</pre>
-              </div>
-            `
-              )
-              .join("")}
-          </div>
-          `
-              : ""
-          }
-
-          ${
-            Object.keys(aiComplianceImpact).length > 0
-              ? `
-          <!-- Compliance Impact -->
-          <div style="background: #faf5ff; border: 2px solid #8b5cf6; border-radius: 12px; padding: 20px;">
-            <h3 style="color: #6d28d9; margin: 0 0 14px 0; font-size: 15px; font-weight: 700;">📋 Compliance Impact</h3>
-            <table style="width: 100%; border-collapse: separate; border-spacing: 8px;">
-              <tr>
-                ${Object.entries(aiComplianceImpact)
-                  .slice(0, 4)
-                  .map(
-                    ([framework, impact], idx) => `
-                  ${idx > 0 && idx % 2 === 0 ? "</tr><tr>" : ""}
-                  <td style="width: 50%; background: white; padding: 14px; border-radius: 8px; vertical-align: top; border: 1px solid #ede9fe;">
-                    <div style="font-size: 13px; font-weight: 700; color: #6d28d9; margin-bottom: 6px;">📌 ${framework}</div>
-                    <div style="font-size: 11px; color: #64748b; line-height: 1.5;">${
-                      typeof impact === "object"
-                        ? impact.description || impact.impact || JSON.stringify(impact)
-                        : impact
-                    }</div>
-                  </td>
-                `
-                  )
-                  .join("")}
-              </tr>
-            </table>
-          </div>
-        </div>
-        `
-              : ""
-          }
-        `
-            : ""
-        }`;
+    let riskLevel;
+    let riskColor;
+    let riskColorDark;
+    let riskDescription;
+    if (severity.critical > 0) {
+      riskLevel = "Critical";
+      riskColor = SEVERITY.critical.color;
+      riskColorDark = SEVERITY.critical.dark;
+      riskDescription = "Immediate action required. Critical vulnerabilities were reported in this result.";
+    } else if (severity.high > 3) {
+      riskLevel = "High";
+      riskColor = SEVERITY.high.color;
+      riskColorDark = SEVERITY.high.dark;
+      riskDescription = "Priority remediation is needed across multiple high-severity findings.";
+    } else if (severity.high > 0) {
+      riskLevel = "Medium";
+      riskColor = SEVERITY.medium.color;
+      riskColorDark = SEVERITY.medium.dark;
+      riskDescription = "High-severity issues are present and should be scheduled for remediation.";
+    } else if (severity.medium > 0) {
+      riskLevel = "Low";
+      riskColor = SEVERITY.low.color;
+      riskColorDark = SEVERITY.low.dark;
+      riskDescription = "Minor issues were identified. Continue monitoring and routine maintenance.";
     } else {
-      // No AI analysis available - show helpful message
-      aiHtml = `<div style="padding: 40px; page-break-before: always;">
-          <h2 style="font-size: 24px; font-weight: 800; color: #00e5ff; border-bottom: 3px solid #7c3aed; padding-bottom: 12px; margin-bottom: 24px; letter-spacing: -0.5px;">AI-Powered Security Analysis</h2>
-          
-          <div style="background: linear-gradient(135deg, #eef2ff, #f0f9ff); border: 1px solid #a5b4fc; border-radius: 14px; padding: 32px; text-align: center;">
-            <h3 style="color: #4338ca; margin: 0 0 12px 0; font-size: 20px; font-weight: 700;">AI Analysis Not Available</h3>
-            <p style="font-size: 14px; color: #1e293b; line-height: 1.8; margin: 0 0 20px 0;">
-              Based on the automated security scan, here are the key insights:
-            </p>
-            <table style="width: 100%; border-collapse: separate; border-spacing: 12px; margin-top: 24px;">
-              <tr>
-                ${
-                  reportData.critical > 0
-                    ? `
-                <td style="background: #fef2f2; padding: 20px; border-radius: 12px; border: 2px solid #dc2626; text-align: center;">
-                  <div style="font-size: 28px; font-weight: 800; color: #dc2626;">${reportData.critical}</div>
-                  <div style="font-size: 12px; color: #991b1b; margin-top: 4px;">Critical Issues - Fix Immediately</div>
-                </td>
-                `
-                    : ""
-                }
-                ${
-                  reportData.high > 0
-                    ? `
-                <td style="background: #fff7ed; padding: 20px; border-radius: 12px; border: 2px solid #ea580c; text-align: center;">
-                  <div style="font-size: 28px; font-weight: 800; color: #ea580c;">${reportData.high}</div>
-                  <div style="font-size: 12px; color: #9a3412; margin-top: 4px;">High Severity - Prioritize</div>
-                </td>
-                `
-                    : ""
-                }
-                <td style="background: #ecfdf5; padding: 20px; border-radius: 12px; border: 2px solid #10b981; text-align: center;">
-                  <div style="font-size: 28px; font-weight: 800; color: #10b981;">${
-                    reportData.securityScore
-                  }</div>
-                  <div style="font-size: 12px; color: #047857; margin-top: 4px;">Security Score</div>
-                </td>
-              </tr>
-            </table>
-            <div style="margin-top: 28px; padding-top: 24px; border-top: 1px solid #bfdbfe;">
-              <h4 style="color: #0369a1; margin: 0 0 16px 0; font-size: 16px;">💡 Recommended Actions</h4>
-              <ul style="text-align: left; margin: 0 auto; padding-left: 20px; font-size: 13px; line-height: 2; color: #1e293b; max-width: 500px;">
-                ${
-                  reportData.critical > 0
-                    ? `<li>🔴 Address ${reportData.critical} critical vulnerabilities immediately</li>`
-                    : ""
-                }
-                ${
-                  reportData.high > 0
-                    ? `<li>🟠 Remediate ${reportData.high} high-severity issues this sprint</li>`
-                    : ""
-                }
-                ${
-                  reportData.medium > 0
-                    ? `<li>🟡 Plan fixes for ${reportData.medium} medium-severity findings</li>`
-                    : ""
-                }
-                <li>📊 Enable continuous security monitoring in CI/CD pipeline</li>
-                <li>🔄 Schedule regular vulnerability assessments</li>
-                <li>📚 Review and update security policies based on findings</li>
-              </ul>
-            </div>
-          </div>
-        </div>`;
+      riskLevel = "Secure";
+      riskColor = SEVERITY.low.color;
+      riskColorDark = SEVERITY.low.dark;
+      riskDescription = "No significant vulnerabilities were reported in this scan.";
     }
 
-    // ============ FOOTER ============
-    const footer = `
-        <div style="padding: 40px; background: #0f172a; color: white;">
-          <!-- Main Footer Content -->
-          <table style="width: 100%; margin-bottom: 24px;">
-            <tr>
-              <td style="vertical-align: middle;">
-                <table>
-                  <tr>
-                    <td style="vertical-align: middle; padding-right: 16px;">
-                      <div style="width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg, #00e5ff, #7c3aed); opacity: 0.9;"></div>
-                    </td>
-                    <td style="vertical-align: middle;">
-                      <div style="font-size: 20px; font-weight: 700; letter-spacing: 1px; color: #00e5ff;">ONYX</div>
-                      <div style="font-size: 11px; color: #94a3b8;">Security Intelligence Platform</div>
-                    </td>
-                  </tr>
-                </table>
-              </td>
-              <td style="text-align: right; vertical-align: middle;">
-                <div style="font-size: 12px; color: #94a3b8;">Report Generated</div>
-                <div style="font-size: 14px; font-weight: 600; color: white;">${new Date().toLocaleString()}</div>
-              </td>
-            </tr>
-          </table>
-          
-          <!-- Report Info -->
-          <table style="width: 100%; background: #1e293b; border-radius: 12px; margin-bottom: 24px;">
-            <tr>
-              <td style="padding: 16px; text-align: center; border-right: 1px solid #334155;">
-                <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Report ID</div>
-                <div style="font-size: 12px; font-family: monospace; color: white;">${
-                  report?.scan_id || reportId
-                }</div>
-              </td>
-              <td style="padding: 16px; text-align: center; border-right: 1px solid #334155;">
-                <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Project</div>
-                <div style="font-size: 12px; color: white;">${
-                  report?.project_name || "Security Assessment"
-                }</div>
-              </td>
-              <td style="padding: 16px; text-align: center; border-right: 1px solid #334155;">
-                <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Total Findings</div>
-                <div style="font-size: 12px; font-weight: 600; color: ${
-                  totalFindings > 0 ? "#fca5a5" : "#86efac"
-                };">${totalFindings}</div>
-              </td>
-              <td style="padding: 16px; text-align: center;">
-                <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">Security Score</div>
-                <div style="font-size: 12px; font-weight: 600; color: ${gradeColor};">${
-                  reportData.securityScore
-                }/100</div>
-              </td>
-            </tr>
-          </table>
-          
-          <!-- Disclaimer -->
-          <div style="border-top: 1px solid #334155; padding-top: 20px; text-align: center;">
-            <div style="margin-bottom: 12px;">
-              <span style="font-size: 16px;">🔒</span>
-              <span style="font-size: 12px; font-weight: 600; letter-spacing: 1px; color: white; margin-left: 8px;">CONFIDENTIAL</span>
-            </div>
-            <p style="font-size: 11px; color: #94a3b8; max-width: 600px; margin: 0 auto; line-height: 1.6;">
-              This document contains confidential security information. Distribution should be limited to authorized personnel only. 
-              Unauthorized disclosure or distribution may result in legal action.
-            </p>
-            <div style="margin-top: 16px; font-size: 10px; color: #64748b;">
-              © ${new Date().getFullYear()} ONYX Security Intelligence Platform. All rights reserved.
-            </div>
-          </div>
-        </div>
-      `;
+    const gradeColor =
+      securityScore >= 70
+        ? THEME.brassDeep
+        : securityScore >= 50
+          ? SEVERITY.high.color
+          : SEVERITY.critical.color;
+    const gradeColorDark =
+      securityScore >= 70
+        ? THEME.brass
+        : securityScore >= 50
+          ? SEVERITY.high.dark
+          : SEVERITY.critical.dark;
 
-    // Assemble the complete PDF
-    pdfContent.innerHTML =
-      coverPage +
-      tocPage +
-      executiveSummary +
-      findingsHtml +
-      complianceHtml +
-      remediationHtml +
-      aiHtml +
-      footer;
+    const projectName = asText(report?.project_name, "Unassigned project");
+    const generatedAt = formatDate(new Date().toISOString(), true);
+
+    const findingsBySeverity = SEVERITY_ORDER.reduce((groups, key) => {
+      groups[key] = allFindings.filter((finding) => normalizeSeverity(finding) === key);
+      return groups;
+    }, {});
+
+    const coverPage = buildCover({
+      projectName,
+      report,
+      reportId,
+      securityScore,
+      securityGrade,
+      gradeColorDark,
+      riskLevel,
+      riskColorDark,
+      severity,
+      totalFindings,
+      generatedAt,
+    });
+
+    const tocPage = buildToc({
+      projectName,
+      reportId,
+      totalFindings,
+      securityScore,
+    });
+
+    const summaryPage = buildSummary({
+      report,
+      projectName,
+      reportId,
+      securityScore,
+      securityGrade,
+      gradeColor,
+      riskLevel,
+      riskColor,
+      riskDescription,
+      severity,
+      totalFindings,
+    });
+
+    const findingsPage = buildFindings({ findings: allFindings, totalFindings });
+    const compliancePage = buildCompliance({ findings: allFindings });
+    const remediationPage = buildRemediation({
+      severity,
+      findingsBySeverity,
+    });
+    const aiPage = buildAiAnalysis({
+      aiAnalysis,
+      severity,
+      securityScore,
+      riskLevel,
+      riskColorDark,
+    });
+    const footerPage = buildFooter({
+      projectName,
+      reportId,
+      totalFindings,
+      securityScore,
+    });
+
+    const pdfContent = document.createElement("div");
+    pdfContent.className = "pdf-doc";
+    pdfContent.style.background = THEME.paper;
+    pdfContent.innerHTML = `
+      <style>${PDF_CSS}</style>
+      ${coverPage}
+      ${tocPage}
+      ${summaryPage}
+      ${findingsPage}
+      ${compliancePage}
+      ${remediationPage}
+      ${aiPage}
+      ${footerPage}
+    `;
 
     await generatePDF(pdfContent, {
-      filename: `ONYX-Security-Report-${report?.project_name || reportId}-${
+      filename: `ONYX-Security-Report-${String(projectName).replace(/[^\w.-]+/g, "-")}-${
         new Date().toISOString().split("T")[0]
       }.pdf`,
-      title: "ONYX Security Report",
-      subtitle: `Complete Security Analysis - ${report?.project_name || "Security Assessment"}`,
-      showExecutiveSummary: false,
-      showTableOfContents: false,
-      showHeader: false,
-      showFooter: false,
-      reportData: reportData,
-      companyName: report?.project_name,
-      confidential: true,
       format: "a4",
       orientation: "portrait",
       margin: 0,
+      backgroundColor: THEME.paper,
     });
 
-    toast.success("🎉 Complete security report generated!", {
-      icon: "📄",
-      duration: 4000,
-    });
+    toast.success("Security report generated.");
   } catch (error) {
     console.error("PDF generation error:", error);
     toast.error("Failed to generate PDF: " + (error.message || "Unknown error"));
