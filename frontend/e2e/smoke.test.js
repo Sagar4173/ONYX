@@ -27,7 +27,9 @@ test.describe("Frontend Pages", () => {
 
   test("Login page has form elements", async ({ page }) => {
     await page.goto("/login");
-    await expect(page.getByRole("heading", { name: /sign in/i })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: /return to your workspace/i })).toBeVisible({
+      timeout: 10000,
+    });
     const identifierInput = page
       .locator('input[autocomplete="username"], input[placeholder*="email or username" i]')
       .first();
@@ -36,7 +38,9 @@ test.describe("Frontend Pages", () => {
 
   test("Register page has registration form", async ({ page }) => {
     await page.goto("/register");
-    await expect(page.getByText(/join onyx/i).first()).toBeVisible({ timeout: 10000 });
+    await expect(page.getByRole("heading", { name: /create your workspace/i })).toBeVisible({
+      timeout: 10000,
+    });
     const emailInput = page.locator('input[type="email"]').first();
     await expect(emailInput).toBeVisible({ timeout: 5000 });
   });
@@ -136,7 +140,7 @@ test.describe("Authenticated E2E", () => {
     await submitButton.click();
 
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 15000 });
-    await expect(page.getByRole("heading", { name: /security dashboard/i })).toBeVisible({
+    await expect(page.getByRole("heading", { name: /security posture/i })).toBeVisible({
       timeout: 10000,
     });
   });
