@@ -1,6 +1,5 @@
 import asyncio
 import logging
-import random
 import re
 import traceback
 import uuid
@@ -41,6 +40,11 @@ project_service = ProjectService()
 active_scans: Dict[str, bool] = {}
 
 router = APIRouter()
+
+
+def calculate_scan_duration(started_at: datetime, completed_at: datetime) -> int:
+    """Return the observed scan duration in whole seconds."""
+    return max(0, int((completed_at - started_at).total_seconds()))
 
 
 @router.get("/scan/{scan_id}/status")
@@ -248,11 +252,12 @@ async def process_real_scan(
 
     try:
         active_scans[scan_id] = True
+        scan_started_at = datetime.now(timezone.utc)
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {
                 "status": ScanStatus.RUNNING,
-                "started_at": datetime.now(timezone.utc),
+                "started_at": scan_started_at,
                 "progress": 5,
                 "current_scanner": "Initializing security scan environment..."
             }}
@@ -327,7 +332,8 @@ async def process_real_scan(
             git_metadata.commit_message = repo_metadata.get('commit_message', git_metadata.commit_message)
             git_metadata.commit_author = repo_metadata.get('commit_author', git_metadata.commit_author)
 
-        scan_duration = random.randint(60, 300)
+        completed_at = datetime.now(timezone.utc)
+        scan_duration = calculate_scan_duration(scan_started_at, completed_at)
 
         scan_results_list = []
 
@@ -387,8 +393,8 @@ async def process_real_scan(
             scan_result = ScanResult(
                 scanner=scanner_type,
                 status=ScanStatus.COMPLETED,
-                started_at=datetime.now(timezone.utc) - timedelta(seconds=scan_duration),
-                completed_at=datetime.now(timezone.utc),
+                started_at=completed_at - timedelta(seconds=scan_duration),
+                completed_at=completed_at,
                 duration_seconds=scan_duration,
                 findings=finding_objects,
                 error_message="",
@@ -499,7 +505,7 @@ async def process_real_scan(
 
         final_update = {
             "status": ScanStatus.COMPLETED,
-            "completed_at": datetime.now(timezone.utc),
+            "completed_at": completed_at,
             "progress": 100,
             "current_scanner": None,
             "updated_at": datetime.now(timezone.utc),

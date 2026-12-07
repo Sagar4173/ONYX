@@ -9,7 +9,6 @@ Organized Structure:
 │   ├── engine/        # Orchestration and workflow
 │   ├── baseline/      # Baseline tracking and drift detection
 │   ├── vulnerability/ # Vulnerability lifecycle management
-│   ├── pentest/       # Penetration testing automation
 │   ├── workflow/      # Enhanced scanning workflows
 │   └── utils/         # SBOM, comparison utilities
 ├── compliance/        # Compliance & Governance

@@ -49,7 +49,6 @@ from config import settings
 # Import route modules
 from routes.admin import router as admin_router
 from routes.advanced_scanning import router as advanced_scanning_router
-from routes.advanced_security import router as advanced_security_router  # Consolidated security routes
 from routes.ai_chat import router as ai_chat_router
 from routes.ai_features import router as ai_features_router
 from routes.ai_investigate import router as ai_investigate_router
@@ -218,7 +217,6 @@ app.include_router(admin_router, prefix="/api")  # Admin dashboard and managemen
 
 # Security routes (consolidated)
 app.include_router(security_router, prefix="/api")
-app.include_router(advanced_security_router, prefix="/api")
 app.include_router(advanced_scanning_router, prefix="/api")
 
 # Compliance and Enterprise routes

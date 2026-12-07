@@ -1124,37 +1124,65 @@ class SecurityMetricsEngine:
             logger.error(f"Failed to store KPI value: {e}")
     
     async def generate_risk_trend_analysis(self, days: int = 30) -> RiskTrend:
-        """Generate comprehensive risk trend analysis"""
+        """Generate risk trend analysis from stored vulnerability history."""
         try:
             if not self.vuln_manager:
                 raise ValueError("Vulnerability manager not set")
-            
+
             end_date = datetime.now(timezone.utc)
-            start_date = end_date - timedelta(days=days)
-            
-            # Get vulnerability counts by severity over time
-            # This would query vulnerability history
-            # For now, generate sample trend data
-            
-            # Generate sample data points
+            start_date = end_date - timedelta(days=days - 1)
             dates = [start_date + timedelta(days=i) for i in range(days)]
-            
-            # Sample trend data (in real implementation, this would come from historical data)
-            critical_values = [max(0, 5 + np.random.randint(-2, 3)) for _ in range(days)]
-            high_values = [max(0, 15 + np.random.randint(-5, 5)) for _ in range(days)]
-            medium_values = [max(0, 30 + np.random.randint(-10, 10)) for _ in range(days)]
-            low_values = [max(0, 50 + np.random.randint(-15, 15)) for _ in range(days)]
-            
-            # Calculate overall risk (weighted sum)
+            day_keys = [d.date().isoformat() for d in dates]
+
+            open_by_day = {
+                day: {"critical": 0, "high": 0, "medium": 0, "low": 0}
+                for day in day_keys
+            }
+            new_by_day = {day: 0 for day in day_keys}
+            resolved_by_day = {day: 0 for day in day_keys}
+
+            with sqlite3.connect(self.vuln_manager.vuln_db_path) as conn:
+                rows = conn.execute(
+                    """
+                    SELECT severity,
+                           COALESCE(discovered_date, created_at),
+                           resolved_date
+                    FROM vulnerabilities
+                    """
+                ).fetchall()
+
+            for severity, discovered_at, resolved_at in rows:
+                discovered_day = str(discovered_at)[:10] if discovered_at else None
+                resolved_day = str(resolved_at)[:10] if resolved_at else None
+                severity_key = str(severity or "").lower()
+
+                if discovered_day in new_by_day:
+                    new_by_day[discovered_day] += 1
+                if resolved_day in resolved_by_day:
+                    resolved_by_day[resolved_day] += 1
+
+                if not discovered_day:
+                    continue
+
+                for day in day_keys:
+                    if day < discovered_day:
+                        continue
+                    if resolved_day and resolved_day <= day:
+                        continue
+                    if severity_key in open_by_day[day]:
+                        open_by_day[day][severity_key] += 1
+
+            critical_values = [open_by_day[day]["critical"] for day in day_keys]
+            high_values = [open_by_day[day]["high"] for day in day_keys]
+            medium_values = [open_by_day[day]["medium"] for day in day_keys]
+            low_values = [open_by_day[day]["low"] for day in day_keys]
             overall_values = [
                 c * 4 + h * 3 + m * 2 + low * 1
                 for c, h, m, low in zip(critical_values, high_values, medium_values, low_values)
             ]
-            
-            # New/resolved vulnerability trends
-            new_vuln_values = [max(0, 8 + np.random.randint(-3, 5)) for _ in range(days)]
-            resolved_vuln_values = [max(0, 6 + np.random.randint(-2, 4)) for _ in range(days)]
-            
+            new_vuln_values = [new_by_day[day] for day in day_keys]
+            resolved_vuln_values = [resolved_by_day[day] for day in day_keys]
+
             return RiskTrend(
                 period="daily",
                 critical_trend=self._create_trend_data(dates, critical_values),
@@ -1165,7 +1193,7 @@ class SecurityMetricsEngine:
                 new_vulnerabilities_trend=self._create_trend_data(dates, new_vuln_values),
                 resolved_vulnerabilities_trend=self._create_trend_data(dates, resolved_vuln_values)
             )
-            
+
         except Exception as e:
             logger.error(f"Failed to generate risk trend analysis: {e}")
             # Return empty trend data

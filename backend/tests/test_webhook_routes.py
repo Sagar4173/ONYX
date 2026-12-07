@@ -322,3 +322,17 @@ class TestScanOperations:
         with patch.object(ScanReport, "find_one", new_callable=AsyncMock, return_value=None):
             report = await ScanReport.find_one({"scan_id": "nonexistent"})
             assert report is None
+
+class TestScanDuration:
+    """Scan duration must reflect observed elapsed time."""
+
+    def test_calculate_scan_duration_uses_elapsed_time(self):
+        from datetime import datetime, timedelta, timezone
+
+        from routes.webhook.scan_operations import calculate_scan_duration
+
+        started = datetime(2026, 1, 1, tzinfo=timezone.utc)
+
+        assert calculate_scan_duration(started, started + timedelta(seconds=42)) == 42
+        assert calculate_scan_duration(started, started + timedelta(milliseconds=999)) == 0
+        assert calculate_scan_duration(started, started - timedelta(seconds=5)) == 0
