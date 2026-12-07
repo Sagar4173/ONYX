@@ -1,7 +1,7 @@
 # ONYX Production Remediation Plan
 
 Date: 2026-12-07
-Status: In progress
+Status: Completed in repository; deployment, backup-drill, and formal-pentest items remain blocked on external infrastructure.
 
 ## Objective
 
@@ -60,3 +60,10 @@ documentation/test counts to match verified reality.
 - Frontend tests, lint, production build.
 - OpenAPI path/operation count and operation-ID uniqueness.
 - Independent reviewer/security review before completion.
+
+## Outcome
+
+All in-repository workstreams are complete. The redundant
+`/api/advanced-security` router and its mock pentest engine were retired rather
+than reimplemented. Live deployment, backup/restore drills, and a formal
+penetration test remain blocked on external infrastructure and access.

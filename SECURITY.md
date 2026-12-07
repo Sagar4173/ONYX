@@ -42,6 +42,8 @@ applied to the `master` branch. There is no long-term support branch.
 - Role-based access: Admin, Security Manager, Developer, Viewer.
 - Administrative routes require the admin role.
 - Project and report routes check ownership or team membership.
+- Enterprise compliance routes require a valid JWT; retention writes require
+  admin, and audit query/export require a security-manager or admin role.
 - Webhook scan status checks reject access to another user's scan.
 
 ### Data protection

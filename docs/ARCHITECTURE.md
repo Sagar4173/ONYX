@@ -93,7 +93,6 @@ backend/
 │   ├── webhook/            # Ingest, scan operations, processor
 │   ├── admin/              # Dashboard, users, reports, webhook config
 │   ├── security/           # Policies, rules, baselines, drift
-│   ├── advanced_security/  # Threat intel, pentest, metrics, boundaries
 │   ├── advanced_scanning/  # SAST/DAST/IaC/comprehensive workflows
 │   ├── compliance/
 │   ├── enterprise/         # Audit, compliance, retention
@@ -114,7 +113,7 @@ backend/
 │   └── triage/
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (951 verified tests)
+├── tests/                  # Pytest suite (997 verified tests)
 └── Dockerfile
 ```
 

@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-10-28
+- **Last verified:** 2026-12-07
 - **Branch:** `master`
 - **Status:** Active development; deployed environments exist but are not verified by
   this document.
@@ -11,10 +11,10 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 951 passing |
-| Frontend tests | 413 passing |
-| OpenAPI paths | 191 |
-| OpenAPI operations | 213 |
+| Backend tests | 997 passing |
+| Frontend tests | 419 passing |
+| OpenAPI paths | 174 |
+| OpenAPI operations | 197 |
 | Scanner integrations | 13 |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
@@ -93,7 +93,7 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 951 backend and 413 frontend tests, plus public and authenticated E2E flows
+- 997 backend and 419 frontend tests, plus public and authenticated E2E flows
 
 ---
 

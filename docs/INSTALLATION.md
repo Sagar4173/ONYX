@@ -268,7 +268,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified suite sizes: 938 backend tests and 413 frontend tests.
+Current verified suite sizes: 997 backend tests and 419 frontend tests.
 
 A minimal post-install smoke test:
 

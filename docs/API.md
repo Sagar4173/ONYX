@@ -10,9 +10,9 @@ authoritative in the generated OpenAPI document.
 - Local API base: `http://localhost:8000`
 - Same-origin Docker API base: `/api`
 
-Last generated from the application schema: **2026-10-28**
+Last generated from the application schema: **2026-12-07**
 
-- Schema size: **191 paths / 213 operations**
+- Schema size: **174 paths / 197 operations**
 - Source of truth: `app.openapi()`; `/docs` and `/openapi.json` render it live.
 
 ---
@@ -117,6 +117,9 @@ Common status codes:
 | `/api/admin/*` | Admin |
 | User/project administration | Admin or Security Manager where supported |
 | Projects and reports | Owner, team member, or privileged role |
+| Compliance assessments and framework summaries | Authenticated user |
+| Retention policy writes | Admin |
+| Audit log query and export | Security Manager or Admin |
 | Own profile, sessions, tokens | Authenticated user |
 | Scan/webhook operations | Authenticated user with project access |
 | Webhook ingestion | Shared secret or HMAC signature |
@@ -344,12 +347,15 @@ GET    /api/enterprise/compliance/frameworks
 POST   /api/enterprise/compliance/assess
 GET    /api/enterprise/compliance/assessments
 POST   /api/enterprise/compliance/assessments
+GET    /api/enterprise/compliance/assessments/{assessment_id}/export
 GET    /api/enterprise/compliance/framework-summary
 GET    /api/enterprise/compliance/project/{project_id}/assessments
 GET    /api/enterprise/compliance/trend/{project_id}/{framework}
 POST   /api/enterprise/compliance/report
 GET    /api/enterprise/retention-policies
 POST   /api/enterprise/retention/policies
+PUT    /api/enterprise/retention/policies/{policy_id}
+DELETE /api/enterprise/retention/policies/{policy_id}
 POST   /api/enterprise/retention/policies/{policy_id}/execute
 POST   /api/enterprise/retention/policies/execute-all
 POST   /api/enterprise/retention/initialize-defaults
@@ -398,30 +404,6 @@ POST   /api/security/rules/from-template
 POST   /api/security/rules/upload
 POST   /api/security/rules/validate
 GET    /api/security/trends
-```
-
-### Advanced security (`/api/advanced-security`)
-
-```text
-GET    /api/advanced-security/health
-GET    /api/advanced-security/status
-GET    /api/advanced-security/baseline/status
-GET    /api/advanced-security/boundaries/status
-GET    /api/advanced-security/compliance/dashboard
-GET    /api/advanced-security/compliance/frameworks
-GET    /api/advanced-security/metrics/dashboard
-GET    /api/advanced-security/metrics/security-score
-GET    /api/advanced-security/vulnerabilities/dashboard
-POST   /api/advanced-security/vulnerabilities/scan
-GET    /api/advanced-security/threat-intel/feeds
-POST   /api/advanced-security/threat-intel/analyze
-POST   /api/advanced-security/policy/evaluate
-POST   /api/advanced-security/policy/enforce
-POST   /api/advanced-security/rules/parse
-GET    /api/advanced-security/rules/test-status/{rule_id}
-POST   /api/advanced-security/scan/execute
-POST   /api/advanced-security/scan/boundaries/test
-POST   /api/advanced-security/pentest/execute
 ```
 
 ### Advanced scanning (`/api/advanced-scanning`)

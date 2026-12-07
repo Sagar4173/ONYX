@@ -121,7 +121,7 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest tests\test_specific.py -q
 ```
 
-Current suite: 938 tests. Prefer targeted tests first, then the full suite for
+Current suite: 997 tests. Prefer targeted tests first, then the full suite for
 changes that cross modules.
 
 ### Frontend
@@ -133,7 +133,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current suite: 413 tests.
+Current suite: 419 tests.
 
 ### E2E
 
