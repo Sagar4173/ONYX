@@ -12,7 +12,7 @@
 | Metric | Current value |
 |---|---|
 | Backend tests | 997 passing |
-| Frontend tests | 419 passing |
+| Frontend tests | 422 passing |
 | OpenAPI paths | 174 |
 | OpenAPI operations | 197 |
 | Scanner integrations | 13 |
@@ -93,7 +93,7 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 997 backend and 419 frontend tests, plus public and authenticated E2E flows
+- 997 backend and 422 frontend tests, plus public and authenticated E2E flows
 
 ---
 

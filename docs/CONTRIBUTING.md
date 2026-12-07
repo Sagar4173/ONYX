@@ -133,7 +133,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current suite: 419 tests.
+Current suite: 422 tests.
 
 ### E2E
 
