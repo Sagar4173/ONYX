@@ -194,7 +194,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified counts: **997 backend tests** and **422 frontend tests**.
+Current verified counts: **1005 backend tests** and **424 frontend tests**.
 
 ---
 

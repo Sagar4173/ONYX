@@ -96,12 +96,14 @@ from .scanners import (
     CheckovScanner,
     CodeQLScanner,
     GitLeaksScanner,
+    MockSecurityScanner,
     NucleiScanner,
     RealSecurityScanner,
     SafetyScanner,
     SemgrepScanner,
     TrivyScanner,
     ZAPScanner,
+    get_security_scanner,
 )
 
 # ============================================================================
@@ -148,6 +150,8 @@ __all__ = [
     # ==================
     "BaseScanner",
     "RealSecurityScanner",
+    "MockSecurityScanner",
+    "get_security_scanner",
     "ZAPScanner",
     "NucleiScanner",
     "CodeQLScanner",

@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-07
+- **Last verified:** 2026-12-08
 - **Branch:** `master`
 - **Status:** Active development; deployed environments exist but are not verified by
   this document.
@@ -11,8 +11,8 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 997 passing |
-| Frontend tests | 422 passing |
+| Backend tests | 1005 passing |
+| Frontend tests | 424 passing |
 | OpenAPI paths | 174 |
 | OpenAPI operations | 197 |
 | Scanner integrations | 13 |
@@ -93,7 +93,9 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 997 backend and 422 frontend tests, plus public and authenticated E2E flows
+- 1005 backend and 424 frontend tests, plus public and authenticated E2E flows
+  covering registration, login, sidebar navigation, scans, WebSocket scan
+  updates, and signed webhooks
 
 ---
 
@@ -111,9 +113,9 @@ externally hosted instance.
 - The EC2/Jenkins path is retained as a dormant fallback. Its rollback has not
   been exercised on the EC2 host. It restores code, services, and frontend
   assets; MongoDB Atlas data still requires a separate backup.
-- E2E coverage now includes registration, login, dashboard, and sidebar
-  navigation, but scan, WebSocket, and webhook flows are not authenticated E2E
-  tests.
+- Authenticated E2E runs only against a dedicated `_e2e` database with
+  deterministic mock scanners; it does not exercise external repository clones
+  or the production scanner binaries.
 - Horizontal scaling is not production-ready: scheduler, WebSocket registry,
   scan cancellation state, and default rate limits are process-local.
 - Optional scanner binaries must be installed on the host or added to the
@@ -174,14 +176,12 @@ Priority items, in practical order:
    the host, including a failed-health deploy and a restore drill.
 3. Keep the AWS EC2/Jenkins fallback deployable and exercise its rollback when
    that path is next used.
-4. Expand authenticated E2E coverage to scans, WebSocket updates, and webhook
-   events, preferably with a dedicated seeded test account.
-5. Add shared rate-limit, scheduler, and WebSocket coordination before scaling
+4. Add shared rate-limit, scheduler, and WebSocket coordination before scaling
    beyond one backend worker.
-6. Decide whether Redis and object storage are required, or remove unused
+5. Decide whether Redis and object storage are required, or remove unused
    configuration.
-7. Add live integration tests for MongoDB Atlas and at least one SCM provider.
-8. Rotate any credentials that may remain in historical repository URLs.
+6. Add live integration tests for MongoDB Atlas and at least one SCM provider.
+7. Rotate any credentials that may remain in historical repository URLs.
 
 ---
 

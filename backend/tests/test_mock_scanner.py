@@ -1,0 +1,185 @@
+"""Tests for deterministic E2E scanner selection."""
+
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from config import settings
+from models.report import GitMetadata
+from routes.webhook.schemas import ScanRequest
+from services.scanning.scanners import (
+    MockSecurityScanner,
+    RealSecurityScanner,
+    get_security_scanner,
+)
+
+
+class TestMockScanner:
+    async def test_results_are_deterministic(self):
+        scanner = MockSecurityScanner()
+
+        first = await scanner.scan_repository(
+            "https://github.com/onyx-e2e/demo-app.git", "main"
+        )
+        second = await scanner.scan_repository(
+            "https://github.com/onyx-e2e/demo-app.git", "main"
+        )
+
+        assert first == second
+        assert first["total_findings"] == 3
+        assert first["findings_by_severity"] == {
+            "critical": 1,
+            "high": 1,
+            "medium": 0,
+            "low": 1,
+            "info": 0,
+        }
+        assert first["repository_metadata"]["commit_hash"] == "mock-e2e-commit"
+
+    async def test_findings_expose_fields_used_by_scan_processing(self):
+        result = await MockSecurityScanner().scan_repository(
+            "https://github.com/onyx-e2e/demo-app.git"
+        )
+
+        required_keys = {
+            "scanner",
+            "rule_id",
+            "title",
+            "description",
+            "severity",
+            "file_path",
+            "line_number",
+        }
+        for finding in result["detailed_findings"]:
+            assert required_keys <= finding.keys()
+
+
+class TestScannerFactory:
+    def test_returns_real_scanner_by_default(self):
+        with patch.object(settings, "use_mock_scanners", False):
+            assert isinstance(get_security_scanner(), RealSecurityScanner)
+
+    def test_returns_mock_scanner_when_enabled(self):
+        with (
+            patch.object(settings, "use_mock_scanners", True),
+            patch.object(settings, "environment", "test"),
+        ):
+            assert isinstance(get_security_scanner(), MockSecurityScanner)
+
+    def test_refuses_mock_scanner_in_production(self):
+        with (
+            patch.object(settings, "use_mock_scanners", True),
+            patch.object(settings, "environment", "production"),
+        ):
+            with pytest.raises(RuntimeError, match="must not be enabled"):
+                get_security_scanner()
+
+
+class _ReportQuery:
+    """Minimal stand-in for Beanie's awaitable find_one() wrapper."""
+
+    def __init__(self, report):
+        self.report = report
+
+    def __await__(self):
+        async def _resolve():
+            return self.report
+
+        return _resolve().__await__()
+
+    async def update(self, *_args, **_kwargs):
+        return None
+
+
+class TestMockScanPipeline:
+    async def test_mock_scan_targets_owner_and_skips_ai(self):
+        from routes.webhook import scan_operations
+
+        scanner = MagicMock()
+        scanner.scan_repository = AsyncMock(
+            return_value=await MockSecurityScanner().scan_repository(
+                "https://github.com/onyx-e2e/demo-app.git"
+            )
+        )
+
+        report = MagicMock()
+        report.user_id = "user-1"
+        report.update = AsyncMock()
+
+        scan_report_cls = MagicMock()
+        scan_report_cls.find_one = MagicMock(
+            side_effect=lambda *_args: _ReportQuery(report)
+        )
+
+        ws = MagicMock()
+        ws.notify_scan_started = AsyncMock()
+        ws.notify_scan_progress = AsyncMock()
+        ws.notify_scan_completed = AsyncMock()
+        ws.notify_scan_failed = AsyncMock()
+        ws.notify_critical_vulnerability = AsyncMock()
+
+        project_service = MagicMock()
+        project_service.update_project_from_scan = AsyncMock(return_value=None)
+
+        notification_service = MagicMock()
+        notification_service.send_scan_completed = AsyncMock()
+
+        scan_request = ScanRequest(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            project_id="project-1",
+        )
+        git_metadata = GitMetadata(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            commit_hash="pending",
+            commit_message="Manual scan initiated",
+            commit_author="Manual Scan",
+            event_type="manual_scan",
+        )
+
+        with (
+            patch.object(settings, "use_mock_scanners", True),
+            patch.object(settings, "environment", "test"),
+            patch.object(
+                scan_operations,
+                "get_security_scanner",
+                return_value=scanner,
+            ),
+            patch.object(scan_operations, "ScanReport", scan_report_cls),
+            patch.object(scan_operations, "ws_manager", ws),
+            patch.object(scan_operations, "project_service", project_service),
+            patch.object(
+                scan_operations,
+                "enrich_detailed_findings",
+                new_callable=AsyncMock,
+            ) as enrich,
+            patch.object(scan_operations, "schedule_post_scan_ai") as post_scan_ai,
+            patch.object(
+                scan_operations.ServiceRegistry,
+                "get_threat_intelligence",
+                return_value=None,
+            ),
+            patch(
+                "services.compliance.compliance_analyzer.ComplianceAnalysisService"
+            ) as compliance_cls,
+            patch(
+                "services.notifications.notification_service.NotificationService",
+                return_value=notification_service,
+            ),
+        ):
+            compliance_cls.return_value.analyze_scan_for_compliance = AsyncMock(
+                return_value=None
+            )
+            await scan_operations.process_real_scan(
+                "scan-mock-1", scan_request, git_metadata
+            )
+
+        scanner.scan_repository.assert_awaited_once()
+        ws.notify_scan_started.assert_awaited_once_with(
+            "scan-mock-1", "demo-app", user_id="user-1"
+        )
+        ws.notify_scan_completed.assert_awaited_once()
+        assert ws.notify_scan_completed.await_args.kwargs["user_id"] == "user-1"
+        enrich.assert_not_awaited()
+        post_scan_ai.assert_not_called()

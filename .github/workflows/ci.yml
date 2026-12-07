@@ -185,6 +185,19 @@ jobs:
       - name: Install Playwright browsers
         run: npx playwright install chromium --with-deps
 
+      - name: Seed E2E database
+        run: python scripts/seed_e2e.py --reset
+        working-directory: backend
+        env:
+          MONGODB_URI: mongodb://localhost:27017
+          DATABASE_NAME: onyx_e2e
+          ENVIRONMENT: test
+          E2E_EMAIL: e2e@onyx-e2e.dev
+          E2E_USERNAME: e2e_user
+          E2E_PASSWORD: E2ePassword123!
+          E2E_PROJECT_NAME: E2E Demo App
+          E2E_REPO_URL: https://github.com/onyx-e2e/demo-app.git
+
       - name: Start backend
         run: |
           nohup uvicorn app:app --host 0.0.0.0 --port 8000 > /tmp/onyx-backend.log 2>&1 &
@@ -201,10 +214,12 @@ jobs:
         working-directory: backend
         env:
           MONGODB_URI: mongodb://localhost:27017
+          DATABASE_NAME: onyx_e2e
           SECRET_KEY: ci-e2e-secret-key-not-for-production
           ENVIRONMENT: test
           DEBUG: "true"
           USE_MOCK_SCANNERS: "true"
+          WEBHOOK_SECRET: onyx-e2e-webhook-secret
           ALLOW_REGISTRATION: "true"
           REQUIRE_EMAIL_VERIFICATION: "false"
 
@@ -226,13 +241,19 @@ jobs:
           E2E_BASE_URL: http://localhost:5173
           E2E_API_URL: http://localhost:8000
           VITE_API_URL: http://localhost:8000/api
+          VITE_WS_URL: ws://localhost:8000
 
-      - name: Run E2E smoke tests
+      - name: Run E2E tests
         run: npx playwright test
         env:
           CI: "true"
           E2E_BASE_URL: http://localhost:5173
           E2E_API_URL: http://localhost:8000
+          E2E_EMAIL: e2e@onyx-e2e.dev
+          E2E_USERNAME: e2e_user
+          E2E_PASSWORD: E2ePassword123!
+          E2E_PROJECT_NAME: E2E Demo App
+          E2E_WEBHOOK_SECRET: onyx-e2e-webhook-secret
 
       - uses: actions/upload-artifact@v7
         if: failure()

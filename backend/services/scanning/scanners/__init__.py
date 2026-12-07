@@ -26,8 +26,10 @@ from .checkov_scanner import CheckovScanner
 from .codeql_scanner import CodeQLScanner
 from .dependency_governance_scanner import DependencyGovernanceScanner
 from .detect_secrets_scanner import DetectSecretsScanner
+from .factory import get_security_scanner
 from .gitleaks_scanner import GitLeaksScanner
 from .lynis_scanner import LynisScanner
+from .mock_scanner import MockSecurityScanner
 from .nuclei_scanner import NucleiScanner
 from .real_scanner import RealSecurityScanner
 from .safety_scanner import SafetyScanner
@@ -42,6 +44,8 @@ __all__ = [
     
     # Comprehensive scanner
     "RealSecurityScanner",
+    "MockSecurityScanner",
+    "get_security_scanner",
     
     # DAST (Dynamic Application Security Testing)
     "ZAPScanner",

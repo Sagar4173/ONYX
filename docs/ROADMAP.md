@@ -1,7 +1,7 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-07
-- **Baseline:** `master` with 997 backend and 422 frontend tests passing
+- **Updated:** 2026-12-08
+- **Baseline:** `master` with 1005 backend and 424 frontend tests passing
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -39,6 +39,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Reusable EC2 host assets: systemd/nginx templates, production env examples,
   AL2023 package install, bootstrap, preflight, smoke test, and TLS scripts
 - Public E2E smoke tests and authenticated registration/login/sidebar flows
+- Authenticated E2E coverage for scans, WebSocket scan updates, and signed
+  webhooks
+- Isolated E2E database with a seeded account and deterministic mock scanners
 - Compose runtime smoke test in GitHub Actions
 - Security regression fixes for credential-bearing repository URLs
 
@@ -64,8 +67,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Off-instance encrypted backups | The host volume is the only local copy; copy archives off Oracle and test retention |
 | Dependency update policy | Automate audit review and pinned upgrades |
 | Optional scanner installation | Document host packages or build scanner images |
-| Expand authenticated E2E | Cover scans, WebSocket updates, and webhooks with a seeded account |
-| Better E2E test isolation | Dedicated test database and seeded accounts |
 
 ---
 

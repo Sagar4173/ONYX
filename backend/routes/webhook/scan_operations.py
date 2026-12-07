@@ -9,6 +9,7 @@ from typing import Dict
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
+from config import settings
 from models.report import (
     GitMetadata,
     ScannerType,
@@ -26,7 +27,7 @@ from services.ai.enrichment import enrich_detailed_findings
 from services.ai.post_scan import schedule_post_scan_ai
 from services.infrastructure.project_service import ProjectService
 from services.notifications.websocket_manager import ws_manager
-from services.scanning.scanners import RealSecurityScanner
+from services.scanning.scanners import get_security_scanner
 from services.service_registry import ServiceRegistry
 from utils.error_handling import get_safe_error_detail
 from utils.rate_limit import limiter
@@ -249,10 +250,14 @@ async def process_real_scan(
     git_metadata: GitMetadata
 ):
     project_name = str(scan_request.repository_url).split('/')[-1].replace('.git', '')
+    scan_user_id = None
 
     try:
         active_scans[scan_id] = True
         scan_started_at = datetime.now(timezone.utc)
+
+        scan_report = await ScanReport.find_one(ScanReport.scan_id == scan_id)
+        scan_user_id = getattr(scan_report, "user_id", None) if scan_report else None
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {
@@ -263,7 +268,7 @@ async def process_real_scan(
             }}
         )
 
-        await ws_manager.notify_scan_started(scan_id, project_name)
+        await ws_manager.notify_scan_started(scan_id, project_name, user_id=scan_user_id)
         add_scan_log(scan_id, "INFO", f"Security scan started for {project_name}")
 
         logger.info(f"Starting real security scan for {scan_id}")
@@ -275,10 +280,12 @@ async def process_real_scan(
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 10, "current_scanner": "Cloning repository and preparing codebase..."}}
         )
-        await ws_manager.notify_scan_progress(scan_id, project_name, 10, "Cloning repository")
+        await ws_manager.notify_scan_progress(
+            scan_id, project_name, 10, "Cloning repository", user_id=scan_user_id
+        )
         add_scan_log(scan_id, "SCAN", "Cloning repository")
 
-        scanner = RealSecurityScanner()
+        scanner = get_security_scanner()
 
         if not active_scans.get(scan_id, True):
             logger.info(f"Scan {scan_id} was cancelled")
@@ -287,7 +294,9 @@ async def process_real_scan(
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 20, "current_scanner": "Running SAST (Static Application Security Testing)..."}}
         )
-        await ws_manager.notify_scan_progress(scan_id, project_name, 20, "SAST Analysis")
+        await ws_manager.notify_scan_progress(
+            scan_id, project_name, 20, "SAST Analysis", user_id=scan_user_id
+        )
         add_scan_log(scan_id, "SCAN", "SAST Analysis")
 
         await asyncio.sleep(0.5)
@@ -295,7 +304,9 @@ async def process_real_scan(
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 35, "current_scanner": "Scanning for exposed secrets and credentials..."}}
         )
-        await ws_manager.notify_scan_progress(scan_id, project_name, 35, "Secrets Detection")
+        await ws_manager.notify_scan_progress(
+            scan_id, project_name, 35, "Secrets Detection", user_id=scan_user_id
+        )
         add_scan_log(scan_id, "SCAN", "Secrets Detection")
 
         await asyncio.sleep(0.5)
@@ -303,7 +314,9 @@ async def process_real_scan(
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 50, "current_scanner": "Analyzing dependencies for known vulnerabilities..."}}
         )
-        await ws_manager.notify_scan_progress(scan_id, project_name, 50, "Dependency Analysis")
+        await ws_manager.notify_scan_progress(
+            scan_id, project_name, 50, "Dependency Analysis", user_id=scan_user_id
+        )
         add_scan_log(scan_id, "SCAN", "Dependency Analysis")
 
         scan_results = await scanner.scan_repository(
@@ -318,7 +331,9 @@ async def process_real_scan(
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 70, "current_scanner": "Processing and categorizing findings..."}}
         )
-        await ws_manager.notify_scan_progress(scan_id, project_name, 70, "Processing Results")
+        await ws_manager.notify_scan_progress(
+            scan_id, project_name, 70, "Processing Results", user_id=scan_user_id
+        )
         add_scan_log(scan_id, "SCAN", "Processing Results")
 
         total_findings = scan_results['total_findings']
@@ -498,7 +513,7 @@ async def process_real_scan(
             logger.warning(f"CVE correlation failed for scan {scan_id}: {str(cve_error)}")
 
         enrichment_applied = False
-        if detailed_findings:
+        if detailed_findings and not settings.use_mock_scanners:
             enrichment_applied = await enrich_detailed_findings(detailed_findings)
             if enrichment_applied:
                 logger.info(f"AI remediation enrichment applied for scan {scan_id}")
@@ -509,7 +524,9 @@ async def process_real_scan(
             "progress": 100,
             "current_scanner": None,
             "updated_at": datetime.now(timezone.utc),
-            "metadata.ai_status": "queued",
+            "metadata.ai_status": (
+                "skipped" if settings.use_mock_scanners else "queued"
+            ),
         }
         if compliance_result:
             final_update["compliance_analysis"] = compliance_result
@@ -520,7 +537,8 @@ async def process_real_scan(
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({"$set": final_update})
 
-        schedule_post_scan_ai(scan_id)
+        if not settings.use_mock_scanners:
+            schedule_post_scan_ai(scan_id)
 
         try:
             scan_results_for_project = {
@@ -557,7 +575,8 @@ async def process_real_scan(
             del active_scans[scan_id]
 
         await ws_manager.notify_scan_completed(
-            scan_id, project_name, total_findings, findings_by_severity
+            scan_id, project_name, total_findings, findings_by_severity,
+            user_id=scan_user_id
         )
         add_scan_log(
             scan_id, "INFO",
@@ -573,7 +592,7 @@ async def process_real_scan(
                 if finding.get('severity', '').lower() == 'critical':
                     await ws_manager.notify_critical_vulnerability(
                         project_name, finding.get('title', 'Critical vulnerability'),
-                        'critical'
+                        'critical', user_id=scan_user_id
                     )
 
         try:
@@ -640,5 +659,7 @@ async def process_real_scan(
             }
         )
 
-        await ws_manager.notify_scan_failed(scan_id, project_name, user_error)
+        await ws_manager.notify_scan_failed(
+            scan_id, project_name, user_error, user_id=scan_user_id
+        )
         add_scan_log(scan_id, "ERROR", f"Scan failed: {user_error}")

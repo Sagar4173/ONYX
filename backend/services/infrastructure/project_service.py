@@ -6,7 +6,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
-from beanie.operators import And, In, Or
+from beanie.operators import And, In, Or, RegEx
 from bson import ObjectId
 from fastapi import HTTPException, status
 
@@ -132,8 +132,8 @@ class ProjectService:
         # Search functionality
         if search_query:
             search_conditions = [
-                Project.name.regex(search_query, "i"),
-                Project.description.regex(search_query, "i"),
+                RegEx(Project.name, search_query, "i"),
+                RegEx(Project.description, search_query, "i"),
                 In(Project.tags, [search_query])
             ]
             base_conditions.append(Or(*search_conditions))

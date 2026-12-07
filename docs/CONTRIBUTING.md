@@ -121,7 +121,7 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest tests\test_specific.py -q
 ```
 
-Current suite: 997 tests. Prefer targeted tests first, then the full suite for
+Current suite: 1005 tests. Prefer targeted tests first, then the full suite for
 changes that cross modules.
 
 ### Frontend
@@ -133,19 +133,46 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current suite: 422 tests.
+Current suite: 424 tests.
 
 ### E2E
 
-Start the backend and frontend, then:
+E2E runs use a dedicated database whose name ends in `_e2e` (CI uses
+`onyx_e2e`) and deterministic mock scanners, so no real repository is cloned.
+Seed the database before starting the backend:
 
 ```powershell
-cd frontend
+cd backend
+$env:MONGODB_URI = "mongodb://localhost:27017"
+$env:DATABASE_NAME = "onyx_e2e"
+$env:ENVIRONMENT = "test"
+$env:SECRET_KEY = "e2e-local-secret-key-not-for-production"
+$env:USE_MOCK_SCANNERS = "true"
+$env:WEBHOOK_SECRET = "onyx-e2e-webhook-secret"
+$env:ALLOW_REGISTRATION = "true"
+$env:REQUIRE_EMAIL_VERIFICATION = "false"
+.\.venv\Scripts\python.exe scripts\seed_e2e.py --reset
+.\.venv\Scripts\python.exe -m uvicorn app:app --port 8000
+```
+
+Then run Playwright with the matching account and webhook secret:
+
+```powershell
+cd ..\frontend
+$env:E2E_EMAIL = "e2e@onyx-e2e.dev"
+$env:E2E_USERNAME = "e2e_user"
+$env:E2E_PASSWORD = "E2ePassword123!"
+$env:E2E_PROJECT_NAME = "E2E Demo App"
+$env:E2E_WEBHOOK_SECRET = "onyx-e2e-webhook-secret"
+cmd /c "npm run e2e:install"
 cmd /c "npm run e2e"
 ```
 
-Playwright smoke tests require a browser (`npm run e2e:install`) and a reachable
-API. The suite is not a substitute for authenticated integration testing.
+The seed script refuses to touch any database whose name does not end in
+`_e2e`, and refuses to run when `ENVIRONMENT=production`. Without a seeded
+account the tests fall back to registration; the webhook tests skip when
+`E2E_WEBHOOK_SECRET` is not set. Playwright tests require a browser and a
+reachable API (the config starts Vite automatically outside CI).
 
 ### Formatting and whitespace
 

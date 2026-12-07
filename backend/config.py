@@ -164,6 +164,9 @@ class Settings(BaseSettings):
     # Scan settings
     scan_timeout: int = Field(default=300, env="SCAN_TIMEOUT")
     max_concurrent_scans: int = Field(default=3, env="MAX_CONCURRENT_SCANS")
+
+    # Deterministic scanner used by E2E/CI. Never enable in production.
+    use_mock_scanners: bool = Field(default=False, env="USE_MOCK_SCANNERS")
     
     # Custom security rules
     custom_semgrep_rules_repo: Optional[str] = Field(default=None, env="CUSTOM_SEMGREP_RULES_REPO")
