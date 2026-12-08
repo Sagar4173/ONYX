@@ -1,3 +1,4 @@
+import pickle
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -52,6 +53,24 @@ async def test_create_schedule():
         assert result == mock_schedule
         mock_schedule.insert.assert_called_once()
         service._add_job_for_schedule.assert_called_once_with(mock_schedule)
+
+
+@pytest.mark.asyncio
+async def test_create_schedule_rolls_back_when_job_registration_fails():
+    mock_schedule = _make_mock_schedule()
+    with patch(f"{SERVICE_MODULE}.ScanSchedule"):
+        from services.scheduling.scheduler_service import ScanSchedulerService
+
+        service = ScanSchedulerService()
+        service.initialize()
+        service._running = True
+        service._add_job_for_schedule = MagicMock(side_effect=TypeError("bad job"))
+
+        with pytest.raises(TypeError, match="bad job"):
+            await service.create_schedule(mock_schedule)
+
+        mock_schedule.insert.assert_called_once()
+        mock_schedule.delete.assert_awaited_once()
 
 
 @pytest.mark.asyncio
@@ -322,6 +341,7 @@ async def test_add_remove_job():
     service.initialize()
     service.scheduler.start()
     service._running = True
+    service._update_next_run = AsyncMock()
 
     service._add_job_for_schedule(mock_schedule)
     job = service.scheduler.get_job(str(mock_schedule.id))
@@ -333,6 +353,49 @@ async def test_add_remove_job():
     assert job is None
 
     service.scheduler.shutdown(wait=False)
+
+
+@pytest.mark.asyncio
+async def test_scheduled_jobs_can_be_serialized_for_mongodb_jobstore():
+    mock_schedule = _make_mock_schedule()
+    from services.scheduling.scheduler_service import ScanSchedulerService
+
+    service = ScanSchedulerService()
+    service.initialize()
+    service.scheduler.start()
+    service._running = True
+    service._update_next_run = AsyncMock()
+    try:
+        service._add_job_for_schedule(mock_schedule)
+        job = service.scheduler.get_job(str(mock_schedule.id))
+        assert job is not None
+
+        # MongoDBJobStore persists jobs with pickle. A bound method on a
+        # service that owns the scheduler cannot be serialized.
+        payload = pickle.dumps(job.__getstate__())
+        restored = pickle.loads(payload)
+        assert restored["id"] == str(mock_schedule.id)
+    finally:
+        service.scheduler.shutdown(wait=False)
+
+
+@pytest.mark.asyncio
+async def test_run_scheduled_scan_uses_live_service_and_schedule():
+    mock_schedule = _make_mock_schedule()
+    mock_service = MagicMock()
+    mock_service._execute_scan = AsyncMock()
+    with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule, patch(
+        "services.service_registry.ServiceRegistry.get_scan_scheduler",
+        return_value=mock_service,
+    ):
+        MockScanSchedule.get = AsyncMock(return_value=mock_schedule)
+        from services.scheduling.scheduler_service import run_scheduled_scan
+
+        await run_scheduled_scan(str(mock_schedule.id))
+
+    mock_service._execute_scan.assert_awaited_once_with(
+        mock_schedule, scheduled=True
+    )
 
 
 @pytest.mark.asyncio

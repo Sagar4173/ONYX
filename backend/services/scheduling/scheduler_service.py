@@ -25,6 +25,35 @@ def _validate_cron(expression: str) -> None:
         raise ValueError(f"Invalid cron expression: {e}")
 
 
+async def run_scheduled_scan(schedule_id: str) -> None:
+    """APScheduler entry point for a persisted scheduled scan.
+
+    MongoDBJobStore serializes jobs with pickle. A bound method on
+    ScanSchedulerService cannot be serialized because the service owns the
+    scheduler. Pass only the schedule id and resolve the live service and
+    schedule when the job actually runs.
+    """
+    from services.service_registry import ServiceRegistry
+
+    service = ServiceRegistry.get_scan_scheduler()
+    if service is None:
+        logger.error(
+            "Scheduled scan %s skipped: scheduler service is unavailable",
+            schedule_id,
+        )
+        return
+
+    schedule = await ScanSchedule.get(schedule_id)
+    if schedule is None:
+        logger.warning(
+            "Scheduled scan %s skipped: the schedule no longer exists",
+            schedule_id,
+        )
+        return
+
+    await service._execute_scan(schedule, scheduled=True)
+
+
 class ScanSchedulerService:
     def __init__(self):
         self.scheduler: Optional[AsyncIOScheduler] = None
@@ -99,7 +128,20 @@ class ScanSchedulerService:
         _validate_cron(schedule.cron_expression)
         await schedule.insert()
         if schedule.enabled and self._running:
-            self._add_job_for_schedule(schedule)
+            try:
+                self._add_job_for_schedule(schedule)
+            except Exception:
+                # Do not leave an enabled schedule behind when the API reports
+                # that creation failed.
+                try:
+                    await schedule.delete()
+                except Exception as cleanup_error:
+                    logger.error(
+                        "Failed to roll back schedule %s after job registration failed: %s",
+                        schedule.id,
+                        cleanup_error,
+                    )
+                raise
         return schedule
 
     async def update_schedule(self, schedule_id: str, update_data: dict) -> Optional[ScanSchedule]:
@@ -185,10 +227,9 @@ class ScanSchedulerService:
         job_id = str(schedule.id)
         trigger = CronTrigger.from_crontab(schedule.cron_expression, timezone=schedule.timezone)
         self.scheduler.add_job(
-            self._execute_scan,
+            run_scheduled_scan,
             trigger=trigger,
-            args=[schedule],
-            kwargs={"scheduled": True},
+            args=[job_id],
             id=job_id,
             name=schedule.name,
             misfire_grace_time=schedule.misfire_grace_time,
