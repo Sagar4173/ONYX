@@ -109,14 +109,15 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"⚠️ Service Registry initialization error: {e}")
     
-    # Initialize monitoring (Sentry + Prometheus)
+    # Initialize monitoring (Sentry). Prometheus was initialized at import time
+    # because its middleware must be added before the app starts.
     try:
-        from services.infrastructure.monitoring import MonitoringService
-        monitoring = MonitoringService()
+        monitoring = getattr(app.state, "monitoring", None)
+        if monitoring is None:
+            from services.infrastructure.monitoring import MonitoringService
+            monitoring = MonitoringService()
+            app.state.monitoring = monitoring
         monitoring.init_sentry(settings.sentry_dsn, settings.environment)
-        if settings.enable_prometheus:
-            monitoring.init_prometheus(app)
-        app.state.monitoring = monitoring
     except Exception as e:
         logger.warning(f"⚠️ Monitoring initialization failed: {e}")
 
@@ -174,6 +175,19 @@ app = FastAPI(
     openapi_url="/openapi.json" if settings.enable_docs else None,
     lifespan=lifespan
 )
+
+# Prometheus instrumentation adds middleware, which FastAPI only permits before
+# the application starts. Doing this inside the lifespan raises
+# "Cannot add middleware after an application has started".
+from services.infrastructure.monitoring import MonitoringService
+
+monitoring = MonitoringService()
+if settings.enable_prometheus:
+    try:
+        monitoring.init_prometheus(app)
+    except Exception as e:
+        logger.warning(f"⚠️ Prometheus initialization failed: {e}")
+app.state.monitoring = monitoring
 
 # Add rate limiting to app state
 app.state.limiter = limiter

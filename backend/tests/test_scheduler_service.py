@@ -333,3 +333,28 @@ async def test_add_remove_job():
     assert job is None
 
     service.scheduler.shutdown(wait=False)
+
+
+@pytest.mark.asyncio
+async def test_start_loads_enabled_schedules_with_dict_query():
+    mock_schedule = _make_mock_schedule()
+    with patch("database.db_manager") as mock_db_manager, patch(
+        f"{SERVICE_MODULE}.ScanSchedule"
+    ) as MockScanSchedule:
+        mock_db_manager.db = None
+        MockScanSchedule.find.return_value.to_list = AsyncMock(
+            return_value=[mock_schedule]
+        )
+
+        from services.scheduling.scheduler_service import ScanSchedulerService
+
+        service = ScanSchedulerService()
+        service._add_job_for_schedule = MagicMock()
+
+        await service.start()
+
+        MockScanSchedule.find.assert_called_once_with({"enabled": True})
+        service._add_job_for_schedule.assert_called_once_with(mock_schedule)
+        assert service._running is True
+
+        await service.stop()

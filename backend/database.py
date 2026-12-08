@@ -60,6 +60,7 @@ class DatabaseManager:
     def __init__(self):
         self.client: Optional[AsyncIOMotorClient] = None
         self.db = None
+        self.mongodb_uri: Optional[str] = None
         self.connected = False
         
     async def connect(self):
@@ -95,6 +96,10 @@ class DatabaseManager:
                     insecure_tls.group(1),
                 )
                 return False
+
+            # Keep the resolved URI for components that need a synchronous
+            # PyMongo client (APScheduler's MongoDBJobStore cannot use Motor).
+            self.mongodb_uri = mongodb_uri
 
             # Log the connection attempt with the password removed. Masking
             # textually (instead of splitting on '@') is safe even when the

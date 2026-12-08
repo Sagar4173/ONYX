@@ -6,6 +6,7 @@ from typing import Any, Dict, List, Optional
 from apscheduler.jobstores.mongodb import MongoDBJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
+from pymongo import MongoClient
 
 from config import settings
 from models.schedule import ScanSchedule
@@ -28,6 +29,7 @@ class ScanSchedulerService:
     def __init__(self):
         self.scheduler: Optional[AsyncIOScheduler] = None
         self._running = False
+        self._jobstore_client: Optional[MongoClient] = None
 
     def initialize(self):
         if self.scheduler is not None:
@@ -43,22 +45,36 @@ class ScanSchedulerService:
 
         from database import db_manager
 
-        if db_manager.db is not None:
+        if db_manager.db is not None and db_manager.mongodb_uri:
+            # APScheduler 3.x uses a synchronous PyMongo client internally.
+            # Passing Motor's async database/client raises a truth-value error
+            # and silently falls back to an in-memory job store.
+            jobstore_client = None
             try:
+                jobstore_client = MongoClient(
+                    db_manager.mongodb_uri,
+                    serverSelectionTimeoutMS=5000,
+                )
+                jobstore_client.admin.command("ping")
                 jobstore = MongoDBJobStore(
-                    database=db_manager.db,
+                    database=settings.database_name,
                     collection="apscheduler_jobs",
-                    client=db_manager.client,
+                    client=jobstore_client,
                 )
                 self.scheduler.add_jobstore(jobstore, "default")
+                self._jobstore_client = jobstore_client
                 logger.info("MongoDBJobStore connected for APScheduler")
             except Exception as e:
                 logger.warning(f"Could not connect MongoDBJobStore, using in-memory: {e}")
+                if jobstore_client is not None:
+                    jobstore_client.close()
 
         self.scheduler.start()
         self._running = True
 
-        enabled_schedules = await ScanSchedule.find(ScanSchedule.enabled).to_list()
+        # Pass a plain query dict: Beanie expression fields are not callable
+        # across all supported versions.
+        enabled_schedules = await ScanSchedule.find({"enabled": True}).to_list()
         loaded = 0
         for schedule in enabled_schedules:
             try:
@@ -73,6 +89,9 @@ class ScanSchedulerService:
             self.scheduler.shutdown(wait=False)
             self._running = False
             logger.info("ScanSchedulerService stopped")
+        if self._jobstore_client is not None:
+            self._jobstore_client.close()
+            self._jobstore_client = None
 
     async def create_schedule(self, schedule: ScanSchedule) -> ScanSchedule:
         # Reject invalid cron before persisting anything (job registration
