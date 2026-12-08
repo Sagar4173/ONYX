@@ -7,7 +7,7 @@ import hashlib
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional, Set, Tuple
 
@@ -15,8 +15,7 @@ logger = logging.getLogger(__name__)
 
 
 from models.base import SeverityLevel
-from models.report import ScanReport, ScanResult, VulnerabilityFinding, ScanStatus, ScannerType
-
+from models.report import ScanReport, ScanStatus
 
 # Use SeverityLevel from models.base for consistency
 FindingSeverity = SeverityLevel

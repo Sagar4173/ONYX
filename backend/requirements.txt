@@ -5,13 +5,16 @@ fastapi>=0.104.1,<0.140.0
 uvicorn[standard]>=0.24.0
 gunicorn>=21.2.0
 
-# Database - versions pinned for compatibility (PyMongo 4.9+ broke beanie's append_metadata API)
-motor>=3.3.2,<3.6
-pymongo>=4.6.0,<4.9
-beanie>=1.23.3,<1.27
+# Database - Beanie 1.30 supports the Motor 3.7 / PyMongo 4.18+ line.
+# Keep PyMongo at >=4.18.3 for the BSON/GridFS/connection-string security fixes;
+# do not downgrade below that without re-running pip-audit.
+motor>=3.7,<4
+pymongo>=4.18.3,<5
+beanie>=1.30,<2
 
 # Security and middleware
-python-jose[cryptography]>=3.3.0
+# JWT signing/verification uses PyJWT below. python-jose is intentionally absent:
+# it is unused here and its algorithm-confusion guard is still bypassable in 3.5.0.
 python-multipart>=0.0.6
 slowapi>=0.1.9
 bcrypt>=4.1.2
@@ -31,6 +34,7 @@ numpy>=1.26.0
 aiohttp>=3.9.1
 aiofiles>=23.2.1
 xmltodict>=0.13.0
+defusedxml>=0.7.1,<1   # XXE/billion-laughs-safe XML parsing for Maven POMs
 
 # Security Boundary Dependencies
 # docker>=7.0.0  # Lazy-loaded on-demand for container scanning (see utils/lazy_imports.py)

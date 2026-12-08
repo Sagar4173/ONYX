@@ -112,7 +112,7 @@ class AuditLoggingService:
         """Log an audit event"""
         try:
             timestamp = utc_now()
-            event_id = f"audit_{timestamp.timestamp()}_{hashlib.md5(str(timestamp).encode()).hexdigest()[:8]}"
+            event_id = f"audit_{timestamp.timestamp()}_{hashlib.md5(str(timestamp).encode(), usedforsecurity=False).hexdigest()[:8]}"
 
             audit_entry = {
                 "event_id": event_id,

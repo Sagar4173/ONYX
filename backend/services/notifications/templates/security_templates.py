@@ -264,7 +264,7 @@ def get_weekly_digest_template():
         {p("Here is your security summary for the past week across all projects.")}
         {card(eyebrow("Overview", BRASS) + overview, accent=BRASS)}
         {card(eyebrow("Severity breakdown") + breakdown)}
-        {card(eyebrow("Top issues", RED) + "{{ top_issues_html }}", accent=RED)}
+        {card(eyebrow("Top issues", RED) + "{{ top_issues_html|safe }}", accent=RED)}
         {btn("dashboard_url", "View Full Dashboard")}
         ''',
         footer_text="You're receiving this weekly digest based on your notification preferences.",
@@ -350,7 +350,7 @@ def get_scan_report_email_template():
             ("low_count", "rgba(79, 116, 85, 0.45)", LOW_TONE, "Low"),
         )}
 
-        {{{{ top_findings_html }}}}
+        {{{{ top_findings_html|safe }}}}
 
         {{% if has_critical %}}
         {notice(

@@ -1,11 +1,10 @@
 """
 Tests for security trends service using real ScanReport data.
 """
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from models.base import TrendPeriod
 
 
 def _mock_scan_report(
@@ -106,7 +105,7 @@ class TestSecurityTrendsServiceRealData:
 
     @pytest.mark.asyncio
     async def test_trend_direction_calculation(self, service):
-        from services.security.security_trends import TrendDataPoint, SeverityCount, TrendDirection
+        from services.security.security_trends import SeverityCount, TrendDataPoint, TrendDirection
 
         # Improving trend
         points = [
@@ -137,7 +136,7 @@ class TestSecurityTrendsServiceRealData:
 
     @pytest.mark.asyncio
     async def test_improvement_calculation(self, service):
-        from services.security.security_trends import TrendDataPoint, SeverityCount
+        from services.security.security_trends import SeverityCount, TrendDataPoint
 
         points = [
             TrendDataPoint(timestamp=datetime.now(timezone.utc) - timedelta(days=14), severity_counts=SeverityCount(), security_score=50.0, risk_score=50.0),
@@ -148,7 +147,7 @@ class TestSecurityTrendsServiceRealData:
 
     @pytest.mark.asyncio
     async def test_project_future_score(self, service):
-        from services.security.security_trends import TrendDataPoint, SeverityCount
+        from services.security.security_trends import SeverityCount, TrendDataPoint
 
         points = [
             TrendDataPoint(timestamp=datetime.now(timezone.utc) - timedelta(weeks=2), severity_counts=SeverityCount(), security_score=60.0, risk_score=40.0),
@@ -164,7 +163,7 @@ class TestSecurityTrendsServiceIntegration:
     @pytest.mark.asyncio
     async def test_get_current_metrics_integrates_all_components(self):
         """Test that get_current_metrics aggregates all sub-metrics correctly."""
-        from services.security.security_trends import SecurityTrendsService, SeverityCount
+        from services.security.security_trends import SecurityTrendsService
         service = SecurityTrendsService()
 
         report = _mock_scan_report("proj-1", "scan-1", {"critical": 1, "high": 2, "medium": 5, "low": 10, "info": 3})

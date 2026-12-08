@@ -6,6 +6,7 @@ Handles email sending via SMTP with deliverability best practices:
 - DKIM/SPF aligned From address
 - Secure TLS connections
 """
+import html as html_utils
 import logging
 import re
 import ssl
@@ -25,6 +26,11 @@ from .templates import get_jinja_environment
 from .templates.base_template import SEVERITY_COLORS
 
 logger = logging.getLogger(__name__)
+
+
+def _sanitize_header(value: str) -> str:
+    """Collapse CR/LF so user text cannot break email headers."""
+    return re.sub(r"[\r\n]+", " ", str(value)).strip()
 
 
 class EmailService:
@@ -218,7 +224,8 @@ class EmailService:
             encoders.encode_base64(part)
             part.add_header(
                 'Content-Disposition',
-                f'attachment; filename= {filename}'
+                'attachment',
+                filename=_sanitize_header(filename),
             )
             message.attach(part)
             
@@ -337,16 +344,17 @@ class EmailService:
                 priority_findings = sorted(
                     detailed_findings,
                     key=lambda f: {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}.get(
-                        f.get("severity", "info").lower(), 5
+                        str(f.get("severity", "info")).lower(), 5
                     )
                 )[:5]
                 
                 for f in priority_findings:
-                    sev = f.get("severity", "medium").lower()
+                    sev = str(f.get("severity", "medium")).lower()
                     sc = sev_colors.get(sev, "#6d6a61")
-                    title = f.get("title", "Unknown Finding")[:80]
-                    desc = f.get("description", "")[:150]
-                    file_path = f.get("file_path", "")
+                    title = html_utils.escape(str(f.get("title", "Unknown Finding"))[:80])
+                    desc = html_utils.escape(str(f.get("description", ""))[:150])
+                    file_path = html_utils.escape(str(f.get("file_path", "")))
+                    sev_label = html_utils.escape(sev.upper())
                     
                     top_findings_html += f'''
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 10px;">
@@ -354,7 +362,7 @@ class EmailService:
                             <td style="padding: 14px 16px; background-color: #0b0c0d; border: 1px solid #232426; border-left: 2px solid {sc}; border-radius: 8px;">
                                 <div style="margin-bottom: 6px;">
                                     <span style="color: #e9e7e1; font-size: 14px; font-weight: 600;">{title}</span>
-                                    <span style="background: {sc}; color: white; padding: 2px 10px; border-radius: 10px; font-size: 10px; font-weight: 600; margin-left: 8px; display: inline-block;">{sev.upper()}</span>
+                                    <span style="background: {sc}; color: white; padding: 2px 10px; border-radius: 10px; font-size: 10px; font-weight: 600; margin-left: 8px; display: inline-block;">{sev_label}</span>
                                 </div>
                                 {"<p style='color: #8b877c; font-size: 12px; margin: 0 0 4px 0; line-height: 1.5;'>" + desc + "</p>" if desc else ""}
                                 {"<p style='color: #6d6a61; font-size: 11px; margin: 0; font-family: monospace;'>" + file_path + "</p>" if file_path else ""}
@@ -387,13 +395,13 @@ class EmailService:
             
             # Determine urgency based on findings
             if critical_count > 0:
-                subject = f"Critical findings in {project_name}: scan complete"
+                subject = f"Critical findings in {_sanitize_header(project_name)}: scan complete"
             elif high_count > 0:
-                subject = f"High severity findings in {project_name}: scan complete"
+                subject = f"High severity findings in {_sanitize_header(project_name)}: scan complete"
             elif total_findings > 0:
-                subject = f"Scan complete — {total_findings} findings in {project_name}"
+                subject = f"Scan complete — {total_findings} findings in {_sanitize_header(project_name)}"
             else:
-                subject = f"Scan complete — no issues found in {project_name}"
+                subject = f"Scan complete — no issues found in {_sanitize_header(project_name)}"
             
             return await self.send_email(
                 to_email=email,
@@ -443,7 +451,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject=f"Security alert: {severity.upper()} — {alert_title}",
+                subject=f"Security alert: {severity.upper()} — {_sanitize_header(alert_title)}",
                 html_body=html_body
             )
             
@@ -483,7 +491,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject=f"New {severity.upper()} vulnerability: {vulnerability_title}",
+                subject=f"New {severity.upper()} vulnerability: {_sanitize_header(vulnerability_title)}",
                 html_body=html_body
             )
             
@@ -556,16 +564,18 @@ class EmailService:
             top_issues_html = ""
             if top_issues:
                 for issue in top_issues[:5]:
-                    color = SEVERITY_COLORS.get(issue.get('severity', '').lower(), '#6d6a61')
+                    color = SEVERITY_COLORS.get(str(issue.get('severity', '')).lower(), '#6d6a61')
+                    title = html_utils.escape(str(issue.get('title', 'Unknown Issue')))
+                    severity = html_utils.escape(str(issue.get('severity', 'Unknown')).upper())
                     top_issues_html += f'''
                     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 8px;">
                         <tr>
                             <td style="padding: 12px 14px; background-color: #0b0c0d; border: 1px solid #232426; border-radius: 8px;">
                                 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
                                     <tr>
-                                        <td style="color: #e9e7e1; font-size: 13px;">{issue.get('title', 'Unknown Issue')}</td>
+                                        <td style="color: #e9e7e1; font-size: 13px;">{title}</td>
                                         <td align="right" style="padding-left: 10px;">
-                                            <span style="background: {color}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 9px; letter-spacing: 0.08em;">{issue.get('severity', 'Unknown').upper()}</span>
+                                            <span style="background: {color}; color: white; padding: 2px 8px; border-radius: 10px; font-size: 9px; letter-spacing: 0.08em;">{severity}</span>
                                         </td>
                                     </tr>
                                 </table>
@@ -597,7 +607,7 @@ class EmailService:
             
             return await self.send_email(
                 to_email=email,
-                subject=f"Weekly security digest — {week_start} to {week_end}",
+                subject=f"Weekly security digest — {_sanitize_header(week_start)} to {_sanitize_header(week_end)}",
                 html_body=html_body
             )
             

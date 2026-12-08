@@ -32,9 +32,10 @@ applied to the `master` branch. There is no long-term support branch.
   optional email-domain allowlist.
 - Session records support listing and revocation, including logout-all.
 - API tokens are stored as SHA-256 hashes, have a visible prefix, and support
-  expiration. Token values are returned only at creation. Scopes are validated
-  at creation and IP allowlists are stored, but scope/IP enforcement is not yet
-  applied by route dependencies; treat tokens as full user credentials.
+  expiration. Token values are returned only at creation. Expiration,
+  active-user status, per-path read/write scopes, and exact/CIDR IP allowlists
+  are enforced. Tokens are limited to data-plane endpoints; management,
+  authentication, and token-administration routes accept JWT sessions only.
 - WebSocket connections require a valid JWT.
 
 ### Authorization
@@ -67,6 +68,9 @@ applied to the `master` branch. There is no long-term support branch.
 - Webhooks accept either `x-onyx-webhook-secret` / `x-webhook-secret` or a
   GitHub-style `x-hub-signature-256` HMAC-SHA256 signature.
 - Global exception handling avoids returning raw internal errors.
+- Notification email templates autoescape user and scanner values. Pre-built
+  finding fragments escape each interpolated field and are marked safe only at
+  the template boundary.
 - Security headers and HTTPS termination must be provided by the deployed nginx
   or an upstream reverse proxy.
 
@@ -94,6 +98,10 @@ Additional recommendations:
 - Configure `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or
   `OPENAI_API_KEY` if Ollama is not available.
 - Configure `SENTRY_DSN` if error reporting is required.
+- Behind the bundled nginx set `TRUST_PROXY_HEADERS=true` so rate limits and
+  API-token IP allowlists use the real client address. nginx overwrites or
+  appends `X-Forwarded-For`, and the backend reads the rightmost entry. Never
+  enable this when uvicorn is directly reachable by clients.
 - Set `AUTO_FIX_TOKEN` only when auto-fix push/PR automation is enabled. Use a
   least-privilege token and rotate it after suspected exposure.
 - Configure SMTP for password reset and email verification.
@@ -166,6 +174,49 @@ not committed to the repository.
   default is same-origin `/api`, which avoids CORS and hostname drift.
 - Do not deploy a development build that hardcodes `127.0.0.1`.
 - Keep dependencies updated and review npm audit output.
+
+---
+
+## Dependency Audit
+
+Run both audits before a release and after changing lockfiles:
+
+```bash
+cd frontend
+npm audit --omit=dev
+
+python -m pip_audit -r backend/requirements.txt
+```
+
+Status as of 2026-12-08:
+
+- Frontend production dependencies report no known vulnerabilities
+  (`npm audit --omit=dev`). Dev-only build tooling still reports advisories;
+  those packages are not shipped in the nginx image, but keep them updated.
+- The backend database stack was moved to Beanie 1.30 / Motor 3.7 /
+  PyMongo 4.18.3+ to clear the PyMongo 4.8 advisories. `python-jose` was removed
+  because it was unused and its algorithm-confusion guard remains bypassable in
+  3.5.0; JWT handling uses PyJWT.
+- `pip-audit` still reports `filelock` 3.x advisories because Safety 3.8.1
+  requires `filelock<4.0`. Those advisories require a local attacker able to
+  plant symlinks or hardlinks beside the lock files; the backend image runs as a
+  single non-root user, and Safety is used only as a CLI scanner. Do not force
+  `filelock` 4.x under Safety; revisit when Safety raises its cap.
+
+### Static analysis
+
+Run Bandit at high severity before a release:
+
+```bash
+backend/.venv/Scripts/bandit -r backend -q -lll \
+  -x backend/tests,backend/.venv,backend/evals
+```
+
+As of 2026-12-08 that reports no high-severity issues. The remaining medium
+findings were reviewed: wildcard binds and `/tmp` defaults are intentional in the
+container, the flagged SQL strings interpolate only static condition clauses and
+pass all values as bind parameters, and pickle is used only for model artifacts
+the application itself wrote under `ML_MODELS_PATH`.
 
 ---
 

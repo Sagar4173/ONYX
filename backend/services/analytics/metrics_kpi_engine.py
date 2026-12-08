@@ -615,9 +615,9 @@ class MetricsKPIEngine:
                    high_vulnerabilities, sla_breach_rate, scan_coverage_rate,
                    mttr_critical_hours, mttr_high_hours
             FROM daily_metrics 
-            WHERE metric_date >= date('now', '-{} days')
+            WHERE metric_date >= date('now', ?)
             ORDER BY metric_date
-        '''.format(days))
+        ''', (f"-{int(days)} days",))
         
         historical_data = cursor.fetchall()
         conn.close()

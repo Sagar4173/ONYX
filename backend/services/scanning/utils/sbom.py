@@ -380,7 +380,8 @@ class SBOMGeneratorService:
         components = []
         
         try:
-            import xml.etree.ElementTree as ET
+            from defusedxml import ElementTree as ET
+
             tree = ET.parse(filepath)
             root = tree.getroot()
             

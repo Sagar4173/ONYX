@@ -8,12 +8,18 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from starlette.requests import Request
 
+from config import settings
 from models.user import UserStatus
 from services.auth.auth_service import auth_service
 from utils.datetime_utils import utc_now
 
 
-def _request(path: str, method: str = "GET", client_ip: str = "203.0.113.10") -> Request:
+def _request(
+    path: str,
+    method: str = "GET",
+    client_ip: str = "203.0.113.10",
+    headers: dict[str, str] | None = None,
+) -> Request:
     scope = {
         "type": "http",
         "http_version": "1.1",
@@ -23,7 +29,10 @@ def _request(path: str, method: str = "GET", client_ip: str = "203.0.113.10") ->
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [],
+        "headers": [
+            (key.lower().encode(), value.encode())
+            for key, value in (headers or {}).items()
+        ],
         "client": (client_ip, 12345),
         "server": ("testserver", 443),
     }
@@ -210,6 +219,71 @@ class TestApiTokenAuthentication:
             with pytest.raises(HTTPException) as exc_info:
                 await auth_service.get_current_user(
                     _credentials(), _request("/api/reports", client_ip="203.0.113.55")
+                )
+
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_forwarded_header_is_ignored_when_proxy_trust_is_disabled(self):
+        token = _token(allowed_ips=["203.0.113.10"])
+        user = _user()
+
+        with (
+            patch.object(settings, "trust_proxy_headers", False),
+            patch("services.auth.auth_service.APIToken.find_one", new=AsyncMock(return_value=token)),
+            patch("services.auth.auth_service.User.get", new=AsyncMock(return_value=user)),
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await auth_service.get_current_user(
+                    _credentials(),
+                    _request(
+                        "/api/reports",
+                        client_ip="10.0.0.5",
+                        headers={"x-forwarded-for": "203.0.113.10"},
+                    ),
+                )
+
+        assert exc_info.value.status_code == 403
+
+    @pytest.mark.asyncio
+    async def test_forwarded_header_uses_rightmost_proxy_appended_address(self):
+        token = _token(allowed_ips=["203.0.113.10"])
+        user = _user()
+
+        with (
+            patch.object(settings, "trust_proxy_headers", True),
+            patch("services.auth.auth_service.APIToken.find_one", new=AsyncMock(return_value=token)),
+            patch("services.auth.auth_service.User.get", new=AsyncMock(return_value=user)),
+        ):
+            result = await auth_service.get_current_user(
+                _credentials(),
+                _request(
+                    "/api/reports",
+                    client_ip="10.0.0.5",
+                    headers={"x-forwarded-for": "1.2.3.4, 203.0.113.10"},
+                ),
+            )
+
+        assert result is user
+
+    @pytest.mark.asyncio
+    async def test_forwarded_header_cannot_spoof_ip_allowlist_when_trusted(self):
+        token = _token(allowed_ips=["1.2.3.4"])
+        user = _user()
+
+        with (
+            patch.object(settings, "trust_proxy_headers", True),
+            patch("services.auth.auth_service.APIToken.find_one", new=AsyncMock(return_value=token)),
+            patch("services.auth.auth_service.User.get", new=AsyncMock(return_value=user)),
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await auth_service.get_current_user(
+                    _credentials(),
+                    _request(
+                        "/api/reports",
+                        client_ip="10.0.0.5",
+                        headers={"x-forwarded-for": "1.2.3.4, 203.0.113.10"},
+                    ),
                 )
 
         assert exc_info.value.status_code == 403

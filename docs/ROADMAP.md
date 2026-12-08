@@ -1,7 +1,7 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-08
-- **Baseline:** `master` with 1034 backend and 424 frontend tests passing
+- **Baseline:** `master` with 1037 backend and 424 frontend tests passing
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).

@@ -702,7 +702,7 @@ class ThreatIntelligenceEngine:
             product = vuln.get("product", "")
             vulnerability_name = vuln.get("vulnerabilityName", "")
             
-            alert_id = f"kev_{cve_id}_{hashlib.md5(cve_id.encode()).hexdigest()[:8]}"
+            alert_id = f"kev_{cve_id}_{hashlib.md5(cve_id.encode(), usedforsecurity=False).hexdigest()[:8]}"
             
             # Skip if alert already exists (dedup across feed cycles)
             with sqlite3.connect(self.threat_db_path) as conn:
@@ -1088,7 +1088,7 @@ class ThreatIntelligenceEngine:
                                 for match in matches:
                                     # Create alert for match
                                     alert = ThreatAlert(
-                                        alert_id=f"scan_{indicator.indicator_id}_{hashlib.md5(str(file_path).encode()).hexdigest()[:8]}",
+                                        alert_id=f"scan_{indicator.indicator_id}_{hashlib.md5(str(file_path).encode(), usedforsecurity=False).hexdigest()[:8]}",
                                         threat_type=ThreatType.ZERO_DAY,
                                         severity=ThreatSeverity.HIGH,
                                         title=f"Threat Pattern Detected: {indicator.description}",

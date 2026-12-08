@@ -95,7 +95,8 @@ def deterministic_fp_score(finding: VulnerabilityFinding) -> float:
 
 def _context_hash(context: BusinessContext) -> str:
     raw = f"{context.asset_criticality}|{context.data_classification}|{context.exposure_level}|{sorted(context.compliance_frameworks)}"
-    return md5(raw.encode()).hexdigest()[:12]
+    # Non-cryptographic cache key, not a security boundary.
+    return md5(raw.encode(), usedforsecurity=False).hexdigest()[:12]
 
 
 def _get_severity_score(finding: VulnerabilityFinding) -> float:

@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1034 passing |
+| Backend tests | 1037 passing (3 real-Redis tests skip locally without `REDIS_TEST_URL`; CI runs them against a real Redis) |
 | Frontend tests | 424 passing |
 | OpenAPI paths | 174 |
 | OpenAPI operations | 197 |
@@ -33,8 +33,9 @@ externally hosted instance.
 - TOTP 2FA setup, enable, disable, and status
 - Google SSO with optional domain allowlist
 - Role-based access: Admin, Security Manager, Developer, Viewer
-- Hashed API tokens with expiration; scopes/IP allowlists are stored but not yet
-  enforced at the route layer
+- Hashed API tokens with expiration, per-path read/write scopes, and exact/CIDR
+  IP allowlists enforced at the route layer; management and auth routes remain
+  JWT-only
 
 ### Projects and scanning
 
@@ -93,7 +94,7 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 1034 backend and 424 frontend tests, plus public and authenticated E2E flows
+- 1037 backend and 424 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases, and

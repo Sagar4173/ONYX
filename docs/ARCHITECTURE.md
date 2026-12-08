@@ -114,7 +114,7 @@ backend/
 │   └── triage/
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1034 verified tests)
+├── tests/                  # Pytest suite (1037 verified tests)
 └── Dockerfile
 ```
 
@@ -239,9 +239,10 @@ current codebase.
 ## Authentication and Authorization
 
 - JWT access and refresh tokens; refresh rotates the session response.
-- API tokens are SHA-256 hashed at rest. Expiration is enforced; scopes are
-  validated at creation and IP allowlists are stored, but route-level scope/IP
-  enforcement is not yet implemented.
+- API tokens are SHA-256 hashed at rest. Expiration, active-user status,
+  per-path/method scopes, and exact/CIDR IP allowlists are enforced. Tokens are
+  restricted to data-plane endpoints; management and authentication routes
+  accept JWT sessions only.
 - Roles: Admin, Security Manager, Developer, Viewer.
 - Route dependencies enforce authentication; administrative routes require
   admin access; project/report access checks ownership or team membership.

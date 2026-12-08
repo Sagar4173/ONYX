@@ -46,6 +46,9 @@ services:
     environment:
       - MONGODB_URI=mongodb://mongodb:27017/onyx
       - REDIS_URL=redis://redis:6379/0
+      # Only nginx can reach this service, and it overwrites X-Forwarded-For
+      # with the real client address.
+      - TRUST_PROXY_HEADERS=true
       - HOST=0.0.0.0
       - PORT=8000
       - BACKEND_URL=http://localhost:8000

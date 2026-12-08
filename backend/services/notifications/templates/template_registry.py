@@ -120,4 +120,9 @@ def get_jinja_environment() -> Environment:
     Returns:
         Configured Jinja2 Environment
     """
-    return Environment(loader=get_template_loader())
+    # Templates render user- and scanner-controlled values such as project
+    # names, finding titles, and file paths. Autoescape prevents those values
+    # from injecting markup into notification emails. The two pre-built finding
+    # fragments escape every interpolated field and are marked safe only at the
+    # template boundary.
+    return Environment(loader=get_template_loader(), autoescape=True)

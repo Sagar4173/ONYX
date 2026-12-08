@@ -233,9 +233,13 @@ Use it as a bearer token:
 Authorization: Bearer <token>
 ```
 
-Set an expiration when creating a token and revoke unused tokens. Scopes and IP
-allowlists can be recorded, but they are not yet enforced; treat every token as
-having full access to your account.
+Set an expiration when creating a token and revoke unused tokens. Choose only
+the scopes the integration needs, and add an exact-IP or CIDR allowlist when the
+caller has stable egress addresses. Tokens can call data-plane endpoints such as
+reports, scans, projects, analytics, stats, compliance, and enterprise-security
+reads; management, authentication, and token-administration routes require a
+normal sign-in. A token still acts as its owner within those allowed endpoints,
+so treat it as a sensitive credential.
 
 ### Notifications and profile
 

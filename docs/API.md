@@ -60,9 +60,13 @@ access tokens are different values.
 
 API tokens can be used in the same `Authorization: Bearer` header. They are
 created through the user or auth token endpoints. The token value is returned
-only once at creation. Expiration is enforced; scopes are validated at creation
-and IP allowlists are stored, but scope/IP enforcement is not yet applied by
-route dependencies, so treat tokens as full user credentials.
+only once at creation. Expiration, active-user status, per-path read/write
+scopes, and exact/CIDR IP allowlists are enforced. Tokens are limited to
+data-plane endpoints (`/api/reports`, `/api/scans`, `/api/projects`,
+`/api/analytics`, `/api/stats`, `/api/compliance`, and the enterprise-security
+read routes); management, authentication, and token-administration routes
+require a normal JWT session. Grant only the scopes the integration needs, and
+prefer an IP allowlist where the caller has stable egress addresses.
 
 ### Public and special routes
 

@@ -1,12 +1,10 @@
 """
 Tests for real scan comparison service backed by ScanReport data.
 """
-from datetime import datetime, timezone, timedelta
-from types import SimpleNamespace
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from bson import ObjectId
 
 
 def _mock_scan_report(
@@ -236,8 +234,9 @@ class TestScanComparisonServiceEdgeCases:
 
     @pytest.mark.asyncio
     async def test_reintroduced_detection(self):
-        from services.scanning.utils.comparison import ScanComparisonService
         import hashlib
+
+        from services.scanning.utils.comparison import ScanComparisonService
         service = ScanComparisonService()
 
         # Base scan does NOT have the finding (it was fixed)

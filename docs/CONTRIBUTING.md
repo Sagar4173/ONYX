@@ -121,7 +121,7 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest tests\test_specific.py -q
 ```
 
-Current suite: 1034 tests. Prefer targeted tests first, then the full suite for
+Current suite: 1037 tests. Prefer targeted tests first, then the full suite for
 changes that cross modules. Shared-state unit tests use `fakeredis`; set
 `REDIS_TEST_URL=redis://localhost:6379/15` to run the real-Redis integration
 tests.

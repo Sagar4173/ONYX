@@ -59,14 +59,22 @@ _API_TOKEN_SCOPE_RULES = (
 
 
 def _client_ip(request: Optional[Request]) -> Optional[str]:
-    """Resolve the client IP, optionally trusting proxy headers."""
+    """Resolve the client IP, optionally trusting proxy headers.
+
+    Use the rightmost ``X-Forwarded-For`` entry: a trusted reverse proxy appends
+    the address it saw, while client-supplied entries remain to the left. This
+    matches the rate-limit key and prevents a caller from spoofing an allowlisted
+    address by prepending one to the header.
+    """
     if request is None or request.client is None:
         return None
 
     if settings.trust_proxy_headers:
         forwarded = request.headers.get("x-forwarded-for")
         if forwarded:
-            return forwarded.split(",", 1)[0].strip()
+            client_ip = forwarded.split(",")[-1].strip()
+            if client_ip:
+                return client_ip
 
     return request.client.host
 
