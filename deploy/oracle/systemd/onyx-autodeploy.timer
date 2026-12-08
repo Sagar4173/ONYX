@@ -1,0 +1,11 @@
+[Unit]
+Description=Check for a promoted ONYX commit every minute
+
+[Timer]
+OnBootSec=2min
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=onyx-autodeploy.service
+
+[Install]
+WantedBy=timers.target

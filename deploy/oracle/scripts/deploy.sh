@@ -85,7 +85,9 @@ chmod 700 "$STATE_DIR"
 exec 9>"$STATE_DIR/onyx.lock"
 if ! flock -n 9; then
     echo "ERROR: another deploy, rollback, or backup is running (lock: $STATE_DIR/onyx.lock)." >&2
-    exit 1
+    # Exit 75 lets auto-deploy.sh distinguish a busy lock (retry later) from a
+    # real deployment failure (record the commit as failed).
+    exit 75
 fi
 
 CURRENT_COMMIT="$(git -C "$PROJECT_DIR" rev-parse HEAD)"
@@ -238,6 +240,10 @@ date -u '+%Y-%m-%dT%H:%M:%SZ' > "$STATE_DIR/deployed_at_utc"
         deploy/oracle/scripts/backup.sh \
         deploy/oracle/scripts/restore.sh \
         deploy/oracle/scripts/create-admin.sh \
+        deploy/oracle/scripts/auto-deploy.sh \
+        deploy/oracle/scripts/install-autodeploy.sh \
+        deploy/oracle/systemd/onyx-autodeploy.service \
+        deploy/oracle/systemd/onyx-autodeploy.timer \
         backend/scripts/create_admin.py \
         backend/Dockerfile \
         frontend/Dockerfile; do

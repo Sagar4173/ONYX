@@ -39,6 +39,10 @@ frontend (nginx) ──► backend (FastAPI + scheduler + WebSocket)
 | `scripts/install-docker.sh` | Install Docker Engine and Compose on Ubuntu/Debian |
 | `scripts/preflight.sh` | Read-only readiness check |
 | `scripts/deploy.sh` | Build, start, and verify a deployment |
+| `scripts/auto-deploy.sh` | Deploy the latest CI-promoted `production` commit |
+| `scripts/install-autodeploy.sh` | Install the systemd auto-deploy timer |
+| `systemd/onyx-autodeploy.service` | systemd oneshot unit for the auto-deploy check |
+| `systemd/onyx-autodeploy.timer` | Runs the auto-deploy check once a minute |
 | `scripts/rollback.sh` | Roll back to a previous commit |
 | `scripts/smoke-test.sh` | Internal and public health checks |
 | `scripts/backup.sh` | Back up the data volume and Atlas |
@@ -51,7 +55,7 @@ Runtime state lives outside Git:
 deploy/oracle/.env                    # hostname and Compose settings, mode 600
 deploy/oracle/backend.env             # application secrets, mode 600
 deploy/oracle/secrets/tunnel_token    # Cloudflare token, mode 644 in a 700 directory
-deploy/oracle/.state/                 # deployed/previous commit markers and lock
+deploy/oracle/.state/                 # deployed/previous commit markers, lock, auto-deploy status
 deploy/oracle/backups/                # backup archives, mode 700
 ```
 
@@ -415,15 +419,85 @@ when the secret is environment-managed instead of falsely reporting success.
 
 ### Update
 
+The normal production path is the auto-deploy timer. A push to `master` that
+passes every CI job is fast-forwarded to the `production` branch, and the VM
+deploys it within about a minute plus the CI duration.
+
+To deploy manually, pause the timer first so it cannot start a second deploy:
+
 ```bash
+sudo systemctl stop onyx-autodeploy.timer
 cd /opt/onyx/ONYX
 git checkout master
 git pull --ff-only
 bash deploy/oracle/scripts/deploy.sh
+sudo systemctl start onyx-autodeploy.timer
 ```
 
 `deploy.sh --pull` performs the pull itself after confirming the worktree is
 clean.
+
+### Auto-deploy
+
+```text
+push to master
+  -> all CI jobs pass
+  -> promote-production fast-forwards origin/production
+  -> onyx-autodeploy.timer checks origin/production every minute
+  -> auto-deploy.sh checks out production and runs deploy.sh
+  -> success: deploy.sh records the deployed commit
+  -> failure: deploy.sh rolls back, and auto-deploy.sh records the bad SHA
+```
+
+Install it once:
+
+```bash
+cd /opt/onyx/ONYX
+sudo bash deploy/oracle/scripts/install-autodeploy.sh
+```
+
+The installer runs the first check immediately and enables the timer. Nothing
+is deployed until CI has created the `production` branch.
+
+Useful commands:
+
+```bash
+cat deploy/oracle/.state/auto_deploy_status
+journalctl -u onyx-autodeploy.service -f
+bash deploy/oracle/scripts/auto-deploy.sh --check
+bash deploy/oracle/scripts/auto-deploy.sh --status
+```
+
+Safety rules:
+
+- `production` is fast-forward-only. An older workflow run cannot move it
+  backwards.
+- The poller refuses a commit that is not on `origin/master`, or one older than
+  the deployed commit.
+- The poller uses the same `flock` as deploy, rollback, and backup, so it cannot
+  overlap a manual operation.
+- A failed deploy is automatically rolled back by `deploy.sh`. The failed SHA is
+  recorded in `.state/auto_deploy_failed_commit` and is skipped until a newer
+  commit is promoted.
+- A manual `rollback.sh` records the commit it rolled back from so the timer does
+  not immediately redeploy it.
+
+Retry a recorded failure after fixing the cause (for example, a bad host
+setting):
+
+```bash
+bash deploy/oracle/scripts/auto-deploy.sh --clear-failure
+```
+
+Pause or resume the timer:
+
+```bash
+sudo systemctl stop onyx-autodeploy.timer
+sudo systemctl start onyx-autodeploy.timer
+```
+
+Failure output goes to journald and `.state/auto_deploy_status`. No external
+notification channel is configured.
 
 ### Rollback
 
@@ -434,7 +508,10 @@ bash deploy/oracle/scripts/rollback.sh <40-character-sha>
 ```
 
 Rollback restores code and images, not Atlas data or the backend volume. The
-checkout is left in detached HEAD state; resume normal deploys with:
+checkout is left in detached HEAD state. If auto-deploy is enabled, the timer
+skips the rolled-back commit and resumes at the next promoted commit; the next
+run checks out the local `production` branch automatically. Without auto-deploy,
+resume normal deploys with:
 
 ```bash
 git checkout master && git pull --ff-only

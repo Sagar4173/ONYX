@@ -157,6 +157,11 @@ jobs:
           grep -q '__ONYX_DOMAIN__' deploy/nginx/onyx.conf.template
           grep -q '__ONYX_USER__' deploy/systemd/onyx-backend.service.template
           grep -q '__ONYX_PROJECT_DIR__' deploy/systemd/onyx-backend.service.template
+          grep -q '__ONYX_USER__' deploy/oracle/systemd/onyx-autodeploy.service
+          grep -q '__ONYX_PROJECT_DIR__' deploy/oracle/systemd/onyx-autodeploy.service
+
+      - name: Test auto-deploy logic
+        run: bash deploy/oracle/tests/test-auto-deploy.sh
 
   e2e:
     name: E2E Smoke Tests
@@ -372,3 +377,43 @@ jobs:
       - name: Stop Compose stack
         if: always()
         run: docker compose down -v
+
+  promote-production:
+    name: Promote Production
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    needs: [backend, frontend, deploy-assets, e2e, docker, compose]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    concurrency:
+      group: promote-production
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Fast-forward the production branch
+        env:
+          TARGET_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git fetch --quiet origin production 2>/dev/null; then
+            CURRENT="$(git rev-parse origin/production)"
+            if ! git merge-base --is-ancestor "$CURRENT" "$TARGET_SHA"; then
+              echo "Production at $CURRENT cannot be fast-forwarded to $TARGET_SHA." >&2
+              echo "Refusing to move production backwards or sideways." >&2
+              exit 1
+            fi
+            if [ "$CURRENT" = "$TARGET_SHA" ]; then
+              echo "Production is already at $TARGET_SHA."
+              exit 0
+            fi
+          fi
+
+          git push origin "$TARGET_SHA:refs/heads/production"
+          echo "Promoted $TARGET_SHA to production."

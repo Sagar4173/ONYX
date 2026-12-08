@@ -201,6 +201,10 @@ date -u '+%Y-%m-%dT%H:%M:%SZ' > "$STATE_DIR/deployed_at_utc"
         deploy/oracle/scripts/backup.sh \
         deploy/oracle/scripts/restore.sh \
         deploy/oracle/scripts/create-admin.sh \
+        deploy/oracle/scripts/auto-deploy.sh \
+        deploy/oracle/scripts/install-autodeploy.sh \
+        deploy/oracle/systemd/onyx-autodeploy.service \
+        deploy/oracle/systemd/onyx-autodeploy.timer \
         backend/scripts/create_admin.py \
         backend/Dockerfile \
         frontend/Dockerfile; do
@@ -210,6 +214,15 @@ date -u '+%Y-%m-%dT%H:%M:%SZ' > "$STATE_DIR/deployed_at_utc"
     done
 } > "$STATE_DIR/deployed_assets"
 chmod 600 "$STATE_DIR/deployed_assets"
+
+# A manual rollback means the commit we rolled back from must not be
+# redeployed by the auto-deploy timer. A newer promoted commit clears this by
+# replacing the production branch.
+if [ "$CURRENT_COMMIT" != "$TARGET" ] \
+    && git -C "$PROJECT_DIR" merge-base --is-ancestor "$TARGET" "$CURRENT_COMMIT" 2>/dev/null; then
+    printf '%s\n' "$CURRENT_COMMIT" > "$STATE_DIR/auto_deploy_failed_commit"
+fi
+
 rm -f "$STATE_DIR/previous_commit" "$STATE_DIR/rollback_in_progress"
 
 echo
