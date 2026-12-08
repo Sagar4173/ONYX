@@ -26,6 +26,17 @@ jobs:
       run:
         working-directory: backend
 
+    services:
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - uses: actions/checkout@v7
 
@@ -50,6 +61,7 @@ jobs:
           ENVIRONMENT: test
           DEBUG: "true"
           USE_MOCK_SCANNERS: "true"
+          REDIS_TEST_URL: redis://localhost:6379/15
 
   frontend:
     name: Frontend Tests
@@ -115,6 +127,9 @@ jobs:
             echo "Oracle Compose must not publish host ports"
             exit 1
           fi
+          compose_shared=(docker compose -f deploy/oracle/compose.yaml -f deploy/oracle/compose.shared-state.yaml --env-file deploy/oracle/.env)
+          "${compose_shared[@]}" config --quiet
+          "${compose_shared[@]}" config --services | grep -qx redis
 
       - name: Validate Oracle nginx configuration
         run: |
@@ -155,6 +170,15 @@ jobs:
         image: mongo:7
         ports:
           - 27017:27017
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
 
     steps:
       - uses: actions/checkout@v7
@@ -220,6 +244,7 @@ jobs:
           DEBUG: "true"
           USE_MOCK_SCANNERS: "true"
           WEBHOOK_SECRET: onyx-e2e-webhook-secret
+          REDIS_URL: redis://localhost:6379/0
           ALLOW_REGISTRATION: "true"
           REQUIRE_EMAIL_VERIFICATION: "false"
 

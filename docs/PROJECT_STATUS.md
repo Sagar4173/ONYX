@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1005 passing |
+| Backend tests | 1034 passing |
 | Frontend tests | 424 passing |
 | OpenAPI paths | 174 |
 | OpenAPI operations | 197 |
@@ -93,9 +93,11 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 1005 backend and 424 frontend tests, plus public and authenticated E2E flows
+- 1034 backend and 424 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
+- Optional Redis shared state for rate limits, scheduled-scan leases, and
+  WebSocket fan-out across backend workers
 
 ---
 
@@ -116,15 +118,17 @@ externally hosted instance.
 - Authenticated E2E runs only against a dedicated `_e2e` database with
   deterministic mock scanners; it does not exercise external repository clones
   or the production scanner binaries.
-- Horizontal scaling is not production-ready: scheduler, WebSocket registry,
-  scan cancellation state, and default rate limits are process-local.
+- Optional Redis state coordinates rate limits, scheduled-scan leases, and
+  WebSocket fan-out across backend workers. Scan execution and cancellation
+  state remain process-local, so horizontal scan workers still need a queue and
+  shared cancellation. Schedule CRUD updates only the worker that served the
+  request; restart peers after edits until scheduler sync exists.
 - Optional scanner binaries must be installed on the host or added to the
   backend image.
 - Compose starts Ollama only with the `local-ai` profile; pull a model before
   relying on local inference.
 - ML databases/models live under the backend data volume on both deployments;
   backup retention and restore drills remain operational responsibilities.
-- Redis settings exist but no current feature requires Redis.
 - There is no S3/object-storage integration.
 - Clone/push URLs created by older versions may still contain credentials;
   rotate affected tokens. New URLs reject embedded credentials.
@@ -145,7 +149,8 @@ externally hosted instance.
 | Authentication | PyJWT, bcrypt, TOTP, Google Identity Services |
 | AI | Gemini, Groq, OpenRouter, OpenAI, Ollama |
 | Retrieval | SQLite FTS5 and sqlite-vec |
-| Real-time | FastAPI WebSocket |
+| Real-time | FastAPI WebSocket with optional Redis pub/sub fan-out |
+| Shared state | Optional Redis 7 (rate limits, scheduler leases, WebSocket fan-out) |
 | Monitoring | Sentry, Prometheus |
 | Primary deployment target | Oracle Cloud, Docker Compose, Cloudflare Tunnel, MongoDB Atlas, optional Ollama profile |
 | Fallback deployment | Jenkins on AWS EC2 with systemd/nginx, same Atlas cluster (not concurrent) |
@@ -176,12 +181,8 @@ Priority items, in practical order:
    the host, including a failed-health deploy and a restore drill.
 3. Keep the AWS EC2/Jenkins fallback deployable and exercise its rollback when
    that path is next used.
-4. Add shared rate-limit, scheduler, and WebSocket coordination before scaling
-   beyond one backend worker.
-5. Decide whether Redis and object storage are required, or remove unused
-   configuration.
-6. Add live integration tests for MongoDB Atlas and at least one SCM provider.
-7. Rotate any credentials that may remain in historical repository URLs.
+4. Add live integration tests for MongoDB Atlas and at least one SCM provider.
+5. Rotate any credentials that may remain in historical repository URLs.
 
 ---
 

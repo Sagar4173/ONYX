@@ -3,11 +3,15 @@ WebSocket Manager for ONYX Security Intelligence Platform
 Handles real-time notifications and broadcast messages to connected clients
 """
 import asyncio
+import json
 import logging
+from contextlib import suppress
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Set
 
 from fastapi import WebSocket
+
+from services.infrastructure.shared_state import get_redis, shared_key
 
 logger = logging.getLogger(__name__)
 
@@ -16,15 +20,145 @@ class ConnectionManager:
     """
     Manages WebSocket connections for real-time notifications.
     Supports broadcasting to all clients or specific users.
+
+    When Redis is configured, notifications are published to a shared channel
+    so every worker can deliver them to its own local connections. Without
+    Redis, delivery stays entirely in-process.
     """
-    
-    def __init__(self):
+
+    def __init__(self, redis_client=None):
         # All active connections (WebSocket -> connection info)
         self.active_connections: Dict[WebSocket, Dict[str, Any]] = {}
         # User ID to WebSocket mapping for targeted messages
         self.user_connections: Dict[str, Set[WebSocket]] = {}
         # Lock for thread-safe operations
         self._lock = asyncio.Lock()
+        # Optional shared fan-out state
+        self._redis = redis_client
+        self._channel = shared_key("ws")
+        self._pubsub = None
+        self._listener_task: Optional[asyncio.Task] = None
+
+    async def start(self):
+        """Subscribe to the shared notification channel, if Redis is enabled."""
+        if self._listener_task is not None:
+            return
+
+        client = self._redis or await get_redis()
+        if client is None:
+            return
+
+        self._redis = client
+        self._pubsub = client.pubsub()
+        try:
+            await self._pubsub.subscribe(self._channel)
+            self._listener_task = asyncio.create_task(self._listen())
+        except Exception:
+            self._redis = None
+            try:
+                await self._pubsub.aclose()
+            finally:
+                self._pubsub = None
+            raise
+        logger.info("WebSocket manager subscribed to shared channel")
+
+    async def stop(self):
+        """Stop the shared listener and close its pub/sub connection."""
+        task = self._listener_task
+        self._listener_task = None
+
+        if task is not None:
+            task.cancel()
+            with suppress(asyncio.CancelledError):
+                await task
+
+        pubsub = self._pubsub
+        self._pubsub = None
+        if pubsub is not None:
+            try:
+                await pubsub.aclose()
+            except Exception as exc:
+                logger.warning(
+                    "WebSocket manager failed to close shared subscription: %s",
+                    type(exc).__name__,
+                )
+
+        self._redis = None
+
+    async def _listen(self):
+        """Forward messages published by any worker to local connections."""
+        while True:
+            try:
+                message = await self._pubsub.get_message(
+                    ignore_subscribe_messages=True,
+                    timeout=1.0,
+                )
+                if message is None:
+                    # Fake/edge clients can return immediately; avoid a tight loop.
+                    await asyncio.sleep(0.05)
+                    continue
+
+                payload = message.get("data")
+                if payload is not None:
+                    await self._dispatch_payload(payload)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "WebSocket shared listener error (%s); retrying",
+                    type(exc).__name__,
+                )
+                await asyncio.sleep(1.0)
+                try:
+                    await self._pubsub.subscribe(self._channel)
+                except Exception:
+                    await asyncio.sleep(1.0)
+
+    async def _dispatch_payload(self, payload):
+        """Deliver one shared envelope to local connections."""
+        try:
+            envelope = json.loads(payload)
+        except (TypeError, ValueError):
+            logger.warning("Ignoring malformed shared WebSocket payload")
+            return
+
+        if not isinstance(envelope, dict):
+            return
+
+        message = envelope.get("message")
+        if not isinstance(message, dict):
+            return
+
+        user_id = envelope.get("user_id")
+        if user_id is not None and not isinstance(user_id, str):
+            return
+
+        await self._deliver(user_id, message)
+
+    async def _deliver(self, user_id: Optional[str], message: dict):
+        """Deliver a message to this worker's local connections."""
+        if user_id:
+            await self.send_to_user(user_id, message)
+        else:
+            await self.broadcast(message)
+
+    async def _emit(self, user_id: Optional[str], message: dict):
+        """Publish to the shared channel, or deliver locally as a fallback."""
+        if self._redis is not None and self._listener_task is not None:
+            try:
+                await self._redis.publish(
+                    self._channel,
+                    json.dumps({"user_id": user_id, "message": message}),
+                )
+                return
+            except Exception as exc:
+                logger.warning(
+                    "Shared WebSocket publish failed (%s); delivering locally",
+                    type(exc).__name__,
+                )
+
+        await self._deliver(user_id, message)
+
     
     async def connect(self, websocket: WebSocket, user_id: Optional[str] = None):
         """Accept and register a new WebSocket connection"""
@@ -158,10 +292,7 @@ class ConnectionManager:
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
         }
-        if user_id:
-            await self.send_to_user(user_id, message)
-        else:
-            await self.broadcast(message)
+        await self._emit(user_id, message)
     
     async def notify_scan_progress(self, scan_id: str, project_name: str, progress: int, 
                                     current_scanner: str, user_id: Optional[str] = None):
@@ -178,10 +309,7 @@ class ConnectionManager:
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
         }
-        if user_id:
-            await self.send_to_user(user_id, message)
-        else:
-            await self.broadcast(message)
+        await self._emit(user_id, message)
     
     async def notify_scan_completed(self, scan_id: str, project_name: str, 
                                      total_findings: int, findings_by_severity: dict,
@@ -209,10 +337,7 @@ class ConnectionManager:
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
         }
-        if user_id:
-            await self.send_to_user(user_id, message)
-        else:
-            await self.broadcast(message)
+        await self._emit(user_id, message)
     
     async def notify_scan_failed(self, scan_id: str, project_name: str, 
                                   error_message: str, user_id: Optional[str] = None):
@@ -229,10 +354,7 @@ class ConnectionManager:
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
         }
-        if user_id:
-            await self.send_to_user(user_id, message)
-        else:
-            await self.broadcast(message)
+        await self._emit(user_id, message)
     
     async def notify_critical_vulnerability(self, project_name: str, vulnerability_title: str,
                                              severity: str, user_id: Optional[str] = None):
@@ -248,10 +370,7 @@ class ConnectionManager:
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
         }
-        if user_id:
-            await self.send_to_user(user_id, message)
-        else:
-            await self.broadcast(message)
+        await self._emit(user_id, message)
     
     async def notify_login_alert(self, user_id: str, device: str, location: str, ip_address: str):
         """Notify user about new login"""
@@ -266,7 +385,7 @@ class ConnectionManager:
                 "timestamp": datetime.now(timezone.utc).isoformat()
             }
         }
-        await self.send_to_user(user_id, message)
+        await self._emit(user_id, message)
 
 
 # Global WebSocket manager instance

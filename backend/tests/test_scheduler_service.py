@@ -189,7 +189,7 @@ async def test_run_now():
         result = await service.run_now(schedule_id)
 
         assert result is True
-        service._execute_scan.assert_called_once_with(mock_schedule)
+        service._execute_scan.assert_called_once_with(mock_schedule, scheduled=False)
 
 
 @pytest.mark.asyncio

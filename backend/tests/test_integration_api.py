@@ -31,6 +31,41 @@ class TestRootAndHealth:
         data = response.json()
         assert data["services"]["database"] == "disconnected"
 
+    def test_health_reports_shared_state_disabled(self, test_app):
+        with patch("app.db_manager.db", MagicMock()):
+            response = test_app.get("/health")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["services"]["shared_state"] == "disabled"
+        assert data["shared_state"] == {
+            "backend": "in_process",
+            "status": "disabled",
+        }
+
+    def test_health_degrades_when_shared_state_is_unavailable(
+        self, test_app, monkeypatch
+    ):
+        monkeypatch.setattr("app.settings.redis_url", "redis://localhost:6379/0")
+        monkeypatch.setattr("app.settings.workers", 2)
+        with (
+            patch("app.db_manager.db", MagicMock()),
+            patch(
+                "app.shared_state_status",
+                new_callable=AsyncMock,
+                return_value="unavailable",
+            ),
+        ):
+            response = test_app.get("/health")
+        assert response.status_code == 200
+        data = response.json()
+        assert data["shared_state"] == {
+            "backend": "redis",
+            "status": "unavailable",
+        }
+        assert data["status"] == "degraded"
+        assert any("scheduled scans are paused" in issue for issue in data["issues"])
+        assert any("Multiple workers" in warning for warning in data["warnings"])
+
 
 class TestPublicStats:
     """Test /api/stats/public endpoint."""

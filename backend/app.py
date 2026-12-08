@@ -73,6 +73,10 @@ from routes.webhook import router as webhook_router
 
 # Import WebSocket manager for real-time notifications
 from services.notifications.websocket_manager import ws_manager
+from services.infrastructure.shared_state import (
+    close_redis,
+    shared_state_status,
+)
 
 # Import centralized service registry
 from services.service_registry import ServiceRegistry
@@ -133,6 +137,12 @@ async def lifespan(app: FastAPI):
             logger.info("⏰ Scan Scheduler started")
         except Exception as e:
             logger.warning(f"⚠️ Scan Scheduler failed to start: {e}")
+
+    # Subscribe to shared WebSocket notifications when Redis is configured.
+    try:
+        await ws_manager.start()
+    except Exception as e:
+        logger.warning(f"⚠️ Shared WebSocket listener failed to start: {e}")
     
     yield
     
@@ -144,6 +154,13 @@ async def lifespan(app: FastAPI):
         await ServiceRegistry.shutdown()
     except Exception as e:
         logger.warning(f"⚠️ Error during service shutdown: {e}")
+
+    try:
+        await ws_manager.stop()
+    except Exception as e:
+        logger.warning(f"⚠️ Error stopping shared WebSocket listener: {e}")
+
+    await close_redis()
     
     await close_database()
 
@@ -384,6 +401,32 @@ async def health_check():
     
     health_data["scanners"]["available"] = available_scanners
     health_data["scanners"]["active"] = len(available_scanners) if health_data["database"]["connected"] else 0
+
+    # Report optional shared-state coordination (Redis).
+    try:
+        shared_status = await shared_state_status()
+        health_data["services"]["shared_state"] = shared_status
+        health_data["shared_state"] = {
+            "backend": "redis" if settings.redis_url else "in_process",
+            "status": shared_status,
+        }
+        if shared_status == "unavailable":
+            issues.append(
+                "Shared state is configured but Redis is unreachable; "
+                "scheduled scans are paused until it recovers"
+            )
+            warnings.append(
+                "Rate limits and WebSocket delivery fall back to this process"
+            )
+        if settings.workers > 1 and shared_status != "connected":
+            warnings.append(
+                "Multiple workers are configured without shared state; "
+                "use REDIS_URL to prevent duplicate scheduled scans"
+            )
+    except Exception as e:
+        health_data["services"]["shared_state"] = "error"
+        issues.append("Shared-state health check failed")
+        warnings.append(f"Shared-state health check error: {str(e)}")
     
     # Determine overall status
     health_data["issues"] = issues

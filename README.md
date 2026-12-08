@@ -74,10 +74,12 @@ it is not required in production.
 | Database | MongoDB 7+ with Beanie |
 | AI | Google Gemini, Groq, OpenRouter, OpenAI, Ollama |
 | Monitoring | Sentry, Prometheus |
+| Shared state | Optional Redis 7 (rate limits, scheduler leases, WebSocket fan-out) |
 | Deployment | Oracle Cloud with Docker Compose and Cloudflare Tunnel; EC2/Jenkins fallback |
 
-MongoDB is required. Redis is present in configuration but is not required for
-current functionality. Optional ML state lives under the backend data volume
+MongoDB is required. Redis is optional: set `REDIS_URL` when running more than
+one backend worker so rate-limit counters, scheduled-scan leases, and WebSocket
+notifications are shared. Optional ML state lives under the backend data volume
 (`data/ml_anomaly_detection.db` and `data/ml_models`) so it survives container
 recreation and is included in the Oracle backup script.
 
@@ -90,6 +92,7 @@ recreation and is included in the Oracle backup script.
 - Python 3.13+
 - Node.js 22+
 - MongoDB 7+ (local, Atlas, or Docker)
+- Redis 7+ (optional; required only for multiple backend workers)
 - Git
 
 ### Backend
@@ -194,7 +197,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified counts: **1005 backend tests** and **424 frontend tests**.
+Current verified counts: **1034 backend tests** and **424 frontend tests**.
 
 ---
 

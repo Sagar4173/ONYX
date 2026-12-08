@@ -22,14 +22,17 @@ frontend (nginx) ──► backend (FastAPI + scheduler + WebSocket)
 - MongoDB Atlas is the only database. There is no MongoDB container.
 - Cloudflare Tunnel provides public HTTPS without opening inbound ports 80/443.
 - AWS EC2/Jenkins is a dormant fallback. Do not run both backends at once: the
-  scheduler and WebSocket state are in-process, so two live backends against
-  the same Atlas database would run scheduled scans twice.
+  scheduler and WebSocket state are in-process by default, so two live backends
+  against the same Atlas database would run scheduled scans twice.
+- Redis is optional. Add `compose.shared-state.yaml` only when you need shared
+  rate limits, scheduler leases, and WebSocket fan-out across backend workers.
 
 ## Contents
 
 | Path | Purpose |
 |---|---|
 | `compose.yaml` | Production stack: backend, frontend, cloudflared, optional Ollama |
+| `compose.shared-state.yaml` | Optional Redis overlay for shared rate limits, scheduler leases, and WebSocket fan-out |
 | `nginx/onyx.conf` | Frontend proxy with Cloudflare client IP and HTTPS forwarding |
 | `.env.example` | Compose settings and hostname |
 | `backend.env.example` | Backend application configuration |
@@ -341,6 +344,41 @@ sudo ss -ltnp
 
 Expected: no listener on 80, 443, 8000, 27017, or 11434. Cloudflared keeps an
 outbound connection.
+
+### Scale backend workers (optional)
+
+The base stack runs one uvicorn worker because scan cancellation state is still
+process-local. Shared rate limits, scheduled-scan leases, and WebSocket fan-out
+can be enabled with the Redis overlay:
+
+```bash
+cd /opt/onyx/ONYX
+docker compose -f deploy/oracle/compose.yaml \
+  -f deploy/oracle/compose.shared-state.yaml up -d
+```
+
+Raising the worker count is a separate change: add `--workers 2` (or higher) to
+the backend `command` in `compose.yaml` and keep the overlay enabled. Then check:
+
+- `/health` reports `services.shared_state = "connected"`.
+- A browser receives scan updates while requests land on different workers.
+- A scheduled scan runs once, not once per worker.
+- Rate-limit counters are shared.
+
+Stop requests for a scan are still delivered to one worker; multi-worker scan
+cancellation needs shared cancellation state or a queue.
+
+Schedule edits are applied by the worker that handled the API request. Restart
+the other backend workers after changing a schedule so their APScheduler jobs
+match, or keep one worker until cross-worker scheduler sync is implemented.
+
+If Redis is unreachable while the overlay is enabled, `/health` reports
+`degraded`, scheduled scans pause, and the container healthcheck fails. The API
+keeps serving with in-process rate limits and local WebSocket delivery.
+
+The deploy and rollback scripts currently include only the base compose file and
+use `--remove-orphans`, so a later deploy removes the Redis container. Add the
+overlay to their `COMPOSE` arrays before relying on it across redeploys.
 
 ### Rotate the tunnel token
 

@@ -1,0 +1,43 @@
+# Optional Redis overlay for the Oracle stack.
+#
+# The default compose.yaml keeps one backend worker with in-process state.
+# Use this overlay when you want shared rate limits, WebSocket fan-out, and
+# scheduler leases across more than one backend worker:
+#
+#   docker compose -f compose.yaml -f compose.shared-state.yaml up -d
+#
+# Redis stays on the internal app network and publishes no host port.
+# deploy.sh and rollback.sh include only compose.yaml and use --remove-orphans,
+# so add this overlay to their COMPOSE arrays before relying on it across
+# redeploys.
+
+services:
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    networks:
+      - app
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 5s
+    mem_limit: ${ONYX_REDIS_MEMORY:-256m}
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+  backend:
+    environment:
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      redis:
+        condition: service_healthy

@@ -173,8 +173,11 @@ not committed to the repository.
 
 - No built-in secrets manager or automatic key rotation.
 - `SECRET_KEY` rotation requires a migration plan for encrypted fields.
-- Rate limits are process-local. Run a single backend worker or implement shared
-  storage and coordination before scaling out.
+- Rate limits and scheduled-scan leases are process-local unless `REDIS_URL` is
+  configured. Redis shares counters and coordination, but scan cancellation
+  state remains local; run one worker until multi-worker cancellation is solved.
+  The optional local/Oracle Redis service is unauthenticated on the private
+  Compose network; do not expose it or reuse it for untrusted data.
 - The root local/self-hosted Compose file includes an unauthenticated MongoDB
   container; the Oracle production stack does not use it and requires Atlas.
 - ML training data and models are stored under the backend data volume

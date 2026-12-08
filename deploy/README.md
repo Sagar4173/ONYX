@@ -11,8 +11,10 @@ The active production deployment is **Oracle Cloud**:
 
 The EC2/Jenkins material below is a **dormant fallback**, not a second live
 environment. Do not run the AWS and Oracle backends at the same time against
-the same Atlas database: the scheduler and WebSocket state are in-process, so
-scheduled scans would run twice. Switch to AWS only by stopping Oracle first.
+the same Atlas database: the scheduler and WebSocket state are in-process by
+default, so scheduled scans would run twice. Optional Redis shared state
+(`REDIS_URL`) coordinates workers within one deployment, not across separate
+deployments. Switch to AWS only by stopping Oracle first.
 
 ## EC2 / Jenkins fallback runbook
 

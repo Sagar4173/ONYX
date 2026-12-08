@@ -1,7 +1,7 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-08
-- **Baseline:** `master` with 1005 backend and 424 frontend tests passing
+- **Baseline:** `master` with 1034 backend and 424 frontend tests passing
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -42,6 +42,8 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Authenticated E2E coverage for scans, WebSocket scan updates, and signed
   webhooks
 - Isolated E2E database with a seeded account and deterministic mock scanners
+- Optional Redis shared state for rate limits, scheduled-scan leases, and
+  WebSocket fan-out across backend workers
 - Compose runtime smoke test in GitHub Actions
 - Security regression fixes for credential-bearing repository URLs
 
@@ -63,7 +65,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Notes |
 |---|---|
-| Shared scheduler/rate-limit state | Required before multiple backend workers |
+| Cross-worker scheduler sync | Schedule edits apply to the worker that served the request; converge peers without a restart |
 | Off-instance encrypted backups | The host volume is the only local copy; copy archives off Oracle and test retention |
 | Dependency update policy | Automate audit review and pinned upgrades |
 | Optional scanner installation | Document host packages or build scanner images |
@@ -78,7 +80,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Organization/multi-tenant isolation | Requires data-model and authorization work |
 | Jira and issue-tracker integrations | Approval and credential model required |
 | Plugin API for scanners | Stable extension contract and sandboxing |
-| Horizontal WebSocket/scan workers | Queue, shared state, sticky sessions |
+| Horizontal scan workers | Scan queue and shared cancellation; WebSocket fan-out already exists |
 | Custom dashboards | User-configurable reporting widgets |
 | IDE extension | Reuse API and auth model |
 | Vulnerability forecasting | Only with a measurable evaluation plan |
@@ -89,9 +91,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 - Claiming compliance certification from mapping features
 - Running autonomous code changes without human approval
-- Supporting multiple backend workers with the current scheduler
+- Running more than one backend worker without `REDIS_URL` shared state
 - Marketing comparisons based on competitor pricing that changes frequently
-- Adding Redis, S3, or a queue without a concrete requirement and tests
+- Adding object storage or a scan queue without a concrete requirement and tests
 
 ---
 

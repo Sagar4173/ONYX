@@ -16,9 +16,11 @@ The Oracle runbook is `deploy/oracle/README.md`; the AWS runbook is
 `deploy/README.md`. Credentials are not stored in the repository. The
 `Jenkinsfile` remains the source of truth for the fallback pipeline.
 
-Only one backend may run against the Atlas database at a time. The scheduler
-and WebSocket manager are in-process, so a second live backend would duplicate
-scheduled scans and split socket state.
+Only one live deployment may run against the Atlas database at a time. The
+scheduler and WebSocket manager are in-process by default, so a second backend
+would duplicate scheduled scans and split socket state. Optional Redis shared
+state (`REDIS_URL`) coordinates workers inside one Compose deployment, not
+separate deployments, and scan cancellation state is still process-local.
 
 ---
 
@@ -46,6 +48,7 @@ Oracle A1.Flex (ARM64, 2 OCPU / 12 GB minimum) runs:
 - `frontend` - nginx serving the built SPA and proxying the API
 - `backend` - FastAPI, scan scheduler, and WebSocket manager, one worker
 - `cloudflared` - outbound Cloudflare Tunnel; no public 80/443
+- optional `redis` - shared state overlay for multiple backend workers
 - optional `ollama` - CPU inference, small models only
 
 MongoDB Atlas is external. The stack publishes no host ports.
@@ -341,9 +344,12 @@ source .venv/bin/activate
 uvicorn app:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
-Use one worker with the current scheduler and WebSocket manager. If using
-Gunicorn with Uvicorn workers, confirm scheduled jobs and WebSocket coordination
-before increasing worker count.
+Use one worker unless `REDIS_URL` is configured. With Redis, rate limits,
+scheduled-scan leases, and WebSocket fan-out are shared across workers; scan
+cancellation remains local, so stop requests must reach the worker running the
+scan. Schedule edits apply to the worker that served the request; restart the
+other workers to converge their jobs. Validate multi-worker behavior on the
+target host before raising the worker count.
 
 ### Frontend
 

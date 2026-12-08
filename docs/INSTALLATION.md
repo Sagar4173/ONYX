@@ -203,8 +203,8 @@ MONGODB_URI=mongodb://mongodb:27017/onyx
 FRONTEND_URL=http://localhost
 ```
 
-Compose overrides MongoDB and container networking values, but the environment
-file still needs a valid secret and any AI keys.
+Compose overrides MongoDB, Redis, and container networking values, but the
+environment file still needs a valid secret and any AI keys.
 
 ### 2. Start
 
@@ -218,7 +218,11 @@ docker compose ps
 | Frontend | Host port 80 |
 | Backend | Compose network only |
 | MongoDB | Compose network only |
+| Redis | Compose network only |
 | Ollama | Compose network only |
+
+The Compose stack sets `REDIS_URL` so the backend uses shared rate limits,
+scheduled-scan leases, and WebSocket fan-out. Redis publishes no host port.
 
 Open http://localhost. The frontend nginx proxy serves `/api`, `/ws`, `/health`,
 `/docs`, and `/openapi.json`.
@@ -268,7 +272,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified suite sizes: 997 backend tests and 422 frontend tests.
+Current verified suite sizes: 1034 backend tests and 424 frontend tests.
 
 A minimal post-install smoke test:
 

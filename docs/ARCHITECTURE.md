@@ -9,10 +9,11 @@ Cloud behind a Cloudflare Tunnel, with MongoDB Atlas as the managed database.
 The EC2/Jenkins path is a dormant fallback. The root `docker-compose.yml` is the
 local/self-hosted alternative and includes a MongoDB container.
 
-The backend is asynchronous but is not fully stateless. The WebSocket
-connection manager, scan cancellation state, in-process scheduler, and default
-rate limiter all keep process-local state. Horizontal scaling requires shared
-coordination and sticky WebSocket routing.
+The backend is asynchronous but is not fully stateless. Scan cancellation state
+stays process-local. The WebSocket connection manager, scheduler, and rate
+limiter can use optional Redis-backed shared state (`REDIS_URL`) for multiple
+workers; without Redis they remain process-local and the deployment should run
+one worker.
 
 ---
 
@@ -113,7 +114,7 @@ backend/
 │   └── triage/
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (997 verified tests)
+├── tests/                  # Pytest suite (1034 verified tests)
 └── Dockerfile
 ```
 
@@ -228,8 +229,10 @@ The Oracle Compose stack persists `/app/data` in the
 The root `docker-compose.yml` remains the local/self-hosted alternative and
 includes a MongoDB container.
 
-Redis configuration exists but current features do not require Redis. There is
-no S3/object-storage integration in the current codebase.
+Redis is optional. When `REDIS_URL` is set, it backs shared rate-limit
+counters, scheduler leases, and WebSocket pub/sub fan-out; unset keeps the
+original in-process behavior. There is no S3/object-storage integration in the
+current codebase.
 
 ---
 
@@ -270,12 +273,15 @@ See [SECURITY.md](../SECURITY.md) for the deployment checklist and limitations.
 
 ## Scalability and Operational Constraints
 
-- Async I/O supports concurrent scans and API requests, but scan execution,
-  cancellation state, the scheduler, the WebSocket registry, and the default
-  rate limiter are process-local.
-- Running multiple backend workers can duplicate scheduled work and split
-  WebSocket clients. Use a single worker for the current scheduler, or add a
-  shared scheduler/queue before horizontal scaling.
+- Async I/O supports concurrent scans and API requests. Scan execution and
+  cancellation state remain process-local. Rate limits, scheduled-scan leases,
+  and WebSocket delivery become shared when `REDIS_URL` is configured.
+- The default deployment runs one backend worker. With `REDIS_URL`, workers
+  share rate-limit counters, only one worker executes each scheduled run, and
+  notifications fan out over Redis pub/sub. A stop request for a scan started
+  by another worker still requires shared cancellation state or a queue.
+  Schedule CRUD is applied by the worker that serves the request; restart the
+  other workers to converge trigger changes until scheduler sync is added.
 - MongoDB indexes support common report, project, and user queries.
 - Scans are resource-intensive. Container and host memory should be sized for
   the selected scanners and AI model.

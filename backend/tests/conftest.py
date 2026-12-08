@@ -2,6 +2,7 @@
 Pytest Configuration and Fixtures
 """
 import asyncio
+import os
 import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -11,6 +12,23 @@ import pytest
 from fastapi.testclient import TestClient
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+
+# Keep the suite hermetic even when a developer's local .env points at Redis.
+# Tests that need Redis use REDIS_TEST_URL and construct their own clients.
+os.environ["REDIS_URL"] = ""
+
+
+@pytest.fixture(autouse=True)
+def _disable_shared_state(monkeypatch):
+    """Default every test to in-process state unless it opts into Redis."""
+    from config import settings
+    from services.infrastructure import shared_state
+
+    monkeypatch.setattr(settings, "redis_url", None)
+    shared_state.reset_shared_state_for_tests()
+    yield
+    shared_state.reset_shared_state_for_tests()
+
 
 
 @pytest.fixture(scope="session")

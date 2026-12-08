@@ -357,11 +357,11 @@ if [ -f "$BACKEND_ENV" ]; then
 
     workers_value="$(env_value "$BACKEND_ENV" WORKERS)"
     if [ "$workers_value" = "1" ]; then
-        pass "WORKERS=1 (scheduler and WebSocket state are in-process)"
+        pass "WORKERS=1 (default in-process state)"
     elif [ -z "$workers_value" ]; then
-        warn "WORKERS is unset; compose.yaml forces WORKERS=1"
+        warn "WORKERS is unset; compose.yaml pins one worker"
     else
-        warn "WORKERS=$workers_value in backend.env is ignored; compose.yaml forces WORKERS=1"
+        warn "WORKERS=$workers_value is ignored; compose.yaml pins one worker. Use compose.shared-state.yaml and edit the backend command to scale."
     fi
 
     webhook_secret="$(env_value "$BACKEND_ENV" WEBHOOK_SECRET)"

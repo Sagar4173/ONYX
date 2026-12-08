@@ -7,8 +7,11 @@ from apscheduler.jobstores.mongodb import MongoDBJobStore
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from apscheduler.triggers.cron import CronTrigger
 
+from config import settings
 from models.schedule import ScanSchedule
+from services.infrastructure.shared_state import get_redis, shared_key
 from services.notifications.websocket_manager import ws_manager
+from utils.redis_lock import acquire_lease, release_lease
 
 logger = logging.getLogger(__name__)
 
@@ -124,7 +127,7 @@ class ScanSchedulerService:
         schedule = await ScanSchedule.get(schedule_id)
         if not schedule:
             return False
-        asyncio.create_task(self._execute_scan(schedule))
+        asyncio.create_task(self._execute_scan(schedule, scheduled=False))
         return True
 
     async def get_schedule(self, schedule_id: str) -> Optional[ScanSchedule]:
@@ -166,6 +169,7 @@ class ScanSchedulerService:
             self._execute_scan,
             trigger=trigger,
             args=[schedule],
+            kwargs={"scheduled": True},
             id=job_id,
             name=schedule.name,
             misfire_grace_time=schedule.misfire_grace_time,
@@ -181,71 +185,110 @@ class ScanSchedulerService:
         if self.scheduler and self.scheduler.get_job(str(schedule_id)):
             self.scheduler.remove_job(str(schedule_id))
 
-    async def _execute_scan(self, schedule: ScanSchedule):
-        logger.info(f"Executing scheduled scan: {schedule.name} ({schedule.id})")
-        schedule.last_status = "running"
-        schedule.last_run = datetime.now(timezone.utc)
-        await schedule.save()
+    async def _execute_scan(self, schedule: ScanSchedule, scheduled: bool = True):
+        redis_client = await get_redis()
+        lease_key = shared_key("schedule", str(schedule.id))
+        lease_token = None
 
-        from services.service_registry import ServiceRegistry
-
-        orchestrator = ServiceRegistry.get_scan_orchestrator()
-        if not orchestrator:
-            logger.error("Scan orchestrator not available for scheduled scan")
-            schedule.last_status = "failed"
-            await schedule.save()
+        if redis_client is not None:
+            try:
+                lease_token = await acquire_lease(
+                    redis_client,
+                    lease_key,
+                    settings.schedule_lock_ttl_seconds,
+                )
+            except Exception as exc:
+                logger.warning(
+                    f"Could not acquire schedule lease for {schedule.name}: {type(exc).__name__}"
+                )
+                if scheduled:
+                    logger.error(
+                        f"Skipping scheduled scan {schedule.name}: "
+                        "shared-state lease unavailable"
+                    )
+                    return
+            else:
+                if lease_token is None:
+                    logger.info(
+                        f"Skipping scan {schedule.name}: another worker owns the lease"
+                    )
+                    return
+        elif scheduled and settings.redis_url:
+            # Redis is configured but unreachable. Skipping is safer than
+            # risking the same scheduled scan on multiple workers.
+            logger.error(
+                f"Skipping scheduled scan {schedule.name}: shared state unavailable"
+            )
             return
 
-        from services.scanning.engine.orchestrator import ScanRequest as OrchestratorScanRequest
-
-        scan_request = OrchestratorScanRequest(
-            target=schedule.target,
-            scan_types=schedule.scan_types,
-        )
-
         try:
-            await ws_manager.notify_scan_started(str(schedule.id), schedule.name)
+            logger.info(f"Executing scheduled scan: {schedule.name} ({schedule.id})")
+            schedule.last_status = "running"
+            schedule.last_run = datetime.now(timezone.utc)
+            await schedule.save()
 
-            result = await orchestrator.run_scan(scan_request)
+            from services.service_registry import ServiceRegistry
 
-            from models.report import ScanReport
-            report = await ScanReport.find_one(ScanReport.scan_id == result.scan_id)
-            if report:
-                from models.report import ScanStatus
-                if report.status == ScanStatus.COMPLETED:
-                    schedule.last_status = "success"
-                elif report.status == ScanStatus.FAILED:
-                    schedule.last_status = "failed"
+            orchestrator = ServiceRegistry.get_scan_orchestrator()
+            if not orchestrator:
+                logger.error("Scan orchestrator not available for scheduled scan")
+                schedule.last_status = "failed"
+                await schedule.save()
+                return
+
+            from services.scanning.engine.orchestrator import ScanRequest as OrchestratorScanRequest
+
+            scan_request = OrchestratorScanRequest(
+                target=schedule.target,
+                scan_types=schedule.scan_types,
+            )
+
+            try:
+                await ws_manager.notify_scan_started(str(schedule.id), schedule.name)
+
+                result = await orchestrator.run_scan(scan_request)
+
+                from models.report import ScanReport
+                report = await ScanReport.find_one(ScanReport.scan_id == result.scan_id)
+                if report:
+                    from models.report import ScanStatus
+                    if report.status == ScanStatus.COMPLETED:
+                        schedule.last_status = "success"
+                    elif report.status == ScanStatus.FAILED:
+                        schedule.last_status = "failed"
+                    else:
+                        schedule.last_status = "completed"
+
+                    if not report.metadata:
+                        report.metadata = {}
+                    report.metadata["schedule_id"] = str(schedule.id)
+                    report.metadata["schedule_name"] = schedule.name
+                    await report.save()
+
+                    await ws_manager.notify_scan_completed(
+                        str(schedule.id), schedule.name,
+                        report.total_findings or 0,
+                        report.findings_by_severity or {},
+                    )
                 else:
                     schedule.last_status = "completed"
+                    await ws_manager.notify_scan_completed(
+                        str(schedule.id), schedule.name, 0, {}
+                    )
 
-                if not report.metadata:
-                    report.metadata = {}
-                report.metadata["schedule_id"] = str(schedule.id)
-                report.metadata["schedule_name"] = schedule.name
-                await report.save()
+                schedule.last_run = datetime.now(timezone.utc)
+                await schedule.save()
+                logger.info(f"Scheduled scan completed: {schedule.name}")
+            except Exception as e:
+                logger.error(f"Scheduled scan failed: {schedule.name} - {e}")
+                schedule.last_status = "failed"
+                schedule.last_run = datetime.now(timezone.utc)
+                await schedule.save()
 
-                await ws_manager.notify_scan_completed(
-                    str(schedule.id), schedule.name,
-                    report.total_findings or 0,
-                    report.findings_by_severity or {},
-                )
-            else:
-                schedule.last_status = "completed"
-                await ws_manager.notify_scan_completed(
-                    str(schedule.id), schedule.name, 0, {}
-                )
-
-            schedule.last_run = datetime.now(timezone.utc)
-            await schedule.save()
-            logger.info(f"Scheduled scan completed: {schedule.name}")
-        except Exception as e:
-            logger.error(f"Scheduled scan failed: {schedule.name} - {e}")
-            schedule.last_status = "failed"
-            schedule.last_run = datetime.now(timezone.utc)
-            await schedule.save()
-
-            await ws_manager.notify_scan_failed(str(schedule.id), schedule.name, str(e))
+                await ws_manager.notify_scan_failed(str(schedule.id), schedule.name, str(e))
+        finally:
+            if redis_client is not None and lease_token is not None:
+                await release_lease(redis_client, lease_key, lease_token)
 
     async def _update_next_run(self, schedule_id, next_run_time):
         schedule = await ScanSchedule.get(schedule_id)

@@ -121,8 +121,10 @@ cd backend
 .\.venv\Scripts\python.exe -m pytest tests\test_specific.py -q
 ```
 
-Current suite: 1005 tests. Prefer targeted tests first, then the full suite for
-changes that cross modules.
+Current suite: 1034 tests. Prefer targeted tests first, then the full suite for
+changes that cross modules. Shared-state unit tests use `fakeredis`; set
+`REDIS_TEST_URL=redis://localhost:6379/15` to run the real-Redis integration
+tests.
 
 ### Frontend
 
@@ -151,6 +153,8 @@ $env:USE_MOCK_SCANNERS = "true"
 $env:WEBHOOK_SECRET = "onyx-e2e-webhook-secret"
 $env:ALLOW_REGISTRATION = "true"
 $env:REQUIRE_EMAIL_VERIFICATION = "false"
+# Optional: exercise the Redis fan-out path with a local Redis.
+# $env:REDIS_URL = "redis://localhost:6379/0"
 .\.venv\Scripts\python.exe scripts\seed_e2e.py --reset
 .\.venv\Scripts\python.exe -m uvicorn app:app --port 8000
 ```

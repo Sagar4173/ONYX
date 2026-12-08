@@ -176,9 +176,13 @@ class Settings(BaseSettings):
     trivy_cache_dir: str = Field(default="/tmp/trivy-cache", env="TRIVY_CACHE_DIR")
     trivy_db_update_interval: int = Field(default=24, env="TRIVY_DB_UPDATE_INTERVAL")  # hours
     
-    # Redis (Planned - not yet implemented, reserved for future caching)
-    redis_url: str = Field(default="redis://redis:6379", env="REDIS_URL")
-    redis_db: int = Field(default=0, env="REDIS_DB")
+    # Optional Redis-backed shared state (rate limits, WebSocket fan-out,
+    # scheduler leases). Leave unset for single-worker in-process behavior.
+    redis_url: Optional[str] = Field(default=None, env="REDIS_URL")
+    redis_key_prefix: str = Field(default="onyx", env="REDIS_KEY_PREFIX")
+    schedule_lock_ttl_seconds: int = Field(
+        default=3600, env="SCHEDULE_LOCK_TTL_SECONDS"
+    )
     
     # Logging
     log_level: str = Field(default="INFO", env="LOG_LEVEL")
