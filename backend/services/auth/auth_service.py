@@ -731,7 +731,12 @@ class AuthService:
         
         # Hash password
         hashed_password = self.hash_password(user_data.password)
-        
+
+        # With email verification disabled, the account is usable immediately.
+        # Creating a PENDING_VERIFICATION account with an unreachable token
+        # would lock the user out even though they just registered.
+        verification_required = settings.require_email_verification
+
         # Create user
         user = User(
             email=normalized_email,
@@ -741,12 +746,21 @@ class AuthService:
             role=user_data.role,
             organization=user_data.organization,
             department=user_data.department,
-            status=UserStatus.PENDING_VERIFICATION,
-            email_verification_token=secrets.token_urlsafe(32),
-            email_verification_expires=utc_now() + timedelta(hours=2),
+            status=(
+                UserStatus.PENDING_VERIFICATION
+                if verification_required
+                else UserStatus.ACTIVE
+            ),
+            email_verification_token=(
+                secrets.token_urlsafe(32) if verification_required else None
+            ),
+            email_verification_expires=(
+                utc_now() + timedelta(hours=2) if verification_required else None
+            ),
             created_by=created_by,
             last_updated_by=created_by
         )
+
         
         await user.insert()
         return user

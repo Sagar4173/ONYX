@@ -228,10 +228,12 @@ Replace the example hostname in `FRONTEND_URL`, `CORS_ORIGINS`, and
 `ALLOWED_ORIGINS` with the same bare hostname used for `ONYX_DOMAIN`. Preflight
 checks the origins exactly; wildcard or suffix matches are rejected.
 
-Keep `ALLOW_REGISTRATION=false` and create the first administrator with
-`scripts/create-admin.sh` after the stack is healthy. If you later enable
-self-service registration, configure verified email delivery and per-user
-scan/AI quotas before exposing the host.
+Self-service registration is enabled by default, matching local development.
+New accounts are created as active viewers and can sign in immediately because
+`REQUIRE_EMAIL_VERIFICATION=false` and email delivery is disabled. For an
+invite-only host, set `ALLOW_REGISTRATION=false`. Before exposing an open host,
+consider verified email delivery and per-user scan/AI quotas. Create the first
+administrator with `scripts/create-admin.sh` after the stack is healthy.
 
 Never commit `.env`, `backend.env`, or `secrets/tunnel_token`. All three are
 ignored by Git and checked by the preflight script.
@@ -692,7 +694,7 @@ The EC2/Jenkins assets remain in `deploy/` and `Jenkinsfile`. To move back:
 | `npm ci` or pip build killed | Host out of memory; use 4 OCPU / 24 GB or add swap |
 | Disk full | `docker system prune -af`, remove old backups/models |
 | WebSocket fails | Confirm `/ws` is proxied and the page is HTTPS; check browser network tab |
-| Registration rejected | `ALLOW_REGISTRATION=false`; create the administrator first |
+| Registration rejected | `ALLOW_REGISTRATION=false` in `backend.env`; set it to `true` and restart the backend |
 | Login works but redirects are HTTP | `X-Forwarded-Proto https` in `nginx/onyx.conf`; Cloudflare SSL mode |
 | `docker compose` permission denied | `sudo usermod -aG docker $USER`, then log out and back in |
 | Preflight reports a published port | Remove any `ports:` entry from `compose.yaml` |

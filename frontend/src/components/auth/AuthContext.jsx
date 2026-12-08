@@ -189,8 +189,13 @@ export const AuthProvider = ({ children }) => {
   const register = async (userData) => {
     try {
       const response = await authAPI.register(userData);
-      toast.success("Registration successful! Please check your email to verify your account.");
-      return response;
+      const user = response.data;
+      if (user?.status === "active") {
+        toast.success("Account created. You can sign in now.");
+      } else {
+        toast.success("Registration successful! Please check your email to verify your account.");
+      }
+      return user;
     } catch (error) {
       const errorData = error.response?.data;
 

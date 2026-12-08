@@ -70,14 +70,14 @@ export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistr
     setIsLoading(true);
 
     try {
-      await register({
+      const user = await register({
         email: formData.email,
         username: formData.username,
         full_name: formData.full_name,
         password: formData.password,
         organization: formData.organization || undefined,
       });
-      onRegistrationSuccess && onRegistrationSuccess(formData.email);
+      onRegistrationSuccess && onRegistrationSuccess(user);
     } catch (error) {
       // Error is handled in the register function
     } finally {

@@ -144,8 +144,12 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
     if (onClose) onClose();
   };
 
-  const handleRegistrationSuccess = (email) => {
-    setUserEmail(email);
+  const handleRegistrationSuccess = (user) => {
+    if (user?.status === "active") {
+      setCurrentView("login");
+      return;
+    }
+    setUserEmail(user?.email || "");
     setCurrentView("registration-success");
   };
 

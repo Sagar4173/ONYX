@@ -433,12 +433,34 @@ if [ -f "$BACKEND_ENV" ]; then
     fi
 
     allow_registration="$(env_value "$BACKEND_ENV" ALLOW_REGISTRATION)"
+    require_verification="$(env_value "$BACKEND_ENV" REQUIRE_EMAIL_VERIFICATION)"
+    email_enabled="$(env_value "$BACKEND_ENV" EMAIL_ENABLED)"
     case "${allow_registration:-true}" in
         false|False|FALSE)
             pass "self-service registration disabled"
             ;;
         *)
-            fail "ALLOW_REGISTRATION must be false on a public host; create the first admin with deploy/oracle/scripts/create-admin.sh"
+            case "${require_verification:-true}" in
+                false|False|FALSE)
+                    verification_disabled=1
+                    ;;
+                *)
+                    verification_disabled=0
+                    ;;
+            esac
+            case "${email_enabled:-false}" in
+                true|True|TRUE)
+                    email_ready=1
+                    ;;
+                *)
+                    email_ready=0
+                    ;;
+            esac
+            if [ "$verification_disabled" -eq 1 ] || [ "$email_ready" -eq 1 ]; then
+                pass "self-service registration enabled"
+            else
+                fail "ALLOW_REGISTRATION is enabled but REQUIRE_EMAIL_VERIFICATION is enabled and EMAIL_ENABLED is false; new users would be stuck pending verification"
+            fi
             ;;
     esac
 fi
