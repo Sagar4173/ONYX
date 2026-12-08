@@ -62,19 +62,10 @@ export default defineConfig(({ mode }) => {
       outDir: "dist",
       sourcemap: false, // Disable sourcemaps in production for security
       minify: "esbuild",
-      rollupOptions: {
-        output: {
-          manualChunks(id) {
-            if (id.includes("node_modules/react") || id.includes("node_modules/react-dom")) return "vendor";
-            if (id.includes("node_modules/html2canvas") || id.includes("node_modules/jspdf") || id.includes("node_modules/html2pdf")) return "pdf-libs";
-            if (id.includes("node_modules/recharts")) return "charts";
-            if (id.includes("node_modules/framer-motion")) return "motion";
-            if (id.includes("node_modules/@tanstack/react-query")) return "query";
-            if (id.includes("node_modules/@headlessui") || id.includes("node_modules/@heroicons")) return "ui";
-            if (id.includes("ReportDetails") || id.includes("ReportCharts") || id.includes("AISection")) return "report-details";
-          },
-        },
-      },
+      // Leave chunk splitting to Rollup. A hand-written manualChunks graph
+      // combined vendor packages with source files and produced a circular
+      // vendor <-> report-details chunk, which crashed the app at startup.
+      // Route-level React.lazy imports still split the heavy pages.
     },
     define: {
       // Suppress Vite CJS deprecation warning in development
