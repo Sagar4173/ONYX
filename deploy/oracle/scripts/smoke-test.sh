@@ -102,11 +102,17 @@ for mapping in "backend 8000" "frontend 80" "ollama 11434"; do
     # shellcheck disable=SC2086
     set -- $mapping
     published="$("${COMPOSE[@]}" port "$1" "$2" 2>/dev/null || true)"
-    if [ -n "$published" ]; then
-        fail "service $1 publishes host port $2 ($published)"
-    else
-        pass "service $1 does not publish host port $2"
-    fi
+    # Compose v5 reports ":0" for a port that the image exposes but that is
+    # not published to the host. Treat that as no host mapping; an actual
+    # mapping looks like "0.0.0.0:8000" or "[::]:8000".
+    case "$published" in
+        ""|":0"|"0.0.0.0:0"|"[::]:0")
+            pass "service $1 does not publish host port $2"
+            ;;
+        *)
+            fail "service $1 publishes host port $2 ($published)"
+            ;;
+    esac
 done
 
 # ---------------------------------------------------------------------------
