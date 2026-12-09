@@ -77,12 +77,31 @@ if [ -z "$live_json" ]; then
     exit 1
 fi
 
-live_commit="$(printf '%s' "$live_json" \
-    | tr -d '\n' \
-    | sed -n 's/.*"commit"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
-live_status="$(printf '%s' "$live_json" \
-    | tr -d '\n' \
-    | sed -n 's/.*"status"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p')"
+live_commit=""
+live_status=""
+if command -v python3 >/dev/null 2>&1; then
+    live_commit="$(printf '%s' "$live_json" \
+        | python3 -c 'import json, sys; print(json.load(sys.stdin).get("commit", ""))' 2>/dev/null || true)"
+    live_status="$(printf '%s' "$live_json" \
+        | python3 -c 'import json, sys; print(json.load(sys.stdin).get("status", ""))' 2>/dev/null || true)"
+fi
+
+# Fallback for hosts without python3: take the first matching field, because a
+# greedy match would pick up nested objects such as shared_state.status.
+if [ -z "$live_commit" ]; then
+    live_commit="$(printf '%s' "$live_json" \
+        | tr -d '\n' \
+        | grep -o '"commit"[[:space:]]*:[[:space:]]*"[^"]*"' \
+        | head -n 1 \
+        | sed 's/.*"\([^"]*\)"$/\1/')"
+fi
+if [ -z "$live_status" ]; then
+    live_status="$(printf '%s' "$live_json" \
+        | tr -d '\n' \
+        | grep -o '"status"[[:space:]]*:[[:space:]]*"[^"]*"' \
+        | head -n 1 \
+        | sed 's/.*"\([^"]*\)"$/\1/')"
+fi
 
 echo "Live"
 echo "  health   : ${live_status:-unknown}"
