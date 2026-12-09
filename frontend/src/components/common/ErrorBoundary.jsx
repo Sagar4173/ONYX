@@ -110,7 +110,7 @@ class ErrorBoundary extends React.Component {
             <p className="mt-5 border-t border-gray-800/80 pt-4 text-[11px] text-gray-600">
               If the problem persists,{" "}
               <a
-                href="mailto:support@onyx-platform.com"
+                href="mailto:support@ajuna.website"
                 className="text-brass-300 underline-offset-2 hover:text-brass-200 hover:underline"
               >
                 contact support

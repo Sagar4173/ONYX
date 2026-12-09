@@ -121,7 +121,7 @@ We do NOT:
 • **Restriction**: Request limitation of processing
 • **Withdrawal**: Withdraw consent where processing is based on consent
 
-To exercise these rights, contact us at privacy@onyx-security.io or through your account settings.`,
+To exercise these rights, contact us at privacy@ajuna.website or through your account settings.`,
     },
     {
       id: "international",
@@ -258,7 +258,7 @@ We comply with GDPR, CCPA, and other applicable privacy regulations.`,
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <a
-                href="mailto:privacy@onyx-security.io"
+                href="mailto:privacy@ajuna.website"
                 className="px-6 py-3 rounded-onyx bg-brass-400 text-gray-950 font-semibold hover:bg-brass-300 transition-colors"
               >
                 Contact Privacy Team

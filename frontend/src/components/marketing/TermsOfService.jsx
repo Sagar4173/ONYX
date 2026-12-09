@@ -184,7 +184,7 @@ Violation of these terms may result in immediate termination of your account.`,
 
 **Assignment**: You may not assign these Terms without our consent. We may assign our rights and obligations to affiliates or successors.
 
-**Contact**: For questions about these Terms, contact legal@onyx-security.io`,
+**Contact**: For questions about these Terms, contact legal@ajuna.website`,
     },
   ];
 
@@ -330,7 +330,7 @@ Violation of these terms may result in immediate termination of your account.`,
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <a
-                href="mailto:legal@onyx-security.io"
+                href="mailto:legal@ajuna.website"
                 className="px-6 py-3 rounded-onyx bg-brass-400 text-gray-950 font-semibold hover:bg-brass-300 transition-colors"
               >
                 Contact Legal Team

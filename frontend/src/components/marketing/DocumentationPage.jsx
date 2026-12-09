@@ -64,7 +64,7 @@ const DocumentationPage = () => {
       title: "API Reference",
       icon: CodeBracketIcon,
       items: [
-        { title: "Authentication", desc: "API keys and OAuth" },
+        { title: "Authentication", desc: "Bearer access tokens" },
         { title: "Projects API", desc: "Manage projects" },
         { title: "Scans API", desc: "Trigger and manage scans" },
         { title: "Reports API", desc: "Generate reports" },
@@ -73,62 +73,70 @@ const DocumentationPage = () => {
   ];
 
   const codeExamples = {
-    curl: `curl -X POST "https://api.onyx-security.io/v1/scans" \\
-  -H "Authorization: Bearer YOUR_API_KEY" \\
+    curl: `curl -X POST "https://onyx.ajuna.website/api/advanced-scanning/scan/comprehensive" \\
+  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{
-    "repository_url": "https://github.com/your-org/your-repo",
-    "scan_types": ["sast", "secrets", "container"]
+    "repository_url": "https://github.com/your-org/your-repo"
   }'`,
     python: `import requests
 
-API_KEY = "your_api_key"
-BASE_URL = "https://api.onyx-security.io/v1"
+ACCESS_TOKEN = "your_access_token"
+BASE_URL = "https://onyx.ajuna.website/api"
 
 response = requests.post(
-    f"{BASE_URL}/scans",
-    headers={"Authorization": f"Bearer {API_KEY}"},
+    f"{BASE_URL}/advanced-scanning/scan/comprehensive",
+    headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
     json={
-        "repository_url": "https://github.com/your-org/your-repo",
-        "scan_types": ["sast", "secrets", "container"]
+        "repository_url": "https://github.com/your-org/your-repo"
     }
 )
 
 scan = response.json()
-print(f"Scan started: {scan['id']}")`,
-    javascript: `const response = await fetch('https://api.onyx-security.io/v1/scans', {
-  method: 'POST',
-  headers: {
-    'Authorization': 'Bearer YOUR_API_KEY',
-    'Content-Type': 'application/json',
-  },
-  body: JSON.stringify({
-    repository_url: 'https://github.com/your-org/your-repo',
-    scan_types: ['sast', 'secrets', 'container']
-  }),
-});
+print(f"Scan started: {scan['scan_id']}")`,
+    javascript: `const response = await fetch(
+  'https://onyx.ajuna.website/api/advanced-scanning/scan/comprehensive',
+  {
+    method: 'POST',
+    headers: {
+      'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      repository_url: 'https://github.com/your-org/your-repo'
+    }),
+  }
+);
 
 const scan = await response.json();
-console.log('Scan started:', scan.id);`,
+console.log('Scan started:', scan.scan_id);`,
   };
 
   const [selectedLang, setSelectedLang] = useState("curl");
 
   const endpoints = [
-    { method: "POST", path: "/v1/scans", desc: "Initiate a new security scan" },
+    {
+      method: "POST",
+      path: "/advanced-scanning/scan/comprehensive",
+      desc: "Run a full scan on a repository",
+    },
     {
       method: "GET",
-      path: "/v1/scans/{id}",
-      desc: "Get scan status and results",
+      path: "/advanced-scanning/scan/{scan_id}/findings",
+      desc: "List the findings for a scan",
     },
-    { method: "GET", path: "/v1/projects", desc: "List all projects" },
-    { method: "POST", path: "/v1/projects", desc: "Create a new project" },
+    { method: "GET", path: "/projects", desc: "List all projects" },
+    { method: "POST", path: "/projects", desc: "Create a new project" },
     {
       method: "GET",
-      path: "/v1/reports/{id}",
-      desc: "Get detailed scan report",
+      path: "/reports/{report_id}",
+      desc: "Get a detailed scan report",
     },
-    { method: "DELETE", path: "/v1/scans/{id}", desc: "Cancel a running scan" },
+    {
+      method: "GET",
+      path: "/reports/{report_id}/download",
+      desc: "Download a report (PDF, HTML, or JSON)",
+    },
   ];
 
   const methodColors = {
@@ -458,7 +466,7 @@ console.log('Scan started:', scan.id);`,
           </div>
 
           <p className="mt-4 text-gray-500 text-sm">
-            Base URL: <code className="text-gray-400">https://api.onyx-security.io/v1</code>
+            Base URL: <code className="text-gray-400">https://onyx.ajuna.website/api</code>
           </p>
         </div>
       </motion.section>
@@ -477,7 +485,7 @@ console.log('Scan started:', scan.id);`,
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <a
-              href="mailto:support@onyx-security.io"
+              href="mailto:support@ajuna.website"
               className="px-6 py-3 rounded-onyx bg-brass-400 text-gray-950 font-semibold hover:bg-brass-300 transition-colors"
             >
               Contact Support

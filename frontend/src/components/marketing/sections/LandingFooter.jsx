@@ -16,13 +16,13 @@ const footerLinks = {
     { name: "Documentation", href: "/docs" },
     { name: "API Reference", href: "/docs" },
     { name: "Community", href: "https://github.com/Sagar4173/ONYX" },
-    { name: "Support", href: "/#contact" },
+    { name: "Support", href: "mailto:support@ajuna.website" },
   ],
   Company: [
     { name: "About", href: "/about" },
     { name: "Terms", href: "/terms" },
     { name: "Privacy", href: "/privacy" },
-    { name: "Contact", href: "/#contact" },
+    { name: "Contact", href: "mailto:support@ajuna.website" },
   ],
 };
 
@@ -114,8 +114,9 @@ const LandingFooter = () => {
                     ) : (
                       <a
                         href={item.href}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        {...(item.href.startsWith("mailto:")
+                          ? {}
+                          : { target: "_blank", rel: "noopener noreferrer" })}
                         className="text-[13px] text-gray-500 transition-colors hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
                       >
                         {item.name}

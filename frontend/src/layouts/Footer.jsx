@@ -9,7 +9,7 @@ export default function Footer() {
 
   const footerLinks = [
     { name: "Documentation", href: "/docs" },
-    { name: "Support", href: "/#contact" },
+    { name: "Support", href: "mailto:support@ajuna.website" },
   ];
 
   return (
@@ -27,15 +27,25 @@ export default function Footer() {
         </div>
 
         <div className="flex items-center gap-5">
-          {footerLinks.map((link) => (
-            <Link
-              key={link.name}
-              to={link.href}
-              className="text-[11px] text-gray-500 transition-colors hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 rounded-sm"
-            >
-              {link.name}
-            </Link>
-          ))}
+          {footerLinks.map((link) =>
+            link.href.startsWith("mailto:") ? (
+              <a
+                key={link.name}
+                href={link.href}
+                className="text-[11px] text-gray-500 transition-colors hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 rounded-sm"
+              >
+                {link.name}
+              </a>
+            ) : (
+              <Link
+                key={link.name}
+                to={link.href}
+                className="text-[11px] text-gray-500 transition-colors hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 rounded-sm"
+              >
+                {link.name}
+              </Link>
+            )
+          )}
           <span className="font-mono text-[10px] text-gray-700">v1.0.0</span>
         </div>
       </div>
