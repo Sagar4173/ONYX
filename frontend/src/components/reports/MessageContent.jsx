@@ -131,7 +131,7 @@ export const MessageContent = ({ text, citations = null, streaming = false, onCi
   );
 
   return (
-    <div className="break-words text-sm">
+    <div className={`break-words text-sm ${streaming ? "[&>p:last-child]:inline" : ""}`}>
       <CitationContext.Provider value={citationValue}>
         <ReactMarkdown
           remarkPlugins={[remarkGfm]}
