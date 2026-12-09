@@ -38,6 +38,9 @@ const PrivacyPolicy = React.lazy(() =>
 const ContactPage = React.lazy(() =>
   import("../marketing").then((mod) => ({ default: mod.ContactPage }))
 );
+const StatusPage = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.StatusPage }))
+);
 
 /**
  * Email Verification Page Component
@@ -163,6 +166,7 @@ export const AuthRoutingHandler = ({
     "/docs",
     "/privacy",
     "/contact",
+    "/status",
   ];
 
   const isPublicRoute =
@@ -212,6 +216,8 @@ export const AuthRoutingHandler = ({
               <PrivacyPolicy />
             ) : location.pathname === "/contact" ? (
               <ContactPage />
+            ) : location.pathname === "/status" ? (
+              <StatusPage />
             ) : null}
           </React.Suspense>
         </PageTransition>

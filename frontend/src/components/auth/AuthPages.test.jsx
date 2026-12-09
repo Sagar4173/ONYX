@@ -1,11 +1,10 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthRoutingHandler } from "./AuthPages";
 
-// These pages fetch nothing on mount, but the contact form imports the API
-// client, so keep the module cheap and side-effect free.
+// These pages only touch the API client on submit, so keep the module cheap.
 vi.mock("../../services/api", () => ({
   api: { post: vi.fn(), get: vi.fn() },
   getApiErrorMessage: (_error, fallback) => fallback,
@@ -37,6 +36,27 @@ const bodyText = () => document.body.textContent.replace(/\s+/g, " ");
  * multiple elements and have no single accessible name.
  */
 describe("AuthRoutingHandler public routes", () => {
+  beforeEach(() => {
+    // /status calls the public health endpoint on mount.
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(() =>
+        Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({
+              status: "healthy",
+              commit: "0123456789abcdef0123456789abcdef01234567",
+            }),
+        })
+      )
+    );
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
   it.each([
     ["/", /before they start/i],
     ["/contact", /talk to the team/i],
@@ -45,6 +65,7 @@ describe("AuthRoutingHandler public routes", () => {
     ["/privacy", /Privacy Policy/i],
     ["/terms", /Terms of Service/i],
     ["/legal", /Data Protection Policy/i],
+    ["/status", /System status/i],
   ])("renders %s", async (path, copy) => {
     renderAt(path);
 

@@ -15,6 +15,7 @@ const footerLinks = {
   Resources: [
     { name: "Documentation", href: "/docs" },
     { name: "API Reference", href: "/docs" },
+    { name: "Status", href: "/status" },
     { name: "Community", href: "https://github.com/Sagar4173/ONYX" },
     { name: "Support", href: "/contact" },
   ],

@@ -62,7 +62,15 @@ function AppContent() {
   );
 
   // Public routes that don't require authentication
-  const _publicRoutes = ["/verify-email", "/legal", "/terms", "/about", "/docs", "/contact"];
+  const _publicRoutes = [
+    "/verify-email",
+    "/legal",
+    "/terms",
+    "/about",
+    "/docs",
+    "/contact",
+    "/status",
+  ];
   // If authenticated and on auth route (login/register), redirect to dashboard
   if (isAuthenticated && isAuthRoute) {
     return <Navigate to="/dashboard" replace />;
