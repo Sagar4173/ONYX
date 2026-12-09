@@ -95,27 +95,9 @@ def get_base_template(
                     <!-- Header -->
                     <tr>
                         <td class="header-padding" style="padding: 28px 32px 24px; border-bottom: 1px solid {BORDER_SUBTLE};">
-                            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
-                                <tr>
-                                    <td width="48" valign="middle" style="width: 48px;">
-                                        <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                                            <tr>
-                                                <td width="38" height="38" align="center" valign="middle" style="width: 38px; height: 38px; background-color: {WELL}; border: 1px solid {accent}; border-radius: 9px; font-family: {DISPLAY_FONT}; font-size: 17px; line-height: 36px; color: {accent};">
-                                                    O
-                                                </td>
-                                            </tr>
-                                        </table>
-                                    </td>
-                                    <td valign="middle" style="padding-left: 14px;">
-                                        <div style="font-family: {DISPLAY_FONT}; font-size: 15px; line-height: 1.2; letter-spacing: 0.28em; color: {BONE};">
-                                            ONYX
-                                        </div>
-                                        <div style="padding-top: 4px; font-family: {MONO_FONT}; font-size: 8px; line-height: 1.4; letter-spacing: 0.18em; text-transform: uppercase; color: {DIM};">
-                                            Security Intelligence Platform
-                                        </div>
-                                    </td>
-                                </tr>
-                            </table>
+                            <!-- Brand lockup: rasterised because clients strip webfonts and inline SVG,
+                                 so the Instrument Serif wordmark and the faceted ring would not survive. -->
+                            <img src="{base_url}/email-lockup.png" width="197" height="60" alt="ONYX — Security Intelligence Platform" border="0" style="display: block; width: 197px; height: 60px; border: 0; outline: none; text-decoration: none;" />
 
                             <div style="height: 26px; font-size: 0; line-height: 0;">&nbsp;</div>
 
