@@ -133,6 +133,7 @@ export const AuthRoutingHandler = ({
     "/about",
     "/docs",
     "/privacy",
+    "/contact",
   ];
 
   const isPublicRoute =
@@ -159,6 +160,9 @@ export const AuthRoutingHandler = ({
   );
   const PrivacyPolicy = React.lazy(() =>
     import("../marketing").then((mod) => ({ default: mod.PrivacyPolicy }))
+  );
+  const ContactPage = React.lazy(() =>
+    import("../marketing").then((mod) => ({ default: mod.ContactPage }))
   );
 
   if (isPublicRoute) {
@@ -200,6 +204,8 @@ export const AuthRoutingHandler = ({
               <DocumentationPage />
             ) : location.pathname === "/privacy" ? (
               <PrivacyPolicy />
+            ) : location.pathname === "/contact" ? (
+              <ContactPage />
             ) : null}
           </React.Suspense>
         </PageTransition>

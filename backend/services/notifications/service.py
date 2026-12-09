@@ -112,7 +112,8 @@ class EmailService:
         subject: str,
         html_body: str,
         text_body: Optional[str] = None,
-        attachments: Optional[List[Dict[str, Any]]] = None
+        attachments: Optional[List[Dict[str, Any]]] = None,
+        reply_to: Optional[str] = None,
     ) -> bool:
         """
         Send email using Resend API or SMTP
@@ -123,6 +124,7 @@ class EmailService:
             html_body: HTML body content
             text_body: Optional plain text body
             attachments: Optional list of attachments
+            reply_to: Optional address replies should go to (defaults to EMAIL_FROM)
             
         Returns:
             bool: True if email sent successfully
@@ -133,7 +135,9 @@ class EmailService:
             return True
         
         try:
-            message = self._build_message(to_email, subject, html_body, text_body, attachments)
+            message = self._build_message(
+                to_email, subject, html_body, text_body, attachments, reply_to
+            )
             await self._send_smtp_email(message, to_email)
 
             logger.info(f"✅ Email sent successfully to: {to_email}")
@@ -150,6 +154,7 @@ class EmailService:
         html_body: str,
         text_body: Optional[str] = None,
         attachments: Optional[List[Dict[str, Any]]] = None,
+        reply_to: Optional[str] = None,
     ) -> MIMEMultipart:
         """Assemble the MIME message. Kept separate so headers are testable."""
         if not text_body:
@@ -159,7 +164,7 @@ class EmailService:
         message['Subject'] = subject
         message['From'] = formataddr((self.email_from_name, self.email_from))
         message['To'] = to_email
-        message['Reply-To'] = formataddr((self.email_from_name, self.email_from))
+        message['Reply-To'] = formataddr((self.email_from_name, reply_to or self.email_from))
         message['Message-ID'] = make_msgid(domain=self.email_from.split('@')[-1] if '@' in self.email_from else 'onyx.local')
         message['Date'] = formatdate(localtime=True)
         message['X-Mailer'] = 'ONYX'

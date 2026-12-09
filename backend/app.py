@@ -56,6 +56,7 @@ from routes.analytics import router as analytics_router
 from routes.auth import router as auth_router
 from routes.auto_fix import router as auto_fix_router
 from routes.compliance import router as compliance_router
+from routes.contact import router as contact_router
 from routes.enterprise import router as enterprise_router
 from routes.enterprise_security import router as enterprise_security_router
 from routes.finding_labels import router as finding_labels_router
@@ -252,6 +253,7 @@ app.include_router(advanced_scanning_router, prefix="/api")
 
 # Compliance and Enterprise routes
 app.include_router(compliance_router, prefix="/api")
+app.include_router(contact_router, prefix="/api")
 app.include_router(enterprise_router, prefix="/api")
 app.include_router(enterprise_security_router, prefix="/api")
 

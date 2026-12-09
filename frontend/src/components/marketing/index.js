@@ -7,3 +7,4 @@ export { default as TermsOfService } from "./TermsOfService";
 export { default as AboutPage } from "./AboutPage";
 export { default as DocumentationPage } from "./DocumentationPage";
 export { default as PrivacyPolicy } from "./PrivacyPolicy";
+export { default as ContactPage } from "./ContactPage";

@@ -60,3 +60,16 @@ def test_message_round_trips_through_the_email_parser():
     assert parsed["Subject"] == "Subject"
     assert parsed.get_payload(0).get_content_type() == "text/plain"
     assert parsed.get_payload(1).get_content_type() == "text/html"
+
+
+def test_reply_to_can_point_at_the_sender():
+    with patch.object(settings, "frontend_url", "https://onyx.example.com"):
+        message = _service()._build_message(
+            "support@example.com",
+            "New contact message",
+            "<p>Body</p>",
+            reply_to="visitor@example.com",
+        )
+
+    assert "visitor@example.com" in message["Reply-To"]
+    assert "visitor@example.com" not in message["From"]

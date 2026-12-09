@@ -120,6 +120,9 @@ class Settings(BaseSettings):
     # Email Provider Presets (for easy configuration)
     # Options: gmail, outlook, sendgrid, custom
     email_provider: Optional[str] = Field(default=None, env="EMAIL_PROVIDER")
+
+    # Public contact form delivery target (defaults to EMAIL_FROM when unset)
+    contact_inbox: Optional[str] = Field(default=None, env="CONTACT_INBOX")
     
     slack_channel: str = Field(default="#dev-alerts", env="SLACK_CHANNEL")
     

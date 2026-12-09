@@ -237,6 +237,12 @@ invite-only host, set `ALLOW_REGISTRATION=false`. Before exposing an open host,
 consider verified email delivery and per-user scan/AI quotas. Create the first
 administrator with `scripts/create-admin.sh` after the stack is healthy.
 
+The public contact page (`/contact`) posts to `/api/contact`, which emails each
+message to `CONTACT_INBOX` (falling back to `EMAIL_FROM`) with the visitor's
+address as `Reply-To`. Submissions are rate limited and never written to the
+database, so point `CONTACT_INBOX` at a mailbox that actually accepts mail
+(Cloudflare Email Routing aliases work well).
+
 Never commit `.env`, `backend.env`, or `secrets/tunnel_token`. All three are
 ignored by Git and checked by the preflight script.
 
