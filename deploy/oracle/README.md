@@ -229,14 +229,20 @@ Replace the example hostname in `FRONTEND_URL`, `CORS_ORIGINS`, and
 checks the origins exactly; wildcard or suffix matches are rejected.
 
 Self-service registration is enabled by default, matching local development.
-New accounts are created as active viewers and can sign in immediately because
-`REQUIRE_EMAIL_VERIFICATION=false` and email delivery is disabled. For an
+New accounts are created as active viewers and can sign in immediately when
+`REQUIRE_EMAIL_VERIFICATION=false`. Email delivery is independent: with
+`EMAIL_ENABLED=false` the welcome, verification, and reset messages are only
+written to the log; set `SMTP_*`/`EMAIL_*` to deliver them. For an
 invite-only host, set `ALLOW_REGISTRATION=false`. Before exposing an open host,
 consider verified email delivery and per-user scan/AI quotas. Create the first
 administrator with `scripts/create-admin.sh` after the stack is healthy.
 
 Never commit `.env`, `backend.env`, or `secrets/tunnel_token`. All three are
 ignored by Git and checked by the preflight script.
+
+Keep edited-copy backups of `backend.env` outside this repository (for example
+`/opt/onyx/backups/`). Deployment refuses to run while untracked files exist
+under `deploy/oracle/`, so an in-repo `backend.env.bak-*` file blocks auto-deploy.
 
 ---
 

@@ -77,6 +77,7 @@ output.txt
 
 # Oracle deployment runtime state
 deploy/oracle/backend.env
+deploy/oracle/*.bak-*
 deploy/oracle/secrets/
 deploy/oracle/.state/
 deploy/oracle/backups/
