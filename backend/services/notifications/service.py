@@ -133,50 +133,70 @@ class EmailService:
             return True
         
         try:
-            # Strip HTML for plain text version if not provided
-            if not text_body:
-                text_body = re.sub(r'<[^>]+>', '', html_body)
-                text_body = re.sub(r'\s+', ' ', text_body).strip()
-                if not text_body:
-                    text_body = subject
-            
-            # Build message with proper headers for deliverability
-            message = MIMEMultipart('alternative')
-            message['Subject'] = subject
-            message['From'] = formataddr((self.email_from_name, self.email_from))
-            message['To'] = to_email
-            message['Message-ID'] = make_msgid(domain=self.email_from.split('@')[-1] if '@' in self.email_from else 'onyx.local')
-            message['Date'] = formatdate(localtime=True)
-            message['Precedence'] = 'bulk'
-            message['X-Mailer'] = 'ONYX'
-            message['Auto-Submitted'] = 'auto-generated'
-            
-            # List-Unsubscribe helps with Gmail spam classification
-            unsubscribe_url = f"{settings.frontend_url}/settings?tab=notifications"
-            message['List-Unsubscribe'] = f'<{unsubscribe_url}>'
-            message['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'
-            
-            # Add text and HTML parts
-            text_part = MIMEText(text_body, 'plain', 'utf-8')
-            message.attach(text_part)
-            
-            html_part = MIMEText(html_body, 'html', 'utf-8')
-            message.attach(html_part)
-            
-            # Add attachments if any
-            if attachments:
-                for attachment in attachments:
-                    self._add_attachment(message, attachment)
-            
-            # Send email via SMTP
+            message = self._build_message(to_email, subject, html_body, text_body, attachments)
             await self._send_smtp_email(message, to_email)
-            
+
             logger.info(f"✅ Email sent successfully to: {to_email}")
             return True
-            
+
         except Exception as e:
             logger.error(f"❌ Failed to send email to {to_email}: {str(e)}")
             return False
+
+    def _build_message(
+        self,
+        to_email: str,
+        subject: str,
+        html_body: str,
+        text_body: Optional[str] = None,
+        attachments: Optional[List[Dict[str, Any]]] = None,
+    ) -> MIMEMultipart:
+        """Assemble the MIME message. Kept separate so headers are testable."""
+        if not text_body:
+            text_body = self._html_to_text(html_body) or subject
+
+        message = MIMEMultipart('alternative')
+        message['Subject'] = subject
+        message['From'] = formataddr((self.email_from_name, self.email_from))
+        message['To'] = to_email
+        message['Reply-To'] = formataddr((self.email_from_name, self.email_from))
+        message['Message-ID'] = make_msgid(domain=self.email_from.split('@')[-1] if '@' in self.email_from else 'onyx.local')
+        message['Date'] = formatdate(localtime=True)
+        message['X-Mailer'] = 'ONYX'
+        message['Auto-Submitted'] = 'auto-generated'
+
+        # List-Unsubscribe is a trust signal for mailbox providers. Transactional
+        # mail must not carry Precedence: bulk, which pushes it out of the inbox.
+        unsubscribe_url = f"{settings.frontend_url}/settings?tab=notifications"
+        message['List-Unsubscribe'] = f'<{unsubscribe_url}>'
+        message['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'
+
+        message.attach(MIMEText(text_body, 'plain', 'utf-8'))
+        message.attach(MIMEText(html_body, 'html', 'utf-8'))
+
+        if attachments:
+            for attachment in attachments:
+                self._add_attachment(message, attachment)
+
+        return message
+
+    @staticmethod
+    def _html_to_text(html_body: str) -> str:
+        """Plain-text alternative that keeps link targets and line structure."""
+        text = re.sub(
+            r'<a\b[^>]*?href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
+            lambda m: f"{re.sub(r'<[^>]+>', '', m.group(2)).strip()} ({m.group(1)})",
+            html_body,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+        text = re.sub(r'<br\s*/?>', '\n', text, flags=re.IGNORECASE)
+        text = re.sub(r'</(p|div|tr|li|h[1-6])>', '\n', text, flags=re.IGNORECASE)
+        text = re.sub(r'<[^>]+>', '', text)
+        text = html_utils.unescape(text)
+        text = re.sub(r'[ \t]+', ' ', text)
+        text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)
+        return text.strip()
+
     
     async def _send_smtp_email(self, message: MIMEMultipart, to_email: str):
         """Send email via SMTP with secure TLS connection"""

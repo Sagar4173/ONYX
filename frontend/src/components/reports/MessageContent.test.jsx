@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
-import { MessageContent, parseSegments } from "./MessageContent";
+import { MessageContent } from "./MessageContent";
 
 const CITATIONS = [
   {
@@ -21,49 +21,67 @@ const CITATIONS = [
   },
 ];
 
-describe("parseSegments", () => {
+describe("MessageContent", () => {
   it("turns streaming [[n]] markers into pending chips", () => {
-    const segments = parseSegments("See [[2]] now.", null);
-    expect(segments).toEqual([
-      { type: "text", value: "See " },
-      { type: "chip", n: 2, citation: null, pending: true },
-      { type: "text", value: " now." },
-    ]);
+    render(<MessageContent text="See [[2]] now." streaming citations={null} />);
+    expect(screen.getByRole("button", { name: /citation 2/i })).toBeDisabled();
   });
 
-  it("hydrates final [n] markers against citations", () => {
-    const segments = parseSegments("See [1] and [2].", CITATIONS);
-    expect(segments.filter((s) => s.type === "chip").map((s) => s.citation.header)).toEqual([
-      "CWE-89: SQL Injection",
-      "Remediation guidance",
-    ]);
+  it("renders hydrated chips as buttons", () => {
+    const onClick = vi.fn();
+    render(
+      <MessageContent text="See [1] and [2]." citations={CITATIONS} onCitationClick={onClick} />
+    );
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /CWE-89/i }));
+    expect(onClick).toHaveBeenCalledWith(1, CITATIONS[0]);
   });
 
   it("leaves unknown [n] as plain text", () => {
-    const segments = parseSegments("See [9].", CITATIONS);
-    expect(segments.every((s) => s.type === "text")).toBe(true);
-    expect(segments.map((s) => s.value).join("")).toBe("See [9].");
-  });
-});
-
-describe("MessageContent", () => {
-  it("renders hydrated chips as buttons and streams pending chips", () => {
-    render(<MessageContent text="See [[1]]." streaming citations={null} />);
-    const chip = screen.getByRole("button", { name: /citation 1/i });
-    expect(chip).toBeDisabled();
-
-    const onClick = vi.fn();
-    const { unmount } = render(
-      <MessageContent text="See [1]." citations={CITATIONS} onCitationClick={onClick} />
-    );
-    unmount();
-    render(<MessageContent text="See [1]." citations={CITATIONS} onCitationClick={onClick} />);
-    fireEvent.click(screen.getByRole("button", { name: /CWE-89/i }));
-    expect(onClick).toHaveBeenCalledWith(1, CITATIONS[0]);
+    const { container } = render(<MessageContent text="See [9]." citations={CITATIONS} />);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(container.textContent).toBe("See [9].");
   });
 
   it("shows caret while streaming", () => {
     const { container } = render(<MessageContent text="abc" streaming />);
     expect(container.querySelector('[aria-hidden="true"].animate-pulse')).toBeTruthy();
+  });
+
+  it("renders markdown headings, bold text, and lists instead of raw syntax", () => {
+    const { container } = render(
+      <MessageContent
+        text={
+          "### Executive Summary\n\n**Project:** BlogVerse\n\n1. Fix SQL injection\n2. Rotate secrets"
+        }
+      />
+    );
+    expect(screen.getByRole("heading", { level: 3, name: "Executive Summary" })).toBeTruthy();
+    expect(container.textContent).not.toContain("###");
+    expect(container.textContent).not.toContain("**");
+    expect(container.querySelectorAll("ol > li")).toHaveLength(2);
+  });
+
+  it("renders citation chips inside formatted text", () => {
+    const onClick = vi.fn();
+    render(
+      <MessageContent
+        text={"**SQL injection** is critical [1]."}
+        citations={CITATIONS}
+        onCitationClick={onClick}
+      />
+    );
+    const chip = screen.getByRole("button", { name: /CWE-89/i });
+    fireEvent.click(chip);
+    expect(onClick).toHaveBeenCalledWith(1, CITATIONS[0]);
+    expect(screen.getByText("SQL injection").tagName).toBe("STRONG");
+  });
+
+  it("leaves bracket numbers inside code blocks untouched", () => {
+    const { container } = render(
+      <MessageContent text={"```js\narr[1] = value[2];\n```"} citations={CITATIONS} />
+    );
+    expect(container.querySelector("pre")?.textContent).toContain("arr[1] = value[2];");
+    expect(screen.queryByRole("button", { name: /citation/i })).toBeNull();
   });
 });

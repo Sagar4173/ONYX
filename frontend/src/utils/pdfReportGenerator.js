@@ -971,14 +971,9 @@ const buildCover = ({
       <table style="width:100%; border-collapse:collapse;">
         <tr>
           <td style="vertical-align:top;">
-            <table style="border-collapse:collapse;">
-              <tr>
-                <td style="vertical-align:middle; padding-right:1px;">${onyxMark(19)}</td>
-                <td style="vertical-align:middle;">
-                  <div class="display" style="font-size:26px; letter-spacing:7px; line-height:1; color:${THEME.white};">NYX</div>
-                </td>
-              </tr>
-            </table>
+            <div style="font-size:0; line-height:1; white-space:nowrap;">
+              <span style="display:inline-block; vertical-align:baseline; margin-right:1px;">${onyxMark(18)}</span><span class="display" style="font-size:26px; letter-spacing:7px; line-height:1; color:${THEME.white};">NYX</span>
+            </div>
             <div class="mono" style="color:${THEME.faint}; margin-top:4px;">Security Intelligence Platform</div>
           </td>
           <td style="text-align:right; vertical-align:top;">
@@ -1832,14 +1827,9 @@ const buildAiAnalysis = ({
 const buildFooter = ({ projectName, reportId, totalFindings, securityScore }) => `
   <section class="pdf-footer">
     <div class="mono brass">ONYX / Document notes</div>
-    <table style="border-collapse:collapse; margin-top:14px;">
-      <tr>
-        <td style="vertical-align:middle; padding-right:1px;">${onyxMark(22, THEME.brass)}</td>
-        <td style="vertical-align:middle;">
-          <div class="final-wordmark" style="margin:0; line-height:1;">NYX</div>
-        </td>
-      </tr>
-    </table>
+    <div style="font-size:0; line-height:1; white-space:nowrap; margin-top:14px;">
+      <span style="display:inline-block; vertical-align:baseline; margin-right:1px;">${onyxMark(21, THEME.brass)}</span><span class="final-wordmark" style="margin:0; line-height:1; font-size:30px;">NYX</span>
+    </div>
     <div class="mono" style="color:${THEME.faint}; margin-top:2px;">Security Intelligence Platform</div>
 
     <div class="rule" style="opacity:0.4; margin-top:24px;"></div>
