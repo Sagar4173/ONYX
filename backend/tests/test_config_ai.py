@@ -12,11 +12,11 @@ def _settings(**overrides):
         openai_api_key=None,
         openai_model="gpt-4o-mini",
         gemini_api_key=None,
-        gemini_model="gemini-2.5-flash",
+        gemini_model="gemini-3.5-flash",
         groq_api_key=None,
         groq_model="openai/gpt-oss-120b",
         openrouter_api_key=None,
-        openrouter_model="google/gemma-4-27b-it:free",
+        openrouter_model="nvidia/nemotron-3.5-lightning:free",
         ai_local_base_url="http://localhost:11434/v1",
         ai_local_model="qwen2.5-coder:7b",
         ai_rate_limit_rpm=15,
@@ -73,10 +73,10 @@ def test_validate_unknown_provider():
 
 def test_model_defaults_are_current():
     s = _settings()
-    assert s.gemini_model == "gemini-2.5-flash"
+    assert s.gemini_model == "gemini-3.5-flash"
     assert s.openai_model == "gpt-4o-mini"
     assert s.groq_model == "openai/gpt-oss-120b"
-    assert s.openrouter_model == "google/gemma-4-27b-it:free"
+    assert s.openrouter_model == "nvidia/nemotron-3.5-lightning:free"
 
 
 def test_governance_defaults():

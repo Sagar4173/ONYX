@@ -67,7 +67,7 @@ class Settings(BaseSettings):
 
     # Google Gemini (primary free-tier provider)
     gemini_api_key: Optional[str] = Field(default=None, env="GEMINI_API_KEY")
-    gemini_model: str = Field(default="gemini-2.5-flash", env="GEMINI_MODEL")
+    gemini_model: str = Field(default="gemini-3.5-flash", env="GEMINI_MODEL")
     gemini_max_tokens: int = Field(default=2000, env="GEMINI_MAX_TOKENS")
 
     # Groq (free-tier fallback, OpenAI-compatible API)
@@ -76,7 +76,7 @@ class Settings(BaseSettings):
 
     # OpenRouter (free-tier fallback, OpenAI-compatible API)
     openrouter_api_key: Optional[str] = Field(default=None, env="OPENROUTER_API_KEY")
-    openrouter_model: str = Field(default="google/gemma-4-27b-it:free", env="OPENROUTER_MODEL")
+    openrouter_model: str = Field(default="nvidia/nemotron-3.5-lightning:free", env="OPENROUTER_MODEL")
 
     # Ollama (self-hosted local LLM, dev only)
     ai_local_base_url: str = Field(default="http://ollama:11434/v1", env="AI_LOCAL_BASE_URL")
