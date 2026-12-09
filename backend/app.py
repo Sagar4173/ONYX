@@ -335,6 +335,9 @@ async def health_check():
         "status": "healthy",  # Will be updated based on checks
         "version": "1.0.0",
         "build_date": "2025-12-25",
+        # Baked in at image build time by deploy/oracle/scripts/deploy.sh, so
+        # this is the commit actually running, not the one on the host disk.
+        "commit": os.getenv("GIT_COMMIT", "unknown"),
         "environment": os.getenv("ENVIRONMENT", "production"),
         "services": {
             "api": "running",

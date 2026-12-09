@@ -40,6 +40,7 @@ frontend (nginx) ──► backend (FastAPI + scheduler + WebSocket)
 | `scripts/preflight.sh` | Read-only readiness check |
 | `scripts/deploy.sh` | Build, start, and verify a deployment |
 | `scripts/auto-deploy.sh` | Deploy the latest CI-promoted `production` commit |
+| `scripts/deploy-status.sh` | Show what is deployed and compare it with the live `/health` commit |
 | `scripts/install-autodeploy.sh` | Install the systemd auto-deploy timer |
 | `systemd/onyx-autodeploy.service` | systemd oneshot unit for the auto-deploy check |
 | `systemd/onyx-autodeploy.timer` | Runs the auto-deploy check once a minute |
@@ -476,11 +477,25 @@ is deployed until CI has created the `production` branch.
 Useful commands:
 
 ```bash
+# One glance: host checkout, timer decision, and the commit actually live
+bash deploy/oracle/scripts/deploy-status.sh https://onyx.ajuna.website
+
 cat deploy/oracle/.state/auto_deploy_status
 journalctl -u onyx-autodeploy.service -f
 bash deploy/oracle/scripts/auto-deploy.sh --check
 bash deploy/oracle/scripts/auto-deploy.sh --status
 ```
+
+`https://onyx.ajuna.website/health` reports the commit baked into the running
+image as `commit`, so you can confirm a release without SSH:
+
+```bash
+curl -fsS https://onyx.ajuna.website/health | grep -o '"commit":"[^"]*"'
+```
+
+Timing: promotion happens when CI finishes (a few minutes), then the timer picks
+it up within one minute, and the rebuild itself takes a few minutes. A change is
+live when `/health` shows its commit and the smoke test passed.
 
 Safety rules:
 

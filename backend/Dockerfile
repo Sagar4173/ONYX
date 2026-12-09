@@ -18,6 +18,10 @@ RUN pip install --no-cache-dir --upgrade pip && \
 
 FROM python:3.13-slim AS runner
 
+# Baked at build time so /health can report which release is actually live.
+ARG GIT_COMMIT=unknown
+ENV GIT_COMMIT=${GIT_COMMIT}
+
 WORKDIR /app
 
 RUN apt-get update && apt-get install -y --no-install-recommends \

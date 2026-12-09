@@ -179,6 +179,8 @@ fi
 echo
 
 echo "Building images (ARM64 builds can take several minutes on A1.Flex)..."
+# Baked into the backend image so /health reports the commit that is live.
+export ONYX_GIT_COMMIT="$CURRENT_COMMIT"
 "${COMPOSE[@]}" build
 
 IMAGE_TAG="$(grep -m1 '^ONYX_IMAGE_TAG=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true)"
