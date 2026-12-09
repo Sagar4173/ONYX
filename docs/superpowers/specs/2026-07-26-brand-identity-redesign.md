@@ -121,6 +121,9 @@ sentence case.
 |---|---|
 | `public/favicon.svg` | 64px rounded-square favicon with the mini ring |
 | `public/onyx-logo.svg` | Outlined full lockup, `163.96 × 56`, no tagline |
+| `public/email-lockup.png` | `593 × 181` rasterised lockup for email headers, which strip webfonts and inline SVG |
+| `public/onyx-avatar.png` | `1024 × 1024` profile image on obsidian |
+| `public/onyx-avatar-light.png` | `1024 × 1024` profile image on bone |
 | `public/og-onyx.png` | `1200 × 630` social card |
 | `public/icon-192.png` | PWA icon |
 | `public/icon-512.png` | PWA icon |

@@ -185,15 +185,24 @@ const safe = (value, fallback = "Not provided") => escapeHtml(asText(value, fall
  * PDF pages are rendered by html2canvas, so the mark is emitted as a
  * self-contained SVG with fixed brand colors rather than relying on currentColor.
  */
-const onyxMark = (size = 34, ringColor = THEME.bone) => `
+const onyxMark = (size = 34, ringColor = THEME.bone) => {
+  // Mirrors OnyxLogo: below 24px the split facet reads as noise, so the mark
+  // falls back to the single-cut "mini" facet used by the favicon.
+  const facet =
+    size < 24
+      ? `<path d="M49 15 L56 32 L49.5 32 A17.5 17.5 0 0 0 44.37 19.63 Z" fill="${THEME.brass}"/>`
+      : `<path d="M49 15 L52.5 23.5 L46.9 25.8 A17.5 17.5 0 0 0 44.37 19.63 Z" fill="#e0c06d"/>
+    <path d="M52.5 23.5 L56 32 L49.5 32 A17.5 17.5 0 0 0 46.9 25.8 Z" fill="#a37128"/>
+    <path d="M52.5 23.5 L46.9 25.8" stroke="#8a6423" stroke-width="0.55" opacity="0.8"/>`;
+
+  return `
   <svg width="${size}" height="${size}" viewBox="8 8 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
     <path d="M32 8 L49 15 L56 32 L49 49 L32 56 L15 49 L8 32 L15 15 Z M32 14.5 A17.5 17.5 0 1 0 32 49.5 A17.5 17.5 0 1 0 32 14.5 Z" fill="${ringColor}" fill-rule="evenodd"/>
-    <path d="M49 15 L52.5 23.5 L46.9 25.8 A17.5 17.5 0 0 0 44.37 19.63 Z" fill="#e0c06d"/>
-    <path d="M52.5 23.5 L56 32 L49.5 32 A17.5 17.5 0 0 0 46.9 25.8 Z" fill="#a37128"/>
-    <path d="M52.5 23.5 L46.9 25.8" stroke="#8a6423" stroke-width="0.55" opacity="0.8"/>
+    ${facet}
     <path d="M49 15 L56 32" stroke="#e0c06d" stroke-width="0.8"/>
   </svg>
 `;
+};
 
 const safeLines = (value, fallback = "") =>
   escapeHtml(asText(value, fallback)).replace(/\r?\n/g, "<br/>");

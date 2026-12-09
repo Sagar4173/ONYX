@@ -11,6 +11,9 @@ from datetime import datetime
 from typing import Optional
 from xml.sax.saxutils import escape as xml_escape
 
+from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.platypus import Flowable
+
 from utils.report_data import build_report_data
 
 logger = logging.getLogger(__name__)
@@ -19,6 +22,174 @@ logger = logging.getLogger(__name__)
 def _text(value) -> str:
     """Escape untrusted report content before it enters a ReportLab Paragraph."""
     return xml_escape(str(value if value is not None else "")).replace("\n", "<br/>")
+
+
+# ---- Brand mark ------------------------------------------------------------
+# The mark is an octagonal ring with a brass facet cut into the upper-right
+# edge. The geometry below is the same 48x48 grid the frontend SVG uses, so the
+# PDF, the app, and the email lockup resolve to one silhouette.
+_RING_GRID = 48.0
+_RING_INNER_RADIUS = 17.5
+_RING_CENTER = (32.0, 32.0)
+_RING_OUTER = ((32, 8), (49, 15), (56, 32), (49, 49), (32, 56), (15, 49), (8, 32), (15, 15))
+_FACET_LIGHT = ((49, 15), (52.5, 23.5), (46.9, 25.8), (44.37, 19.63))
+_FACET_DARK = ((52.5, 23.5), (56, 32), (49.5, 32), (46.9, 25.8))
+_FACET_MINI = ((49, 15), (56, 32), (49.5, 32), (44.37, 19.63))
+_CAP_HEIGHT_RATIO = 0.663  # Times cap height: the ring is set to this, like the web lockup
+_LOCKUP_GAP = 0.075  # em between the ring and NYX (Times 'N' has no left sidebearing)
+
+
+def _draw_brand_ring(canvas, x, y, size, *, ring_color, bg_color, light, dark, mini, edge, seam):
+    """Draw the ONYX ring with its lower-left corner at (x, y).
+
+    ReportLab has no even-odd fill, so the hole is punched with the page
+    background. Facets are painted after that punch, which preserves the small
+    overlap into the hole that the SVG has, and the strokes go on last.
+    """
+    scale = size / _RING_GRID
+
+    def at(point):
+        return (x + (point[0] - 8.0) * scale, y + (56.0 - point[1]) * scale)
+
+    def fill_polygon(points, color):
+        path = canvas.beginPath()
+        path.moveTo(*at(points[0]))
+        for point in points[1:]:
+            path.lineTo(*at(point))
+        path.close()
+        canvas.setFillColor(color)
+        canvas.drawPath(path, stroke=0, fill=1)
+
+    canvas.saveState()
+
+    fill_polygon(_RING_OUTER, ring_color)
+
+    center_x, center_y = at(_RING_CENTER)
+    canvas.setFillColor(bg_color)
+    canvas.circle(center_x, center_y, _RING_INNER_RADIUS * scale, stroke=0, fill=1)
+
+    if mini:
+        fill_polygon(_FACET_MINI, light)
+    else:
+        fill_polygon(_FACET_LIGHT, light)
+        fill_polygon(_FACET_DARK, dark)
+        canvas.setStrokeColor(seam)
+        canvas.setLineWidth(max(0.2, 0.55 * scale))
+        canvas.line(*at((52.5, 23.5)), *at((46.9, 25.8)))
+
+    canvas.setStrokeColor(edge)
+    canvas.setLineWidth(max(0.25, 0.8 * scale))
+    canvas.line(*at((49, 15)), *at((56, 32)))
+
+    canvas.restoreState()
+
+
+def _draw_lockup(
+    canvas,
+    x,
+    baseline,
+    font_size,
+    *,
+    font="Times-Bold",
+    word="NYX",
+    word_color,
+    ring_color,
+    bg_color,
+    light,
+    dark,
+    mini,
+    edge,
+    seam,
+):
+    """Draw the ring-as-O lockup with the ring's bottom edge on ``baseline``.
+
+    The ring is set to the font's cap height so its top lands on the cap line
+    and its bottom on the baseline, which is how OnyxLockup sets it against
+    Instrument Serif on the website and in the email header.
+
+    The wordmark stays in the report's display face (Times) because ReportLab
+    cannot render the web lockup without shipping the Instrument Serif binary;
+    the ring, tracking, and baseline are what carry the identity here.
+    """
+    ring_size = font_size * _CAP_HEIGHT_RATIO
+
+    _draw_brand_ring(
+        canvas,
+        x,
+        baseline,
+        ring_size,
+        ring_color=ring_color,
+        bg_color=bg_color,
+        light=light,
+        dark=dark,
+        mini=mini,
+        edge=edge,
+        seam=seam,
+    )
+
+    canvas.setFont(font, font_size)
+    canvas.setFillColor(word_color)
+    canvas.drawString(x + ring_size + font_size * _LOCKUP_GAP, baseline, word)
+    return ring_size
+
+
+class _BrandLockup(Flowable):
+    """The ring set as the O of the wordmark, drawn as live vector artwork.
+
+    Used on the report cover, where the mark has to sit on the obsidian
+    background at wordmark scale.
+    """
+
+    def __init__(
+        self,
+        font_size,
+        *,
+        word="NYX",
+        font="Times-Bold",
+        word_color,
+        ring_color,
+        bg_color,
+        light,
+        dark,
+        edge,
+        seam,
+    ):
+        super().__init__()
+        self.font_size = font_size
+        self.word = word
+        self.font = font
+        self.word_color = word_color
+        self.ring_color = ring_color
+        self.bg_color = bg_color
+        self.light = light
+        self.dark = dark
+        self.edge = edge
+        self.seam = seam
+        self.ring_size = font_size * _CAP_HEIGHT_RATIO
+        self.gap = font_size * _LOCKUP_GAP
+
+    def wrap(self, avail_width, avail_height):
+        self.width = self.ring_size + self.gap + stringWidth(self.word, self.font, self.font_size)
+        self.height = self.ring_size
+        return (self.width, self.height)
+
+    def draw(self):
+        _draw_lockup(
+            self.canv,
+            0,
+            0,
+            self.font_size,
+            font=self.font,
+            word=self.word,
+            word_color=self.word_color,
+            ring_color=self.ring_color,
+            bg_color=self.bg_color,
+            light=self.light,
+            dark=self.dark,
+            mini=False,
+            edge=self.edge,
+            seam=self.seam,
+        )
 
 
 async def generate_report_pdf(report_id: str) -> Optional[bytes]:
@@ -155,9 +326,23 @@ async def generate_report_pdf(report_id: str) -> Optional[bytes]:
             canvas.setStrokeColor(brass)
             canvas.setLineWidth(0.75)
             canvas.line(50, page_height - 50, page_width - 50, page_height - 50)
-            canvas.setFont('Times-Bold', 8)
-            canvas.setFillColor(ink_text)
-            canvas.drawString(50, page_height - 44, 'ONYX')
+
+            # Small lockup: the ring is the O, so only NYX is set as text.
+            _draw_lockup(
+                canvas,
+                50,
+                page_height - 44,
+                8,
+                word_color=ink_text,
+                ring_color=ink_text,
+                bg_color=paper,
+                light=brass,
+                dark=brass_deep,
+                mini=True,
+                edge=HexColor('#e0c06d'),
+                seam=brass_deep,
+            )
+
             canvas.setFont('Courier', 7)
             canvas.setFillColor(muted)
             canvas.drawRightString(
@@ -192,10 +377,6 @@ async def generate_report_pdf(report_id: str) -> Optional[bytes]:
 
         styles = getSampleStyleSheet()
 
-        cover_wordmark_style = ParagraphStyle(
-            'CoverWordmark', parent=styles['Normal'], fontName='Times-Bold',
-            fontSize=42, leading=44, textColor=white, spaceAfter=2,
-        )
         cover_tagline_style = ParagraphStyle(
             'CoverTagline', parent=styles['Normal'], fontName='Courier',
             fontSize=8, leading=10, textColor=faint, spaceAfter=0,
@@ -351,7 +532,19 @@ async def generate_report_pdf(report_id: str) -> Optional[bytes]:
 
         # ============ COVER PAGE ============
         story.append(Spacer(1, 18))
-        story.append(Paragraph('ONYX', cover_wordmark_style))
+        story.append(
+            _BrandLockup(
+                42,
+                word_color=white,
+                ring_color=white,
+                bg_color=ink,
+                light=HexColor('#e0c06d'),
+                dark=HexColor('#a37128'),
+                edge=HexColor('#e0c06d'),
+                seam=HexColor('#8a6423'),
+            )
+        )
+        story.append(Spacer(1, 9))
         story.append(Paragraph('SECURITY INTELLIGENCE PLATFORM', cover_tagline_style))
         story.append(Spacer(1, 7))
         story.append(
@@ -1250,9 +1443,15 @@ Primary vulnerability categories include: {types_str}.
             'FinalValue', parent=styles['Normal'], fontName='Courier',
             fontSize=7.2, leading=10.5, textColor=bone, spaceAfter=0,
         )
-        final_wordmark_style = ParagraphStyle(
-            'FinalWordmark', parent=styles['Normal'], fontName='Times-Bold',
-            fontSize=24, leading=26, textColor=white, spaceAfter=0,
+        final_wordmark = _BrandLockup(
+            24,
+            word_color=white,
+            ring_color=white,
+            bg_color=ink,
+            light=HexColor('#e0c06d'),
+            dark=HexColor('#a37128'),
+            edge=HexColor('#e0c06d'),
+            seam=HexColor('#8a6423'),
         )
         final_brass_style = ParagraphStyle(
             'FinalBrass', parent=styles['Normal'], fontName='Courier-Bold',
@@ -1266,7 +1465,7 @@ Primary vulnerability categories include: {types_str}.
 
         footer_data = [
             [
-                Paragraph('ONYX', final_wordmark_style),
+                final_wordmark,
                 Paragraph('SECURITY INTELLIGENCE PLATFORM', final_label_style),
                 Paragraph('REPORT ID', final_label_style),
                 Paragraph('GENERATED', final_label_style),
