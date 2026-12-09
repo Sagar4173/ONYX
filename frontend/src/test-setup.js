@@ -25,3 +25,37 @@ Object.defineProperty(global, "localStorage", {
   value: localStorageMock,
   writable: true,
 });
+
+// jsdom implements neither observer API, and framer-motion's whileInView
+// animations (landing and marketing pages) call IntersectionObserver on mount.
+if (!global.IntersectionObserver) {
+  class IntersectionObserverStub {
+    constructor(callback) {
+      this.callback = callback;
+      this.root = null;
+      this.rootMargin = "";
+      this.thresholds = [];
+    }
+
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+    takeRecords() {
+      return [];
+    }
+  }
+
+  global.IntersectionObserver = IntersectionObserverStub;
+  window.IntersectionObserver = IntersectionObserverStub;
+}
+
+if (!global.ResizeObserver) {
+  class ResizeObserverStub {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+
+  global.ResizeObserver = ResizeObserverStub;
+  window.ResizeObserver = ResizeObserverStub;
+}

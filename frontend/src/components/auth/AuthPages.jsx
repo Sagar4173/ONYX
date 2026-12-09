@@ -11,6 +11,35 @@ import toast from "react-hot-toast";
 import { useAuth, AuthModal, EmailVerification } from "./index";
 
 /**
+ * Marketing pages are code-split, but the lazy wrappers must be created once at
+ * module scope. Creating them during render (as this file used to do) means
+ * every navigation produced a brand-new lazy component that suspended again on
+ * every retry, so React Router's transition never committed and the previous
+ * page stayed on screen until a manual refresh.
+ */
+const LandingPage = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.LandingPage }))
+);
+const DataPolicy = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.DataPolicy }))
+);
+const TermsOfService = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.TermsOfService }))
+);
+const AboutPage = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.AboutPage }))
+);
+const DocumentationPage = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.DocumentationPage }))
+);
+const PrivacyPolicy = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.PrivacyPolicy }))
+);
+const ContactPage = React.lazy(() =>
+  import("../marketing").then((mod) => ({ default: mod.ContactPage }))
+);
+
+/**
  * Email Verification Page Component
  */
 export const EmailVerificationPage = () => {
@@ -141,29 +170,6 @@ export const AuthRoutingHandler = ({
     publicRoutes.some(
       (route) => location.pathname === route || location.pathname.startsWith(route + "/")
     );
-
-  // Import pages dynamically to avoid circular deps
-  const LandingPage = React.lazy(() =>
-    import("../marketing").then((mod) => ({ default: mod.LandingPage }))
-  );
-  const DataPolicy = React.lazy(() =>
-    import("../marketing").then((mod) => ({ default: mod.DataPolicy }))
-  );
-  const TermsOfService = React.lazy(() =>
-    import("../marketing").then((mod) => ({ default: mod.TermsOfService }))
-  );
-  const AboutPage = React.lazy(() =>
-    import("../marketing").then((mod) => ({ default: mod.AboutPage }))
-  );
-  const DocumentationPage = React.lazy(() =>
-    import("../marketing").then((mod) => ({ default: mod.DocumentationPage }))
-  );
-  const PrivacyPolicy = React.lazy(() =>
-    import("../marketing").then((mod) => ({ default: mod.PrivacyPolicy }))
-  );
-  const ContactPage = React.lazy(() =>
-    import("../marketing").then((mod) => ({ default: mod.ContactPage }))
-  );
 
   if (isPublicRoute) {
     return (
