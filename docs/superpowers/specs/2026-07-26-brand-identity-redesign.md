@@ -146,11 +146,12 @@ Graph/Twitter image metadata.
 | About page | `OnyxLockup` at 40px; mark in the closing call to action |
 | Terms, Privacy, Data Policy, Docs | `OnyxLockup` at 40px without tagline |
 | Sidebar | 32px icon beside the literal `ONYX` wordmark |
-| Landing footer | 28px mini mark |
+| Landing footer | `OnyxLockup` at 36px without tagline |
 | Report PDF | Ring-as-O lockup on the obsidian cover and closing page. The browser PDF embeds `onyx-logo.svg`; the backend PDF sets NYX in the embedded Instrument Serif (`backend/assets/fonts/`, OFL) at the same 0.72em ring / 0.055em gap metrics. |
 
-The compact sidebar and footer marks deliberately pair the ring with plain text
-rather than the full lockup so dense chrome stays legible.
+The compact app footer and sidebar marks deliberately pair the ring with plain
+text rather than the full lockup so dense chrome stays legible. The landing
+footer has room for the primary lockup and uses it.
 
 ---
 
@@ -165,8 +166,8 @@ rather than the full lockup so dense chrome stays legible.
 6. Do not rotate, stretch, or crop the ring; do not place the wordmark inside
    the ring.
 7. Do not set the wordmark in another face. The only literal **ONYX** beside
-   the ring is the compact sidebar mark, which pairs the mark with plain
-   interface text rather than the display lockup.
+   the ring is the compact sidebar and app footer mark, which pairs the mark
+   with plain interface text rather than the display lockup.
 8. Keep the specified clear space and minimum sizes.
 
 ---

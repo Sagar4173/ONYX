@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
-import { OnyxLogo } from "../../common";
+import { OnyxLockup } from "../../common";
 import { scanners } from "../landingPageData";
 
 const socialLinks = [{ name: "GitHub", href: "https://github.com/Sagar4173/ONYX" }];
@@ -66,12 +66,9 @@ const LandingFooter = () => {
           <div>
             <Link
               to="/"
-              className="mb-5 inline-flex items-center gap-3 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+              className="mb-5 inline-flex items-center text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
             >
-              <OnyxLogo variant="mini" className="h-7 w-7" />
-              <span className="font-display text-2xl leading-none tracking-wide text-white">
-                ONYX
-              </span>
+              <OnyxLockup size={36} tagline={false} />
             </Link>
             <p className="mb-6 max-w-xs text-[13px] leading-relaxed text-gray-500">
               Security intelligence for teams who need evidence, not noise. {scanners.length}{" "}
