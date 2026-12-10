@@ -2,13 +2,22 @@
 
 The PDF used to set the word "ONYX" in Times-Bold, which meant the document a
 customer downloads or receives by email carried a typographic guess instead of
-the lockup. These tests pin the vector mark: the ring is the O, it is sized to
-the cap height, and it is drawn as paths rather than as a letter.
+the lockup. These tests pin the vector ring, the embedded Instrument Serif
+wordmark, and the exact lockup metrics the website uses.
 """
 
 import pytest
 
-from utils.pdf_generator import _CAP_HEIGHT_RATIO, _LOCKUP_GAP, _BrandLockup, _draw_lockup
+from utils.pdf_generator import (
+    _BRAND_FONT,
+    _BRAND_FONT_PATH,
+    _CAP_HEIGHT_RATIO,
+    _LOCKUP_GAP,
+    _WORDMARK_ORIGINS,
+    _WORDMARK_WIDTH,
+    _BrandLockup,
+    _draw_lockup,
+)
 
 
 class _RecordingCanvas:
@@ -19,6 +28,7 @@ class _RecordingCanvas:
         self.circles = []
         self.paths = []
         self.lines = []
+        self.fonts = []
         self._points = []
 
     # -- path building -----------------------------------------------------
@@ -47,6 +57,9 @@ class _RecordingCanvas:
     def drawString(self, x, y, text):
         self.strings.append((x, y, text))
 
+    def setFont(self, name, size):
+        self.fonts.append((name, size))
+
     # -- no-ops ------------------------------------------------------------
     def setFillColor(self, *args):
         pass
@@ -61,9 +74,6 @@ class _RecordingCanvas:
         pass
 
     def restoreState(self):
-        pass
-
-    def setFont(self, *args):
         pass
 
 
@@ -88,6 +98,27 @@ def _bbox(points):
     xs = [p[0] for p in points]
     ys = [p[1] for p in points]
     return min(xs), min(ys), max(xs), max(ys)
+
+
+class TestBrandFont:
+    def test_brand_font_is_embedded_and_has_cap_height_of_072_em(self):
+        from reportlab.pdfbase import pdfmetrics
+
+        from utils.pdf_generator import _register_brand_font
+
+        name = _register_brand_font()
+        face = pdfmetrics.getFont(name).face
+
+        assert name == _BRAND_FONT
+        assert _BRAND_FONT_PATH.exists(), "the OFL font must ship with the backend"
+        assert face.unitsPerEm == 1000
+        assert face.capHeight == 720
+
+    def test_wordmark_is_set_in_the_brand_face(self):
+        canvas, _ = _draw(font_size=42)
+
+        assert canvas.fonts == [(_BRAND_FONT, 42)]
+        assert [text for _, _, text in canvas.strings] == ["N", "Y", "X"]
 
 
 class TestLockupGeometry:
@@ -123,12 +154,30 @@ class TestLockupComposition:
         x, baseline, font_size = 50, 700, 42
         canvas, ring_size = _draw(x=x, baseline=baseline, font_size=font_size)
 
-        assert len(canvas.strings) == 1
-        draw_x, draw_y, text = canvas.strings[0]
+        word_x = x + ring_size + font_size * _LOCKUP_GAP
+        expected = [
+            (word_x + font_size * origin / 1000.0, baseline, glyph)
+            for glyph, origin in zip("NYX", _WORDMARK_ORIGINS)
+        ]
 
-        assert text == "NYX", "the ring is the O, so the O must not be drawn twice"
-        assert draw_y == pytest.approx(baseline)
-        assert draw_x == pytest.approx(x + ring_size + font_size * _LOCKUP_GAP)
+        assert [text for _, _, text in canvas.strings] == ["N", "Y", "X"]
+        for (draw_x, draw_y, _), (want_x, want_y, _) in zip(canvas.strings, expected):
+            assert draw_x == pytest.approx(want_x)
+            assert draw_y == pytest.approx(want_y)
+
+    def test_wordmark_uses_the_kerned_svg_origins(self):
+        _, ring_size = _draw(font_size=42)
+
+        n_y_advance, y_x_advance = (
+            (_WORDMARK_ORIGINS[1] - _WORDMARK_ORIGINS[0]) / 1000 * 42,
+            (_WORDMARK_ORIGINS[2] - _WORDMARK_ORIGINS[1]) / 1000 * 42,
+        )
+
+        # The outlined SVG kerns N-Y tighter than the raw advance; the PDF must
+        # use the same origins instead of ReportLab's unkerned string layout.
+        assert n_y_advance == pytest.approx(21.756)
+        assert y_x_advance == pytest.approx(18.018)
+        assert ring_size > 0
 
     def test_large_mark_carries_the_split_facet(self):
         canvas, _ = _draw(mini=False)
@@ -160,7 +209,9 @@ class TestCoverLockupFlowable:
         width, height = flowable.wrap(400, 400)
 
         assert height == pytest.approx(flowable.ring_size)
-        assert width > flowable.ring_size
+        assert width == pytest.approx(
+            flowable.ring_size + 42 * _LOCKUP_GAP + 42 * _WORDMARK_WIDTH / 1000.0
+        )
 
     def test_flowable_draws_the_lockup(self):
         flowable = _BrandLockup(
@@ -176,5 +227,5 @@ class TestCoverLockupFlowable:
         flowable.canv = _RecordingCanvas()
         flowable.draw()
 
-        assert flowable.canv.strings[0][2] == "NYX"
+        assert [text for _, _, text in flowable.canv.strings] == ["N", "Y", "X"]
         assert len(flowable.canv.paths) == 3

@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { generatePDF } from "./pdfGenerator";
-import { generateViewPDF } from "./pdfReportGenerator";
+import { brandLockup, generateViewPDF } from "./pdfReportGenerator";
 
 vi.mock("./pdfGenerator", () => ({
   generatePDF: vi.fn().mockResolvedValue(undefined),
@@ -81,7 +81,9 @@ describe("generateViewPDF", () => {
     expect(content.innerHTML).toContain("#0b0c0d");
     expect(content.innerHTML).toContain("#d3a747");
     expect(content.innerHTML).toContain("Georgia");
-    expect(content.innerHTML.match(/viewBox="8 8 48 48"/g)).toHaveLength(2);
+    expect(content.innerHTML.match(/class="brand-lockup"/g)).toHaveLength(2);
+    expect(content.innerHTML.match(/src="data:image\/svg\+xml/g)).toHaveLength(2);
+    expect(content.innerHTML).not.toContain("letter-spacing:7px");
     expect(content.innerHTML).not.toContain("linear-gradient");
     expect(content.innerHTML).not.toContain("#00e5ff");
     expect(content.innerHTML).not.toContain("#7c3aed");
@@ -105,5 +107,37 @@ describe("generateViewPDF", () => {
     expect(content.innerHTML).toContain("&lt;img src=x onerror=alert(1)&gt;");
     expect(content.innerHTML).not.toContain("<script>alert(1)</script>");
     expect(content.innerHTML).not.toContain("<img src=x onerror=alert(1)>");
+  });
+
+  it("embeds the canonical outlined lockup instead of a Georgia approximation", async () => {
+    await generateViewPDF({
+      report: baseReport,
+      aiAnalysis: { risk_score: 60, security_score: 72 },
+      reportId: "qa-live-check-005",
+      setIsGenerating: vi.fn(),
+      toast: { success: vi.fn(), error: vi.fn() },
+    });
+
+    const [content] = generatePDF.mock.calls[0];
+    const markup = content.innerHTML;
+
+    // The ring path from public/onyx-logo.svg survives the data-URI encoding.
+    expect(markup).toContain("M32%208%20L49%2015");
+    // The lockup is not rebuilt from the display font.
+    expect(markup).not.toContain(">NYX<");
+    expect(markup).not.toContain("letter-spacing:5px");
+  });
+
+  it("sizes the lockup to the OnyxLockup cap-height ratio", () => {
+    const markup = brandLockup(34);
+
+    // ring = 0.72em, viewBox is 56 tall with a 52-unit ring
+    const height = (34 * 0.72 * 56) / 52;
+    const width = (height * 163.96) / 56;
+
+    expect(markup).toContain(`height="${height.toFixed(1)}"`);
+    expect(markup).toContain(`width="${width.toFixed(1)}"`);
+    expect(markup).toContain('alt="ONYX"');
+    expect(markup).toContain("display:block");
   });
 });

@@ -62,6 +62,7 @@
   "scripts": {
     "dev": "cross-env NODE_OPTIONS=\"--no-deprecation --trace-warnings\" vite --force",
     "build": "vite build",
+    "brand:email-lockup": "node scripts/generate-email-lockup.mjs",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",

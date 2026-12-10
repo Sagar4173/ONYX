@@ -121,7 +121,7 @@ sentence case.
 |---|---|
 | `public/favicon.svg` | 64px rounded-square favicon with the mini ring |
 | `public/onyx-logo.svg` | Outlined full lockup, `163.96 × 56`, no tagline |
-| `public/email-lockup.png` | `593 × 181` rasterised lockup for email headers, which strip webfonts and inline SVG |
+| `public/email-lockup.png` | `591 × 180` (`197 × 60` @3x) rasterised lockup for email headers, which strip webfonts and inline SVG. Regenerate with `npm run brand:email-lockup`; the artwork is `onyx-logo.svg` plus the mono tagline, so it cannot drift from the site. |
 | `public/onyx-avatar.png` | `1024 × 1024` profile image on obsidian |
 | `public/onyx-avatar-light.png` | `1024 × 1024` profile image on bone |
 | `public/og-onyx.png` | `1200 × 630` social card |
@@ -147,7 +147,7 @@ Graph/Twitter image metadata.
 | Terms, Privacy, Data Policy, Docs | `OnyxLockup` at 40px without tagline |
 | Sidebar | 32px icon beside the literal `ONYX` wordmark |
 | Landing footer | 28px mini mark |
-| Report PDF | Ring-as-O lockup on the obsidian cover and closing page |
+| Report PDF | Ring-as-O lockup on the obsidian cover and closing page. The browser PDF embeds `onyx-logo.svg`; the backend PDF sets NYX in the embedded Instrument Serif (`backend/assets/fonts/`, OFL) at the same 0.72em ring / 0.055em gap metrics. |
 
 The compact sidebar and footer marks deliberately pair the ring with plain text
 rather than the full lockup so dense chrome stays legible.

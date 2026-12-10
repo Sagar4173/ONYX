@@ -13,6 +13,12 @@ from datetime import datetime
 
 from config import settings
 
+# Cache-buster for the hosted header lockup. The asset is regenerated from
+# public/onyx-logo.svg, so the version is the first eight hex characters of the
+# PNG's SHA-256. A stale CDN or email-proxy copy therefore cannot survive a
+# brand change. backend/tests/test_email_branding.py fails if this drifts.
+EMAIL_LOCKUP_VERSION = "6aa0f12e"
+
 # Email-safe font stacks. Georgia is present on every major desktop client,
 # so the serif display voice survives without a webfont request.
 DISPLAY_FONT = "Georgia, 'Iowan Old Style', 'Times New Roman', serif"
@@ -97,7 +103,7 @@ def get_base_template(
                         <td class="header-padding" style="padding: 28px 32px 24px; border-bottom: 1px solid {BORDER_SUBTLE};">
                             <!-- Brand lockup: rasterised because clients strip webfonts and inline SVG,
                                  so the Instrument Serif wordmark and the faceted ring would not survive. -->
-                            <img src="{base_url}/email-lockup.png" width="197" height="60" alt="ONYX — Security Intelligence Platform" border="0" style="display: block; width: 197px; height: 60px; border: 0; outline: none; text-decoration: none;" />
+                            <img src="{base_url}/email-lockup.png?v={EMAIL_LOCKUP_VERSION}" width="197" height="60" alt="ONYX — Security Intelligence Platform" border="0" style="display: block; width: 197px; height: 60px; border: 0; outline: none; text-decoration: none;" />
 
                             <div style="height: 26px; font-size: 0; line-height: 0;">&nbsp;</div>
 

@@ -1,4 +1,5 @@
 import { generatePDF } from "./pdfGenerator";
+import onyxLockupSvg from "../../public/onyx-logo.svg?raw";
 
 /**
  * Report PDF theme.
@@ -180,28 +181,36 @@ const asText = (value, fallback = "Not provided") => {
 const safe = (value, fallback = "Not provided") => escapeHtml(asText(value, fallback));
 
 /**
- * Inline ONYX ring for report pages.
+ * Inline ONYX lockup for report pages.
  *
- * PDF pages are rendered by html2canvas, so the mark is emitted as a
- * self-contained SVG with fixed brand colors rather than relying on currentColor.
+ * PDF pages are rendered by html2canvas, which throws away webfonts and can
+ * mangle live SVG. The canonical outlined lockup — ring as the O, Instrument
+ * Serif NYX — is embedded as a data URI so the PDF carries the real artwork
+ * instead of approximating it with Georgia.
+ *
+ * The SVG root carries explicit width/height because html2canvas rasterises
+ * image-embedded SVG at its intrinsic size; with only a viewBox it clips the
+ * mark to a sliver.
+ *
+ * ``fontSize`` is the lockup's em size, exactly like OnyxLockup: the ring is
+ * 0.72em tall, which is also the wordmark cap height.
  */
-const onyxMark = (size = 34, ringColor = THEME.bone) => {
-  // Mirrors OnyxLogo: below 24px the split facet reads as noise, so the mark
-  // falls back to the single-cut "mini" facet used by the favicon.
-  const facet =
-    size < 24
-      ? `<path d="M49 15 L56 32 L49.5 32 A17.5 17.5 0 0 0 44.37 19.63 Z" fill="${THEME.brass}"/>`
-      : `<path d="M49 15 L52.5 23.5 L46.9 25.8 A17.5 17.5 0 0 0 44.37 19.63 Z" fill="#e0c06d"/>
-    <path d="M52.5 23.5 L56 32 L49.5 32 A17.5 17.5 0 0 0 46.9 25.8 Z" fill="#a37128"/>
-    <path d="M52.5 23.5 L46.9 25.8" stroke="#8a6423" stroke-width="0.55" opacity="0.8"/>`;
+const ONYX_LOCKUP_SVG = onyxLockupSvg.replace("<svg ", '<svg width="164" height="56" ');
+const ONYX_LOCKUP_DATA_URI = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(
+  ONYX_LOCKUP_SVG
+)}`;
+const LOCKUP_VIEWBOX_WIDTH = 163.96;
+const LOCKUP_VIEWBOX_HEIGHT = 56;
+const LOCKUP_RING_UNITS = 52;
 
-  return `
-  <svg width="${size}" height="${size}" viewBox="8 8 48 48" fill="none" xmlns="http://www.w3.org/2000/svg" style="display:block;">
-    <path d="M32 8 L49 15 L56 32 L49 49 L32 56 L15 49 L8 32 L15 15 Z M32 14.5 A17.5 17.5 0 1 0 32 49.5 A17.5 17.5 0 1 0 32 14.5 Z" fill="${ringColor}" fill-rule="evenodd"/>
-    ${facet}
-    <path d="M49 15 L56 32" stroke="#e0c06d" stroke-width="0.8"/>
-  </svg>
-`;
+export const brandLockup = (fontSize) => {
+  const height = (fontSize * 0.72 * LOCKUP_VIEWBOX_HEIGHT) / LOCKUP_RING_UNITS;
+  const width = (height * LOCKUP_VIEWBOX_WIDTH) / LOCKUP_VIEWBOX_HEIGHT;
+  return `<img class="brand-lockup" src="${ONYX_LOCKUP_DATA_URI}" width="${width.toFixed(
+    1
+  )}" height="${height.toFixed(1)}" alt="ONYX" style="display:block;width:${width.toFixed(
+    1
+  )}px;height:${height.toFixed(1)}px;" />`;
 };
 
 const safeLines = (value, fallback = "") =>
@@ -902,12 +911,6 @@ const PDF_CSS = `
     color: ${THEME.bone};
   }
   .doc-note .muted { color: ${THEME.faint}; }
-  .final-wordmark {
-    font-family: ${DISPLAY_FONT};
-    font-size: 30px;
-    letter-spacing: 5px;
-    color: ${THEME.brass};
-  }
   .final-meta {
     width: 100%;
     border-collapse: collapse;
@@ -980,8 +983,8 @@ const buildCover = ({
       <table style="width:100%; border-collapse:collapse;">
         <tr>
           <td style="vertical-align:top;">
-            <div style="font-size:0; line-height:1; white-space:nowrap;">
-              <span style="display:inline-block; vertical-align:baseline; margin-right:1px;">${onyxMark(18)}</span><span class="display" style="font-size:26px; letter-spacing:7px; line-height:1; color:${THEME.white};">NYX</span>
+            <div>
+              ${brandLockup(34)}
             </div>
             <div class="mono" style="color:${THEME.faint}; margin-top:4px;">Security Intelligence Platform</div>
           </td>
@@ -1836,9 +1839,7 @@ const buildAiAnalysis = ({
 const buildFooter = ({ projectName, reportId, totalFindings, securityScore }) => `
   <section class="pdf-footer">
     <div class="mono brass">ONYX / Document notes</div>
-    <div style="font-size:0; line-height:1; white-space:nowrap; margin-top:14px;">
-      <span style="display:inline-block; vertical-align:baseline; margin-right:1px;">${onyxMark(21, THEME.brass)}</span><span class="final-wordmark" style="margin:0; line-height:1; font-size:30px;">NYX</span>
-    </div>
+    <div style="margin-top:14px;">${brandLockup(30)}</div>
     <div class="mono" style="color:${THEME.faint}; margin-top:2px;">Security Intelligence Platform</div>
 
     <div class="rule" style="opacity:0.4; margin-top:24px;"></div>

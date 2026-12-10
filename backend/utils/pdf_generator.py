@@ -8,10 +8,12 @@ service (email attachment).
 import io
 import logging
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 from xml.sax.saxutils import escape as xml_escape
 
-from reportlab.pdfbase.pdfmetrics import stringWidth
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Flowable
 
 from utils.report_data import build_report_data
@@ -35,8 +37,40 @@ _RING_OUTER = ((32, 8), (49, 15), (56, 32), (49, 49), (32, 56), (15, 49), (8, 32
 _FACET_LIGHT = ((49, 15), (52.5, 23.5), (46.9, 25.8), (44.37, 19.63))
 _FACET_DARK = ((52.5, 23.5), (56, 32), (49.5, 32), (46.9, 25.8))
 _FACET_MINI = ((49, 15), (56, 32), (49.5, 32), (44.37, 19.63))
-_CAP_HEIGHT_RATIO = 0.663  # Times cap height: the ring is set to this, like the web lockup
-_LOCKUP_GAP = 0.075  # em between the ring and NYX (Times 'N' has no left sidebearing)
+
+# Instrument Serif is the brand display face. Its cap height is 720/1000em, so
+# the 0.72em ring sits exactly on the cap line and the lockup matches the web.
+_BRAND_FONT = "InstrumentSerif"
+_BRAND_FONT_PATH = (
+    Path(__file__).resolve().parent.parent / "assets" / "fonts" / "InstrumentSerif-Regular.ttf"
+)
+_brand_font_registered = False
+
+_CAP_HEIGHT_RATIO = 0.72
+_LOCKUP_GAP = 0.055  # em between the ring and NYX, as in OnyxLockup
+# Kerned glyph origins from public/onyx-logo.svg, in 1/1000em units. Drawing the
+# letters at these origins reproduces the outlined wordmark even though
+# ReportLab does not apply GPOS kerning.
+_WORDMARK_GLYPHS = ("N", "Y", "X")
+_WORDMARK_ORIGINS = (0.0, 518.0, 947.0)
+_WORDMARK_WIDTH = 1474.0
+
+
+def _register_brand_font() -> str:
+    global _brand_font_registered
+    if not _brand_font_registered:
+        pdfmetrics.registerFont(TTFont(_BRAND_FONT, str(_BRAND_FONT_PATH)))
+        _brand_font_registered = True
+    return _BRAND_FONT
+
+
+def _draw_wordmark(canvas, x, baseline, font_size, color):
+    """Draw the kerned NYX wordmark with the left edge of the N at ``x``."""
+    canvas.setFont(_register_brand_font(), font_size)
+    canvas.setFillColor(color)
+    scale = font_size / 1000.0
+    for glyph, origin in zip(_WORDMARK_GLYPHS, _WORDMARK_ORIGINS):
+        canvas.drawString(x + origin * scale, baseline, glyph)
 
 
 def _draw_brand_ring(canvas, x, y, size, *, ring_color, bg_color, light, dark, mini, edge, seam):
@@ -90,8 +124,6 @@ def _draw_lockup(
     baseline,
     font_size,
     *,
-    font="Times-Bold",
-    word="NYX",
     word_color,
     ring_color,
     bg_color,
@@ -103,13 +135,10 @@ def _draw_lockup(
 ):
     """Draw the ring-as-O lockup with the ring's bottom edge on ``baseline``.
 
-    The ring is set to the font's cap height so its top lands on the cap line
-    and its bottom on the baseline, which is how OnyxLockup sets it against
-    Instrument Serif on the website and in the email header.
-
-    The wordmark stays in the report's display face (Times) because ReportLab
-    cannot render the web lockup without shipping the Instrument Serif binary;
-    the ring, tracking, and baseline are what carry the identity here.
+    The ring is set to the cap height of Instrument Serif (0.72em) so its top
+    lands on the cap line and its bottom on the baseline, which is how
+    OnyxLockup sets it on the website and in the email header. The wordmark is
+    the real brand face, drawn at the same kerned origins as the outlined SVG.
     """
     ring_size = font_size * _CAP_HEIGHT_RATIO
 
@@ -127,9 +156,13 @@ def _draw_lockup(
         seam=seam,
     )
 
-    canvas.setFont(font, font_size)
-    canvas.setFillColor(word_color)
-    canvas.drawString(x + ring_size + font_size * _LOCKUP_GAP, baseline, word)
+    _draw_wordmark(
+        canvas,
+        x + ring_size + font_size * _LOCKUP_GAP,
+        baseline,
+        font_size,
+        word_color,
+    )
     return ring_size
 
 
@@ -144,8 +177,6 @@ class _BrandLockup(Flowable):
         self,
         font_size,
         *,
-        word="NYX",
-        font="Times-Bold",
         word_color,
         ring_color,
         bg_color,
@@ -156,8 +187,6 @@ class _BrandLockup(Flowable):
     ):
         super().__init__()
         self.font_size = font_size
-        self.word = word
-        self.font = font
         self.word_color = word_color
         self.ring_color = ring_color
         self.bg_color = bg_color
@@ -167,9 +196,10 @@ class _BrandLockup(Flowable):
         self.seam = seam
         self.ring_size = font_size * _CAP_HEIGHT_RATIO
         self.gap = font_size * _LOCKUP_GAP
+        self.wordmark_width = font_size * _WORDMARK_WIDTH / 1000.0
 
     def wrap(self, avail_width, avail_height):
-        self.width = self.ring_size + self.gap + stringWidth(self.word, self.font, self.font_size)
+        self.width = self.ring_size + self.gap + self.wordmark_width
         self.height = self.ring_size
         return (self.width, self.height)
 
@@ -179,8 +209,6 @@ class _BrandLockup(Flowable):
             0,
             0,
             self.font_size,
-            font=self.font,
-            word=self.word,
             word_color=self.word_color,
             ring_color=self.ring_color,
             bg_color=self.bg_color,
