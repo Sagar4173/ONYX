@@ -66,7 +66,28 @@ class SemgrepScanner(BaseScanner):
                 cmd, 
                 timeout=self.config.semgrep_timeout
             )
-            
+
+            if kwargs.get("strict"):
+                if return_code != 0:
+                    detail = (stderr or "").strip()[:200]
+                    raise RuntimeError(
+                        f"Semgrep exited with code {return_code}"
+                        + (f": {detail}" if detail else "")
+                    )
+                if not (stdout or "").strip():
+                    raise RuntimeError("Semgrep produced no output")
+                try:
+                    report = json.loads(stdout)
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError(
+                        "Semgrep produced unparseable JSON output"
+                    ) from exc
+                errors = report.get("errors") or []
+                if errors:
+                    raise RuntimeError(
+                        f"Semgrep reported {len(errors)} scan error(s)"
+                    )
+
             # Parse JSON output
             if stdout:
                 findings = self._parse_semgrep_output(stdout, scan_id, target)
@@ -117,6 +138,11 @@ class SemgrepScanner(BaseScanner):
         elif rules:
             cmd.extend(["--config", rules])
         
+        if kwargs.get("disable_nosem"):
+            cmd.append("--disable-nosem")
+        if kwargs.get("no_git_ignore"):
+            cmd.append("--no-git-ignore")
+
         # Exclude patterns
         for pattern in kwargs.get('exclude', []):
             cmd.extend(["--exclude", pattern])

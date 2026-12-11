@@ -35,6 +35,7 @@ class ScanConfig:
     # SAST settings
     sast_languages: List[str] = None
     sast_exclude_patterns: List[str] = None
+    semgrep_timeout: int = 600
     
     # IaC settings
     iac_frameworks: List[str] = None

@@ -64,7 +64,26 @@ class GitLeaksScanner(BaseScanner):
             
             # Run GitLeaks (returns 1 if leaks found, 0 if clean)
             stdout, stderr, return_code = await self.run_command(cmd)
-            
+
+            if kwargs.get("strict"):
+                if return_code not in (0, 1):
+                    detail = (stderr or "").strip()[:200]
+                    raise RuntimeError(
+                        f"GitLeaks exited with code {return_code}"
+                        + (f": {detail}" if detail else "")
+                    )
+                if return_code == 1 and not (stdout or "").strip():
+                    raise RuntimeError(
+                        "GitLeaks reported leaks without a parseable report"
+                    )
+                if (stdout or "").strip():
+                    try:
+                        json.loads(stdout)
+                    except json.JSONDecodeError as exc:
+                        raise RuntimeError(
+                            "GitLeaks produced unparseable JSON output"
+                        ) from exc
+
             # Parse JSON output (gitleaks outputs to stdout)
             if stdout and stdout.strip():
                 findings = self._parse_gitleaks_output(stdout, scan_id, target)
@@ -119,7 +138,10 @@ class GitLeaksScanner(BaseScanner):
         # Scan mode
         if kwargs.get('no_git', False):
             cmd.extend(["--no-git"])
-        
+
+        if kwargs.get("ignore_gitleaks_allow"):
+            cmd.append("--ignore-gitleaks-allow")
+
         # Source path
         cmd.extend(["--source", target])
         

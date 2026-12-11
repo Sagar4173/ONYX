@@ -80,6 +80,7 @@ backend/
 ├── main.py                 # Development Uvicorn runner
 ├── models/                 # Beanie documents and Pydantic schemas
 │   ├── base.py             # Shared enums
+│   ├── gate.py             # PR gate models and the GateRun document
 │   ├── project.py
 │   ├── report.py
 │   ├── schedule.py
@@ -98,10 +99,12 @@ backend/
 │   ├── compliance/
 │   ├── enterprise/         # Audit, compliance, retention
 │   ├── enterprise_security/# SBOM, trends, comparisons, CVE enrichment
+│   ├── ci_gate.py          # PR gate API endpoints
 │   └── root modules        # AI, ML, schedules, triage, analytics, stats
 ├── services/
 │   ├── ai/                 # Providers, gateway, RAG, agents, ML, enrichment
 │   ├── scanning/           # Orchestrator, scanner implementations, findings
+│   ├── gate/               # PR gate policy, diff, matching, scanners, service
 │   ├── compliance/
 │   ├── notifications/
 │   ├── infrastructure/     # Encryption and monitoring
@@ -112,9 +115,10 @@ backend/
 │   ├── rules/
 │   ├── security/
 │   └── triage/
+├── cli/                    # Stdlib CI clients (`python -m cli.onyx gate`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1037 verified tests)
+├── tests/                  # Pytest suite (1187 verified tests)
 └── Dockerfile
 ```
 
@@ -193,6 +197,41 @@ the scan instead of crashing the application. Current integrations:
 
 ---
 
+## PR Security Gate
+
+`POST /api/ci/gate` and `GET /api/ci/gate/{gate_id}` implement a separate,
+asynchronous gate for GitHub pull requests. The gate:
+
+- clones the exact requested base and head commits into separate working trees
+- hashes both trees to compute the changed-file set server-side
+- scans both trees with a fixed `gate-v1` profile: Semgrep, Bandit, GitLeaks
+  (`--no-git`), and detect-secrets, with inline suppressions disabled and
+  repository scanner ignore files quarantined
+- applies only suppression rules that exist identically in both
+  `.security-suppressions.yaml` files, so a pull request cannot suppress its own
+  findings
+- uses strict scanner result checks; a scanner that fails is recorded and
+  omitted from `scanners_used`
+- transports private-repository tokens through scoped environment-based git
+  config over HTTPS, never in the clone URL or argv, and disables redirects
+- compares findings by `(rule_id, normalized path)` counts, so a line shift is
+  not a new finding but a second instance is
+- fails only when new findings match the policy's `fail_on_new` severities
+  (critical and high by default), and fails closed by default on scanner or
+  clone errors
+- persists a `GateRun` in MongoDB with a unique idempotency key
+
+The gate does not create a `ScanReport`, run AI enrichment, send notifications,
+or update project statistics. It is intentionally independent of the existing
+webhook/scheduled scan path. The stdlib-only `backend/cli/onyx.py` client polls
+the API, prints findings and GitHub annotations, writes a step summary when
+`GITHUB_STEP_SUMMARY` is set, and maps the terminal status to exit codes 0, 1,
+and 2.
+
+See [CI_GATE.md](CI_GATE.md) for setup and usage.
+
+---
+
 ## AI Architecture
 
 `AI_PROVIDER=auto` walks `AI_PROVIDER_CHAIN` in order. The default is
@@ -217,8 +256,8 @@ auto-fix actions require approval before code changes or SCM submissions.
 ## Data and Persistence
 
 MongoDB stores users, sessions, projects, reports, findings, schedules, audit
-records, webhook events, compliance data, and settings. Beanie provides schema
-models and indexes.
+records, webhook events, compliance data, gate runs (`gate_runs`), and settings.
+Beanie provides schema models and indexes.
 
 The knowledge corpus is stored in `backend/data/knowledge.db` (SQLite with
 vectors and FTS5). ML anomaly state and model artifacts also live under
@@ -242,7 +281,8 @@ current codebase.
 - API tokens are SHA-256 hashed at rest. Expiration, active-user status,
   per-path/method scopes, and exact/CIDR IP allowlists are enforced. Tokens are
   restricted to data-plane endpoints; management and authentication routes
-  accept JWT sessions only.
+  accept JWT sessions only. The PR gate adds `read:gate` and `write:gate` scopes
+  for `/api/ci`.
 - Roles: Admin, Security Manager, Developer, Viewer.
 - Route dependencies enforce authentication; administrative routes require
   admin access; project/report access checks ownership or team membership.

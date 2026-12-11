@@ -8,6 +8,12 @@ from utils.datetime_utils import utc_now
 
 logger = logging.getLogger(__name__)
 
+ALLOWED_API_TOKEN_SCOPES = [
+    "read:reports", "write:reports", "read:scans", "write:scans",
+    "read:projects", "write:projects", "read:analytics",
+    "read:gate", "write:gate",
+]
+
 router = APIRouter()
 
 
@@ -16,12 +22,7 @@ async def create_api_token(
     token_data: APITokenCreate,
     current_user: User = Depends(auth_service.get_current_user)
 ):
-    allowed_scopes = [
-        "read:reports", "write:reports", "read:scans", "write:scans",
-        "read:projects", "write:projects", "read:analytics"
-    ]
-
-    invalid_scopes = [scope for scope in token_data.scopes if scope not in allowed_scopes]
+    invalid_scopes = [scope for scope in token_data.scopes if scope not in ALLOWED_API_TOKEN_SCOPES]
     if invalid_scopes:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,

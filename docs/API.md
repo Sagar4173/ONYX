@@ -63,10 +63,13 @@ created through the user or auth token endpoints. The token value is returned
 only once at creation. Expiration, active-user status, per-path read/write
 scopes, and exact/CIDR IP allowlists are enforced. Tokens are limited to
 data-plane endpoints (`/api/reports`, `/api/scans`, `/api/projects`,
-`/api/analytics`, `/api/stats`, `/api/compliance`, and the enterprise-security
-read routes); management, authentication, and token-administration routes
-require a normal JWT session. Grant only the scopes the integration needs, and
-prefer an IP allowlist where the caller has stable egress addresses.
+`/api/analytics`, `/api/stats`, `/api/compliance`, `/api/ci`, and the
+enterprise-security read routes); management, authentication, and
+token-administration routes require a normal JWT session. Gate tokens use
+`read:gate` and `write:gate`: `POST /api/ci/gate` requires `write:gate`, while
+`GET /api/ci/gate/{gate_id}` accepts either scope. Grant only the scopes the
+integration needs, and prefer an IP allowlist where the caller has stable egress
+addresses.
 
 ### Public and special routes
 
@@ -89,6 +92,9 @@ prefer an IP allowlist where the caller has stable egress addresses.
 - List endpoints commonly accept `skip` and `limit`; defaults and maximums vary
   by route.
 - Validation failures return HTTP 422 with FastAPI's structured `detail`.
+- `POST /api/ci/gate` returns `400` for request-body validation failures
+  instead of the usual `422`, so CI clients can distinguish a bad request from
+  an infrastructure failure.
 - Most application errors use `{"detail": "message"}`.
 - Rate-limit responses return HTTP 429 and expose `Retry-After`,
   `X-RateLimit-Limit`, `X-RateLimit-Remaining`, and `X-RateLimit-Reset`.
@@ -122,6 +128,7 @@ Common status codes:
 | User/project administration | Admin or Security Manager where supported |
 | Projects and reports | Owner, team member, or privileged role |
 | Compliance assessments and framework summaries | Authenticated user |
+| CI security gate | Project `scan` permission; API tokens need `write:gate` to create and `read:gate` or `write:gate` to poll |
 | Retention policy writes | Admin |
 | Audit log query and export | Security Manager or Admin |
 | Own profile, sessions, tokens | Authenticated user |
@@ -270,6 +277,23 @@ POST   /api/webhook/scan
 GET    /api/webhook/scan/{scan_id}/status
 POST   /api/webhook/scan/{scan_id}/stop
 ```
+
+### CI security gate (`/api/ci`)
+
+```text
+POST   /api/ci/gate
+GET    /api/ci/gate/{gate_id}
+```
+
+`POST /api/ci/gate` requires `write:gate` for API tokens. A new run or a reset
+terminal run returns `202` and starts background work. `200` means an existing
+queued, running, passed, or failed run was reused without starting new work.
+Base and head SHAs must be full 40-character lowercase hexadecimal values and
+must differ. Responses include `head_repository_url` when a fork head was used.
+`GET /api/ci/gate/{gate_id}` accepts `read:gate` or `write:gate`; JWT and API
+token callers need current project `scan` permission. Both routes are rate
+limited. See [CI Security Gate](CI_GATE.md) for the request body, policy,
+security behavior, and CLI setup.
 
 ### Scheduled scans (`/api/schedules`)
 

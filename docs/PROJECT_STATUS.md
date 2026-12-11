@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-08
+- **Last verified:** 2026-12-10
 - **Branch:** `master`
 - **Status:** Active development; deployed environments exist but are not verified by
   this document.
@@ -11,10 +11,10 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1037 passing (3 real-Redis tests skip locally without `REDIS_TEST_URL`; CI runs them against a real Redis) |
+| Backend tests | 1213 passing, 4 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 1 symlink test needs Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 424 passing |
-| OpenAPI paths | 174 |
-| OpenAPI operations | 197 |
+| OpenAPI paths | 178 |
+| OpenAPI operations | 201 |
 | Scanner integrations | 13 |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
@@ -41,6 +41,10 @@ externally hosted instance.
 
 - Project CRUD, templates, categories, team membership, and analytics
 - Manual scans, scheduled scans, and SCM-triggered scans
+- PR security gate for GitHub Actions: exact base/head comparison, changed-file
+  scoping, fail-on-new critical/high policy, base∩head suppression trust,
+  inline-suppression and repo-ignore-file hardening, scoped token transport,
+  strict scanner failure handling, an idempotent API, and a stdlib CLI
 - Parallel scanner execution with graceful degradation
 - 13 integrations: Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS,
   Dependency Governance, Trivy, ZAP, Nuclei, CodeQL, Checkov, Lynis
@@ -137,6 +141,17 @@ externally hosted instance.
   organization.
 - No formal penetration test or live SCM/Mongo integration test is included in
   this repository.
+- The PR gate scans both base and head trees and filters findings to changed
+  files. Changed-files-only execution and SARIF output are deferred to v1.1;
+  the gate has no GitHub App, check-run, or GitLab/Bitbucket integration yet.
+- The gate trusts the commit SHAs and policy supplied by an authenticated
+  caller with `scan` permission; it does not resolve the current GitHub PR head
+  server-side. Protect CI secrets and pin the workflow revision.
+- Missing gate scanner binaries reduce coverage without failing the run by
+  themselves; `scanners_used` reports what ran. Install Semgrep, Bandit,
+  GitLeaks, and detect-secrets for full coverage.
+- DNS is validated before clone but not pinned for the later git resolution;
+  use network egress restrictions for strong SSRF isolation.
 
 ---
 
@@ -184,6 +199,8 @@ Priority items, in practical order:
    that path is next used.
 4. Add live integration tests for MongoDB Atlas and at least one SCM provider.
 5. Rotate any credentials that may remain in historical repository URLs.
+6. Extend the PR gate with changed-files-only execution, SARIF output, and a
+   GitHub App check run.
 
 ---
 
@@ -192,6 +209,7 @@ Priority items, in practical order:
 - [Installation](INSTALLATION.md)
 - [API Reference](API.md)
 - [Architecture](ARCHITECTURE.md)
+- [CI Security Gate](CI_GATE.md)
 - [Deployment](DEPLOYMENT.md)
 - [User Guide](USER_GUIDE.md)
 - [Security Policy](../SECURITY.md)

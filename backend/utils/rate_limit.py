@@ -17,15 +17,15 @@ logger = logging.getLogger(__name__)
 
 def _client_ip_key(request: Request) -> str:
     """
-    Key rate limits by client IP, honoring the proxy-set X-Forwarded-For header.
+    Key rate limits by client IP, honoring X-Forwarded-For only when configured.
 
-    Uses the LAST entry: proxies append the real client IP after any
-    client-supplied values, so `X-Forwarded-For: 1.2.3.4` from an attacker
-    cannot spoof the limit key when a trusted proxy (nginx with
-    `proxy_set_header X-Forwarded-For $remote_addr`) is in front.
+    The header is attacker-controlled unless a trusted reverse proxy overwrites
+    or appends it. Deployments must set TRUST_PROXY_HEADERS=true behind such a
+    proxy. When trusted, the LAST entry is used because proxies append the real
+    client IP after any client-supplied values.
     """
     forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
+    if settings.trust_proxy_headers and forwarded:
         client_ip = forwarded.split(",")[-1].strip()
         if client_ip:
             return client_ip

@@ -8,17 +8,25 @@ Scans files for high-entropy strings, private keys, credentials, and tokens.
 
 import asyncio
 import logging
+import stat
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from detect_secrets import SecretsCollection
-from detect_secrets.settings import default_settings
+from detect_secrets.settings import (
+    default_settings,
+    get_settings,
+    transient_settings,
+)
 
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity
 from .base_scanner import BaseScanner
 
 logger = logging.getLogger(__name__)
+
+_INLINE_ALLOWLIST_FILTER = "detect_secrets.filters.allowlist.is_line_allowlisted"
+_MAX_FILE_BYTES = 5 * 1024 * 1024
 
 
 class DetectSecretsScanner(BaseScanner):
@@ -51,7 +59,9 @@ class DetectSecretsScanner(BaseScanner):
                 return findings
 
             secrets_collection = await asyncio.to_thread(
-                self._scan_directory, scan_path
+                self._scan_directory,
+                scan_path,
+                bool(kwargs.get("disable_inline_allowlist", False)),
             )
 
             findings = self._secrets_to_findings(secrets_collection, scan_id)
@@ -78,23 +88,55 @@ class DetectSecretsScanner(BaseScanner):
         except ImportError:
             return "unknown"
 
-    def _scan_directory(self, scan_path: Path) -> SecretsCollection:
+    def _scan_directory(
+        self,
+        scan_path: Path,
+        disable_inline_allowlist: bool = False,
+    ) -> SecretsCollection:
         secrets = SecretsCollection()
-        with default_settings():
+        if disable_inline_allowlist:
+            with default_settings():
+                config = get_settings().json()
+            config["filters_used"] = [
+                item
+                for item in config.get("filters_used", [])
+                if item.get("path") != _INLINE_ALLOWLIST_FILTER
+            ]
+            settings_context = transient_settings(config)
+        else:
+            settings_context = default_settings()
+
+        with settings_context:
             for file_path in scan_path.rglob('*'):
-                if file_path.is_file() and not self._is_excluded(file_path):
+                if self._is_scannable_file(file_path):
                     try:
                         secrets.scan_file(str(file_path))
                     except Exception as e:
                         logger.debug("Skipping %s: %s", file_path, e)
         return secrets
 
+    def _is_scannable_file(self, file_path: Path) -> bool:
+        # Symlinks, FIFOs, sockets, and devices are attacker-controlled paths
+        # that could block or exhaust a scanner thread.
+        if file_path.is_symlink():
+            return False
+        try:
+            file_stat = file_path.stat(follow_symlinks=False)
+        except OSError:
+            return False
+        if not stat.S_ISREG(file_stat.st_mode):
+            return False
+        if file_stat.st_size > _MAX_FILE_BYTES:
+            logger.debug("Skipping oversized file: %s", file_path)
+            return False
+        return not self._is_excluded(file_path)
+
     def _is_excluded(self, file_path: Path) -> bool:
         excluded_patterns = [
             '.git/', 'node_modules/', 'vendor/', '__pycache__/',
             '.venv/', 'venv/', 'dist/', 'build/', '.tox/',
             '.egg-info/', 'site-packages/', '.pytest_cache/',
-            '.mypy_cache/', '.coverage', '.DS_Store'
+            '.mypy_cache/', '.next/', 'target/', '.coverage', '.DS_Store'
         ]
         str_path = str(file_path.as_posix())
         return any(p in str_path for p in excluded_patterns)

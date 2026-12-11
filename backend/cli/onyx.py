@@ -1,0 +1,410 @@
+"""ONYX CI gate CLI.
+
+Stdlib only so it can run in any GitHub Actions runner without installing the
+backend dependencies. Entry point: ``python -m cli.onyx gate``.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import sys
+import time
+import urllib.error
+import urllib.request
+from typing import Any, Dict, Optional
+
+TERMINAL_STATUSES = {"passed", "failed", "error"}
+EXIT_PASSED = 0
+EXIT_FAILED = 1
+EXIT_ERROR = 2
+SEVERITIES = ("critical", "high", "medium", "low", "info")
+
+
+class CliError(Exception):
+    """An expected CLI failure worth exit code 2."""
+
+
+def _env(name: str) -> Optional[str]:
+    value = os.environ.get(name)
+    return value if value else None
+
+
+def _load_github_event() -> Dict[str, Any]:
+    if _env("GITHUB_ACTIONS") != "true":
+        return {}
+    path = _env("GITHUB_EVENT_PATH")
+    if not path or not os.path.isfile(path):
+        return {}
+    try:
+        with open(path, encoding="utf-8") as handle:
+            data = json.load(handle)
+        return data if isinstance(data, dict) else {}
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def resolve_repository(value: Optional[str]) -> Optional[str]:
+    repository = value or _env("GITHUB_REPOSITORY")
+    if not repository:
+        return None
+    if "://" in repository or repository.startswith("git@"):
+        return repository
+    if "/" not in repository:
+        return None
+    server = _env("GITHUB_SERVER_URL") or "https://github.com"
+    return f"{server.rstrip('/')}/{repository}"
+
+
+def resolve_head_repository(
+    value: Optional[str],
+    event: Dict[str, Any],
+) -> Optional[str]:
+    if value:
+        return value
+    pull_request = event.get("pull_request") or {}
+    head = pull_request.get("head") or {}
+    repo = head.get("repo") or {}
+    return repo.get("clone_url")
+
+
+def resolve_base_sha(value: Optional[str], event: Dict[str, Any]) -> Optional[str]:
+    if value:
+        return value
+    pull_request = event.get("pull_request") or {}
+    return (pull_request.get("base") or {}).get("sha")
+
+
+def resolve_head_sha(value: Optional[str], event: Dict[str, Any]) -> Optional[str]:
+    if value:
+        return value
+    pull_request = event.get("pull_request") or {}
+    sha = (pull_request.get("head") or {}).get("sha")
+    return sha or _env("GITHUB_SHA")
+
+
+def _parse_severities(value: str) -> list[str]:
+    severities = [
+        item.strip().lower() for item in value.split(",") if item.strip()
+    ]
+    invalid = [item for item in severities if item not in SEVERITIES]
+    if invalid:
+        raise CliError(
+            f"Invalid severity value(s): {', '.join(invalid)}. "
+            f"Allowed: {', '.join(SEVERITIES)}"
+        )
+    return list(dict.fromkeys(severities))
+
+
+def build_payload(
+    args: argparse.Namespace,
+    event: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    if event is None:
+        event = _load_github_event()
+
+    repository = resolve_repository(args.repository)
+    base_sha = resolve_base_sha(args.base_sha, event)
+    head_sha = resolve_head_sha(args.head_sha, event)
+
+    if not repository:
+        raise CliError(
+            "Missing repository. Pass --repository or set GITHUB_REPOSITORY."
+        )
+    if not base_sha:
+        raise CliError(
+            "Missing base SHA. Pass --base-sha or run on a pull_request event."
+        )
+    if not head_sha:
+        raise CliError("Missing head SHA. Pass --head-sha or set GITHUB_SHA.")
+
+    payload: Dict[str, Any] = {
+        "repository_url": repository,
+        "base_sha": base_sha.strip().lower(),
+        "head_sha": head_sha.strip().lower(),
+        "force": bool(args.force),
+    }
+
+    head_repository = resolve_head_repository(args.head_repository, event)
+    if head_repository and head_repository != repository:
+        payload["head_repository_url"] = head_repository
+
+    policy: Dict[str, Any] = {}
+    if args.fail_on_new:
+        policy["fail_on_new"] = _parse_severities(args.fail_on_new)
+    if args.warn_on_new:
+        policy["warn_on_new"] = _parse_severities(args.warn_on_new)
+    if args.allow_scan_errors:
+        policy["fail_on_scan_error"] = False
+    if policy:
+        payload["policy"] = policy
+
+    return payload
+
+
+def _request_json(
+    method: str,
+    url: str,
+    token: Optional[str],
+    payload: Optional[Dict[str, Any]] = None,
+    timeout: float = 30,
+) -> tuple[int, Dict[str, Any]]:
+    data = None
+    headers = {"Accept": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+
+    request = urllib.request.Request(
+        url,
+        data=data,
+        headers=headers,
+        method=method,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            body = response.read().decode("utf-8", errors="replace")
+            try:
+                parsed = json.loads(body) if body else {}
+            except json.JSONDecodeError as exc:
+                raise CliError("ONYX API returned invalid JSON") from exc
+            return response.status, parsed
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        try:
+            detail = json.loads(body).get("detail", body)
+        except (json.JSONDecodeError, AttributeError):
+            detail = body
+        raise CliError(f"ONYX API returned HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise CliError(f"Could not reach ONYX API: {exc.reason}") from exc
+    except TimeoutError as exc:
+        raise CliError(f"ONYX API request timed out: {exc}") from exc
+
+
+def run_gate(
+    api_url: str,
+    token: str,
+    payload: Dict[str, Any],
+    timeout_seconds: int = 900,
+    poll_interval: float = 5.0,
+) -> Dict[str, Any]:
+    base = api_url.rstrip("/")
+    _, body = _request_json("POST", f"{base}/api/ci/gate", token, payload)
+    gate_id = body.get("gate_id")
+    if not gate_id:
+        raise CliError("ONYX API did not return a gate_id")
+
+    deadline = time.monotonic() + timeout_seconds
+    while body.get("status") not in TERMINAL_STATUSES:
+        if time.monotonic() >= deadline:
+            raise CliError(
+                f"Timed out after {timeout_seconds} seconds waiting for "
+                f"gate {gate_id}"
+            )
+        time.sleep(poll_interval)
+        _, body = _request_json(
+            "GET", f"{base}/api/ci/gate/{gate_id}", token
+        )
+    return body
+
+
+def exit_code_for(body: Dict[str, Any]) -> int:
+    status = body.get("status")
+    if status == "passed":
+        return EXIT_PASSED
+    if status == "failed":
+        return EXIT_FAILED
+    return EXIT_ERROR
+
+
+def _escape_data(value: Any) -> str:
+    return str(value).replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+
+
+def _escape_property(value: Any) -> str:
+    return _escape_data(value).replace(":", "%3A").replace(",", "%2C")
+
+
+def emit_annotations(body: Dict[str, Any]) -> None:
+    if _env("GITHUB_ACTIONS") != "true":
+        return
+
+    policy = body.get("policy") or {}
+    fail_on_new = set(policy.get("fail_on_new") or [])
+    for finding in body.get("new_findings") or []:
+        title = _escape_property(finding.get("rule_id") or "finding")
+        file_path = _escape_property(finding.get("file") or "")
+        line = finding.get("line") or 0
+        level = "error" if finding.get("severity") in fail_on_new else "warning"
+        properties = f"title={title}"
+        if file_path:
+            properties += f",file={file_path}"
+        if line:
+            properties += f",line={line}"
+        message = _escape_data(
+            f"{str(finding.get('severity', '')).upper()}: "
+            f"{finding.get('title', '')} ({finding.get('source', '')})"
+        )
+        print(f"::{level} {properties}::{message}")
+
+
+def print_summary(body: Dict[str, Any]) -> None:
+    summary = body.get("summary") or {}
+    counts = summary.get("new_by_severity") or {}
+    print(
+        f"ONYX gate {body.get('gate_id', '?')}: "
+        f"{str(body.get('status', 'unknown')).upper()}"
+    )
+    if body.get("decision"):
+        print(f"Decision: {body['decision']} - {body.get('reason', '')}")
+    error_message = body.get("error_message")
+    if error_message and error_message != body.get("reason"):
+        print(f"Error: {error_message}")
+    print(f"Repository: {body.get('repository_url', '')}")
+    print(f"Base: {body.get('base_sha', '')}")
+    print(f"Head: {body.get('head_sha', '')}")
+    print(
+        f"Changed files: {summary.get('changed_files', 0)} | "
+        f"Base findings: {summary.get('base_findings', 0)} | "
+        f"Head findings: {summary.get('head_findings', 0)}"
+    )
+    count_text = ", ".join(
+        f"{severity} {counts[severity]}"
+        for severity in SEVERITIES
+        if counts.get(severity)
+    )
+    new_total = summary.get("new_total", 0)
+    print(
+        f"New findings: {new_total}"
+        + (f" ({count_text})" if count_text else "")
+    )
+
+    findings = body.get("new_findings") or []
+    if findings:
+        print()
+        for finding in findings:
+            location = finding.get("file") or "?"
+            if finding.get("line"):
+                location += f":{finding['line']}"
+            print(
+                f"[{str(finding.get('severity', '')).upper()}] "
+                f"{finding.get('rule_id', '')} {location} - "
+                f"{finding.get('title', '')}"
+            )
+
+    errors = body.get("scanner_errors") or []
+    if errors:
+        print()
+        print("Scanner errors:")
+        for error in errors:
+            print(f"  - {error}")
+
+
+def write_step_summary(body: Dict[str, Any]) -> None:
+    path = _env("GITHUB_STEP_SUMMARY")
+    if not path:
+        return
+
+    lines = [
+        f"## ONYX Security Gate: {str(body.get('status', 'unknown')).upper()}",
+        "",
+    ]
+    if body.get("reason"):
+        lines.extend([body["reason"], ""])
+    error_message = body.get("error_message")
+    if error_message and error_message != body.get("reason"):
+        lines.extend([error_message, ""])
+
+    summary = body.get("summary") or {}
+    lines.append(f"- Changed files: {summary.get('changed_files', 0)}")
+    lines.append(f"- New findings: {summary.get('new_total', 0)}")
+
+    findings = body.get("new_findings") or []
+    if findings:
+        lines.extend(
+            [
+                "",
+                "| Severity | Rule | File | Line | Title |",
+                "|---|---|---|---|---|",
+            ]
+        )
+        for finding in findings:
+            cells = [
+                str(finding.get(key, ""))
+                for key in ("severity", "rule_id", "file", "line", "title")
+            ]
+            escaped = [cell.replace("|", "\\|").replace("\n", " ") for cell in cells]
+            lines.append("| " + " | ".join(escaped) + " |")
+
+    try:
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+    except OSError:
+        pass
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="onyx",
+        description="ONYX CI security gate client",
+    )
+    subparsers = parser.add_subparsers(dest="command", required=True)
+
+    gate = subparsers.add_parser(
+        "gate",
+        help="Create and poll a PR security gate run",
+    )
+    gate.add_argument("--api-url", default=_env("ONYX_API_URL"))
+    gate.add_argument("--token", default=_env("ONYX_API_TOKEN"))
+    gate.add_argument("--repository", default=None)
+    gate.add_argument("--head-repository", default=None)
+    gate.add_argument("--base-sha", default=None)
+    gate.add_argument("--head-sha", default=None)
+    gate.add_argument("--fail-on-new", default=None)
+    gate.add_argument("--warn-on-new", default=None)
+    gate.add_argument("--allow-scan-errors", action="store_true")
+    gate.add_argument("--force", action="store_true")
+    gate.add_argument("--json", action="store_true", dest="json_output")
+    gate.add_argument("--timeout", type=int, default=900)
+
+    return parser
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    try:
+        payload = build_payload(args)
+        if not args.api_url:
+            raise CliError(
+                "Missing ONYX API URL. Pass --api-url or set ONYX_API_URL."
+            )
+        if not args.token:
+            raise CliError(
+                "Missing ONYX API token. Pass --token or set ONYX_API_TOKEN."
+            )
+        body = run_gate(
+            args.api_url,
+            args.token,
+            payload,
+            timeout_seconds=args.timeout,
+        )
+    except CliError as exc:
+        print(f"ONYX gate error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+
+    if args.json_output:
+        print(json.dumps(body, indent=2))
+    else:
+        print_summary(body)
+    emit_annotations(body)
+    write_step_summary(body)
+    return exit_code_for(body)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

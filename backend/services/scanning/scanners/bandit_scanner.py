@@ -70,7 +70,23 @@ class BanditScanner(BaseScanner):
             
             # Run Bandit
             stdout, stderr, return_code = await self.run_command(cmd)
-            
+
+            if kwargs.get("strict"):
+                if return_code not in (0, 1):
+                    detail = (stderr or "").strip()[:200]
+                    raise RuntimeError(
+                        f"Bandit exited with code {return_code}"
+                        + (f": {detail}" if detail else "")
+                    )
+                if not (stdout or "").strip():
+                    raise RuntimeError("Bandit produced no output")
+                try:
+                    json.loads(stdout)
+                except json.JSONDecodeError as exc:
+                    raise RuntimeError(
+                        "Bandit produced unparseable JSON output"
+                    ) from exc
+
             # Parse JSON output from stdout
             if stdout:
                 findings = self._parse_bandit_output(stdout, scan_id, target)
@@ -115,18 +131,21 @@ class BanditScanner(BaseScanner):
             "-q"  # Quiet mode
         ]
         
-        # Add severity filter
+        # Add severity filter (Bandit accepts repeated short flags)
         severity = kwargs.get('severity', 'low')
         if severity:
-            severity_map = {'low': 'l', 'medium': 'm', 'high': 'h'}
-            cmd.extend(["-l", severity_map.get(severity.lower(), 'l')])
-        
-        # Add confidence filter
+            severity_map = {'low': 'l', 'medium': 'll', 'high': 'lll'}
+            cmd.append(f"-{severity_map.get(severity.lower(), 'l')}")
+
+        # Add confidence filter (Bandit accepts repeated short flags)
         confidence = kwargs.get('confidence', 'low')
         if confidence:
-            confidence_map = {'low': 'l', 'medium': 'm', 'high': 'h'}
-            cmd.extend(["-i", confidence_map.get(confidence.lower(), 'l')])
+            confidence_map = {'low': 'i', 'medium': 'ii', 'high': 'iii'}
+            cmd.append(f"-{confidence_map.get(confidence.lower(), 'i')}")
         
+        if kwargs.get("ignore_nosec"):
+            cmd.append("--ignore-nosec")
+
         # Exclude patterns
         for pattern in self.config.sast_exclude_patterns:
             cmd.extend(["--exclude", pattern])

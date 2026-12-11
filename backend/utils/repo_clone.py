@@ -2,6 +2,7 @@
 Git repository cloning utilities
 """
 import asyncio
+import base64
 import ipaddress
 import logging
 import re
@@ -28,6 +29,28 @@ ALLOWED_GIT_SCHEMES = ("https", "http", "ssh", "git")
 class RepoCloneError(Exception):
     """Custom exception for repository cloning errors"""
     pass
+
+
+def _reject_non_canonical_numeric_host(host: str) -> None:
+    """Reject octal, hex, integer, and short-form IPv4 host spellings.
+
+    ``inet_aton`` accepts forms such as ``2130706433``, ``0x7f000001``,
+    ``0177.0.0.1``, and ``127.1`` while ``ipaddress`` does not. Git and libcurl
+    still resolve those forms to 127.0.0.1, which bypasses a host check that
+    only understands canonical literals.
+    """
+    try:
+        ipaddress.ip_address(host)
+        return
+    except ValueError:
+        pass
+    try:
+        socket.inet_aton(host)
+    except OSError:
+        return
+    raise RepoCloneError(
+        "Repository host must use canonical IPv4 or IPv6 notation"
+    )
 
 
 def _is_private_host(host: str) -> bool:
@@ -97,6 +120,9 @@ def validate_repo_url(repo_url: str) -> None:
         host = parsed.hostname
         if not host:
             raise RepoCloneError("Repository URL has no host")
+        _validate_host_value(host)
+        if parsed.username and parsed.username.startswith("-"):
+            raise RepoCloneError("Repository URL has an invalid username")
         if _is_private_host(host):
             raise RepoCloneError(f"Repository host is not allowed: {host}")
     else:
@@ -106,16 +132,28 @@ def validate_repo_url(repo_url: str) -> None:
             raise RepoCloneError(
                 "Repository URL must not embed credentials - use a project access token"
             )
+        if len(at_parts) == 2 and at_parts[0].startswith("-"):
+            raise RepoCloneError("Repository URL has an invalid username")
         user_host = at_parts[-1]
         if ":" in user_host and not user_host.startswith(":"):
             if user_host.startswith("[") and "]:" in user_host:
                 host = user_host[1 : user_host.index("]:")]
             else:
                 host = user_host.split(":", 1)[0]
+            _validate_host_value(host)
             if _is_private_host(host):
                 raise RepoCloneError(f"Repository host is not allowed: {host}")
         else:
             raise RepoCloneError("Repository URL must be a remote git URL (no local paths)")
+
+
+def _validate_host_value(host: str) -> None:
+    """Reject option-like and control-character host values."""
+    if not host or host.startswith("-"):
+        raise RepoCloneError("Repository URL has an invalid host")
+    if any(char.isspace() or ord(char) < 32 for char in host):
+        raise RepoCloneError("Repository URL has an invalid host")
+    _reject_non_canonical_numeric_host(host)
 
 
 class GitRepoCloner:
@@ -147,26 +185,88 @@ class GitRepoCloner:
         path = re.sub(r"\.{2,}", "_", path).strip(". ")
         return path or "repo"
     
+    @staticmethod
+    def _clone_environment(
+        repo_url: str,
+        token: Optional[str],
+        follow_redirects: bool,
+    ) -> Dict[str, str]:
+        """Build git config for the clone without exposing credentials in argv.
+
+        The token is passed as a URL-scoped ``http.extraHeader`` through git's
+        environment-based config. It therefore never appears in the clone URL,
+        the process command line, or GitPython error messages. Tokens require
+        HTTPS, and redirects are disabled for gate clones.
+        """
+        env: Dict[str, str] = {"GIT_TERMINAL_PROMPT": "0"}
+        entries: list[tuple[str, str]] = []
+        if not follow_redirects:
+            entries.append(("http.followRedirects", "false"))
+        if token:
+            if any(char in token for char in "\r\n\0"):
+                raise RepoCloneError("Repository access token is invalid")
+            parsed = urlparse(repo_url)
+            scheme = parsed.scheme.lower()
+            if scheme in ("http", "git"):
+                raise RepoCloneError(
+                    "Repository access tokens require an HTTPS clone URL"
+                )
+            # SSH and scp-style URLs authenticate with keys, not the project
+            # token, so leave those clones unchanged.
+            if scheme == "https":
+                host = parsed.hostname
+                if not host:
+                    raise RepoCloneError("Repository URL has no host")
+                try:
+                    port = parsed.port
+                except ValueError:
+                    raise RepoCloneError(
+                        "Repository URL has an invalid port"
+                    ) from None
+                netloc = f"[{host}]" if ":" in host else host
+                if port:
+                    netloc = f"{netloc}:{port}"
+                encoded_token = base64.b64encode(
+                    f"{token}:".encode("utf-8")
+                ).decode("ascii")
+                entries.append(
+                    (
+                        f"http.https://{netloc}/.extraHeader",
+                        f"Authorization: Basic {encoded_token}",
+                    )
+                )
+                entries.append(("credential.helper", ""))
+        env["GIT_CONFIG_COUNT"] = str(len(entries))
+        for index, (key, value) in enumerate(entries):
+            env[f"GIT_CONFIG_KEY_{index}"] = key
+            env[f"GIT_CONFIG_VALUE_{index}"] = value
+        return env
+
     async def clone_repository(
         self,
         repo_url: str,
         branch: Optional[str] = None,
         commit_hash: Optional[str] = None,
-        depth: int = 1
+        depth: int = 1,
+        token: Optional[str] = None,
+        follow_redirects: bool = True,
     ) -> Dict[str, Any]:
         """
         Clone a git repository with specified branch/commit
-        
+
         Args:
             repo_url: Repository URL to clone
             branch: Specific branch to clone (optional)
             commit_hash: Specific commit to checkout (optional)
             depth: Clone depth (default: 1 for shallow clone)
-            
+            token: Optional access token for HTTPS clones
+            follow_redirects: Follow HTTP redirects (disable for untrusted URLs)
+
         Returns:
             Dict containing clone information and local path
         """
         validate_repo_url(repo_url)
+        clone_env = self._clone_environment(repo_url, token, follow_redirects)
 
         repo_name = self._get_repo_name(repo_url)
         sanitized_name = self._sanitize_path(repo_name)
@@ -197,7 +297,12 @@ class GitRepoCloner:
                 repo = await asyncio.wait_for(
                     asyncio.get_event_loop().run_in_executor(
                         None,
-                        lambda: Repo.clone_from(repo_url, clone_dir, **clone_kwargs)
+                        lambda: Repo.clone_from(
+                            repo_url,
+                            clone_dir,
+                            env=clone_env,
+                            **clone_kwargs,
+                        )
                     ),
                     timeout=settings.git_clone_timeout,
                 )
@@ -229,7 +334,7 @@ class GitRepoCloner:
             metadata = {
                 'repository_url': strip_url_credentials(repo_url),
                 'local_path': str(clone_dir),
-                'branch': branch or repo.active_branch.name,
+                'branch': branch or (None if repo.head.is_detached else repo.active_branch.name),
                 'commit_hash': head_commit.hexsha,
                 'commit_message': head_commit.message.strip(),
                 'commit_author': str(head_commit.author),

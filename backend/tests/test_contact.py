@@ -2,7 +2,18 @@
 
 from unittest.mock import AsyncMock, patch
 
+import pytest
+
 from config import settings
+from utils.rate_limit import limiter
+
+
+@pytest.fixture(autouse=True)
+def _reset_rate_limit():
+    """Requests now share the TestClient IP unless a proxy is trusted."""
+    limiter.reset()
+    yield
+    limiter.reset()
 
 
 def _payload(**overrides):

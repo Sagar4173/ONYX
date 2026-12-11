@@ -51,6 +51,7 @@ _API_TOKEN_SCOPE_RULES = (
     ("/api/analytics", ("read:analytics",), ()),
     ("/api/stats", ("read:analytics",), ()),
     ("/api/compliance", ("read:reports",), ()),
+    ("/api/ci", ("read:gate", "write:gate"), ("write:gate",)),
     ("/api/enterprise-security/vulnerabilities", ("read:reports",), ()),
     ("/api/enterprise-security/sbom", ("read:scans",), ()),
     ("/api/enterprise-security/scans", ("read:scans",), ()),

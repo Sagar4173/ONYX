@@ -1,0 +1,321 @@
+"""Tests for gate-profile scanner execution."""
+from unittest.mock import MagicMock
+
+import pytest
+
+from config import settings
+from services.gate.scanner import build_gate_scan_config, run_gate_scan
+from services.scanning.base.models import Finding, Severity
+
+
+class FakeScanner:
+    def __init__(
+        self,
+        findings=None,
+        error=None,
+        available=True,
+        availability_error=None,
+    ):
+        self.findings = findings or []
+        self.error = error
+        self.available = available
+        self.availability_error = availability_error
+        self.calls = []
+
+    async def is_available(self):
+        if self.availability_error:
+            raise RuntimeError(self.availability_error)
+        return self.available
+
+    async def scan(self, target, scan_id, **kwargs):
+        self.calls.append({"target": target, "scan_id": scan_id, "kwargs": kwargs})
+        if self.error:
+            raise RuntimeError(self.error)
+        return list(self.findings)
+
+
+def _finding(
+    rule_id: str = "R1",
+    file: str = "src/app.py",
+    source: str = "semgrep",
+    severity: Severity = Severity.HIGH,
+) -> Finding:
+    return Finding(
+        id=f"{source}-{rule_id}",
+        source=source,
+        rule_id=rule_id,
+        title="Test finding",
+        description="Description",
+        severity=severity,
+        confidence="HIGH",
+        location={"file": file, "line": 1},
+    )
+
+
+class TestGateScanConfig:
+    def test_uses_gate_timeout_for_all_scanners(self):
+        config = build_gate_scan_config()
+        assert config.scan_timeout == settings.gate_scan_timeout_seconds
+        assert config.semgrep_timeout == settings.gate_scan_timeout_seconds
+        assert "node_modules" in config.sast_exclude_patterns
+
+    def test_gate_settings_have_safe_defaults(self):
+        assert settings.gate_enabled is True
+        assert settings.gate_scan_timeout_seconds > 0
+        assert settings.gate_semgrep_rules
+
+
+class TestRunGateScan:
+    async def test_collects_findings_and_reports_scanners_used(self, tmp_path):
+        first = FakeScanner(findings=[_finding("R1")])
+        second = FakeScanner(findings=[_finding("R2", source="bandit")])
+
+        outcome = await run_gate_scan(tmp_path, {"alpha": first, "beta": second})
+
+        assert len(outcome.findings) == 2
+        assert outcome.scanners_used == ["alpha", "beta"]
+        assert outcome.scanner_errors == []
+
+    async def test_skips_unavailable_scanners(self, tmp_path):
+        available = FakeScanner(findings=[_finding()])
+        unavailable = FakeScanner(available=False)
+
+        outcome = await run_gate_scan(tmp_path, {"a": available, "b": unavailable})
+
+        assert outcome.scanners_used == ["a"]
+        assert unavailable.calls == []
+
+    async def test_no_available_scanners_is_an_error(self, tmp_path):
+        outcome = await run_gate_scan(
+            tmp_path, {"a": FakeScanner(available=False)}
+        )
+        assert outcome.findings == []
+        assert outcome.scanner_errors == ["No gate scanners are available"]
+
+    async def test_availability_check_error_is_recorded(self, tmp_path):
+        broken = FakeScanner(availability_error="cannot check")
+        working = FakeScanner(findings=[_finding()])
+
+        outcome = await run_gate_scan(
+            tmp_path, {"broken": broken, "good": working}
+        )
+
+        assert len(outcome.findings) == 1
+        assert outcome.scanners_used == ["good"]
+        assert any(
+            "broken" in error and "cannot check" in error
+            for error in outcome.scanner_errors
+        )
+
+    async def test_scanner_error_does_not_hide_other_findings(self, tmp_path):
+        failing = FakeScanner(error="boom")
+        working = FakeScanner(findings=[_finding()])
+
+        outcome = await run_gate_scan(tmp_path, {"bad": failing, "good": working})
+
+        assert len(outcome.findings) == 1
+        assert outcome.scanners_used == ["good"]
+        assert any("bad: boom" in error for error in outcome.scanner_errors)
+
+    async def test_scanner_specific_options(self, tmp_path):
+        semgrep = FakeScanner()
+        gitleaks = FakeScanner()
+        bandit = FakeScanner()
+        detect_secrets = FakeScanner()
+
+        await run_gate_scan(
+            tmp_path,
+            {
+                "semgrep": semgrep,
+                "gitleaks": gitleaks,
+                "bandit": bandit,
+                "detect-secrets": detect_secrets,
+            },
+        )
+
+        assert semgrep.calls[0]["kwargs"]["rules"] == settings.gate_semgrep_rules
+        assert semgrep.calls[0]["kwargs"]["disable_nosem"] is True
+        assert semgrep.calls[0]["kwargs"]["no_git_ignore"] is True
+        assert semgrep.calls[0]["kwargs"]["strict"] is True
+        assert gitleaks.calls[0]["kwargs"]["no_git"] is True
+        assert gitleaks.calls[0]["kwargs"]["ignore_gitleaks_allow"] is True
+        assert gitleaks.calls[0]["kwargs"]["strict"] is True
+        assert bandit.calls[0]["kwargs"]["ignore_nosec"] is True
+        assert bandit.calls[0]["kwargs"]["strict"] is True
+        assert (
+            detect_secrets.calls[0]["kwargs"]["disable_inline_allowlist"]
+            is True
+        )
+
+    async def test_identical_base_suppressions_apply_to_the_head_scan(
+        self, tmp_path
+    ):
+        base = tmp_path / "base"
+        head = tmp_path / "head"
+        base.mkdir()
+        head.mkdir()
+        suppression = (
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: accepted\n"
+            "    rule_ids:\n"
+            "      - R1\n"
+        )
+        (base / ".security-suppressions.yaml").write_text(
+            suppression, encoding="utf-8"
+        )
+        (head / ".security-suppressions.yaml").write_text(
+            suppression, encoding="utf-8"
+        )
+        scanner = FakeScanner(findings=[_finding("R1"), _finding("R2")])
+
+        outcome = await run_gate_scan(
+            head, {"semgrep": scanner}, suppression_root=base
+        )
+
+        assert [finding.rule_id for finding in outcome.findings] == ["R2"]
+
+    async def test_head_added_suppression_is_ignored(self, tmp_path):
+        base = tmp_path / "base"
+        head = tmp_path / "head"
+        base.mkdir()
+        head.mkdir()
+        (base / ".security-suppressions.yaml").write_text(
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: accepted\n"
+            "    rule_ids:\n"
+            "      - R1\n",
+            encoding="utf-8",
+        )
+        (head / ".security-suppressions.yaml").write_text(
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: accepted\n"
+            "    rule_ids:\n"
+            "      - R1\n"
+            "  - id: accept-r2\n"
+            "    description: PR-supplied\n"
+            "    rule_ids:\n"
+            "      - R2\n",
+            encoding="utf-8",
+        )
+        scanner = FakeScanner(findings=[_finding("R1"), _finding("R2")])
+
+        outcome = await run_gate_scan(
+            head, {"semgrep": scanner}, suppression_root=base
+        )
+
+        assert [finding.rule_id for finding in outcome.findings] == ["R2"]
+
+    async def test_removed_base_suppression_no_longer_applies(self, tmp_path):
+        base = tmp_path / "base"
+        head = tmp_path / "head"
+        base.mkdir()
+        head.mkdir()
+        (base / ".security-suppressions.yaml").write_text(
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: accepted\n"
+            "    rule_ids:\n"
+            "      - R1\n",
+            encoding="utf-8",
+        )
+        scanner = FakeScanner(findings=[_finding("R1")])
+
+        outcome = await run_gate_scan(
+            head, {"semgrep": scanner}, suppression_root=base
+        )
+
+        assert [finding.rule_id for finding in outcome.findings] == ["R1"]
+
+    async def test_modified_base_suppression_is_not_trusted(self, tmp_path):
+        base = tmp_path / "base"
+        head = tmp_path / "head"
+        base.mkdir()
+        head.mkdir()
+        (base / ".security-suppressions.yaml").write_text(
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: accepted\n"
+            "    rule_ids:\n"
+            "      - R1\n",
+            encoding="utf-8",
+        )
+        (head / ".security-suppressions.yaml").write_text(
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: accepted\n"
+            "    rule_ids:\n"
+            "      - R1\n"
+            "      - R2\n",
+            encoding="utf-8",
+        )
+        scanner = FakeScanner(findings=[_finding("R1"), _finding("R2")])
+
+        outcome = await run_gate_scan(
+            head, {"semgrep": scanner}, suppression_root=base
+        )
+
+        assert [finding.rule_id for finding in outcome.findings] == ["R1", "R2"]
+
+    async def test_head_suppressions_are_ignored(self, tmp_path):
+        base = tmp_path / "base"
+        head = tmp_path / "head"
+        base.mkdir()
+        head.mkdir()
+        (head / ".security-suppressions.yaml").write_text(
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: PR-supplied\n"
+            "    rule_ids:\n"
+            "      - R1\n",
+            encoding="utf-8",
+        )
+        scanner = FakeScanner(findings=[_finding("R1")])
+
+        outcome = await run_gate_scan(
+            head, {"semgrep": scanner}, suppression_root=base
+        )
+
+        assert [finding.rule_id for finding in outcome.findings] == ["R1"]
+
+    async def test_quarantine_failure_aborts_the_scan(self, tmp_path, monkeypatch):
+        (tmp_path / ".semgrepignore").write_text("", encoding="utf-8")
+        monkeypatch.setattr(
+            "services.gate.scanner.os.replace",
+            MagicMock(side_effect=OSError("denied")),
+        )
+
+        with pytest.raises(RuntimeError, match="Could not quarantine"):
+            await run_gate_scan(tmp_path, {"semgrep": FakeScanner()})
+
+    async def test_empty_suppression_file_is_allowed(self, tmp_path):
+        (tmp_path / ".security-suppressions.yaml").write_text(
+            "", encoding="utf-8"
+        )
+        scanner = FakeScanner(findings=[_finding()])
+
+        outcome = await run_gate_scan(tmp_path, {"semgrep": scanner})
+
+        assert len(outcome.findings) == 1
+        assert outcome.scanner_errors == []
+
+    async def test_quarantines_repo_scanner_config(self, tmp_path):
+        for name in (".semgrepignore", ".gitleaks.toml", ".gitleaksignore"):
+            (tmp_path / name).write_text("", encoding="utf-8")
+
+        await run_gate_scan(tmp_path, {"semgrep": FakeScanner()})
+
+        for name in (".semgrepignore", ".gitleaks.toml", ".gitleaksignore"):
+            assert not (tmp_path / name).exists()
+            assert list(
+                tmp_path.glob(f".onyx-gate-quarantine-*-{name.lstrip('.')}")
+            )
+
+    async def test_dedupes_identical_findings(self, tmp_path):
+        scanner = FakeScanner(findings=[_finding(), _finding()])
+
+        outcome = await run_gate_scan(tmp_path, {"semgrep": scanner})
+
+        assert len(outcome.findings) == 1

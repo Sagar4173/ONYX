@@ -110,6 +110,10 @@ class SuppressionEngine:
         if config_path:
             self.load_config(config_path)
     
+    def load_data(self, data: Dict[str, Any]) -> None:
+        """Load suppression rules from an already-parsed config mapping."""
+        self._parse_config(data)
+
     def load_config(self, config_path: str) -> None:
         """Load suppression rules from config file."""
         path = Path(config_path)

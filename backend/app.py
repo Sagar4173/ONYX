@@ -55,6 +55,7 @@ from routes.ai_investigate import router as ai_investigate_router
 from routes.analytics import router as analytics_router
 from routes.auth import router as auth_router
 from routes.auto_fix import router as auto_fix_router
+from routes.ci_gate import router as ci_gate_router
 from routes.compliance import router as compliance_router
 from routes.contact import router as contact_router
 from routes.enterprise import router as enterprise_router
@@ -200,6 +201,11 @@ async def _validation_exception_handler(
     request: Request, exc: RequestValidationError
 ) -> JSONResponse:
     """Return validation errors without echoing submitted secrets."""
+    if request.url.path == "/api/ci/gate":
+        return JSONResponse(
+            status_code=400,
+            content={"detail": "Invalid gate request"},
+        )
     errors = [
         {key: value for key, value in error.items() if key not in {"input", "ctx"}}
         for error in exc.errors()
@@ -244,6 +250,7 @@ app.include_router(auth_router, prefix="/api")
 app.include_router(reports_router, prefix="/api/reports")
 app.include_router(projects_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
+app.include_router(ci_gate_router, prefix="/api")
 app.include_router(webhook_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")  # Admin dashboard and management
 
