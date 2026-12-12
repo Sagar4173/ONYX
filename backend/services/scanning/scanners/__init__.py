@@ -7,6 +7,7 @@ Individual scanner implementations for various security tools.
 Available Scanners:
 - BaseScanner: Abstract base class for all scanners
 - RealSecurityScanner: Comprehensive multi-tool scanner
+- AIAppScanner: Deterministic OWASP LLM and MCP security scanner
 - ZAPScanner: OWASP ZAP DAST scanner
 - NucleiScanner: Nuclei pentest scanner
 - CodeQLScanner: GitHub CodeQL SAST scanner
@@ -20,6 +21,7 @@ Available Scanners:
 - DependencyGovernanceScanner: Dependency governance policy scanner
 """
 
+from .ai_app_scanner import AIAppScanner
 from .bandit_scanner import BanditScanner
 from .base_scanner import BaseScanner
 from .checkov_scanner import CheckovScanner
@@ -55,6 +57,7 @@ __all__ = [
     "CodeQLScanner",
     "BanditScanner",
     "SemgrepScanner",
+    "AIAppScanner",
     
     # IaC (Infrastructure as Code)
     "CheckovScanner",

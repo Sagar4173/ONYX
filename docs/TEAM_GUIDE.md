@@ -65,7 +65,7 @@ Key files: `Jenkinsfile`, `deploy/`, `deploy/oracle/`, `docker-compose.yml`,
 - Database: MongoDB Atlas (MongoDB 7+) as the only database; required.
 - AI: Gemini → Groq → OpenRouter → Ollama by default when `AI_PROVIDER=auto`.
   OpenAI is legacy/explicit.
-- Scanning: 13 integrations; external binaries are optional and degrade
+- Scanning: 14 integrations; external binaries are optional and degrade
   gracefully when absent.
 - Primary deployment target: Oracle Cloud, Docker Compose, Cloudflare Tunnel,
   Atlas, optional `local-ai` Ollama profile.
@@ -156,7 +156,7 @@ cd ..
 git diff --check
 ```
 
-Current verified counts: 1512 backend tests, 424 frontend tests.
+Current verified counts: 1551 backend tests, 442 frontend tests.
 
 Before declaring a change complete:
 

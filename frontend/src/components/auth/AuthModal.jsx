@@ -102,7 +102,7 @@ const getBrandingContent = (view) => {
         features: [
           {
             title: "Scan",
-            description: "Ten specialized scanners, one consistent record.",
+            description: "Fourteen specialized scanners, one consistent record.",
           },
           {
             title: "Investigate",

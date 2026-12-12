@@ -125,6 +125,7 @@ External binaries must be installed and on `PATH`:
 | Detect-Secrets | Included in backend requirements | default integration |
 | SOPS | `sops` binary for full checks; config validation works without it | default integration |
 | Dependency Governance | Included in the backend | default integration |
+| AI App Security | Included in the backend; deterministic OWASP LLM/MCP checks | default integration |
 | GitLeaks | GitHub release binary | default integration when available |
 | Trivy | Trivy binary | `ENABLE_TRIVY=true` |
 | ZAP | ZAP daemon / API endpoint | `ENABLE_ZAP=true` |
@@ -272,7 +273,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified suite sizes: 1512 backend tests and 424 frontend tests.
+Current verified suite sizes: 1551 backend tests and 442 frontend tests.
 
 A minimal post-install smoke test:
 

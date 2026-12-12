@@ -40,7 +40,7 @@ one worker.
         |                 |               |                  |
    Scan engine       AI services      Reporting          Enterprise
    orchestrator      providers, RAG,  compliance,         audit, RBAC,
-   13 scanner        agents, ML       SBOM, PDF           retention
+   14 scanner        agents, ML       SBOM, PDF           retention
    integrations           |               |                  |
         |                 |               |                  |
         +-----------------+-------+-------+------------------+
@@ -118,7 +118,7 @@ backend/
 ├── cli/                    # CLI clients (`gate`, `scan`, `fix`, `hooks`, `mcp`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1512 verified tests)
+├── tests/                  # Pytest suite (1551 verified tests)
 └── Dockerfile
 ```
 
@@ -187,13 +187,21 @@ the scan instead of crashing the application. Current integrations:
 
 | Category | Integrations |
 |---|---|
-| SAST | Semgrep, Bandit, CodeQL |
+| SAST | Semgrep, Bandit, CodeQL, AI App Security |
 | DAST | OWASP ZAP, Nuclei |
 | Secrets | GitLeaks, Detect-Secrets, SOPS |
 | SCA | Safety, Dependency Governance |
 | IaC | Checkov |
 | Infrastructure | Lynis |
 | Container | Trivy |
+
+The built-in AI App Security scanner (`ai-app`) needs no external binary. It
+checks Python and JavaScript/TypeScript for prompt-injection paths, unsafe
+model-output sinks, risky model loading, leaked provider keys, and sensitive
+prompt logging. It also audits MCP manifests for shell execution, unpinned
+packages, plaintext HTTP transports, inline secrets, auto-approval, and broad
+filesystem roots. Normal project scans and the orchestrator's SAST set include
+it; the CI gate keeps its fixed four-scanner profile.
 
 ---
 

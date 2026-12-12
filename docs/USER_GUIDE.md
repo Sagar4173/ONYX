@@ -164,8 +164,9 @@ unavailable while scanning and reporting continue.
 
 ### Core integrations
 
-Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS, and Dependency
-Governance.
+Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS, Dependency
+Governance, and AI App Security. The AI App Security scanner is built into the
+backend and needs no binary.
 
 ### Optional integrations
 

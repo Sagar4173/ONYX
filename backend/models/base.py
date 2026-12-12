@@ -39,6 +39,7 @@ class ScannerType(str, Enum):
     SEMGREP = "semgrep"
     BANDIT = "bandit"
     CODEQL = "codeql"
+    AI_APP = "ai-app"
     
     # DAST Scanners
     OWASP_ZAP = "owasp_zap"

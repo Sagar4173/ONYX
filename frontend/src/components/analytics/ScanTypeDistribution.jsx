@@ -34,7 +34,7 @@ const getCount = (data, key) => {
   if (typeof data[key] === "number") return data[key];
   if (data[key]?.total_runs) return data[key].total_runs;
   const map = {
-    sast: ["semgrep", "bandit", "eslint"],
+    sast: ["semgrep", "bandit", "eslint", "ai-app"],
     secrets: ["gitleaks", "trufflehog"],
     container: ["trivy", "grype"],
     infrastructure: ["checkov", "tfsec"],

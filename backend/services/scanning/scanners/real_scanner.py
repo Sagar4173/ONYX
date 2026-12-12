@@ -19,6 +19,8 @@ from git import Repo
 from utils.repo_clone import validate_repo_url
 from utils.scrub import scrub_text
 
+from .ai_app_scanner import AIAppScanner
+
 logger = logging.getLogger(__name__)
 
 # Thread pool for running blocking operations
@@ -82,6 +84,11 @@ class RealSecurityScanner:
             logger.info("🔍 Running code quality scan...")
             quality_findings = await self._run_code_quality_scan(repo_path)
             findings.extend(quality_findings)
+
+            # 5. AI application security (OWASP LLM/MCP)
+            logger.info("🔍 Running AI application security scan...")
+            ai_findings = await self._run_ai_app_scan(repo_path)
+            findings.extend(ai_findings)
             
             # Categorize findings by severity
             findings_by_severity = self._categorize_findings(findings)
@@ -95,8 +102,8 @@ class RealSecurityScanner:
                 'detailed_findings': findings,
                 'repository_metadata': repo_metadata,
                 'scan_metadata': {
-                    'scan_types': ['sast', 'secrets', 'sca', 'code_quality'],
-                    'tools_used': ['bandit', 'detect-secrets', 'safety', 'custom'],
+                    'scan_types': ['sast', 'secrets', 'sca', 'code_quality', 'ai_app'],
+                    'tools_used': ['bandit', 'detect-secrets', 'safety', 'custom', 'ai-app'],
                     'scanned_files': self._count_files(repo_path),
                     'scan_completed': True
                 }
@@ -147,6 +154,43 @@ class RealSecurityScanner:
             await self._cleanup(clone_path)
             raise
     
+    async def _run_ai_app_scan(self, repo_path: str) -> List[Dict[str, Any]]:
+        """Run the deterministic OWASP LLM/MCP scanner on the clone."""
+        try:
+            scanner = AIAppScanner()
+            results = await scanner.scan(repo_path, "real-scan-ai-app")
+        except Exception as exc:
+            logger.error(
+                "AI app scan error: %s",
+                scrub_text(str(exc), limit=500) or type(exc).__name__,
+            )
+            return []
+
+        findings = []
+        for finding in results:
+            location = finding.location or {}
+            raw = finding.raw_output or {}
+            severity = getattr(finding.severity, "value", finding.severity)
+            findings.append(
+                {
+                    "title": finding.title,
+                    "severity": str(severity),
+                    "scanner": "ai-app",
+                    "description": finding.description,
+                    "file_path": location.get("file", ""),
+                    "line_number": location.get("line", 0),
+                    "column_number": location.get("column", 1),
+                    "rule_id": finding.rule_id,
+                    "cwe_id": finding.cwe,
+                    "confidence": finding.confidence,
+                    "code_snippet": str(raw.get("evidence", ""))[:200],
+                    "owasp_category": raw.get("owasp", "LLM"),
+                    "recommendation": finding.recommendation or "",
+                }
+            )
+        logger.info("AI app scanner found %s issues", len(findings))
+        return findings
+
     async def _run_sast_scan(self, repo_path: str) -> List[Dict[str, Any]]:
         """Run Static Application Security Testing using Bandit (Python)"""
         findings = []

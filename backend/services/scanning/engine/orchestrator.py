@@ -18,6 +18,7 @@ from ..base.config import ScanConfig
 from ..base.exceptions import ScannerError, ScanTimeoutError
 from ..base.models import Finding, ScanMetrics, ScanResult, ScanType, Severity
 from ..scanners import (
+    AIAppScanner,
     BanditScanner,
     BaseScanner,
     CheckovScanner,
@@ -89,7 +90,8 @@ class ScanOrchestrator:
         self._scanners[ScanType.SAST] = [
             CodeQLScanner(self.config),
             BanditScanner(self.config),
-            SemgrepScanner(self.config)
+            SemgrepScanner(self.config),
+            AIAppScanner(self.config),
         ]
         
         # IaC scanners

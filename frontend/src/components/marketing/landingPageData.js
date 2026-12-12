@@ -29,7 +29,7 @@ export const features = [
     description:
       "Comprehensive security scanning across SAST, DAST, SCA, secrets detection, and infrastructure analysis.",
     icon: ShieldCheckIcon,
-    stats: "13",
+    stats: "14",
     details: [
       "Static code analysis (SAST) for 15+ languages",
       "Dynamic analysis for running applications",
@@ -124,6 +124,13 @@ export const scanners = [
     category: "SAST",
     description: "Semantic code analysis",
     what: "Powers GitHub code scanning with deep semantic analysis across multiple languages to find complex vulnerabilities.",
+  },
+  {
+    name: "AI App Security",
+    icon: "🤖",
+    category: "SAST",
+    description: "OWASP LLM and MCP checks",
+    what: "Finds prompt-injection paths, unsafe model-output sinks, risky model loading, leaked provider keys, and unsafe MCP server configuration in AI applications.",
   },
   {
     name: "GitLeaks",

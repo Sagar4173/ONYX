@@ -16,17 +16,18 @@ and enterprise controls in one platform.
 
 ### Security scanning
 
-ONYX orchestrates 13 scanner integrations:
+ONYX orchestrates 14 scanner integrations:
 
 - **Core:** Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS, Dependency
-  Governance
+  Governance, and the built-in AI App Security scanner
 - **Optional:** Trivy, OWASP ZAP, Nuclei, CodeQL, Checkov, Lynis
 
-Bandit, Safety, and Detect-Secrets ship with the backend requirements.
-Semgrep is installed on demand. External binaries such as GitLeaks, SOPS, Trivy,
-ZAP, Nuclei, CodeQL, Checkov, and Lynis must be installed separately and be on
-`PATH`. `GET /api/scanners/health` reports the availability of Semgrep, Trivy,
-GitLeaks, Bandit, and Safety.
+Bandit, Safety, and Detect-Secrets ship with the backend requirements. The AI
+App Security scanner is pure Python and always available. Semgrep is installed
+on demand. External binaries such as GitLeaks, SOPS, Trivy, ZAP, Nuclei, CodeQL,
+Checkov, and Lynis must be installed separately and be on `PATH`.
+`GET /api/scanners/health` reports the availability of Semgrep, Trivy, GitLeaks,
+Bandit, and Safety.
 
 ### AI analysis
 
@@ -197,7 +198,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified counts: **1512 backend tests** and **424 frontend tests**.
+Current verified counts: **1551 backend tests** and **442 frontend tests**.
 
 ---
 

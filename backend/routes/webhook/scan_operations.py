@@ -38,6 +38,26 @@ logger = logging.getLogger(__name__)
 
 project_service = ProjectService()
 
+_SCANNER_TYPE_BY_NAME = {
+    "bandit": ScannerType.SEMGREP,
+    "bandit-sast": ScannerType.SEMGREP,
+    "semgrep": ScannerType.SEMGREP,
+    "safety": ScannerType.SAFETY,
+    "safety-sca": ScannerType.SAFETY,
+    "npm-audit": ScannerType.SAFETY,
+    "detect-secrets": ScannerType.GITLEAKS,
+    "gitleaks": ScannerType.GITLEAKS,
+    "ai-app": ScannerType.AI_APP,
+    "ai_app": ScannerType.AI_APP,
+}
+
+
+def _scanner_type_for_name(name: str) -> ScannerType:
+    """Map a raw scanner label to its report enum, preserving the default."""
+    return _SCANNER_TYPE_BY_NAME.get(
+        str(name).strip().lower(), ScannerType.GITLEAKS
+    )
+
 active_scans: Dict[str, bool] = {}
 
 router = APIRouter()
@@ -360,13 +380,7 @@ async def process_real_scan(
             findings_by_scanner[scanner].append(finding)
 
         for scanner_name, scanner_findings in findings_by_scanner.items():
-            scanner_type = ScannerType.GITLEAKS
-            if scanner_name in ['bandit', 'semgrep']:
-                scanner_type = ScannerType.SEMGREP
-            elif scanner_name in ['safety', 'npm-audit']:
-                scanner_type = ScannerType.SAFETY
-            elif scanner_name == 'detect-secrets':
-                scanner_type = ScannerType.GITLEAKS
+            scanner_type = _scanner_type_for_name(scanner_name)
 
             finding_objects = []
             for finding_data in scanner_findings:

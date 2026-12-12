@@ -5,6 +5,7 @@ const BACKEND_SCANNERS = [
   "Semgrep",
   "Bandit",
   "CodeQL",
+  "AI App Security",
   "GitLeaks",
   "Detect Secrets",
   "SOPS",

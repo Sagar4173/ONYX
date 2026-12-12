@@ -1157,7 +1157,7 @@ Primary vulnerability categories include: {types_str}.
             for scan_result in report_data.get('scan_results', []):
                 if hasattr(scan_result, 'scanner'):
                     scanner_name = scan_result.scanner.value if hasattr(scan_result.scanner, 'value') else str(scan_result.scanner)
-                    scanner_name = scanner_name.replace('ScannerType.', '').replace('GITLEAKS', 'GitLeaks').replace('SEMGREP', 'Semgrep').replace('SAFETY', 'Safety').replace('BANDIT', 'Bandit').replace('TRIVY', 'Trivy')
+                    scanner_name = scanner_name.replace('ScannerType.', '').replace('GITLEAKS', 'GitLeaks').replace('SEMGREP', 'Semgrep').replace('SAFETY', 'Safety').replace('BANDIT', 'Bandit').replace('TRIVY', 'Trivy').replace('ai-app', 'AI App Security')
                     status = scan_result.status.value if hasattr(scan_result.status, 'value') else str(scan_result.status)
                     status = status.replace('ScanStatus.', '').upper()
                     findings_count_sr = len(scan_result.findings) if scan_result.findings else 0

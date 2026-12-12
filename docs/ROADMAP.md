@@ -1,7 +1,7 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-12
-- **Baseline:** `master` with 1512 backend and 424 frontend tests passing; 183
+- **Baseline:** `master` with 1551 backend and 442 frontend tests passing; 183
   OpenAPI paths / 208 operations
 
 This roadmap describes work that is not yet complete. Implemented capabilities
@@ -20,7 +20,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Completed
 
-- Multi-scanner orchestration with 13 integrations
+- Multi-scanner orchestration with 14 integrations
 - Manual, scheduled, and webhook-triggered scans
 - JWT, refresh sessions, API tokens, TOTP 2FA, Google SSO, RBAC
 - AI provider failover, RAG chat, triage, investigation, and approval-gated fix
@@ -61,6 +61,8 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Fix-first developer workflow: one-finding `onyx fix` proposals from the
   bounded fix-agent, explicit `--apply`, atomic writes with restore, re-scan
   verification, and the `onyx_local_fix` MCP tool
+- Deterministic AI App Security scanner for OWASP LLM code paths and MCP
+  manifests, included in project and orchestrator SAST scans
 
 ---
 

@@ -11,15 +11,28 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1512 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 424 passing |
+| Backend tests | 1551 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Frontend tests | 442 passing |
 | OpenAPI paths | 183 |
 | OpenAPI operations | 208 |
-| Scanner integrations | 13 |
+| Scanner integrations | 14 |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
 Metrics describe the repository at the verified commit, not a promise about any
 externally hosted instance.
+
+### Live deployment checks (read-only, 2026-12-12)
+
+- `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
+  `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
+  policy, and a restrictive permissions policy.
+- `GET https://onyx.ajuna.website/health` reported `healthy`, a connected
+  database, configured AI, and four available scanners: Semgrep, Bandit,
+  Safety, and GitLeaks.
+- The live instance reported commit `179eb6c`. Local verified work is ahead of
+  that commit and has not been pushed or deployed.
+- Host-level backup, restore, and rollback drills and the live GitHub App flow
+  remain unverified.
 
 ---
 
@@ -64,8 +77,13 @@ externally hosted instance.
 - Local scans quarantine repository scanner config only for the scan and
   restore it afterwards; changed-file mirrors are removed before returning
 - Parallel scanner execution with graceful degradation
-- 13 integrations: Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS,
-  Dependency Governance, Trivy, ZAP, Nuclei, CodeQL, Checkov, Lynis
+- 14 integrations: Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS,
+  Dependency Governance, AI App Security, Trivy, ZAP, Nuclei, CodeQL, Checkov,
+  Lynis
+- Deterministic AI App Security scanning for OWASP LLM prompt construction,
+  unsafe model-output sinks, risky model loading, provider-key exposure,
+  sensitive prompt logging, and MCP manifest risks; included in normal project
+  scans and orchestrator SAST runs
 - Deduplication, suppressions, scan history, and progress updates
 - GitHub, GitLab, and Bitbucket webhook payload handling
 - Repository URL credential rejection and redaction
@@ -116,7 +134,7 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 1512 backend and 424 frontend tests, plus public and authenticated E2E flows
+- 1551 backend and 442 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases, and
