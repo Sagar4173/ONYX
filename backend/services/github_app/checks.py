@@ -400,9 +400,15 @@ async def _update_completed(
 
 async def _create_completed(run: GateRun, payload: dict) -> dict:
     full_name, installation_id, _ = _require_context(run)
+    create_payload = {
+        "name": run.github_check_name,
+        "head_sha": run.head_sha,
+        "external_id": run.gate_id,
+        **payload,
+    }
     try:
         return await github_app_client.create_check_run(
-            full_name, installation_id, payload
+            full_name, installation_id, create_payload
         )
     except GitHubAppError as exc:
         if exc.status_code != 422 or not payload.get("output", {}).get("annotations"):
@@ -412,28 +418,30 @@ async def _create_completed(run: GateRun, payload: dict) -> dict:
             run.gate_id,
         )
         return await github_app_client.create_check_run(
-            full_name, installation_id, _without_annotations(payload)
+            full_name,
+            installation_id,
+            _without_annotations(create_payload),
         )
 
 
-async def publish_check_result(run: GateRun) -> None:
+async def publish_check_result(run: GateRun) -> bool:
     """Publish a terminal GitHub result, serialized by a per-attempt claim."""
     if (
         run.trigger != "github_app"
         or run.status not in TERMINAL_STATUSES
         or run.completed_at is None
     ):
-        return
+        return False
     try:
         _require_context(run)
     except GitHubAppError as exc:
         logger.error("Cannot publish gate_id=%s: %s", run.gate_id, exc.safe_message)
-        return
+        return False
 
     token = str(uuid.uuid4())
     claimed = await _claim_publish(run, token)
     if claimed is None:
-        return
+        return False
     run = claimed
     check_id = run.github_check_run_id
 
@@ -470,12 +478,13 @@ async def publish_check_result(run: GateRun) -> None:
                     run.head_sha,
                     run.github_check_name,
                 )
-                return
+                return False
             else:
                 created = await _create_completed(run, payload)
                 check_id = _check_id(created)
 
         await _mark_published(run, token, check_id)
+        return True
     except Exception as exc:
         logger.warning(
             "GitHub check publish failed: gate_id=%s error=%s",
@@ -483,3 +492,4 @@ async def publish_check_result(run: GateRun) -> None:
             scrub_text(str(exc), limit=300) or type(exc).__name__,
         )
         await _clear_publish_claim(run, token)
+        return False

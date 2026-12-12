@@ -147,6 +147,18 @@ async def lifespan(app: FastAPI):
         await ws_manager.start()
     except Exception as e:
         logger.warning(f"⚠️ Shared WebSocket listener failed to start: {e}")
+
+    # Reconcile interrupted gate runs and unpublished checks. The first pass
+    # runs in the background so it does not delay readiness.
+    recovery_task = None
+    if db_result:
+        try:
+            from services.gate.recovery import gate_recovery_loop
+
+            recovery_task = asyncio.create_task(gate_recovery_loop())
+            logger.info("🛡️ Gate recovery loop started")
+        except Exception as e:
+            logger.warning(f"⚠️ Gate recovery loop failed to start: {e}")
     
     yield
     
@@ -163,6 +175,15 @@ async def lifespan(app: FastAPI):
         await ws_manager.stop()
     except Exception as e:
         logger.warning(f"⚠️ Error stopping shared WebSocket listener: {e}")
+
+    if recovery_task is not None:
+        recovery_task.cancel()
+        try:
+            await recovery_task
+        except asyncio.CancelledError:
+            pass
+        except Exception as e:
+            logger.warning(f"⚠️ Error stopping gate recovery loop: {e}")
 
     await close_redis()
     

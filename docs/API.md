@@ -10,9 +10,9 @@ authoritative in the generated OpenAPI document.
 - Local API base: `http://localhost:8000`
 - Same-origin Docker API base: `/api`
 
-Last generated from the application schema: **2026-12-11**
+Last generated from the application schema: **2026-12-12**
 
-- Schema size: **182 paths / 207 operations**
+- Schema size: **183 paths / 208 operations**
 - Source of truth: `app.openapi()`; `/docs` and `/openapi.json` render it live.
 
 ---
@@ -68,9 +68,9 @@ enterprise-security read routes); management, authentication,
 token-administration, and `/api/github` routes require a normal JWT session.
 Gate tokens use
 `read:gate` and `write:gate`: `POST /api/ci/gate` requires `write:gate`, while
-`GET /api/ci/gate/{gate_id}` accepts either scope. Grant only the scopes the
-integration needs, and prefer an IP allowlist where the caller has stable egress
-addresses.
+`GET /api/ci/gate/{gate_id}` and `GET /api/ci/gate/{gate_id}/sarif` accept
+either scope. Grant only the scopes the integration needs, and prefer an IP
+allowlist where the caller has stable egress addresses.
 
 ### Public and special routes
 
@@ -300,6 +300,7 @@ POST   /api/webhook/scan/{scan_id}/stop
 ```text
 POST   /api/ci/gate
 GET    /api/ci/gate/{gate_id}
+GET    /api/ci/gate/{gate_id}/sarif
 ```
 
 `POST /api/ci/gate` requires `write:gate` for API tokens. A new run or a reset
@@ -307,14 +308,17 @@ terminal run returns `202` and starts background work. `200` means an existing
 queued, running, passed, or failed run was reused without starting new work.
 Base and head SHAs must be full 40-character lowercase hexadecimal values and
 must differ. Responses include `head_repository_url` when a fork head was used.
-`GET /api/ci/gate/{gate_id}` accepts `read:gate` or `write:gate`; JWT and API
-token callers need current project `scan` permission. `"force": true` resets a
-terminal run but also requires project `manage_settings`; queued and running
-runs are never reset. Idempotency v2 includes the trigger, base repository,
-head SHA, policy hash, base SHA, check name, installation ID, and head
-repository URL, so API and GitHub App runs never share a key. Both routes are
-rate limited. See [CI Security Gate](CI_GATE.md) for the request body, policy,
-security behavior, and CLI setup.
+`GET /api/ci/gate/{gate_id}` and `GET /api/ci/gate/{gate_id}/sarif` accept
+`read:gate` or `write:gate`; JWT and API token callers need current project
+`scan` permission. `"force": true` resets a terminal run but also requires
+project `manage_settings`; queued and running runs are never reset.
+Idempotency v2 includes the trigger, base repository, head SHA, policy hash,
+base SHA, check name, installation ID, and head repository URL, so API and
+GitHub App runs never share a key. The SARIF route returns
+`application/sarif+json`, `409` for a queued or running run, and `404` for a
+missing or hidden run. All three routes are rate limited. See
+[CI Security Gate](CI_GATE.md) for the request body, policy, security behavior,
+and CLI setup.
 
 ### GitHub App gate (`/api/github`)
 

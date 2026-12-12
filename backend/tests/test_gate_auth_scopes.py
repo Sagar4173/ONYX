@@ -24,6 +24,12 @@ def test_get_gate_accepts_read_or_write_scope():
     ) == ("read:gate", "write:gate")
 
 
+def test_get_gate_sarif_accepts_read_or_write_scope():
+    assert _allowed_api_token_scopes(
+        _request("/api/ci/gate/gate-1/sarif", "GET")
+    ) == ("read:gate", "write:gate")
+
+
 def test_unrelated_paths_are_still_rejected():
     assert _allowed_api_token_scopes(_request("/api/other", "GET")) is None
 

@@ -1,15 +1,17 @@
 """PR security gate API endpoints."""
 import asyncio
+import json
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 
 from config import settings
 from database import require_beanie
-from models.gate import GateRequest, GateResponse
+from models.gate import GateRequest, GateResponse, GateStatus
 from models.user import User
 from routes.dependencies import get_current_user
 from services.gate import service as gate_service
+from services.gate.sarif import build_sarif_document
 from utils.rate_limit import limiter
 
 logger = logging.getLogger(__name__)
@@ -92,3 +94,50 @@ async def get_gate_run(
             detail="Gate run not found",
         ) from exc
     return run.to_response()
+
+
+def _sarif_filename(gate_id: str) -> str:
+    safe = "".join(
+        char for char in gate_id if char.isalnum() or char in "-_"
+    )
+    return f"onyx-{safe or 'gate'}.sarif"
+
+
+@router.get("/ci/gate/{gate_id}/sarif")
+@limiter.limit("60/minute")
+async def get_gate_sarif(
+    request: Request,
+    gate_id: str,
+    current_user: User = Depends(get_current_user),
+):
+    _ensure_enabled()
+    try:
+        run = await gate_service.get_run_for_user(
+            gate_id, str(current_user.id)
+        )
+    except gate_service.GateNotFound as exc:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Gate run not found",
+        ) from exc
+
+    if run.status in (GateStatus.QUEUED, GateStatus.RUNNING):
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Gate run is not complete",
+        )
+
+    content = json.dumps(
+        build_sarif_document(run),
+        separators=(",", ":"),
+        ensure_ascii=False,
+    )
+    return Response(
+        content=content,
+        media_type="application/sarif+json",
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{_sarif_filename(run.gate_id)}"'
+            )
+        },
+    )
