@@ -228,6 +228,42 @@ the API, prints findings and GitHub annotations, writes a step summary when
 `GITHUB_STEP_SUMMARY` is set, and maps the terminal status to exit codes 0, 1,
 and 2.
 
+### GitHub App path (2A)
+
+`POST /api/github/webhook` adds a server-authoritative path when
+`GITHUB_APP_ENABLED=true`:
+
+1. GitHub signs a `pull_request` delivery with the App webhook secret. The
+   route verifies HMAC-SHA256 over the raw body, deduplicates the delivery,
+   validates every field, and resolves the enabled `GitHubGateConfig` from
+   `(installation_id, repository_full_name)`.
+2. ONYX persists a `GateRun` with `trigger="github_app"`, the server-held
+   policy, and a snapshot of the base SHA, installation, PR number, head SHA,
+   and event time, then returns `202`. The webhook does not call GitHub.
+3. A background task claims the run (`QUEUED -> RUNNING` with an
+   `execution_token`), creates or reopens the check run keyed by
+   `external_id=gate_id`, and scans the PR.
+4. The check is completed from the terminal run through a short-lived publish
+   claim. Publishing resolves a missing check ID by `external_id`, completes
+   duplicate checks with the same ID, and never adopts a same-name check owned
+   by another App.
+5. A newer event for the same `(base repository, head SHA, check name)` is
+   applied in place: immediately when queued or terminal, or as a pending
+   evaluation after the running scan. Execution and publish tokens stop a
+   superseded task from saving or publishing. After two re-evaluations the run
+   fails closed.
+
+GitHub App runs clone the base repository and fetch
+`refs/pull/{number}/head`, then verify the fetched commit against the webhook
+head SHA. They never clone an arbitrary fork URL. Installation tokens are held
+in memory, used only over HTTPS, and never persisted.
+
+The API/CLI path remains available and independent; idempotency v2 and the
+`force` permission requirement apply to it. Idempotency v2 includes the
+trigger, so an API run cannot satisfy a GitHub required check. The GitHub App
+path does not create `ScanReport` rows or run AI enrichment. SARIF export and
+stale-run reconciliation are 2B.
+
 See [CI_GATE.md](CI_GATE.md) for setup and usage.
 
 ---

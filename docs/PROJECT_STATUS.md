@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-10
+- **Last verified:** 2026-12-11
 - **Branch:** `master`
 - **Status:** Active development; deployed environments exist but are not verified by
   this document.
@@ -11,10 +11,10 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1213 passing, 4 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 1 symlink test needs Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1361 passing, 4 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 1 symlink test needs Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 424 passing |
-| OpenAPI paths | 178 |
-| OpenAPI operations | 201 |
+| OpenAPI paths | 182 |
+| OpenAPI operations | 207 |
 | Scanner integrations | 13 |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
@@ -42,9 +42,13 @@ externally hosted instance.
 - Project CRUD, templates, categories, team membership, and analytics
 - Manual scans, scheduled scans, and SCM-triggered scans
 - PR security gate for GitHub Actions: exact base/head comparison, changed-file
-  scoping, fail-on-new critical/high policy, base∩head suppression trust,
+  scoping, fail-on-new critical/high policy, base/head suppression trust,
   inline-suppression and repo-ignore-file hardening, scoped token transport,
   strict scanner failure handling, an idempotent API, and a stdlib CLI
+- GitHub App gate (2A): signed webhook, server-resolved PR base/head, durable
+  run creation before acknowledgement, installation-token check runs, in-place
+  re-evaluation with pending-event ordering, execution and publish claims, and
+  fork-safe `refs/pull/{N}/head` clones
 - Parallel scanner execution with graceful degradation
 - 13 integrations: Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS,
   Dependency Governance, Trivy, ZAP, Nuclei, CodeQL, Checkov, Lynis
@@ -98,7 +102,7 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 1037 backend and 424 frontend tests, plus public and authenticated E2E flows
+- 1361 backend and 424 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases, and
@@ -142,11 +146,28 @@ externally hosted instance.
 - No formal penetration test or live SCM/Mongo integration test is included in
   this repository.
 - The PR gate scans both base and head trees and filters findings to changed
-  files. Changed-files-only execution and SARIF output are deferred to v1.1;
-  the gate has no GitHub App, check-run, or GitLab/Bitbucket integration yet.
-- The gate trusts the commit SHAs and policy supplied by an authenticated
-  caller with `scan` permission; it does not resolve the current GitHub PR head
-  server-side. Protect CI secrets and pin the workflow revision.
+  files. Changed-files-only execution and SARIF output are still deferred. The
+  GitHub App path now provides check runs; GitLab/Bitbucket integration does
+  not exist.
+- The v1 `/api/ci/gate` path still trusts the commit SHAs and policy supplied
+  by an authenticated caller with `scan` permission; it does not resolve the
+  current GitHub PR head server-side. The GitHub App path resolves the PR
+  metadata from signed webhooks and uses server-held policy.
+- GitHub App mode has not been verified against a live App registration,
+  webhook endpoint, or test repository from this workspace. Unit tests mock
+  the GitHub REST API; live installation, check-run, fork, and branch-protection
+  behavior still needs a staging verification.
+- GitHub App mode has no SARIF export, no automatic stale-run or
+  unpublished-check reconciliation, and no `check_run.rerequested` handling;
+  these are 2B or later. A crash after run insertion or claim but before check
+  creation can leave a run queued/running with no check until a new event.
+- A same-head re-evaluation can briefly leave the previous check visible until
+  the background task reopens it. A same-name check owned by another App is
+  failed closed rather than adopted. The re-evaluation bound is 2.
+- The diff uses the base SHA from the triggering webhook. A base-branch advance
+  without a pull-request event does not re-run the check until the next
+  accepted event or commit; enable "Require branches to be up to date" or push
+  a commit.
 - Missing gate scanner binaries reduce coverage without failing the run by
   themselves; `scanners_used` reports what ran. Install Semgrep, Bandit,
   GitLeaks, and detect-secrets for full coverage.
@@ -199,8 +220,9 @@ Priority items, in practical order:
    that path is next used.
 4. Add live integration tests for MongoDB Atlas and at least one SCM provider.
 5. Rotate any credentials that may remain in historical repository URLs.
-6. Extend the PR gate with changed-files-only execution, SARIF output, and a
-   GitHub App check run.
+6. Finish the PR gate: changed-files-only execution, 2B SARIF export and
+   stale-run reconciliation, and live GitHub App verification with a test
+   repository.
 
 ---
 

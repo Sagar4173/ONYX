@@ -32,6 +32,30 @@ DEFAULT_FAIL_ON_NEW = (SeverityLevel.CRITICAL, SeverityLevel.HIGH)
 DEFAULT_WARN_ON_NEW = (SeverityLevel.MEDIUM, SeverityLevel.LOW, SeverityLevel.INFO)
 
 
+def cleared_result_fields() -> Dict[str, object]:
+    """Fields cleared when a run is reset or superseded before a new scan."""
+    return {
+        "decision": None,
+        "reason": "",
+        "new_findings": [],
+        "scanner_errors": [],
+        "scanners_used": [],
+        "changed_files_count": 0,
+        "base_findings_count": 0,
+        "head_findings_count": 0,
+        "ignored_findings_count": 0,
+        "started_at": None,
+        "completed_at": None,
+        "duration_seconds": None,
+        "error_message": None,
+        "github_check_published_at": None,
+        "github_pending": None,
+        "github_publish_token": None,
+        "github_publish_claimed_at": None,
+        "execution_token": None,
+    }
+
+
 class GatePolicy(BaseModel):
     """Effective gate policy. A severity in both lists is treated as failing."""
     fail_on_new: List[SeverityLevel] = Field(
@@ -63,6 +87,16 @@ class GateFinding(BaseModel):
     source: str
     file: str
     line: int = Field(default=0, ge=0)
+
+
+class GitHubPendingEvaluation(BaseModel):
+    """A newer event recorded while a GitHub evaluation is running."""
+
+    base_sha: str
+    policy: GatePolicy
+    installation_id: int
+    pr_number: int
+    event_at: datetime
 
 
 class GateSummary(BaseModel):
@@ -136,6 +170,10 @@ class GateResponse(BaseModel):
     completed_at: Optional[datetime] = None
     error_message: Optional[str] = None
     reused: bool = False
+    trigger: str = "api"
+    policy_source: str = "request"
+    github_pr_number: Optional[int] = None
+    github_check_run_id: Optional[int] = None
 
 
 class GateRun(Document):
@@ -166,6 +204,21 @@ class GateRun(Document):
     completed_at: Optional[datetime] = None
     duration_seconds: Optional[float] = None
     error_message: Optional[str] = None
+    trigger: str = "api"
+    policy_source: str = "request"
+    idempotency_version: int = 1
+    github_installation_id: Optional[int] = None
+    github_check_run_id: Optional[int] = None
+    github_check_name: Optional[str] = None
+    github_check_published_at: Optional[datetime] = None
+    github_pr_number: Optional[int] = None
+    github_repository_full_name: Optional[str] = None
+    github_event_at: Optional[datetime] = None
+    github_pending: Optional[GitHubPendingEvaluation] = None
+    github_reevaluation_count: int = 0
+    execution_token: Optional[str] = None
+    github_publish_token: Optional[str] = None
+    github_publish_claimed_at: Optional[datetime] = None
 
     class Settings:
         name = "gate_runs"
@@ -174,6 +227,28 @@ class GateRun(Document):
             IndexModel([("idempotency_key", 1)], unique=True),
             IndexModel([("repository_url", 1), ("head_sha", 1)]),
             IndexModel([("created_at", -1)]),
+            IndexModel(
+                [("github_repository_full_name", 1), ("github_pr_number", 1)]
+            ),
+            IndexModel(
+                [
+                    ("github_repository_full_name", 1),
+                    ("head_sha", 1),
+                    ("github_check_name", 1),
+                ],
+                unique=True,
+                partialFilterExpression={"trigger": "github_app"},
+            ),
+            IndexModel([("github_check_run_id", 1)]),
+            IndexModel(
+                [
+                    ("trigger", 1),
+                    ("github_check_published_at", 1),
+                    ("completed_at", 1),
+                ]
+            ),
+            IndexModel([("status", 1), ("created_at", 1)]),
+            IndexModel([("status", 1), ("started_at", 1)]),
         ]
 
     def new_findings_by_severity(self) -> Dict[str, int]:
@@ -210,5 +285,9 @@ class GateRun(Document):
             created_at=self.created_at,
             completed_at=self.completed_at,
             error_message=self.error_message,
+            trigger=self.trigger,
+            policy_source=self.policy_source,
+            github_pr_number=self.github_pr_number,
+            github_check_run_id=self.github_check_run_id,
             reused=reused,
         )

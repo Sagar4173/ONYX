@@ -31,3 +31,14 @@ def test_unrelated_paths_are_still_rejected():
 def test_token_creation_allows_the_gate_scopes():
     assert "read:gate" in ALLOWED_API_TOKEN_SCOPES
     assert "write:gate" in ALLOWED_API_TOKEN_SCOPES
+
+
+def test_github_routes_are_not_available_to_api_tokens():
+    for path, method in (
+        ("/api/github/webhook", "POST"),
+        ("/api/github/gate-config/project-1", "GET"),
+        ("/api/github/gate-config/project-1", "PUT"),
+        ("/api/github/installations", "GET"),
+        ("/api/github/installations/sync", "POST"),
+    ):
+        assert _allowed_api_token_scopes(_request(path, method)) is None

@@ -1,7 +1,8 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-08
-- **Baseline:** `master` with 1037 backend and 424 frontend tests passing
+- **Updated:** 2026-12-11
+- **Baseline:** `master` with 1361 backend and 424 frontend tests passing; 182
+  OpenAPI paths / 207 operations
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -46,6 +47,10 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   WebSocket fan-out across backend workers
 - Compose runtime smoke test in GitHub Actions
 - Security regression fixes for credential-bearing repository URLs
+- PR security gate v1: exact base/head comparison, changed-file scoping,
+  suppression trust, scanner hardening, API/CLI, and ten security remediations
+- GitHub App gate 2A: signed webhook, server-resolved metadata, check runs,
+  in-place re-evaluation, execution/publish claims, and fork-safe PR refs
 
 ---
 
@@ -58,6 +63,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
 | Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
+| Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
 
 ---
 
@@ -69,6 +75,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Off-instance encrypted backups | The host volume is the only local copy; copy archives off Oracle and test retention |
 | Dependency update policy | Automate audit review and pinned upgrades |
 | Optional scanner installation | Document host packages or build scanner images |
+| PR gate 2B: SARIF and stale-run recovery | Complete the accepted 2B design; changed-files-only execution remains later |
 
 ---
 
@@ -107,3 +114,5 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
 | Hosted instance not independently verified | High | Verify DNS, TLS, services, and callbacks |
+| GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
+| Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |

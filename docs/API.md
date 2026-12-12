@@ -10,9 +10,9 @@ authoritative in the generated OpenAPI document.
 - Local API base: `http://localhost:8000`
 - Same-origin Docker API base: `/api`
 
-Last generated from the application schema: **2026-12-07**
+Last generated from the application schema: **2026-12-11**
 
-- Schema size: **174 paths / 197 operations**
+- Schema size: **182 paths / 207 operations**
 - Source of truth: `app.openapi()`; `/docs` and `/openapi.json` render it live.
 
 ---
@@ -64,8 +64,9 @@ only once at creation. Expiration, active-user status, per-path read/write
 scopes, and exact/CIDR IP allowlists are enforced. Tokens are limited to
 data-plane endpoints (`/api/reports`, `/api/scans`, `/api/projects`,
 `/api/analytics`, `/api/stats`, `/api/compliance`, `/api/ci`, and the
-enterprise-security read routes); management, authentication, and
-token-administration routes require a normal JWT session. Gate tokens use
+enterprise-security read routes); management, authentication,
+token-administration, and `/api/github` routes require a normal JWT session.
+Gate tokens use
 `read:gate` and `write:gate`: `POST /api/ci/gate` requires `write:gate`, while
 `GET /api/ci/gate/{gate_id}` accepts either scope. Grant only the scopes the
 integration needs, and prefer an IP allowlist where the caller has stable egress
@@ -80,8 +81,10 @@ addresses.
 - `POST /api/webhook/` authenticates with `WEBHOOK_SECRET`, not a user JWT.
 - Manual scan routes under `/api/webhook/scan` require a user JWT.
 - `/ws?token=<access-token>` is the authenticated WebSocket endpoint.
-- `/metrics` is exposed on the backend port for Prometheus. It is not part of
-  the OpenAPI schema.
+- `POST /api/contact` is the public contact form. It requires no authentication
+  and is rate limited per IP.
+- `/metrics` is exposed on the backend port for Prometheus. It is intentionally
+  excluded from the route inventory below.
 
 ---
 
@@ -128,7 +131,10 @@ Common status codes:
 | User/project administration | Admin or Security Manager where supported |
 | Projects and reports | Owner, team member, or privileged role |
 | Compliance assessments and framework summaries | Authenticated user |
-| CI security gate | Project `scan` permission; API tokens need `write:gate` to create and `read:gate` or `write:gate` to poll |
+| CI security gate | Project `scan` permission; API tokens need `write:gate` to create and `read:gate` or `write:gate` to poll; `force` resets also require `manage_settings` |
+| GitHub App gate webhook | HMAC-SHA256 signature from the App webhook secret; no user or API token |
+| GitHub App gate configuration | JWT plus project `manage_settings`; API tokens rejected |
+| GitHub App installation administration | Admin JWT; API tokens rejected |
 | Retention policy writes | Admin |
 | Audit log query and export | Security Manager or Admin |
 | Own profile, sessions, tokens | Authenticated user |
@@ -167,6 +173,17 @@ details.
 GET  /
 GET  /health
 ```
+
+### Public contact (`/api/contact`)
+
+```text
+POST   /api/contact
+```
+
+`POST /api/contact` accepts `name`, `email`, `topic`, `message`, and an optional
+`company` honeypot field. It returns `202` with a confirmation message, `422`
+for invalid input, and `503` when no support inbox is configured. The route is
+public and rate limited per IP.
 
 ### Authentication (`/api/auth`)
 
@@ -291,9 +308,52 @@ queued, running, passed, or failed run was reused without starting new work.
 Base and head SHAs must be full 40-character lowercase hexadecimal values and
 must differ. Responses include `head_repository_url` when a fork head was used.
 `GET /api/ci/gate/{gate_id}` accepts `read:gate` or `write:gate`; JWT and API
-token callers need current project `scan` permission. Both routes are rate
-limited. See [CI Security Gate](CI_GATE.md) for the request body, policy,
+token callers need current project `scan` permission. `"force": true` resets a
+terminal run but also requires project `manage_settings`; queued and running
+runs are never reset. Idempotency v2 includes the trigger, base repository,
+head SHA, policy hash, base SHA, check name, installation ID, and head
+repository URL, so API and GitHub App runs never share a key. Both routes are
+rate limited. See [CI Security Gate](CI_GATE.md) for the request body, policy,
 security behavior, and CLI setup.
+
+### GitHub App gate (`/api/github`)
+
+```text
+POST   /api/github/webhook
+GET    /api/github/gate-config/{project_id}
+PUT    /api/github/gate-config/{project_id}
+DELETE /api/github/gate-config/{project_id}
+GET    /api/github/installations
+POST   /api/github/installations/sync
+```
+
+`POST /api/github/webhook` is the GitHub App webhook. It authenticates with
+`X-Hub-Signature-256` (`sha256=<HMAC-SHA256 of the raw body using
+GITHUB_WEBHOOK_SECRET>`), requires `X-GitHub-Event` and `X-GitHub-Delivery`,
+and returns `202` with `{"status": "accepted" | "duplicate" | "ignored"}`.
+A pull-request acceptance includes `gate_id`. Signature failure is `401`, malformed
+headers or JSON is `400`, an oversized body is `413`, an unconfigured App is
+`503`, and an unexpected processing failure is `500`. On `500` the delivery is
+marked `error` so it can be redelivered manually.
+
+Config and installation routes require a normal JWT. Config routes require
+project `manage_settings`; installation routes require an admin. API tokens
+are rejected. `PUT` accepts `installation_id`, optional
+`repository_full_name`, `enabled`, `policy`, and `check_name`; the project
+repository must be a plain `https://` URL on `GITHUB_HOST`. A repository can
+belong to only one project, so a duplicate config returns `409`. Config
+responses include `project_id`, `installation_id`, `repository_full_name`,
+`enabled`, `policy`, `check_name`, and `updated_at`; installation responses
+include `installation_id`, `account_login`, `account_type`,
+`repository_selection`, `suspended`, and `updated_at`. `GET` and `DELETE`
+return `404` when no config exists. `PUT` returns `400` for an invalid project
+URL, a name mismatch, or a missing/suspended installation, `403` without
+`manage_settings`, and `502` when GitHub fails. Installation sync returns
+`{"synced": <count>}` and `502` when GitHub fails. All `/api/github` routes
+return `503` when `GITHUB_APP_ENABLED=false`; the webhook also returns `503`
+when the App credentials or webhook secret are missing. See
+[CI Security Gate](CI_GATE.md) for App setup, permissions, branch protection,
+fork behavior, and recovery.
 
 ### Scheduled scans (`/api/schedules`)
 

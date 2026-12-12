@@ -24,6 +24,213 @@ findings remain visible in normal scans but do not block unrelated work.
 The gate does not create a `ScanReport`, run AI enrichment, send notifications,
 or update project statistics. It is a separate, fast, deterministic path.
 
+## GitHub App check-run mode (2A)
+
+`GITHUB_APP_ENABLED=true` adds a server-authoritative path. GitHub delivers
+signed pull-request webhooks, ONYX resolves the pull-request metadata itself,
+and ONYX reports a check run named `ONYX Security Gate` (configurable) on the
+pull-request head commit. The existing `/api/ci/gate` API/CLI path stays
+available and independent; the two paths share the scanner pipeline and policy
+model but have separate triggers, credentials, and idempotency keys. The v2
+idempotency and `force` permission changes for the API path are described below.
+
+### Required App permissions
+
+| Permission | Access | Purpose |
+|---|---|---|
+| Contents | Read | Clone the base commit and fetch `refs/pull/{N}/head` |
+| Pull requests | Read | Receive pull-request webhook events |
+| Checks | Read and write | Create, reopen, and complete the required check run |
+| Metadata | Read | Read repository metadata (implicit for GitHub Apps) |
+
+Subscribe the App to the `pull_request`, `installation`, and
+`installation_repositories` events. No contents-write, issues, or statuses
+permission is needed. The App never pushes code.
+
+### Register and enable the App
+
+1. In GitHub, open **Settings -> Developer settings -> GitHub Apps -> New GitHub
+   App**.
+2. Set the homepage to the ONYX URL. Set the webhook URL to
+   `https://<onyx-host>/api/github/webhook`. Generate a random webhook secret
+   (at least 32 bytes) and store it as `GITHUB_WEBHOOK_SECRET`.
+3. Grant the repository permissions above and subscribe to the three events.
+4. Generate a private key and download the PEM file. Put its contents in
+   `GITHUB_APP_PRIVATE_KEY`; literal `\n` escapes are accepted.
+5. Install the App on the account or organization that owns the repositories
+   and select the repositories ONYX may scan.
+6. Set `GITHUB_APP_ENABLED=true`, `GITHUB_APP_ID`, and the key/secret, then
+   restart ONYX. A misconfigured App leaves `/api/github/*` at `503`; it does
+   not affect the v1 gate API.
+7. As an admin, call `POST /api/github/installations/sync` or wait for the
+   `installation` webhook. The sync marks installations missing from GitHub as
+   suspended; it never stores tokens.
+8. As a project owner or a member with `manage_settings`, configure the project
+   through `PUT /api/github/gate-config/{project_id}`.
+
+Roll out in this order: deploy with `GITHUB_APP_ENABLED=false`, register the
+App, install it on one test repository, configure the project, verify the check
+on a test pull request without requiring it, then add it to branch protection
+and expand to more repositories.
+
+### Environment
+
+| Variable | Default | Meaning |
+|---|---|---|
+| `GITHUB_APP_ENABLED` | `false` | Enables the webhook and configuration routes |
+| `GITHUB_APP_ID` | unset | Numeric App ID as a string |
+| `GITHUB_APP_PRIVATE_KEY` | unset | App private key PEM; `\n` escapes allowed |
+| `GITHUB_WEBHOOK_SECRET` | unset | HMAC-SHA256 secret for webhook deliveries |
+| `GITHUB_API_URL` | `https://api.github.com` | GitHub REST base URL; HTTPS only |
+| `GITHUB_HOST` | `github.com` | Web host used to parse project repository URLs |
+| `GITHUB_WEBHOOK_MAX_BYTES` | `5000000` | Maximum accepted webhook body |
+| `GATE_STALE_RUN_SECONDS` | `3600` | Reserved for 2B stale-run recovery |
+| `GATE_RECOVERY_INTERVAL_SECONDS` | `300` | Reserved for 2B recovery scheduling |
+
+`GATE_STALE_RUN_SECONDS` and `GATE_RECOVERY_INTERVAL_SECONDS` are accepted in
+2A but are not read until 2B. Installation tokens are held in memory only and
+are never persisted or returned.
+
+### Configure a project
+
+The project `repository.url` must be a plain `https://` URL on `GITHUB_HOST`
+that identifies `owner/repo`. SSH and git-protocol URLs are rejected because
+the installation token is transported only over HTTPS.
+
+```bash
+curl -X PUT "$ONYX_API_URL/api/github/gate-config/$PROJECT_ID" \
+  -H "Authorization: Bearer $ONYX_JWT" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "installation_id": 12345,
+    "repository_full_name": "acme/app",
+    "enabled": true,
+    "policy": {
+      "fail_on_new": ["critical", "high"],
+      "warn_on_new": ["medium", "low", "info"],
+      "fail_on_scan_error": true
+    },
+    "check_name": "ONYX Security Gate"
+  }'
+```
+
+`repository_full_name` is optional; when supplied it must match the project URL
+case-insensitively, and the stored value is always lowercase. A repository can
+be configured for only one project across all installations. Disabling a config
+stops new events but keeps that reservation until the config is deleted.
+
+Related routes:
+
+```text
+GET    /api/github/gate-config/{project_id}
+PUT    /api/github/gate-config/{project_id}
+DELETE /api/github/gate-config/{project_id}
+GET    /api/github/installations
+POST   /api/github/installations/sync
+```
+
+Config routes require a JWT and project `manage_settings`; installation routes
+require an admin JWT. API tokens are not accepted on `/api/github/*`. A
+repository-access check runs on every enabled write, so a disabled config can
+always be repaired or removed even when the installation is broken.
+
+Changing `check_name` changes the required check context. Update branch
+protection to the new name; in-flight runs keep the name they were created
+with. A config or policy change does not by itself re-evaluate open pull
+requests. The next accepted event or new commit applies it.
+
+### What triggers an evaluation
+
+| Event action | Behavior |
+|---|---|
+| `opened`, `synchronize`, `reopened` | Run unless the pull request is a draft |
+| `ready_for_review` | Run |
+| `edited` with `changes.base` | Run; the base comparison changed |
+| other `edited`, closed, or non-open | Ignore |
+| any other event | Ignore after delivery dedupe |
+
+A delivery is acknowledged with `202` only after the gate run is durably
+stored. The webhook does not call GitHub; the background task creates or
+reopens the check and scans. Webhook responses are limited to `GITHUB_WEBHOOK_MAX_BYTES`
+and must carry a valid `X-Hub-Signature-256`, `X-GitHub-Event`, and
+`X-GitHub-Delivery`. GitHub does not retry failed deliveries automatically.
+An `error` delivery, an accepted delivery whose run is `ERROR`, and a terminal
+run whose check is still unpublished are reprocessed when the delivery is
+redelivered from the App's webhook page.
+
+### Check context and re-evaluation
+
+A check context is `(base repository, head SHA, check name)`. ONYX keeps at
+most one gate run and one check per context; the run's `gate_id` is the check's
+`external_id`. A base-SHA change, policy change, or installation change
+re-evaluates the same run and check in place.
+
+- A new event while the run is queued or terminal replaces the snapshot and
+  queues one evaluation.
+- A new event while the run is scanning is stored as a pending evaluation and
+  applied after the current scan. If events keep arriving, `github_event_at`
+  ordering rejects stale deliveries.
+- After two re-evaluations, a further update makes the run `ERROR` and the
+  check fails closed. A new event is required.
+- An execution claim prevents a superseded worker from saving a stale result.
+  A short-lived publish claim prevents duplicate check creation.
+- A same-head re-evaluation can briefly leave the prior check visible until
+  the background task reopens it. The interval is normally short but is not
+  zero.
+
+The check conclusion is `success` for a clean pass, `neutral` for non-blocking
+findings or allowed scanner errors, and `failure` for blocking findings, gate
+errors, a check collision, or an evaluation that cannot settle. Annotations are
+capped, path-safe, and escaped.
+
+### Branch protection
+
+After the check appears on a test pull request:
+
+1. Open **Settings -> Branches** and edit the protection rule for the target
+   base branch.
+2. Enable **Require status checks to pass before merging**.
+3. Search for and require the configured check name, for example
+   `ONYX Security Gate`.
+4. Keep the App installed and the webhook healthy. If ONYX cannot create the
+   check, the required check is missing and the pull request stays
+   unmergeable, which is fail-closed.
+5. Consider **Require branches to be up to date before merging** so a base
+   branch advance re-evaluates the diff. A base advance alone does not send a
+   pull-request event.
+
+Do not require the old GitHub Actions job name unless the v1 API/CLI workflow
+is still in use. Requiring both is safe but runs two independent gates.
+
+### Fork pull requests
+
+GitHub App runs always clone the base repository. The head is fetched from the
+base repository's `refs/pull/{number}/head` and the fetched commit must equal
+the webhook head SHA. A fork URL is never used as a clone target, and the
+installation token is never sent to a fork host. This supports private forks
+without granting the App access to the fork repository. If the fetched SHA does
+not match, the run becomes `ERROR` and the check fails.
+
+### Check-name collisions
+
+ONYX resolves existing checks by `external_id == gate_id`, not by name alone.
+If no matching check exists but a same-name check is owned by another App, ONYX
+does not adopt or duplicate it; the run becomes `ERROR` with a collision
+message. Rename ONYX's check or remove the conflicting App, then redeliver the
+event.
+
+### Publish recovery in 2A
+
+If a check update fails, the gate decision does not change and the publish
+marker stays unset. Redeliver the triggering delivery, send a new accepted
+event, or wait for 2B stale-run recovery. A terminal run with no stored check
+ID is republished by resolving `external_id`; a run with an active publish
+claim is left to the owner, and an expired claim is reclaimed after 300 seconds.
+
+The 2A limitations are: no `check_run.rerequested` support, no automatic
+reconciliation of stale queued/running runs or unpublished checks, no SARIF
+export, and no changed-files-only scan shortcut. Those are 2B or later.
+
 ## Security behavior
 
 - `base_sha` and `head_sha` must be different full commit SHAs. Identical SHAs
@@ -52,9 +259,11 @@ or update project statistics. It is a separate, fast, deterministic path.
 - Both gate endpoints are rate limited. `X-Forwarded-For` is trusted only when
   `TRUST_PROXY_HEADERS=true`.
 
-The gate validates the commits and policy that CI sends. It does not verify that
-the head SHA is the current GitHub pull-request head. Protect the API token and
-pin the workflow revision; see the residual-risk list in the design spec.
+The API/CLI path validates the commits and policy that CI sends. It does not
+verify that the head SHA is the current GitHub pull-request head. The GitHub App
+path derives the base and head from a signed webhook and scans the PR ref.
+Protect the API token and pin the workflow revision; see the residual-risk list
+in the design spec.
 
 ## Requirements
 
@@ -219,12 +428,15 @@ curl "$ONYX_API_URL/api/ci/gate/$GATE_ID" \
   -H "Authorization: Bearer $ONYX_API_TOKEN"
 ```
 
-Reruns are idempotent for the same repository, head SHA, profile version, and
-policy. An `error` run retries automatically. A terminal run is also rescanned
-when CI supplies a different base SHA, because the comparison baseline changed
-(for example after retargeting the pull request). Use `"force": true` to reset
-a completed `passed` or `failed` run. A queued or running run is always reused
-so an in-flight scan is not reset.
+Reruns use idempotency v2. The key covers the trigger (`api` or `github_app`),
+base repository URL, head SHA, profile version, policy hash, check name,
+installation ID, base SHA, and head repository URL. An `error` run retries
+automatically. A request with a different base SHA, policy, or head repository
+creates a new run instead of resetting a terminal one. Use `"force": true` to
+reset a terminal `passed`, `failed`, or `error` run; the caller also needs
+project `manage_settings`. A queued or running run is always reused so an
+in-flight scan is not reset, and an API `force` request cannot reset a GitHub
+App run because the trigger is part of the key.
 
 ## Private repositories and forks
 
@@ -237,6 +449,9 @@ so an in-flight scan is not reset.
   be redirected to another host.
 - A private fork on a different host may fail to clone; the run becomes `error`
   and the failure is visible in `error_message`.
+- GitHub App runs do not clone a fork URL at all. The base repository is
+  cloned, `refs/pull/{number}/head` is fetched, and the fetched commit must
+  equal the webhook head SHA. The installation token stays on the base host.
 
 ## Configuration
 
@@ -248,26 +463,36 @@ so an in-flight scan is not reset.
 | `TRUST_PROXY_HEADERS` | `false` | Trust `X-Forwarded-For` for rate-limit keys and API-token IP allowlists; enable only behind a proxy that overwrites/appends it |
 | `GIT_CLONE_TIMEOUT` | existing | Clone/checkout timeout |
 | `TEMP_DIR` | existing | Shared root for disposable clone directories |
+| `GITHUB_APP_ENABLED` | `false` | Enables the GitHub App webhook and config routes |
+| `GITHUB_APP_ID` | unset | GitHub App ID |
+| `GITHUB_APP_PRIVATE_KEY` | unset | App private key PEM; `\n` escapes accepted |
+| `GITHUB_WEBHOOK_SECRET` | unset | Webhook HMAC secret; unset fails closed |
+| `GITHUB_API_URL` | `https://api.github.com` | GitHub REST base; HTTPS only |
+| `GITHUB_HOST` | `github.com` | Host used to parse project repository URLs |
+| `GITHUB_WEBHOOK_MAX_BYTES` | `5000000` | Webhook body limit |
+| `GATE_STALE_RUN_SECONDS` | `3600` | Reserved for 2B stale-run recovery |
+| `GATE_RECOVERY_INTERVAL_SECONDS` | `300` | Reserved for 2B recovery scheduling |
 
 ## Limitations
 
-- v1 scans both trees and filters findings by changed file. Changed-files-only
-  execution is v1.1.
+- The gate scans both trees and filters findings by changed file.
+  Changed-files-only execution is not implemented.
 - Pure renames can appear as a deletion plus an addition, so a finding in a
   renamed file can be misclassified as new.
 - A cross-file dataflow issue whose source changed but whose sink file did not
   is not treated as new.
 - Generated and ignored directories (`.git`, `node_modules`, `vendor`, virtual
   environments, build output) are outside gate scope.
-- CI supplies the commit SHAs and policy. The gate validates their form and the
-  commits they reference, but it does not prove the head SHA is the pull
-  request's current GitHub head, and a caller with `scan` permission can request
-  a weaker policy. Protect the API token, restrict who can hold `write:gate`,
-  and pin the workflow revision.
-- The idempotency key uses the base repository URL, head SHA, profile version,
-  and policy hash. It excludes `base_sha` and `head_repository_url`; a terminal
-  run is reset when CI supplies a different base SHA. Any project member with
-  `scan` permission can force a reset.
+- In the API/CLI path, CI supplies the commit SHAs and policy. The gate
+  validates their form and the commits they reference, but it does not prove
+  the head SHA is the pull request's current GitHub head, and a caller with
+  `scan` permission can request a weaker policy. Protect the API token, restrict
+  who can hold `write:gate`, and pin the workflow revision.
+- In the API/CLI path, idempotency v2 covers the trigger, base repository URL,
+  head SHA, profile version, policy hash, check name, installation ID, base SHA,
+  and head repository URL. A request with a different base SHA, policy, or head
+  repository creates a new run instead of resetting a terminal one. A
+  `"force": true` reset also requires project `manage_settings`.
 - Missing scanner binaries reduce coverage. `scanners_used` shows what ran, but
   the gate does not require all four scanners.
 - DNS is checked during URL validation and resolved again by git during clone.
@@ -275,12 +500,30 @@ so an in-flight scan is not reset.
   does not pin the resolved address. Use network egress restrictions for
   strong isolation.
 - Clone working trees share the configured temp root.
-- There is no GitHub App, check-run, SARIF, or GitLab/Bitbucket integration in
-  v1.
+- The GitHub App mode (2A) has no SARIF export, no automatic stale-run or
+  unpublished-check reconciliation, and no `check_run.rerequested` handling.
+  These are 2B or later.
+- A config or policy change does not proactively re-evaluate open pull
+  requests. The next accepted event or new commit applies it.
+- The diff uses the base SHA from the triggering webhook. If the base branch
+  advances without a pull-request event, the check is not re-run until the next
+  accepted event or commit. Enable "Require branches to be up to date before
+  merging" or push a commit.
+- A same-head re-evaluation can briefly leave the previous check result
+  visible until the background task reopens the check.
+- The re-evaluation bound is 2. A third update during the final scan makes the
+  run `ERROR` and the check fails closed; the next event is required.
+- A same-name check owned by another App is not adopted or duplicated. ONYX
+  fails the run with a collision error.
+- A crash after run insertion or claim but before check creation can leave the
+  run queued/running with no check until a new event or 2B recovery. A crash
+  after check creation but before persisting its ID is recovered by resolving
+  `external_id`.
 - Gate-run retention is not automated yet.
-- A backend crash during a run can leave it in `running` permanently in v1.
-  Queued/running runs are deliberately never reset because they may still be
-  executing; stale-run recovery is a follow-up.
+- A backend crash during a run can leave it `running` permanently in the
+  API/CLI path and in GitHub App mode until a new event or 2B recovery. Queued
+  and running runs are deliberately never reset because they may still be
+  executing.
 
 ## Troubleshooting
 
@@ -294,3 +537,12 @@ so an in-flight scan is not reset.
 | `error` cloning a private fork | The base-host guard does not send tokens to other hosts |
 | `Repository access tokens require an HTTPS clone URL` | Change the project repository URL to `https://`; tokens are not sent over HTTP or git protocol |
 | Gate stays `running` | A backend crash interrupted the run; v1 does not reset queued/running runs automatically |
+| `/api/github/*` returns `503` | Set `GITHUB_APP_ENABLED=true` and all App credentials, then restart |
+| Webhook returns `401` | The `X-Hub-Signature-256` does not match `GITHUB_WEBHOOK_SECRET` for the raw body |
+| Webhook returns `400` | Check `X-GitHub-Event` (`^[a-z_]{1,64}$`), `X-GitHub-Delivery`, and JSON object body |
+| Required check never appears | Verify installation, project config, `Checks: write`, and the project's HTTPS GitHub URL |
+| `400 Installation cannot read this repository` | Grant the App access to the repository or reinstall it with the repository selected |
+| `409 Repository is already configured for another project` | Delete or repoint the other project's config; disabled configs still reserve the repository |
+| Check says another App owns the name | Rename ONYX's `check_name` or remove the conflicting App, then redeliver |
+| Check stays `in_progress` | A worker crashed or GitHub was unavailable; redeliver the event; 2B adds automatic recovery |
+| A redelivery says `duplicate` after an error | Redeliver from the App's **Advanced** delivery page; the error record is reprocessed |

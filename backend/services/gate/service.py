@@ -1,24 +1,31 @@
 """Project resolution, idempotency, and orchestration for the PR gate."""
 import hashlib
+import json
 import logging
 import uuid
 from typing import Optional
 from urllib.parse import urlparse
 
+from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
+from config import settings
 from models.gate import (
     GATE_PROFILE_VERSION,
     GateDecision,
+    GatePolicy,
     GateRequest,
     GateRun,
     GateStatus,
+    cleared_result_fields,
 )
+from models.github_app import GitHubGateConfig, GitHubInstallation
 from models.project import Project
 from services.gate.diff import detect_changed_files
 from services.gate.matching import compare_findings
 from services.gate.policy import compute_policy_hash, evaluate_policy
 from services.gate.scanner import run_gate_scan
+from services.github_app.client import GitHubAppError, github_app_client
 from services.infrastructure.project_service import ProjectService
 from utils.datetime_utils import ensure_utc, utc_now
 from utils.repo_clone import GitRepoCloner, RepoCloneError, validate_repo_url
@@ -27,6 +34,19 @@ from utils.scrub import scrub_text
 logger = logging.getLogger(__name__)
 
 PROFILE_VERSION = GATE_PROFILE_VERSION
+IDEMPOTENCY_VERSION = 2
+GITHUB_TRIGGER = "github_app"
+GITHUB_POLICY_SOURCE = "server"
+GITHUB_SYSTEM_ACTOR = "system:github-app"
+GITHUB_REEVALUATION_LIMIT = 2
+TERMINAL_GATE_STATUSES = (
+    GateStatus.PASSED,
+    GateStatus.FAILED,
+    GateStatus.ERROR,
+)
+TERMINAL_GATE_VALUES = tuple(
+    status.value for status in TERMINAL_GATE_STATUSES
+)
 project_service = ProjectService()
 
 
@@ -138,22 +158,39 @@ async def _require_scan_permission(project: Project, user_id: str) -> None:
 
 def build_idempotency_key(
     repository_url: str,
+    base_sha: str,
     head_sha: str,
+    head_repository_url: Optional[str],
     policy_hash: str,
+    trigger: str = "api",
+    check_name: str = "",
+    installation_id: Optional[int] = None,
 ) -> str:
-    canonical = "|".join(
-        (
-            normalize_repository_url(repository_url),
-            head_sha,
-            PROFILE_VERSION,
-            policy_hash,
-        )
+    canonical = json.dumps(
+        {
+            "version": IDEMPOTENCY_VERSION,
+            "trigger": trigger,
+            "check_name": check_name,
+            "repository_url": normalize_repository_url(repository_url),
+            "base_sha": base_sha,
+            "head_sha": head_sha,
+            "head_repository_url": (
+                normalize_repository_url(head_repository_url)
+                if head_repository_url
+                else ""
+            ),
+            "profile_version": PROFILE_VERSION,
+            "policy_hash": policy_hash,
+            "installation_id": installation_id,
+        },
+        sort_keys=True,
+        separators=(",", ":"),
     )
     return hashlib.sha256(canonical.encode("utf-8")).hexdigest()
 
 
 def _should_reset(existing: GateRun, payload: GateRequest) -> bool:
-    """A queued/running run is never reset: it may be executing right now."""
+    """Only force and error recovery reset a terminal API run."""
     terminal = {
         GateStatus.PASSED,
         GateStatus.FAILED,
@@ -163,9 +200,7 @@ def _should_reset(existing: GateRun, payload: GateRequest) -> bool:
         return False
     if payload.force:
         return True
-    if existing.status == GateStatus.ERROR:
-        return True
-    return existing.base_sha != payload.base_sha
+    return existing.status == GateStatus.ERROR
 
 
 def _reset_run(run: GateRun, payload: GateRequest) -> None:
@@ -190,6 +225,13 @@ def _reset_run(run: GateRun, payload: GateRequest) -> None:
     run.completed_at = None
     run.duration_seconds = None
     run.error_message = None
+    run.created_at = utc_now()
+    run.idempotency_version = IDEMPOTENCY_VERSION
+    run.github_pending = None
+    run.github_check_published_at = None
+    run.github_publish_token = None
+    run.github_publish_claimed_at = None
+    run.execution_token = None
 
 
 async def create_or_reset_run(
@@ -204,8 +246,19 @@ async def create_or_reset_run(
     project = await resolve_project(payload)
     await _require_scan_permission(project, user_id)
 
+    if payload.force and not await project_service.user_has_permission(
+        project, user_id, "manage_settings"
+    ):
+        raise GatePermissionDenied(str(project.id))
+
     policy_hash = compute_policy_hash(payload.policy)
-    key = build_idempotency_key(payload.repository_url, payload.head_sha, policy_hash)
+    key = build_idempotency_key(
+        payload.repository_url,
+        payload.base_sha,
+        payload.head_sha,
+        payload.head_repository_url,
+        policy_hash,
+    )
 
     existing = await GateRun.find_one({"idempotency_key": key})
     if existing is not None:
@@ -241,6 +294,7 @@ async def create_or_reset_run(
         policy=payload.policy,
         policy_hash=policy_hash,
         idempotency_key=key,
+        idempotency_version=IDEMPOTENCY_VERSION,
         created_by=user_id,
     )
     try:
@@ -262,6 +316,321 @@ async def create_or_reset_run(
         run.head_sha,
     )
     return run, False
+
+
+def build_github_evaluation_inputs(
+    *,
+    repository_url: str,
+    base_sha: str,
+    head_sha: str,
+    policy: GatePolicy,
+    check_name: str,
+    installation_id: int,
+    pr_number: int,
+    event_at,
+) -> dict:
+    """Build the stored inputs and idempotency key for one evaluation."""
+    policy_hash = compute_policy_hash(policy)
+    key = build_idempotency_key(
+        repository_url,
+        base_sha,
+        head_sha,
+        None,
+        policy_hash,
+        trigger=GITHUB_TRIGGER,
+        check_name=check_name,
+        installation_id=installation_id,
+    )
+    return {
+        "base_sha": base_sha,
+        "policy": policy.model_dump(mode="json"),
+        "policy_hash": policy_hash,
+        "github_installation_id": installation_id,
+        "github_pr_number": pr_number,
+        "github_event_at": event_at,
+        "idempotency_key": key,
+    }
+
+
+def github_reset_set_fields(inputs: dict, reevaluation_count: int) -> dict:
+    """Fields for a conditional reset to ``QUEUED``."""
+    return {
+        **inputs,
+        **cleared_result_fields(),
+        "status": GateStatus.QUEUED.value,
+        "created_at": utc_now(),
+        "github_reevaluation_count": reevaluation_count,
+    }
+
+
+async def update_github_run_conditional(
+    filter_doc: dict,
+    update_doc: dict,
+) -> Optional[GateRun]:
+    """Apply a conditional update and parse the returned raw document."""
+    document = await GateRun.get_motor_collection().find_one_and_update(
+        filter_doc,
+        update_doc,
+        return_document=ReturnDocument.AFTER,
+    )
+    if document is None:
+        return None
+    return GateRun.model_validate(document)
+
+
+def _is_stale_github_event(run: GateRun, event_at) -> bool:
+    event_at = ensure_utc(event_at)
+    if run.github_event_at is not None:
+        if event_at < ensure_utc(run.github_event_at):
+            return True
+    if run.github_pending is not None:
+        if ensure_utc(run.github_pending.event_at) > event_at:
+            return True
+    return False
+
+
+def _stale_should_start(run: GateRun) -> bool:
+    if run.status == GateStatus.QUEUED:
+        return True
+    if run.status in TERMINAL_GATE_STATUSES:
+        return (
+            run.github_check_published_at is None
+            or run.github_pending is not None
+        )
+    return False
+
+
+def _pending_snapshot(inputs: dict) -> dict:
+    return {
+        "base_sha": inputs["base_sha"],
+        "policy": inputs["policy"],
+        "installation_id": inputs["github_installation_id"],
+        "pr_number": inputs["github_pr_number"],
+        "event_at": inputs["github_event_at"],
+    }
+
+
+async def _apply_github_event(
+    run: GateRun,
+    *,
+    base_sha: str,
+    head_sha: str,
+    policy: GatePolicy,
+    pr_number: int,
+    installation_id: int,
+    event_at,
+) -> Optional[tuple[GateRun, bool]]:
+    """Apply one event to an existing run, or return ``None`` on a lost race."""
+    if _is_stale_github_event(run, event_at):
+        return run, _stale_should_start(run)
+
+    inputs = build_github_evaluation_inputs(
+        repository_url=run.repository_url,
+        base_sha=base_sha,
+        head_sha=head_sha,
+        policy=policy,
+        check_name=run.github_check_name or "",
+        installation_id=installation_id,
+        pr_number=pr_number,
+        event_at=event_at,
+    )
+
+    if inputs["idempotency_key"] == run.idempotency_key:
+        if (
+            run.status in TERMINAL_GATE_STATUSES
+            and run.github_pending is not None
+        ):
+            updated = await update_github_run_conditional(
+                {
+                    "gate_id": run.gate_id,
+                    "status": {"$in": list(TERMINAL_GATE_VALUES)},
+                    "completed_at": run.completed_at,
+                    "github_pending.event_at": run.github_pending.event_at,
+                    "github_pending.base_sha": run.github_pending.base_sha,
+                },
+                {"$set": {"github_pending": None}},
+            )
+            if updated is None:
+                return None
+            run = updated
+
+        if run.status == GateStatus.ERROR:
+            updated = await update_github_run_conditional(
+                {
+                    "gate_id": run.gate_id,
+                    "status": GateStatus.ERROR.value,
+                    "completed_at": run.completed_at,
+                    "idempotency_key": run.idempotency_key,
+                },
+                {
+                    "$set": github_reset_set_fields(
+                        inputs, run.github_reevaluation_count
+                    )
+                },
+            )
+            if updated is None:
+                return None
+            return updated, True
+
+        if run.status == GateStatus.QUEUED:
+            return run, True
+        if run.status == GateStatus.RUNNING:
+            return run, False
+        return run, run.github_check_published_at is None
+
+    if run.status == GateStatus.QUEUED:
+        updated = await update_github_run_conditional(
+            {
+                "gate_id": run.gate_id,
+                "status": GateStatus.QUEUED.value,
+                "idempotency_key": run.idempotency_key,
+            },
+            {
+                "$set": github_reset_set_fields(
+                    inputs, run.github_reevaluation_count
+                )
+            },
+        )
+        if updated is None:
+            return None
+        return updated, True
+
+    if run.status == GateStatus.RUNNING:
+        updated = await update_github_run_conditional(
+            {
+                "gate_id": run.gate_id,
+                "status": GateStatus.RUNNING.value,
+                "$or": [
+                    {"github_pending": None},
+                    {"github_pending.event_at": {"$lte": event_at}},
+                ],
+            },
+            {"$set": {"github_pending": _pending_snapshot(inputs)}},
+        )
+        if updated is None:
+            return None
+        return updated, False
+
+    updated = await update_github_run_conditional(
+        {
+            "gate_id": run.gate_id,
+            "status": run.status.value,
+            "completed_at": run.completed_at,
+            "idempotency_key": run.idempotency_key,
+        },
+        {"$set": github_reset_set_fields(inputs, 0)},
+    )
+    if updated is None:
+        return None
+    return updated, True
+
+
+async def create_github_run(
+    *,
+    project: Project,
+    config: GitHubGateConfig,
+    base_sha: str,
+    head_sha: str,
+    pr_number: int,
+    repository_full_name: str,
+    installation_id: int,
+    event_at,
+) -> tuple[GateRun, bool]:
+    """Create or re-evaluate the single run for a GitHub check context."""
+    event_at = ensure_utc(event_at)
+    check_name = config.check_name
+    canonical_full_name = repository_full_name.strip().lower()
+    natural_key = {
+        "trigger": GITHUB_TRIGGER,
+        "github_repository_full_name": canonical_full_name,
+        "head_sha": head_sha,
+        "github_check_name": check_name,
+    }
+
+    payload = GateRequest(
+        repository_url=project.repository.url,
+        base_sha=base_sha,
+        head_sha=head_sha,
+        policy=config.policy,
+        force=False,
+    )
+
+    existing = await GateRun.find_one(natural_key)
+    if existing is None:
+        inputs = build_github_evaluation_inputs(
+            repository_url=payload.repository_url,
+            base_sha=payload.base_sha,
+            head_sha=payload.head_sha,
+            policy=payload.policy,
+            check_name=check_name,
+            installation_id=installation_id,
+            pr_number=pr_number,
+            event_at=event_at,
+        )
+        run = GateRun(
+            gate_id=str(uuid.uuid4()),
+            project_id=str(project.id),
+            repository_url=normalize_repository_url(payload.repository_url),
+            base_sha=payload.base_sha,
+            head_sha=payload.head_sha,
+            profile_version=PROFILE_VERSION,
+            policy=payload.policy,
+            policy_hash=inputs["policy_hash"],
+            idempotency_key=inputs["idempotency_key"],
+            created_by=GITHUB_SYSTEM_ACTOR,
+            trigger=GITHUB_TRIGGER,
+            policy_source=GITHUB_POLICY_SOURCE,
+            idempotency_version=IDEMPOTENCY_VERSION,
+            github_installation_id=installation_id,
+            github_pr_number=pr_number,
+            github_repository_full_name=canonical_full_name,
+            github_check_name=check_name,
+            github_event_at=event_at,
+            github_check_run_id=None,
+            github_check_published_at=None,
+            github_pending=None,
+            github_reevaluation_count=0,
+        )
+        try:
+            await run.insert()
+        except DuplicateKeyError:
+            existing = await GateRun.find_one(natural_key)
+            if existing is None:
+                logger.error(
+                    "GitHub gate run hit an unexplained duplicate key: %s",
+                    canonical_full_name,
+                )
+                raise GateError(
+                    "Gate run creation collided with a different run"
+                ) from None
+        else:
+            logger.info(
+                "GitHub gate run created: gate_id=%s repository=%s head_sha=%s",
+                run.gate_id,
+                canonical_full_name,
+                run.head_sha,
+            )
+            return run, True
+
+    for _attempt in range(2):
+        result = await _apply_github_event(
+            existing,
+            base_sha=base_sha,
+            head_sha=head_sha,
+            policy=config.policy,
+            pr_number=pr_number,
+            installation_id=installation_id,
+            event_at=event_at,
+        )
+        if result is not None:
+            return result
+        existing = await GateRun.find_one(natural_key)
+        if existing is None:
+            raise GateError(
+                "Gate run disappeared during re-evaluation"
+            )
+
+    return existing, existing.status == GateStatus.QUEUED
 
 
 async def get_run_for_user(gate_id: str, user_id: str) -> GateRun:
@@ -334,16 +703,112 @@ def _dedupe_errors(errors: list[str]) -> list[str]:
     return list(dict.fromkeys(errors))
 
 
-async def execute_gate_run(gate_id: str) -> None:
-    """Execute a persisted gate run and store its terminal state."""
+async def _github_installation_token(run: GateRun) -> str:
+    """Resolve an installation token for a GitHub run before any clone."""
+    if (
+        run.github_installation_id is None
+        or run.github_pr_number is None
+        or not run.github_repository_full_name
+    ):
+        raise RepoCloneError(
+            "GitHub run is missing its installation or pull request"
+        )
+
+    parsed = urlparse(run.repository_url)
+    if (
+        parsed.scheme.lower() != "https"
+        or (parsed.hostname or "").lower()
+        != settings.github_host.lower()
+    ):
+        raise RepoCloneError(
+            "GitHub run repository URL is not HTTPS on the configured "
+            "GitHub host"
+        )
+
+    installation = await GitHubInstallation.find_one(
+        {"installation_id": run.github_installation_id}
+    )
+    if installation is None or installation.suspended_at is not None:
+        raise RepoCloneError("GitHub App installation is unavailable")
+
+    try:
+        return await github_app_client.get_installation_token(
+            run.github_installation_id
+        )
+    except GitHubAppError as exc:
+        raise RepoCloneError(exc.safe_message) from exc
+
+
+async def _save_github_terminal(
+    run: GateRun, execution_token: str
+) -> Optional[GateRun]:
+    """Save a terminal result only when this task still owns the claim."""
+    return await update_github_run_conditional(
+        {
+            "gate_id": run.gate_id,
+            "trigger": GITHUB_TRIGGER,
+            "status": GateStatus.RUNNING.value,
+            "execution_token": execution_token,
+        },
+        {
+            "$set": {
+                "status": run.status.value,
+                "decision": (
+                    run.decision.value if run.decision is not None else None
+                ),
+                "reason": run.reason,
+                "new_findings": [
+                    finding.model_dump(mode="json")
+                    for finding in run.new_findings
+                ],
+                "scanner_errors": list(run.scanner_errors),
+                "scanners_used": list(run.scanners_used),
+                "changed_files_count": run.changed_files_count,
+                "base_findings_count": run.base_findings_count,
+                "head_findings_count": run.head_findings_count,
+                "ignored_findings_count": run.ignored_findings_count,
+                "completed_at": run.completed_at,
+                "duration_seconds": run.duration_seconds,
+                "error_message": run.error_message,
+                "execution_token": None,
+                "github_publish_token": None,
+                "github_publish_claimed_at": None,
+            }
+        },
+    )
+
+
+async def execute_gate_run(
+    gate_id: str, execution_token: Optional[str] = None
+) -> None:
+    """Execute a persisted gate run and store its terminal state.
+
+    GitHub runs require the execution token issued by the background claim.
+    API runs keep the v1 behavior and use the project token.
+    """
     run = await GateRun.find_one({"gate_id": gate_id})
     if run is None:
         logger.error("Gate run not found for execution: %s", gate_id)
         return
 
-    run.status = GateStatus.RUNNING
-    run.started_at = utc_now()
-    await run.save()
+    github_execution = run.trigger == GITHUB_TRIGGER
+    if github_execution:
+        if (
+            execution_token is None
+            or run.status != GateStatus.RUNNING
+            or run.execution_token != execution_token
+        ):
+            logger.warning(
+                "Discarding gate execution without the active claim: "
+                "gate_id=%s",
+                gate_id,
+            )
+            return
+    else:
+        run.status = GateStatus.RUNNING
+        run.started_at = utc_now()
+        await run.save()
+
     logger.info(
         "Gate run started: gate_id=%s base_sha=%s head_sha=%s",
         run.gate_id,
@@ -356,11 +821,18 @@ async def execute_gate_run(gate_id: str) -> None:
     head_path: Optional[str] = None
 
     try:
-        try:
-            project = await Project.get(run.project_id)
-        except Exception:
-            project = None
-        token = project.repository.access_token if project is not None else None
+        if github_execution:
+            token = await _github_installation_token(run)
+        else:
+            try:
+                project = await Project.get(run.project_id)
+            except Exception:
+                project = None
+            token = (
+                project.repository.access_token
+                if project is not None
+                else None
+            )
 
         base_url = run.repository_url
         head_url = run.head_repository_url or base_url
@@ -373,12 +845,24 @@ async def execute_gate_run(gate_id: str) -> None:
         )
         base_path = base_clone["local_path"]
 
-        head_clone = await cloner.clone_repository(
-            head_url,
-            commit_hash=run.head_sha,
-            token=_clone_token_for(head_url, base_url, token),
-            follow_redirects=False,
-        )
+        if github_execution:
+            head_clone = await cloner.clone_repository(
+                base_url,
+                fetch_ref=f"pull/{run.github_pr_number}/head",
+                token=token,
+                follow_redirects=False,
+            )
+            if head_clone.get("commit_hash") != run.head_sha:
+                raise RepoCloneError(
+                    "PR head ref does not match the webhook SHA"
+                )
+        else:
+            head_clone = await cloner.clone_repository(
+                head_url,
+                commit_hash=run.head_sha,
+                token=_clone_token_for(head_url, base_url, token),
+                follow_redirects=False,
+            )
         head_path = head_clone["local_path"]
 
         changed_files = detect_changed_files(base_path, head_path)
@@ -438,7 +922,26 @@ async def execute_gate_run(gate_id: str) -> None:
             run.duration_seconds = (
                 run.completed_at - ensure_utc(run.started_at)
             ).total_seconds()
-        await run.save()
+
+        try:
+            if github_execution:
+                saved = await _save_github_terminal(run, execution_token)
+                if saved is None:
+                    logger.warning(
+                        "Discarding superseded gate result: gate_id=%s",
+                        gate_id,
+                    )
+                    return
+            else:
+                await run.save()
+        except Exception as exc:
+            logger.error(
+                "Gate terminal save failed: gate_id=%s error=%s",
+                gate_id,
+                scrub_text(str(exc), limit=300) or type(exc).__name__,
+            )
+            return
+
         logger.info(
             "Gate run completed: gate_id=%s status=%s new_findings=%d duration=%.2fs",
             run.gate_id,

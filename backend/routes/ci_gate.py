@@ -58,7 +58,7 @@ async def create_gate_run(
     except gate_service.GatePermissionDenied as exc:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="Missing project scan permission",
+            detail="Missing required project permission",
         ) from exc
     except gate_service.GateProjectNotFound as exc:
         raise HTTPException(

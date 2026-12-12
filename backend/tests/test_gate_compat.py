@@ -9,7 +9,12 @@ from services.scanning.scanners.bandit_scanner import BanditScanner
 from services.scanning.scanners.detect_secrets_scanner import DetectSecretsScanner
 from services.scanning.scanners.gitleaks_scanner import GitLeaksScanner
 from services.scanning.scanners.semgrep_scanner import SemgrepScanner
-from utils.repo_clone import GitRepoCloner, RepoCloneError, validate_repo_url
+from utils.repo_clone import (
+    GitRepoCloner,
+    RepoCloneError,
+    validate_fetch_ref,
+    validate_repo_url,
+)
 
 
 class TestScanConfigSemgrepTimeout:
@@ -257,3 +262,68 @@ class TestCloneAuth:
             assert metadata["branch"] is None
         finally:
             await cloner.cleanup_repository(metadata["local_path"])
+
+
+class TestFetchRef:
+    @pytest.mark.parametrize(
+        "value",
+        ["", "-x", "pull/1/../2", "pull/1/head\n", "pull/1/head".ljust(256, "x")],
+    )
+    def test_invalid_fetch_refs_are_rejected(self, value):
+        with pytest.raises(RepoCloneError):
+            validate_fetch_ref(value)
+
+    def test_server_built_pr_ref_is_accepted(self):
+        assert validate_fetch_ref("pull/12/head") == "pull/12/head"
+
+    async def test_fetch_ref_uses_the_scoped_environment_and_fetch_head(
+        self, tmp_path, monkeypatch
+    ):
+        cloner = GitRepoCloner(base_temp_dir=str(tmp_path))
+        repo = _fake_repo(detached=True)
+        captured = {}
+
+        def fake_clone(url, path, **kwargs):
+            captured["env"] = kwargs["env"]
+            return repo
+
+        def fake_fetch(*args, **kwargs):
+            captured["fetch_args"] = args
+            captured["fetch_env"] = kwargs["env"]
+
+        repo.git.fetch.side_effect = fake_fetch
+        repo.git.checkout.side_effect = lambda ref: captured.update(
+            checkout=ref
+        )
+        monkeypatch.setattr("utils.repo_clone.Repo.clone_from", fake_clone)
+
+        metadata = await cloner.clone_repository(
+            "https://github.com/acme/app.git",
+            fetch_ref="pull/7/head",
+            token="ghp_secret",
+            follow_redirects=False,
+        )
+        try:
+            assert captured["fetch_args"] == (
+                "--depth=1",
+                "--no-tags",
+                "origin",
+                "pull/7/head",
+            )
+            assert captured["fetch_env"] is captured["env"]
+            assert captured["checkout"] == "FETCH_HEAD"
+            assert metadata["commit_hash"] == "a" * 40
+            assert "ghp_secret" not in str(captured["fetch_args"])
+        finally:
+            await cloner.cleanup_repository(metadata["local_path"])
+
+    async def test_fetch_ref_and_commit_hash_are_mutually_exclusive(
+        self, tmp_path
+    ):
+        cloner = GitRepoCloner(base_temp_dir=str(tmp_path))
+        with pytest.raises(RepoCloneError, match="cannot be used together"):
+            await cloner.clone_repository(
+                "https://github.com/acme/app.git",
+                commit_hash="a" * 40,
+                fetch_ref="pull/7/head",
+            )

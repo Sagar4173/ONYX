@@ -4,7 +4,7 @@ Configuration settings for ONYX Security Intelligence Platform
 import logging
 from typing import Optional
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
 
 
@@ -212,6 +212,48 @@ class Settings(BaseSettings):
     gate_enabled: bool = Field(default=True, env="GATE_ENABLED")
     gate_scan_timeout_seconds: int = Field(default=600, env="GATE_SCAN_TIMEOUT_SECONDS")
     gate_semgrep_rules: str = Field(default="p/ci", env="GATE_SEMGREP_RULES")
+
+    # GitHub App gate (2A)
+    github_app_enabled: bool = Field(default=False, env="GITHUB_APP_ENABLED")
+    github_app_id: Optional[str] = Field(default=None, env="GITHUB_APP_ID")
+    github_app_private_key: Optional[str] = Field(
+        default=None, env="GITHUB_APP_PRIVATE_KEY"
+    )
+    github_webhook_secret: Optional[str] = Field(
+        default=None, env="GITHUB_WEBHOOK_SECRET"
+    )
+    github_api_url: str = Field(
+        default="https://api.github.com", env="GITHUB_API_URL"
+    )
+    github_host: str = Field(default="github.com", env="GITHUB_HOST")
+    github_webhook_max_bytes: int = Field(
+        default=5_000_000, env="GITHUB_WEBHOOK_MAX_BYTES"
+    )
+    gate_stale_run_seconds: int = Field(
+        default=3600, env="GATE_STALE_RUN_SECONDS"
+    )
+    gate_recovery_interval_seconds: int = Field(
+        default=300, env="GATE_RECOVERY_INTERVAL_SECONDS"
+    )
+
+    @field_validator("github_api_url")
+    @classmethod
+    def _validate_github_api_url(cls, value: str) -> str:
+        value = (value or "").strip().rstrip("/")
+        if not value.startswith("https://"):
+            raise ValueError("GITHUB_API_URL must use https://")
+        return value
+
+    @field_validator(
+        "github_webhook_max_bytes",
+        "gate_stale_run_seconds",
+        "gate_recovery_interval_seconds",
+    )
+    @classmethod
+    def _validate_positive_limits(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("GitHub App limits must be positive")
+        return value
 
     # Webhooks
     webhook_secret: Optional[str] = Field(default=None, env="WEBHOOK_SECRET")

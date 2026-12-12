@@ -60,6 +60,7 @@ from routes.compliance import router as compliance_router
 from routes.contact import router as contact_router
 from routes.enterprise import router as enterprise_router
 from routes.enterprise_security import router as enterprise_security_router
+from routes.github_app import router as github_app_router
 from routes.finding_labels import router as finding_labels_router
 from routes.ml import router as ml_router
 from routes.projects import router as projects_router
@@ -251,6 +252,7 @@ app.include_router(reports_router, prefix="/api/reports")
 app.include_router(projects_router, prefix="/api")
 app.include_router(users_router, prefix="/api")
 app.include_router(ci_gate_router, prefix="/api")
+app.include_router(github_app_router, prefix="/api")
 app.include_router(webhook_router, prefix="/api")
 app.include_router(admin_router, prefix="/api")  # Admin dashboard and management
 

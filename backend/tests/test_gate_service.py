@@ -49,6 +49,23 @@ def _run(**overrides):
     return GateRun.model_construct(**values)
 
 
+def _github_run(**overrides):
+    values = {
+        "trigger": "github_app",
+        "policy_source": "server",
+        "idempotency_version": 2,
+        "github_installation_id": 7,
+        "github_pr_number": 3,
+        "github_repository_full_name": "acme/app",
+        "github_check_name": "ONYX Security Gate",
+        "execution_token": "execution-token",
+        "status": GateStatus.RUNNING,
+        "started_at": service.utc_now(),
+    }
+    values.update(overrides)
+    return _run(**values)
+
+
 def _finding(severity: Severity = Severity.CRITICAL, file: str = "src/app.py") -> Finding:
     return Finding(
         id=f"id-{severity.value}-{file}",
@@ -75,6 +92,7 @@ class FakeCloner:
         self.calls = []
         self.cleaned = []
         self.error_on_call = error_on_call
+        self.fetch_commit_hash = None
 
     async def clone_repository(
         self,
@@ -84,18 +102,28 @@ class FakeCloner:
         depth=1,
         token=None,
         follow_redirects=True,
+        fetch_ref=None,
     ):
         self.calls.append(
             {
                 "repo_url": repo_url,
                 "commit_hash": commit_hash,
+                "fetch_ref": fetch_ref,
                 "token": token,
                 "follow_redirects": follow_redirects,
             }
         )
         if self.error_on_call is not None and len(self.calls) == self.error_on_call:
             raise RepoCloneError("clone failed")
-        return {"local_path": f"clone-{commit_hash[:6]}"}
+        if fetch_ref:
+            return {
+                "local_path": "clone-fetch",
+                "commit_hash": self.fetch_commit_hash or SHA_B,
+            }
+        return {
+            "local_path": f"clone-{commit_hash[:6]}",
+            "commit_hash": commit_hash,
+        }
 
     async def cleanup_repository(self, path):
         self.cleaned.append(path)
@@ -154,12 +182,62 @@ class TestUrlHelpers:
 
     def test_idempotency_key_is_stable_across_url_variants(self):
         first = service.build_idempotency_key(
-            "https://github.com/acme/app", SHA_B, "policy"
+            "https://github.com/acme/app", SHA_A, SHA_B, None, "policy"
         )
         second = service.build_idempotency_key(
-            "https://github.com/acme/app.git/", SHA_B, "policy"
+            "https://github.com/acme/app.git/", SHA_A, SHA_B, None, "policy"
         )
         assert first == second
+
+    def test_idempotency_key_covers_every_evaluation_input(self):
+        base = service.build_idempotency_key(
+            "https://github.com/acme/app",
+            SHA_A,
+            SHA_B,
+            None,
+            "policy",
+        )
+        assert base != service.build_idempotency_key(
+            "https://github.com/acme/app",
+            SHA_C,
+            SHA_B,
+            None,
+            "policy",
+        )
+        assert base != service.build_idempotency_key(
+            "https://github.com/acme/app",
+            SHA_A,
+            SHA_B,
+            "https://github.com/fork/app",
+            "policy",
+        )
+        github = service.build_idempotency_key(
+            "https://github.com/acme/app",
+            SHA_A,
+            SHA_B,
+            None,
+            "policy",
+            trigger="github_app",
+            check_name="ONYX Security Gate",
+            installation_id=7,
+        )
+        assert github != service.build_idempotency_key(
+            "https://github.com/acme/app",
+            SHA_A,
+            SHA_B,
+            None,
+            "policy",
+        )
+        assert github != service.build_idempotency_key(
+            "https://github.com/acme/app",
+            SHA_A,
+            SHA_B,
+            None,
+            "policy",
+            trigger="github_app",
+            check_name="ONYX Security Gate",
+            installation_id=8,
+        )
 
 
 class TestCreateOrResetRun:
@@ -261,13 +339,77 @@ class TestCreateOrResetRun:
         assert reused is False
         assert run.status == GateStatus.QUEUED
 
-    async def test_retargeted_base_sha_resets_a_completed_run(
+    async def test_force_does_not_reset_a_queued_run(
         self, monkeypatch, saved_runs
     ):
-        existing = _run(status=GateStatus.PASSED, base_sha=SHA_C)
+        existing = _run(status=GateStatus.QUEUED)
         await self._patch_lookup(monkeypatch, _project())
         monkeypatch.setattr(
             service.GateRun, "find_one", AsyncMock(return_value=existing)
+        )
+
+        run, reused = await service.create_or_reset_run(
+            _request(force=True), "user-1"
+        )
+
+        assert reused is True
+        assert run.status == GateStatus.QUEUED
+        assert saved_runs == []
+
+    async def test_force_requires_manage_settings(
+        self, monkeypatch, saved_runs
+    ):
+        existing = _run(status=GateStatus.FAILED, decision=GateDecision.FAIL)
+        await self._patch_lookup(monkeypatch, _project())
+
+        async def permissions(project, user_id, permission):
+            return permission == "scan"
+
+        monkeypatch.setattr(
+            service.project_service, "user_has_permission", permissions
+        )
+        monkeypatch.setattr(
+            service.GateRun, "find_one", AsyncMock(return_value=existing)
+        )
+
+        with pytest.raises(service.GatePermissionDenied):
+            await service.create_or_reset_run(_request(force=True), "user-1")
+        assert saved_runs == []
+
+    async def test_force_reset_clears_stale_github_attempt_state(
+        self, monkeypatch, saved_runs
+    ):
+        from datetime import datetime, timezone
+
+        existing = _run(
+            status=GateStatus.FAILED,
+            decision=GateDecision.FAIL,
+            created_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
+            github_publish_token="publish-token",
+            github_publish_claimed_at=service.utc_now(),
+            execution_token="execution-token",
+        )
+        await self._patch_lookup(monkeypatch, _project())
+        monkeypatch.setattr(
+            service.GateRun, "find_one", AsyncMock(return_value=existing)
+        )
+
+        run, reused = await service.create_or_reset_run(
+            _request(force=True), "user-1"
+        )
+
+        assert reused is False
+        assert run.github_publish_token is None
+        assert run.github_publish_claimed_at is None
+        assert run.execution_token is None
+        assert run.created_at > datetime(2025, 1, 1, tzinfo=timezone.utc)
+
+    async def test_retargeted_base_sha_creates_a_new_run(
+        self, monkeypatch, saved_runs
+    ):
+        await self._patch_lookup(monkeypatch, _project())
+        monkeypatch.setattr(
+            service.GateRun, "find_one", AsyncMock(return_value=None)
         )
 
         run, reused = await service.create_or_reset_run(_request(), "user-1")
@@ -275,6 +417,8 @@ class TestCreateOrResetRun:
         assert reused is False
         assert run.base_sha == SHA_A
         assert run.status == GateStatus.QUEUED
+        assert run.idempotency_version == 2
+        assert saved_runs == [run]
 
     async def test_running_run_is_not_reset_even_with_force(
         self, monkeypatch, saved_runs
@@ -572,3 +716,179 @@ class TestExecuteGateRun:
         assert run.status == GateStatus.ERROR
         assert "scan exploded" in run.error_message
         assert cloner.cleaned == ["clone-aaaaaa", "clone-bbbbbb"]
+
+
+class TestGitHubExecution:
+    def _patch_github_execution(
+        self, monkeypatch, run, cloner, scans
+    ):
+        monkeypatch.setattr(
+            service.GateRun, "find_one", AsyncMock(return_value=run)
+        )
+        monkeypatch.setattr(
+            service.GitHubInstallation,
+            "find_one",
+            AsyncMock(return_value=MagicMock(suspended_at=None)),
+        )
+        monkeypatch.setattr(
+            service.github_app_client,
+            "get_installation_token",
+            AsyncMock(return_value="installation-token"),
+        )
+        monkeypatch.setattr(service, "GitRepoCloner", lambda: cloner)
+        monkeypatch.setattr(
+            service,
+            "detect_changed_files",
+            MagicMock(return_value={"src/app.py"}),
+        )
+        monkeypatch.setattr(
+            service, "run_gate_scan", AsyncMock(side_effect=scans)
+        )
+
+    def _patch_terminal_update(self, monkeypatch, run):
+        collection = MagicMock()
+        collection.find_one_and_update = AsyncMock(
+            return_value=run.model_dump(mode="python")
+        )
+        monkeypatch.setattr(
+            service.GateRun,
+            "get_motor_collection",
+            classmethod(lambda cls: collection),
+        )
+        return collection
+
+    async def test_github_run_uses_installation_token_and_pr_ref(
+        self, monkeypatch
+    ):
+        run = _github_run()
+        cloner = FakeCloner()
+        self._patch_github_execution(
+            monkeypatch, run, cloner, [_outcome(), _outcome()]
+        )
+        collection = self._patch_terminal_update(monkeypatch, run)
+
+        await service.execute_gate_run("gate-1", execution_token="execution-token")
+
+        assert cloner.calls[0]["repo_url"] == "https://github.com/acme/app"
+        assert cloner.calls[0]["commit_hash"] == SHA_A
+        assert cloner.calls[0]["token"] == "installation-token"
+        assert cloner.calls[0]["fetch_ref"] is None
+        assert cloner.calls[1]["repo_url"] == "https://github.com/acme/app"
+        assert cloner.calls[1]["commit_hash"] is None
+        assert cloner.calls[1]["fetch_ref"] == "pull/3/head"
+        assert cloner.calls[1]["token"] == "installation-token"
+        assert cloner.cleaned == ["clone-aaaaaa", "clone-fetch"]
+        filter_doc, update = collection.find_one_and_update.await_args.args
+        assert filter_doc["execution_token"] == "execution-token"
+        assert filter_doc["status"] == "running"
+        assert update["$set"]["execution_token"] is None
+        assert update["$set"]["status"] == run.status.value
+        assert "github_pending" not in update["$set"]
+
+    async def test_missing_installation_fails_before_cloning(self, monkeypatch):
+        run = _github_run()
+        cloner = FakeCloner()
+        self._patch_github_execution(
+            monkeypatch, run, cloner, [_outcome(), _outcome()]
+        )
+        monkeypatch.setattr(
+            service.GitHubInstallation,
+            "find_one",
+            AsyncMock(return_value=None),
+        )
+        self._patch_terminal_update(monkeypatch, run)
+
+        await service.execute_gate_run("gate-1", execution_token="execution-token")
+
+        assert cloner.calls == []
+        assert run.status == GateStatus.ERROR
+        assert "installation is unavailable" in run.error_message
+        assert service.run_gate_scan.await_count == 0
+
+    async def test_suspended_installation_fails_before_cloning(
+        self, monkeypatch
+    ):
+        run = _github_run()
+        cloner = FakeCloner()
+        self._patch_github_execution(
+            monkeypatch, run, cloner, [_outcome(), _outcome()]
+        )
+        monkeypatch.setattr(
+            service.GitHubInstallation,
+            "find_one",
+            AsyncMock(return_value=MagicMock(suspended_at=service.utc_now())),
+        )
+        self._patch_terminal_update(monkeypatch, run)
+
+        await service.execute_gate_run("gate-1", execution_token="execution-token")
+
+        assert cloner.calls == []
+        assert run.status == GateStatus.ERROR
+
+    async def test_non_https_captured_url_fails_before_cloning(
+        self, monkeypatch
+    ):
+        run = _github_run(repository_url="http://github.com/acme/app")
+        cloner = FakeCloner()
+        self._patch_github_execution(
+            monkeypatch, run, cloner, [_outcome(), _outcome()]
+        )
+        self._patch_terminal_update(monkeypatch, run)
+
+        await service.execute_gate_run("gate-1", execution_token="execution-token")
+
+        assert cloner.calls == []
+        assert run.status == GateStatus.ERROR
+        assert "not HTTPS" in run.error_message
+
+    async def test_pr_ref_sha_mismatch_fails_closed(self, monkeypatch):
+        run = _github_run()
+        cloner = FakeCloner()
+        cloner.fetch_commit_hash = SHA_C
+        self._patch_github_execution(
+            monkeypatch, run, cloner, [_outcome(), _outcome()]
+        )
+        self._patch_terminal_update(monkeypatch, run)
+
+        await service.execute_gate_run("gate-1", execution_token="execution-token")
+
+        assert run.status == GateStatus.ERROR
+        assert "does not match" in run.error_message
+        assert service.run_gate_scan.await_count == 0
+
+    async def test_lost_execution_token_discards_before_scan(
+        self, monkeypatch
+    ):
+        run = _github_run(execution_token="other-token")
+        cloner = FakeCloner()
+        self._patch_github_execution(
+            monkeypatch, run, cloner, [_outcome(), _outcome()]
+        )
+
+        await service.execute_gate_run("gate-1", execution_token="execution-token")
+
+        assert cloner.calls == []
+        assert run.status == GateStatus.RUNNING
+        assert service.run_gate_scan.await_count == 0
+
+    async def test_conditional_terminal_save_losing_the_claim_discards_result(
+        self, monkeypatch
+    ):
+        run = _github_run()
+        cloner = FakeCloner()
+        self._patch_github_execution(
+            monkeypatch, run, cloner, [_outcome(), _outcome()]
+        )
+        collection = MagicMock()
+        collection.find_one_and_update = AsyncMock(return_value=None)
+        monkeypatch.setattr(
+            service.GateRun,
+            "get_motor_collection",
+            classmethod(lambda cls: collection),
+        )
+
+        await service.execute_gate_run("gate-1", execution_token="execution-token")
+
+        filter_doc, _update = collection.find_one_and_update.await_args.args
+        assert filter_doc["execution_token"] == "execution-token"
+        assert run.status == GateStatus.PASSED

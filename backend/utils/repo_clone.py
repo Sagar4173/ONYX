@@ -156,6 +156,29 @@ def _validate_host_value(host: str) -> None:
     _reject_non_canonical_numeric_host(host)
 
 
+_FETCH_REF_RE = re.compile(r"^[A-Za-z0-9._/-]{1,255}$")
+
+
+def validate_fetch_ref(fetch_ref: str) -> str:
+    """Validate a server-constructed ref passed to ``git fetch``.
+
+    The value is never taken directly from a webhook. Reject option-like
+    values, traversal, empty components, and characters that could change
+    Git's argument parsing.
+    """
+    value = fetch_ref or ""
+    if (
+        not _FETCH_REF_RE.fullmatch(value)
+        or value.startswith("-")
+        or ".." in value
+        or value.startswith("/")
+        or value.endswith("/")
+        or "//" in value
+    ):
+        raise RepoCloneError("Invalid git fetch ref")
+    return value
+
+
 class GitRepoCloner:
     """Handles git repository cloning operations"""
     
@@ -250,6 +273,7 @@ class GitRepoCloner:
         depth: int = 1,
         token: Optional[str] = None,
         follow_redirects: bool = True,
+        fetch_ref: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Clone a git repository with specified branch/commit
@@ -261,10 +285,17 @@ class GitRepoCloner:
             depth: Clone depth (default: 1 for shallow clone)
             token: Optional access token for HTTPS clones
             follow_redirects: Follow HTTP redirects (disable for untrusted URLs)
+            fetch_ref: Server-built ref to fetch and check out (optional)
 
         Returns:
             Dict containing clone information and local path
         """
+        if fetch_ref is not None:
+            fetch_ref = validate_fetch_ref(fetch_ref)
+            if commit_hash:
+                raise RepoCloneError(
+                    "fetch_ref and commit_hash cannot be used together"
+                )
         validate_repo_url(repo_url)
         clone_env = self._clone_environment(repo_url, token, follow_redirects)
 
@@ -312,8 +343,36 @@ class GitRepoCloner:
                     f"Repository clone timed out after {settings.git_clone_timeout} seconds"
                 ) from None
             
-            # Checkout specific commit if provided
-            if commit_hash:
+            # Check out an explicit commit, or fetch a server-selected ref.
+            if fetch_ref:
+                logger.info("Fetching ref %s", fetch_ref)
+                try:
+                    await asyncio.wait_for(
+                        asyncio.get_event_loop().run_in_executor(
+                            None,
+                            lambda: repo.git.fetch(
+                                "--depth=1",
+                                "--no-tags",
+                                "origin",
+                                fetch_ref,
+                                env=clone_env,
+                            ),
+                        ),
+                        timeout=settings.git_clone_timeout,
+                    )
+                    await asyncio.wait_for(
+                        asyncio.get_event_loop().run_in_executor(
+                            None,
+                            lambda: repo.git.checkout("FETCH_HEAD"),
+                        ),
+                        timeout=settings.git_clone_timeout,
+                    )
+                except asyncio.TimeoutError:
+                    self._cleanup_directory(clone_dir)
+                    raise RepoCloneError(
+                        f"Ref fetch timed out after {settings.git_clone_timeout} seconds"
+                    ) from None
+            elif commit_hash:
                 logger.info(f"Checking out commit {commit_hash}")
                 try:
                     await asyncio.wait_for(
