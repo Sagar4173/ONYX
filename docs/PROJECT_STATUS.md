@@ -1,9 +1,9 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-11
+- **Last verified:** 2026-12-12
 - **Branch:** `master`
-- **Status:** Active development; deployed environments exist but are not verified by
-  this document.
+- **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
+  backup, restore, and rollback drills remain unverified by this document.
 
 ---
 
@@ -11,10 +11,10 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1361 passing, 4 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 1 symlink test needs Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1512 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 424 passing |
-| OpenAPI paths | 182 |
-| OpenAPI operations | 207 |
+| OpenAPI paths | 183 |
+| OpenAPI operations | 208 |
 | Scanner integrations | 13 |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
@@ -41,14 +41,28 @@ externally hosted instance.
 
 - Project CRUD, templates, categories, team membership, and analytics
 - Manual scans, scheduled scans, and SCM-triggered scans
-- PR security gate for GitHub Actions: exact base/head comparison, changed-file
-  scoping, fail-on-new critical/high policy, base/head suppression trust,
-  inline-suppression and repo-ignore-file hardening, scoped token transport,
-  strict scanner failure handling, an idempotent API, and a stdlib CLI
-- GitHub App gate (2A): signed webhook, server-resolved PR base/head, durable
+- PR security gate for GitHub Actions: exact base/head comparison,
+  changed-files-only execution through disposable file mirrors, fail-on-new
+  critical/high policy, base/head suppression trust, inline-suppression and
+  repo-ignore-file hardening, scoped token transport, strict scanner failure
+  handling, an idempotent API, and a stdlib CLI
+- GitHub App gate: signed webhook, server-resolved PR base/head, durable
   run creation before acknowledgement, installation-token check runs, in-place
   re-evaluation with pending-event ordering, execution and publish claims, and
   fork-safe `refs/pull/{N}/head` clones
+- Gate SARIF 2.1.0 export and stale-run recovery: authenticated SARIF
+  download and CLI `--sarif`, interrupted queued/running reconciliation,
+  unpublished-check republishing, and bounded pending re-evaluation
+- Developer workflow: local `gate-v1` scan with changed-file scoping, a
+  marker-owned managed pre-push hook, and a stdio MCP server for local scans and
+  gate/report access
+- Fix-first workflow: `onyx fix` selects one current local finding, asks the
+  bounded fix-agent for a validated patch, prints the diff by default, and only
+  writes with `--apply`; the patched file is re-scanned and the original bytes
+  are restored on verification failure. Also exposed as the `onyx_local_fix`
+  MCP tool
+- Local scans quarantine repository scanner config only for the scan and
+  restore it afterwards; changed-file mirrors are removed before returning
 - Parallel scanner execution with graceful degradation
 - 13 integrations: Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS,
   Dependency Governance, Trivy, ZAP, Nuclei, CodeQL, Checkov, Lynis
@@ -102,7 +116,7 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 1361 backend and 424 frontend tests, plus public and authenticated E2E flows
+- 1512 backend and 424 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases, and
@@ -145,10 +159,9 @@ externally hosted instance.
   organization.
 - No formal penetration test or live SCM/Mongo integration test is included in
   this repository.
-- The PR gate scans both base and head trees and filters findings to changed
-  files. Changed-files-only execution and SARIF output are still deferred. The
-  GitHub App path now provides check runs; GitLab/Bitbucket integration does
-  not exist.
+- The PR gate scans only changed files, using a disposable mirror of changed
+  paths for each tree. The GitHub App path provides check runs;
+  GitLab/Bitbucket integration does not exist.
 - The v1 `/api/ci/gate` path still trusts the commit SHAs and policy supplied
   by an authenticated caller with `scan` permission; it does not resolve the
   current GitHub PR head server-side. The GitHub App path resolves the PR
@@ -157,10 +170,10 @@ externally hosted instance.
   webhook endpoint, or test repository from this workspace. Unit tests mock
   the GitHub REST API; live installation, check-run, fork, and branch-protection
   behavior still needs a staging verification.
-- GitHub App mode has no SARIF export, no automatic stale-run or
-  unpublished-check reconciliation, and no `check_run.rerequested` handling;
-  these are 2B or later. A crash after run insertion or claim but before check
-  creation can leave a run queued/running with no check until a new event.
+- GitHub App mode has no `check_run.rerequested` handling. Recovery is
+  interval-based, so a crashed run can stay queued/running and a check can stay
+  unpublished until the next pass. Crashes before check creation are repaired
+  when recovery marks the run `error` and completes the check.
 - A same-head re-evaluation can briefly leave the previous check visible until
   the background task reopens it. A same-name check owned by another App is
   failed closed rather than adopted. The re-evaluation bound is 2.
@@ -220,9 +233,8 @@ Priority items, in practical order:
    that path is next used.
 4. Add live integration tests for MongoDB Atlas and at least one SCM provider.
 5. Rotate any credentials that may remain in historical repository URLs.
-6. Finish the PR gate: changed-files-only execution, 2B SARIF export and
-   stale-run reconciliation, and live GitHub App verification with a test
-   repository.
+6. Verify the GitHub App gate live with a test repository: registration,
+   webhook delivery, check runs, forks, and branch protection.
 
 ---
 

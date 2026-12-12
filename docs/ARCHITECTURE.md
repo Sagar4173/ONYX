@@ -104,7 +104,7 @@ backend/
 ├── services/
 │   ├── ai/                 # Providers, gateway, RAG, agents, ML, enrichment
 │   ├── scanning/           # Orchestrator, scanner implementations, findings
-│   ├── gate/               # PR gate policy, diff, matching, scanners, service
+│   ├── gate/               # PR gate policy, diff, matching, scanners, SARIF, recovery
 │   ├── compliance/
 │   ├── notifications/
 │   ├── infrastructure/     # Encryption and monitoring
@@ -115,10 +115,10 @@ backend/
 │   ├── rules/
 │   ├── security/
 │   └── triage/
-├── cli/                    # Stdlib CI clients (`python -m cli.onyx gate`)
+├── cli/                    # CLI clients (`gate`, `scan`, `fix`, `hooks`, `mcp`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1187 verified tests)
+├── tests/                  # Pytest suite (1512 verified tests)
 └── Dockerfile
 ```
 
@@ -199,14 +199,16 @@ the scan instead of crashing the application. Current integrations:
 
 ## PR Security Gate
 
-`POST /api/ci/gate` and `GET /api/ci/gate/{gate_id}` implement a separate,
-asynchronous gate for GitHub pull requests. The gate:
+`POST /api/ci/gate`, `GET /api/ci/gate/{gate_id}`, and
+`GET /api/ci/gate/{gate_id}/sarif` implement a separate, asynchronous gate for
+GitHub pull requests. The gate:
 
 - clones the exact requested base and head commits into separate working trees
 - hashes both trees to compute the changed-file set server-side
-- scans both trees with a fixed `gate-v1` profile: Semgrep, Bandit, GitLeaks
+- builds a disposable mirror of the changed paths and scans only those files
+  with a fixed `gate-v1` profile: Semgrep, Bandit, GitLeaks
   (`--no-git`), and detect-secrets, with inline suppressions disabled and
-  repository scanner ignore files quarantined
+  repository scanner ignore files quarantined for the duration of the scan
 - applies only suppression rules that exist identically in both
   `.security-suppressions.yaml` files, so a pull request cannot suppress its own
   findings
@@ -223,12 +225,34 @@ asynchronous gate for GitHub pull requests. The gate:
 
 The gate does not create a `ScanReport`, run AI enrichment, send notifications,
 or update project statistics. It is intentionally independent of the existing
-webhook/scheduled scan path. The stdlib-only `backend/cli/onyx.py` client polls
-the API, prints findings and GitHub annotations, writes a step summary when
-`GITHUB_STEP_SUMMARY` is set, and maps the terminal status to exit codes 0, 1,
-and 2.
+webhook/scheduled scan path. The stdlib-only `backend/cli/onyx.py gate` client
+polls the API, prints findings and GitHub annotations, writes a step summary
+when `GITHUB_STEP_SUMMARY` is set, optionally downloads a SARIF document with
+`--sarif`, and maps the terminal status to exit codes 0, 1, and 2. The same CLI
+exposes `scan` (local gate-profile scanning), `fix` (one-finding validated fix
+proposals with explicit apply and re-scan verification), `hooks` (managed
+pre-push), and `mcp` (stdio Model Context Protocol server) for developer
+workflows.
 
-### GitHub App path (2A)
+`onyx fix` reuses the hosted fix-agent rather than a second code-generation
+path. It selects a finding from a fresh local scan, runs the bounded agent
+against the scan root, and rejects a proposal for any other file. `--apply`
+writes the complete file through a same-directory temporary file and atomic
+replace, then re-scans the patched file with the gate profile. Verification
+fails closed when the original scanner did not run or errored, and any failure
+restores the original bytes. The CLI also refuses symlinks, traversal paths,
+non-UTF-8 files, files over 1 MB, and races where the file changed after the
+proposal was prepared. The `onyx_local_fix` MCP tool exposes the same flow.
+
+`GET /api/ci/gate/{gate_id}/sarif` builds a SARIF 2.1.0 document from a terminal
+run. Each unique `rule_id` becomes a rule; critical/high findings map to
+`error`, medium to `warning`, and low/info to `note`. Locations use normalized
+relative paths, a non-positive line becomes line 1, and each result carries a
+deterministic SHA-256 `onyxFinding/v1` fingerprint so repeated runs track the
+same finding. Unsafe paths and scanner errors are not emitted as fabricated
+locations; scanner errors become invocation notifications.
+
+### GitHub App path
 
 `POST /api/github/webhook` adds a server-authoritative path when
 `GITHUB_APP_ENABLED=true`:
@@ -261,8 +285,17 @@ in memory, used only over HTTPS, and never persisted.
 The API/CLI path remains available and independent; idempotency v2 and the
 `force` permission requirement apply to it. Idempotency v2 includes the
 trigger, so an API run cannot satisfy a GitHub required check. The GitHub App
-path does not create `ScanReport` rows or run AI enrichment. SARIF export and
-stale-run reconciliation are 2B.
+path does not create `ScanReport` rows or run AI enrichment.
+
+A recovery loop starts with the application and runs every
+`GATE_RECOVERY_INTERVAL_SECONDS`. It marks queued/running runs older than
+`GATE_STALE_RUN_SECONDS` as `error`, clears execution and publish claims, and
+completes the GitHub check as failed. It also republishes terminal GitHub runs
+whose check is unpublished and applies pending evaluations that arrived during
+a run, bounded at two re-evaluations, failing closed at the bound. Every update
+is conditional and republishing is serialized per attempt, so recovery is safe
+with multiple workers. When `GITHUB_APP_ENABLED=false`, only local run state is
+reconciled.
 
 See [CI_GATE.md](CI_GATE.md) for setup and usage.
 

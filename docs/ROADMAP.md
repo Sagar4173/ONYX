@@ -1,8 +1,8 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-11
-- **Baseline:** `master` with 1361 backend and 424 frontend tests passing; 182
-  OpenAPI paths / 207 operations
+- **Updated:** 2026-12-12
+- **Baseline:** `master` with 1512 backend and 424 frontend tests passing; 183
+  OpenAPI paths / 208 operations
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -49,8 +49,18 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Security regression fixes for credential-bearing repository URLs
 - PR security gate v1: exact base/head comparison, changed-file scoping,
   suppression trust, scanner hardening, API/CLI, and ten security remediations
-- GitHub App gate 2A: signed webhook, server-resolved metadata, check runs,
+- Gate changed-files-only execution: scanners run against a disposable mirror
+  of changed paths while base/head comparison remains exact
+- GitHub App gate: signed webhook, server-resolved metadata, check runs,
   in-place re-evaluation, execution/publish claims, and fork-safe PR refs
+- Gate SARIF 2.1.0 export, CLI `--sarif`, stale-run reconciliation,
+  unpublished-check republishing, and bounded pending re-evaluation
+- Developer workflow: local gate-profile scan with changed-file scoping, a
+  managed pre-push hook, and stdio MCP tools for local scans, reports, and gate
+  runs
+- Fix-first developer workflow: one-finding `onyx fix` proposals from the
+  bounded fix-agent, explicit `--apply`, atomic writes with restore, re-scan
+  verification, and the `onyx_local_fix` MCP tool
 
 ---
 
@@ -75,7 +85,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Off-instance encrypted backups | The host volume is the only local copy; copy archives off Oracle and test retention |
 | Dependency update policy | Automate audit review and pinned upgrades |
 | Optional scanner installation | Document host packages or build scanner images |
-| PR gate 2B: SARIF and stale-run recovery | Complete the accepted 2B design; changed-files-only execution remains later |
 
 ---
 

@@ -9,10 +9,11 @@ findings remain visible in normal scans but do not block unrelated work.
 1. CI posts the exact `base_sha` and `head_sha` to `POST /api/ci/gate`.
 2. ONYX clones both commits into separate temporary working trees.
 3. ONYX hashes both trees and computes the changed-file set itself.
-4. ONYX scans both trees with the fixed `gate-v1` profile: Semgrep, Bandit,
+4. ONYX builds a disposable mirror of the changed paths in each tree and scans
+   only those files with the fixed `gate-v1` profile: Semgrep, Bandit,
    GitLeaks (`--no-git`), and detect-secrets, with inline suppressions
    disabled.
-5. Findings are filtered to changed files and compared by
+5. Findings from the two changed-file mirrors are compared by
    `(rule_id, normalized path)` counts. Suppressions must exist identically in
    base and head.
 6. The policy fails on new critical/high findings, passes with warnings for
@@ -24,7 +25,7 @@ findings remain visible in normal scans but do not block unrelated work.
 The gate does not create a `ScanReport`, run AI enrichment, send notifications,
 or update project statistics. It is a separate, fast, deterministic path.
 
-## GitHub App check-run mode (2A)
+## GitHub App check-run mode
 
 `GITHUB_APP_ENABLED=true` adds a server-authoritative path. GitHub delivers
 signed pull-request webhooks, ONYX resolves the pull-request metadata itself,
@@ -84,12 +85,12 @@ and expand to more repositories.
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub REST base URL; HTTPS only |
 | `GITHUB_HOST` | `github.com` | Web host used to parse project repository URLs |
 | `GITHUB_WEBHOOK_MAX_BYTES` | `5000000` | Maximum accepted webhook body |
-| `GATE_STALE_RUN_SECONDS` | `3600` | Reserved for 2B stale-run recovery |
-| `GATE_RECOVERY_INTERVAL_SECONDS` | `300` | Reserved for 2B recovery scheduling |
+| `GATE_STALE_RUN_SECONDS` | `3600` | Queue/run age before a run is treated as interrupted |
+| `GATE_RECOVERY_INTERVAL_SECONDS` | `300` | Interval between recovery passes |
 
-`GATE_STALE_RUN_SECONDS` and `GATE_RECOVERY_INTERVAL_SECONDS` are accepted in
-2A but are not read until 2B. Installation tokens are held in memory only and
-are never persisted or returned.
+Recovery runs one pass in the background after startup and then every
+`GATE_RECOVERY_INTERVAL_SECONDS`. Installation tokens are held in memory only
+and are never persisted or returned.
 
 ### Configure a project
 
@@ -219,17 +220,32 @@ does not adopt or duplicate it; the run becomes `ERROR` with a collision
 message. Rename ONYX's check or remove the conflicting App, then redeliver the
 event.
 
-### Publish recovery in 2A
+### Publish and stale-run recovery
 
 If a check update fails, the gate decision does not change and the publish
-marker stays unset. Redeliver the triggering delivery, send a new accepted
-event, or wait for 2B stale-run recovery. A terminal run with no stored check
-ID is republished by resolving `external_id`; a run with an active publish
-claim is left to the owner, and an expired claim is reclaimed after 300 seconds.
+marker stays unset. Recovery retries the publish on its next pass. A terminal
+run with no stored check ID is republished by resolving `external_id`; a run
+with an active publish claim is left to the owner, and an expired claim is
+reclaimed after 300 seconds.
 
-The 2A limitations are: no `check_run.rerequested` support, no automatic
-reconciliation of stale queued/running runs or unpublished checks, no SARIF
-export, and no changed-files-only scan shortcut. Those are 2B or later.
+Recovery also reconciles runs that never reached a terminal state:
+
+- A `queued` run older than `GATE_STALE_RUN_SECONDS`, or a `running` run whose
+  `started_at` is older than the threshold, becomes `error` with
+  "Gate run was interrupted before completion". Partial findings, scanner
+  errors, execution claims, pending evaluations, and publish claims are
+  cleared.
+- A GitHub App run's check is completed with a `failure` conclusion. A check
+  with no stored ID is resolved by `external_id` or created.
+- A terminal GitHub run with a newer pending evaluation is reopened and
+  re-evaluated, bounded at two re-evaluations. At the bound it fails closed.
+- A terminal GitHub run whose check is unpublished is republished. Recovery
+  skips check updates while `GITHUB_APP_ENABLED=false`.
+
+Recovery is safe with multiple workers: updates are conditional, publishing is
+serialized per terminal attempt, and republishing is idempotent.
+
+Remaining limitations: no `check_run.rerequested` support.
 
 ## Security behavior
 
@@ -363,6 +379,182 @@ SHA. To make the gate required, enable branch protection and require the
 If the workflow runs inside the ONYX repository itself, check out the repository
 normally and use `working-directory: backend`.
 
+### SARIF output
+
+Add `--sarif onyx.sarif` to the same command to download a SARIF 2.1.0 document
+after the run reaches a terminal state:
+
+```yaml
+      - name: Run ONYX gate
+        working-directory: onyx/backend
+        env:
+          ONYX_API_URL: ${{ secrets.ONYX_API_URL }}
+          ONYX_API_TOKEN: ${{ secrets.ONYX_API_TOKEN }}
+        run: |
+          python -m cli.onyx gate \
+            --repository "${{ github.event.pull_request.base.repo.clone_url }}" \
+            --head-repository "${{ github.event.pull_request.head.repo.clone_url }}" \
+            --base-sha "${{ github.event.pull_request.base.sha }}" \
+            --head-sha "${{ github.event.pull_request.head.sha }}" \
+            --sarif onyx.sarif
+
+      - name: Upload SARIF
+        if: hashFiles('onyx/backend/onyx.sarif') != ''
+        uses: github/codeql-action/upload-sarif@v3
+        with:
+          sarif_file: onyx/backend/onyx.sarif
+```
+
+The CLI writes the file through a temporary file and atomic replace. A download
+or write failure prints a warning to stderr but keeps the gate's normal exit
+code. The GitHub App itself does not upload SARIF to code scanning.
+
+## Local developer workflow
+
+The same CLI also runs the fixed `gate-v1` profile locally, proposes validated
+fixes, installs a managed pre-push hook, and serves Model Context Protocol
+tools over stdio. These commands import backend scanner modules, so run them
+with the ONYX backend environment and its virtual environment. `scan`, `fix`,
+and `mcp` load `backend/.env` when present without overriding real environment
+variables. The `gate` command remains stdlib-only and never loads that file.
+
+### Local scan
+
+```bash
+python -m cli.onyx scan --path /path/to/repository
+python -m cli.onyx scan --path . --base origin/main
+python -m cli.onyx scan --path . --staged
+```
+
+- Without `--base` or `--staged`, the selected directory is scanned in full.
+- `--base REV` scans added, copied, modified, and renamed files between `REV`
+  and the working tree. Deleted and untracked files are out of scope.
+- `--staged` compares the index with `HEAD`, so only files staged for the next
+  commit are scanned.
+- The default policy fails on `critical` and `high` findings. Use
+  `--fail-on critical,high,medium`, `--fail-on none`, or
+  `--allow-scan-errors` to change it.
+- Missing scanner binaries are skipped and omitted from `scanners_used`. If no
+  scanner is available, the scan records an error and exits `2` unless
+  `--allow-scan-errors` is set.
+- `--json` prints the full result for tooling.
+- Findings describe the working tree. Commit or stash unrelated changes before
+  a pre-push scan so the result matches what is being pushed.
+
+The local command uses the same scanner profile, quarantine rules, and
+suppression handling as the hosted gate, but it does not call the ONYX API and
+does not require an API token. Repository scanner config is quarantined only
+for the duration of the scan and restored afterwards, and changed-file mirrors
+are removed before the command exits, so a local scan never leaves the working
+tree modified.
+
+### Local fix workflow
+
+```bash
+python -m cli.onyx fix --path . --rule-id B101 --file app.py
+python -m cli.onyx fix --path . --rule-id B101 --file app.py --line 12
+python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply
+python -m cli.onyx fix --path . --rule-id B101 --file app.py --json
+```
+
+The command runs the gate profile, selects exactly one current finding, and
+asks the existing bounded fix-agent for a validated patch. It is a dry run by
+default: the diff is printed and no file is changed. `--apply` writes the
+complete patched file through a same-directory temporary file and atomic
+replace, then re-scans that file with the gate profile.
+
+- The finding must match a fresh local scan. A rule ID plus file path that is
+  not currently reported is refused; pass `--line` when the rule matches more
+  than once in the file.
+- The fix-agent needs an OpenAI-compatible provider lane (`GROQ_API_KEY`,
+  `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, or Ollama). Its deterministic patch
+  gates still enforce the finding-file allowlist, syntax validation, diff-size
+  limits, and added-line secret scanning.
+- Only regular UTF-8 files inside the scan root are eligible. Symlinks,
+  traversal paths, non-UTF-8 files, and files larger than 1 MB are refused.
+- If the file changes while the proposal is being prepared, `--apply` refuses
+  to write rather than clobbering the newer content.
+- Verification fails closed when the original scanner did not run, a scanner
+  errored, or the original `rule_id` and file combination is still detected.
+  On any verification failure the original bytes are restored and the command
+  exits nonzero.
+- Verification ignores line movement and other findings in the same file. It
+  proves the selected finding is gone, not that the file is free of findings.
+- Local fixes do not create a pull request. Use the hosted auto-fix flow for
+  the approval-gated PR path.
+
+Exit codes: `0` proposed or verified, `1` verification rejected the patch and
+restored the file, `2` scan, configuration, selection, or fix-agent failure.
+
+### Managed pre-push hook
+
+```bash
+python -m cli.onyx hooks install --path .
+python -m cli.onyx hooks status --path .
+python -m cli.onyx hooks uninstall --path .
+```
+
+`install` writes `pre-push` under the repository's hooks directory, including a
+configured `core.hooksPath`. The generated hook records the absolute path to
+the ONYX backend and the interpreter used for installation, so moving either
+requires reinstalling it. `--fail-on` and `--allow-scan-errors` are recorded in
+the hook.
+
+The hook reads the refs Git supplies on stdin and scans the range from the
+remote base to the working tree. It falls back to a full scan when the pushed
+branch is new, the remote base commit is not available locally, or one push
+contains multiple different remote bases. Branch deletions are ignored. A
+marker line identifies ONYX ownership: installation refuses to overwrite a
+foreign hook (pass `--force` to replace it), and uninstallation refuses to
+remove one.
+
+### MCP server
+
+```bash
+python -m cli.onyx mcp
+```
+
+The server speaks newline-delimited JSON-RPC 2.0 on stdio, advertises only the
+`tools` capability, and supports protocol versions `2024-11-05` through
+`2025-11-25` with the `initialize` handshake. Server stdout contains only MCP
+messages; scanner output and logs go to stderr.
+
+| Tool | API token | Purpose |
+|---|---|---|
+| `onyx_local_scan` | No | Run the gate profile locally; optional `base`/`staged` scoping |
+| `onyx_local_fix` | No | Propose one fix; `apply` writes and re-scans it |
+| `onyx_list_projects` | Yes | List accessible projects |
+| `onyx_list_reports` | Yes | List accessible reports |
+| `onyx_get_report` | Yes | Read one report and its findings |
+| `onyx_create_gate` | Yes | Create a pull-request gate run |
+| `onyx_get_gate` | Yes | Read gate state and findings |
+| `onyx_gate_sarif` | Yes | Download SARIF 2.1.0 for a terminal run |
+
+Set `ONYX_API_URL` and `ONYX_API_TOKEN` for the API tools. The token needs the
+same scopes as the equivalent API call; creating a gate requires `write:gate`,
+and reading gate results accepts `read:gate` or `write:gate`. The local scan
+tool does not use the token, but it needs the backend dependencies and scanner
+binaries. Tool-level failures are returned in the MCP result with
+`isError: true`; malformed requests use JSON-RPC errors.
+
+Example client configuration (use the client's secret storage for the token):
+
+```json
+{
+  "mcpServers": {
+    "onyx": {
+      "command": "/path/to/onyx/backend/.venv/bin/python",
+      "args": ["-m", "cli.onyx", "mcp"],
+      "env": {
+        "PYTHONPATH": "/path/to/onyx/backend",
+        "ONYX_API_URL": "https://onyx.example.com",
+        "ONYX_API_TOKEN": "onyx_pat_value"
+      }
+    }
+  }
+}
+```
+
 ## Policy
 
 Default policy:
@@ -404,6 +596,12 @@ python -m cli.onyx gate \
 | `1` | Gate failed: new blocking findings |
 | `2` | Scan error, network failure, authentication error, timeout, or missing input |
 
+`scan` uses the same codes: `0` passed, `1` blocking findings, and `2` a scan
+or input error. `fix` uses `0` for a proposed or verified patch, `1` when
+verification rejected the patch and restored the file, and `2` for scan,
+configuration, selection, or fix-agent failures. `hooks status` returns `0`
+when the managed hook is installed and `1` when it is missing or foreign.
+
 ## API
 
 Create a run:
@@ -427,6 +625,19 @@ Poll the returned `gate_id`:
 curl "$ONYX_API_URL/api/ci/gate/$GATE_ID" \
   -H "Authorization: Bearer $ONYX_API_TOKEN"
 ```
+
+Download the SARIF document for a terminal run:
+
+```bash
+curl "$ONYX_API_URL/api/ci/gate/$GATE_ID/sarif" \
+  -H "Authorization: Bearer $ONYX_API_TOKEN" \
+  -o onyx.sarif
+```
+
+The response is `application/sarif+json` with an attachment filename. A
+queued or running run returns `409`; a hidden or missing run returns `404`.
+`read:gate` or `write:gate` is accepted, and current project `scan` permission
+is re-checked.
 
 Reruns use idempotency v2. The key covers the trigger (`api` or `github_app`),
 base repository URL, head SHA, profile version, policy hash, check name,
@@ -470,13 +681,19 @@ App run because the trigger is part of the key.
 | `GITHUB_API_URL` | `https://api.github.com` | GitHub REST base; HTTPS only |
 | `GITHUB_HOST` | `github.com` | Host used to parse project repository URLs |
 | `GITHUB_WEBHOOK_MAX_BYTES` | `5000000` | Webhook body limit |
-| `GATE_STALE_RUN_SECONDS` | `3600` | Reserved for 2B stale-run recovery |
-| `GATE_RECOVERY_INTERVAL_SECONDS` | `300` | Reserved for 2B recovery scheduling |
+| `GATE_STALE_RUN_SECONDS` | `3600` | Queue/run age before recovery marks a run interrupted |
+| `GATE_RECOVERY_INTERVAL_SECONDS` | `300` | Recovery pass interval |
 
 ## Limitations
 
-- The gate scans both trees and filters findings by changed file.
-  Changed-files-only execution is not implemented.
+- The gate builds a disposable mirror of changed paths for each tree and scans
+  only those files. Deleted files exist only in the base mirror; added files
+  exist only in the head mirror. Repository scanner ignore files are
+  quarantined in the mirror before scanning.
+- Because scanners see only changed files, an interfile dataflow finding whose
+  source file is unchanged and whose sink file changed can be missed. Bandit,
+  GitLeaks, and detect-secrets are per-file; only Semgrep has interfile
+  analysis, and it is limited to the mirror.
 - Pure renames can appear as a deletion plus an addition, so a finding in a
   renamed file can be misclassified as new.
 - A cross-file dataflow issue whose source changed but whose sink file did not
@@ -495,14 +712,25 @@ App run because the trigger is part of the key.
   `"force": true` reset also requires project `manage_settings`.
 - Missing scanner binaries reduce coverage. `scanners_used` shows what ran, but
   the gate does not require all four scanners.
+- Local scan and MCP scanning run inside the ONYX backend environment. They
+  require the backend dependencies and either `backend/.env` or equivalent
+  settings; missing scanner binaries reduce local coverage in the same way.
+- The pre-push hook scans the working tree, not the exact Git objects being
+  pushed. Uncommitted changes can appear in the result, so commit or stash
+  unrelated work before pushing.
+- The pre-push hook embeds absolute paths. Reinstall it after moving the ONYX
+  backend checkout or changing the Python environment.
+- MCP transport is stdio only. API tools are limited by the configured token's
+  scopes and project permissions.
 - DNS is checked during URL validation and resolved again by git during clone.
   A hostname controlled by an attacker could rebind between the two lookups; v1
   does not pin the resolved address. Use network egress restrictions for
   strong isolation.
 - Clone working trees share the configured temp root.
-- The GitHub App mode (2A) has no SARIF export, no automatic stale-run or
-  unpublished-check reconciliation, and no `check_run.rerequested` handling.
-  These are 2B or later.
+- GitHub App mode does not handle `check_run.rerequested`.
+- Recovery repairs stale and unpublished runs, but it is interval-based. A run
+  can remain queued, running, or unpublished until the next pass and the GitHub
+  API is reachable.
 - A config or policy change does not proactively re-evaluate open pull
   requests. The next accepted event or new commit applies it.
 - The diff uses the base SHA from the triggering webhook. If the base branch
@@ -516,14 +744,13 @@ App run because the trigger is part of the key.
 - A same-name check owned by another App is not adopted or duplicated. ONYX
   fails the run with a collision error.
 - A crash after run insertion or claim but before check creation can leave the
-  run queued/running with no check until a new event or 2B recovery. A crash
-  after check creation but before persisting its ID is recovered by resolving
-  `external_id`.
+  run queued/running until recovery marks it `error` and completes the check. A
+  crash after check creation but before persisting its ID is recovered by
+  resolving `external_id`.
 - Gate-run retention is not automated yet.
-- A backend crash during a run can leave it `running` permanently in the
-  API/CLI path and in GitHub App mode until a new event or 2B recovery. Queued
-  and running runs are deliberately never reset because they may still be
-  executing.
+- A backend crash during a run is repaired after `GATE_STALE_RUN_SECONDS`.
+  Queued and running runs are never reset before the threshold because they may
+  still be executing.
 
 ## Troubleshooting
 
@@ -536,7 +763,7 @@ App run because the trigger is part of the key.
 | `scanners_used` is missing a scanner | That scanner is not installed or failed its availability check; install it and check `scanner_errors` |
 | `error` cloning a private fork | The base-host guard does not send tokens to other hosts |
 | `Repository access tokens require an HTTPS clone URL` | Change the project repository URL to `https://`; tokens are not sent over HTTP or git protocol |
-| Gate stays `running` | A backend crash interrupted the run; v1 does not reset queued/running runs automatically |
+| Gate stays `running` | A backend crash interrupted the run; recovery marks it `error` after `GATE_STALE_RUN_SECONDS` |
 | `/api/github/*` returns `503` | Set `GITHUB_APP_ENABLED=true` and all App credentials, then restart |
 | Webhook returns `401` | The `X-Hub-Signature-256` does not match `GITHUB_WEBHOOK_SECRET` for the raw body |
 | Webhook returns `400` | Check `X-GitHub-Event` (`^[a-z_]{1,64}$`), `X-GitHub-Delivery`, and JSON object body |
@@ -544,5 +771,5 @@ App run because the trigger is part of the key.
 | `400 Installation cannot read this repository` | Grant the App access to the repository or reinstall it with the repository selected |
 | `409 Repository is already configured for another project` | Delete or repoint the other project's config; disabled configs still reserve the repository |
 | Check says another App owns the name | Rename ONYX's `check_name` or remove the conflicting App, then redeliver |
-| Check stays `in_progress` | A worker crashed or GitHub was unavailable; redeliver the event; 2B adds automatic recovery |
+| Check stays `in_progress` | A worker crashed or GitHub was unavailable; recovery completes or republishes it on the next pass |
 | A redelivery says `duplicate` after an error | Redeliver from the App's **Advanced** delivery page; the error record is reprocessed |

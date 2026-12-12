@@ -1,4 +1,5 @@
 """Tests for the stdlib CI gate CLI."""
+import io
 import json
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -291,6 +292,25 @@ def _main_args(*extra):
         SHA_B,
         *extra,
     ]
+
+
+class TestOutputEncoding:
+    def test_replaces_unencodable_characters(self):
+        class Stream:
+            def __init__(self):
+                self.calls = []
+
+            def reconfigure(self, **kwargs):
+                self.calls.append(kwargs)
+
+        stdout, stderr = Stream(), Stream()
+        cli_onyx._configure_output(stdout, stderr)
+
+        assert stdout.calls == [{"errors": "replace"}]
+        assert stderr.calls == [{"errors": "replace"}]
+
+    def test_ignores_streams_without_reconfigure(self):
+        cli_onyx._configure_output(io.StringIO(), io.StringIO())
 
 
 class TestMain:

@@ -1,7 +1,11 @@
-"""ONYX CI gate CLI.
+"""ONYX developer and CI gate CLI.
 
-Stdlib only so it can run in any GitHub Actions runner without installing the
-backend dependencies. Entry point: ``python -m cli.onyx gate``.
+The ``gate`` command is stdlib-only so it can run in any GitHub Actions runner
+without installing backend dependencies. ``scan``, ``fix``, ``hooks``, and
+``mcp`` are loaded lazily; ``scan`` and ``fix`` need the backend scanner
+dependencies.
+
+Entry point: ``python -m cli.onyx <gate|scan|fix|hooks|mcp>``.
 """
 from __future__ import annotations
 
@@ -9,9 +13,12 @@ import argparse
 import json
 import os
 import sys
+import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
+from pathlib import Path
 from typing import Any, Dict, Optional
 
 TERMINAL_STATUSES = {"passed", "failed", "error"}
@@ -28,6 +35,24 @@ class CliError(Exception):
 def _env(name: str) -> Optional[str]:
     value = os.environ.get(name)
     return value if value else None
+
+
+def load_backend_env(path: Optional[str] = None) -> None:
+    """Load ``backend/.env`` for commands that import backend settings.
+
+    Existing environment variables win. Only ``scan``, ``fix``, and ``mcp``
+    call this; ``gate`` stays stdlib-only so it works in a bare CI runner.
+    """
+    if path is None:
+        path = str(Path(__file__).resolve().parent.parent / ".env")
+    candidate = Path(path)
+    if not candidate.is_file():
+        return
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv(candidate, override=False)
 
 
 def _load_github_event() -> Dict[str, Any]:
@@ -182,6 +207,65 @@ def _request_json(
         raise CliError(f"Could not reach ONYX API: {exc.reason}") from exc
     except TimeoutError as exc:
         raise CliError(f"ONYX API request timed out: {exc}") from exc
+
+
+def _request_bytes(
+    url: str,
+    token: Optional[str],
+    timeout: float = 30,
+) -> bytes:
+    headers = {"Accept": "application/sarif+json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token}"
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.read()
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        try:
+            detail = json.loads(body).get("detail", body)
+        except (json.JSONDecodeError, AttributeError):
+            detail = body
+        raise CliError(f"ONYX API returned HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise CliError(f"Could not reach ONYX API: {exc.reason}") from exc
+    except TimeoutError as exc:
+        raise CliError(f"ONYX API request timed out: {exc}") from exc
+
+
+def write_sarif(path: str, content: bytes) -> None:
+    """Write SARIF atomically so a failure never leaves a partial file."""
+    target = os.path.abspath(path)
+    directory = os.path.dirname(target) or "."
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=".onyx-sarif-", suffix=".tmp", dir=directory
+    )
+    try:
+        with os.fdopen(descriptor, "wb") as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(temporary, target)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
+def download_sarif(
+    api_url: str,
+    token: str,
+    gate_id: str,
+    timeout: float = 30,
+) -> bytes:
+    base = api_url.rstrip("/")
+    safe_gate_id = urllib.parse.quote(gate_id, safe="")
+    return _request_bytes(
+        f"{base}/api/ci/gate/{safe_gate_id}/sarif", token, timeout
+    )
 
 
 def run_gate(
@@ -349,7 +433,7 @@ def write_step_summary(body: Dict[str, Any]) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="onyx",
-        description="ONYX CI security gate client",
+        description="ONYX security gate and developer workflow client",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -368,15 +452,112 @@ def build_parser() -> argparse.ArgumentParser:
     gate.add_argument("--allow-scan-errors", action="store_true")
     gate.add_argument("--force", action="store_true")
     gate.add_argument("--json", action="store_true", dest="json_output")
+    gate.add_argument("--sarif", default=None, metavar="PATH")
     gate.add_argument("--timeout", type=int, default=900)
+
+    scan = subparsers.add_parser(
+        "scan",
+        help="Scan a local repository with the gate profile",
+    )
+    scan.add_argument("--path", default=".", metavar="PATH")
+    scan.add_argument(
+        "--base",
+        default=None,
+        metavar="REV",
+        help="Scan files changed between REV and the working tree",
+    )
+    scan.add_argument(
+        "--staged",
+        action="store_true",
+        help="Scan files staged for commit",
+    )
+    scan.add_argument(
+        "--fail-on",
+        default="critical,high",
+        metavar="SEVERITIES",
+        help="Comma-separated severities that fail the scan, or 'none'",
+    )
+    scan.add_argument("--allow-scan-errors", action="store_true")
+    scan.add_argument("--json", action="store_true", dest="json_output")
+
+    fix = subparsers.add_parser(
+        "fix",
+        help="Propose and optionally apply a fix for one local finding",
+    )
+    fix.add_argument("--path", default=".", metavar="PATH")
+    fix.add_argument("--rule-id", required=True, metavar="RULE")
+    fix.add_argument(
+        "--file",
+        required=True,
+        metavar="PATH",
+        help="Finding file relative to the scan root",
+    )
+    fix.add_argument(
+        "--line",
+        type=int,
+        default=None,
+        help="Finding line when the rule matches more than once",
+    )
+    fix.add_argument(
+        "--apply",
+        action="store_true",
+        help="Write the validated patch and re-scan it",
+    )
+    fix.add_argument(
+        "--base",
+        default=None,
+        metavar="REV",
+        help="Scan files changed between REV and the working tree",
+    )
+    fix.add_argument(
+        "--staged",
+        action="store_true",
+        help="Scan files staged for commit",
+    )
+    fix.add_argument("--json", action="store_true", dest="json_output")
+
+    hooks = subparsers.add_parser(
+        "hooks",
+        help="Manage the ONYX managed Git hook",
+    )
+    hooks_subparsers = hooks.add_subparsers(
+        dest="hooks_command", required=True
+    )
+    hooks_install = hooks_subparsers.add_parser(
+        "install", help="Install the managed pre-push hook"
+    )
+    hooks_install.add_argument("--path", default=".", metavar="PATH")
+    hooks_install.add_argument(
+        "--fail-on",
+        default="critical,high",
+        metavar="SEVERITIES",
+        help="Comma-separated severities that fail the scan, or 'none'",
+    )
+    hooks_install.add_argument("--allow-scan-errors", action="store_true")
+    hooks_install.add_argument("--force", action="store_true")
+    hooks_uninstall = hooks_subparsers.add_parser(
+        "uninstall", help="Remove the managed pre-push hook"
+    )
+    hooks_uninstall.add_argument("--path", default=".", metavar="PATH")
+    hooks_status = hooks_subparsers.add_parser(
+        "status", help="Report whether the managed hook is installed"
+    )
+    hooks_status.add_argument("--path", default=".", metavar="PATH")
+
+    mcp = subparsers.add_parser(
+        "mcp",
+        help="Serve the ONYX MCP tools over stdio",
+    )
+    mcp.add_argument("--api-url", default=_env("ONYX_API_URL"))
+    mcp.add_argument("--token", default=_env("ONYX_API_TOKEN"))
+    mcp.add_argument(
+        "--transport", choices=("stdio",), default="stdio"
+    )
 
     return parser
 
 
-def main(argv: Optional[list[str]] = None) -> int:
-    parser = build_parser()
-    args = parser.parse_args(argv)
-
+def _run_gate_command(args: argparse.Namespace) -> int:
     try:
         payload = build_payload(args)
         if not args.api_url:
@@ -403,7 +584,71 @@ def main(argv: Optional[list[str]] = None) -> int:
         print_summary(body)
     emit_annotations(body)
     write_step_summary(body)
+
+    if args.sarif:
+        try:
+            gate_id = body.get("gate_id")
+            if not gate_id:
+                raise CliError("ONYX API did not return a gate_id")
+            content = download_sarif(args.api_url, args.token, str(gate_id))
+            write_sarif(args.sarif, content)
+        except (CliError, OSError) as exc:
+            print(
+                f"ONYX gate warning: could not write SARIF: {exc}",
+                file=sys.stderr,
+            )
+
     return exit_code_for(body)
+
+
+def _configure_output(stdout=None, stderr=None) -> None:
+    """Keep console output from crashing on non-encodable characters.
+
+    Diffs and scanner messages can contain characters outside the terminal
+    encoding (for example a UTF-8 BOM on Windows). Exact content remains
+    available through ``--json``; human-readable output replaces those
+    characters instead of raising ``UnicodeEncodeError``.
+    """
+    targets = (
+        sys.stdout if stdout is None else stdout,
+        sys.stderr if stderr is None else stderr,
+    )
+    for stream in targets:
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, OSError, ValueError):
+            pass
+
+
+def main(argv: Optional[list[str]] = None) -> int:
+    _configure_output()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.command == "gate":
+        return _run_gate_command(args)
+    if args.command == "scan":
+        load_backend_env()
+        from cli.local_scan import run_scan_command
+
+        return run_scan_command(args)
+    if args.command == "fix":
+        load_backend_env()
+        from cli.local_fix import run_fix_command
+
+        return run_fix_command(args)
+    if args.command == "hooks":
+        from cli.hooks import run_hooks_command
+
+        return run_hooks_command(args)
+    if args.command == "mcp":
+        load_backend_env()
+        from cli.mcp import run_mcp_command
+
+        return run_mcp_command(args)
+
+    parser.error(f"Unknown command: {args.command}")
+    return EXIT_ERROR
 
 
 if __name__ == "__main__":
