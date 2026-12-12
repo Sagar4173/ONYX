@@ -7,6 +7,7 @@ from pymongo.errors import DuplicateKeyError
 from models.base import Severity
 from models.gate import GateDecision, GatePolicy, GateRequest, GateRun, GateStatus
 from services.gate import service
+from services.gate.matching import ComparisonResult
 from services.gate.scanner import GateScanOutcome
 from services.scanning.base.models import Finding
 from utils.repo_clone import RepoCloneError
@@ -79,11 +80,12 @@ def _finding(severity: Severity = Severity.CRITICAL, file: str = "src/app.py") -
     )
 
 
-def _outcome(findings=None, errors=None, scanners=None) -> GateScanOutcome:
+def _outcome(findings=None, errors=None, scanners=None, scan_root=None) -> GateScanOutcome:
     return GateScanOutcome(
         findings=findings or [],
         scanners_used=scanners or ["semgrep"],
         scanner_errors=errors or [],
+        scan_root=scan_root,
     )
 
 
@@ -594,6 +596,10 @@ class TestExecuteGateRun:
             service.run_gate_scan.await_args_list[1].kwargs["suppression_root"]
             == "clone-aaaaaa"
         )
+        assert [
+            call.kwargs["include_paths"]
+            for call in service.run_gate_scan.await_args_list
+        ] == [{"src/app.py"}, {"src/app.py"}]
         assert cloner.cleaned == ["clone-aaaaaa", "clone-bbbbbb"]
         assert saved_runs[-1] is run
 
@@ -609,6 +615,26 @@ class TestExecuteGateRun:
         assert run.status == GateStatus.PASSED
         assert run.decision == GateDecision.PASS
         assert "No new findings" in run.reason
+
+    async def test_comparison_uses_scan_mirrors(self, monkeypatch, saved_runs):
+        run = _run()
+        cloner = FakeCloner()
+        self._patch_execution(
+            monkeypatch,
+            run,
+            cloner,
+            [
+                _outcome(scan_root="base-mirror"),
+                _outcome(scan_root="head-mirror"),
+            ],
+        )
+        compare = MagicMock(return_value=ComparisonResult())
+        monkeypatch.setattr(service, "compare_findings", compare)
+
+        await service.execute_gate_run("gate-1")
+
+        assert compare.call_args.args[1] == "base-mirror"
+        assert compare.call_args.args[3] == "head-mirror"
 
     async def test_fork_on_a_different_host_gets_no_token(
         self, monkeypatch, saved_runs

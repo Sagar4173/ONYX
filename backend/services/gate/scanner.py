@@ -3,14 +3,17 @@ import asyncio
 import json
 import logging
 import os
+import shutil
+import tempfile
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
 
 from config import settings
+from services.gate.diff import normalize_relative_path
 from services.gate.matching import dedupe_findings
 from services.scanning.base.config import ScanConfig
 from services.scanning.base.models import Finding
@@ -58,6 +61,7 @@ class GateScanOutcome:
     findings: List[Finding] = field(default_factory=list)
     scanners_used: List[str] = field(default_factory=list)
     scanner_errors: List[str] = field(default_factory=list)
+    scan_root: Optional[str] = None
 
 
 def build_gate_scan_config() -> ScanConfig:
@@ -101,12 +105,15 @@ def _scanner_kwargs(name: str) -> Dict[str, object]:
     return {}
 
 
-def _quarantine_repo_config(root: Path) -> None:
-    """Neutralize repo-supplied scanner config in the disposable clone.
+def _quarantine_repo_config(root: Path) -> List[Tuple[Path, Path]]:
+    """Neutralize repo-supplied scanner config for the duration of the scan.
 
     A failure here must abort the scan rather than leave an ignore file active
-    that could hide findings.
+    that could hide findings. Already-moved files are restored before raising.
+    Returns the moved pairs so the caller can restore them afterwards; the gate
+    service scans disposable clones, but local CLI scans run on a live tree.
     """
+    moved: List[Tuple[Path, Path]] = []
     for name in _QUARANTINE_FILES:
         path = root / name
         if not (path.is_file() or path.is_symlink()):
@@ -118,9 +125,27 @@ def _quarantine_repo_config(root: Path) -> None:
         try:
             os.replace(path, target)
         except OSError as exc:
+            _restore_repo_config(moved)
             raise RuntimeError(
                 f"Could not quarantine repository scanner config {name}"
             ) from exc
+        moved.append((path, target))
+    return moved
+
+
+def _restore_repo_config(moved: List[Tuple[Path, Path]]) -> None:
+    """Undo quarantine renames. Best effort: a failed restore is logged."""
+    for original, quarantined in reversed(moved):
+        try:
+            if quarantined.exists() and not original.exists():
+                os.replace(quarantined, original)
+        except OSError as exc:
+            safe_error = scrub_text(str(exc), limit=200) or type(exc).__name__
+            logger.warning(
+                "Could not restore repository scanner config %s: %s",
+                original.name,
+                safe_error,
+            )
 
 
 def _load_suppression_rules(path: Path) -> List[Dict[str, Any]]:
@@ -163,6 +188,50 @@ def _apply_suppressions(
     return engine.apply(findings), len(engine.rules)
 
 
+def _materialize_changed_files(root: Path, changed_files: Set[str]) -> Path:
+    """Build a disposable tree containing only changed regular files.
+
+    Paths are preserved so scanner results still match repository-relative
+    paths. Hardlinks keep the mirror cheap; a copy is used when links are not
+    supported. Symlinks and unsafe paths are never mirrored.
+    """
+    scan_root = Path(
+        tempfile.mkdtemp(prefix=".onyx-gate-scan-", dir=str(root))
+    )
+    try:
+        for value in sorted(changed_files):
+            relative = normalize_relative_path(value, root)
+            if not relative:
+                continue
+            source = root / relative
+            if source.is_symlink() or not source.is_file():
+                continue
+            target = scan_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            try:
+                os.link(source, target)
+            except OSError:
+                shutil.copy2(source, target)
+    except BaseException:
+        shutil.rmtree(scan_root, ignore_errors=True)
+        raise
+    return scan_root
+
+
+def discard_scan_mirror(scan_root: Optional[str | Path]) -> None:
+    """Remove a changed-file mirror created by :func:`run_gate_scan`.
+
+    Callers that pass ``include_paths`` own the mirror and must discard it
+    after normalizing findings against ``outcome.scan_root``.
+    """
+    if not scan_root:
+        return
+    path = Path(scan_root)
+    if not path.name.startswith(".onyx-gate-scan-"):
+        return
+    shutil.rmtree(path, ignore_errors=True)
+
+
 async def _safe_available(
     name: str,
     scanner: BaseScanner,
@@ -189,6 +258,7 @@ async def run_gate_scan(
     root: str | Path,
     scanners: Optional[Dict[str, BaseScanner]] = None,
     suppression_root: str | Path | None = None,
+    include_paths: Optional[Set[str]] = None,
 ) -> GateScanOutcome:
     """Scan one working tree with the gate profile.
 
@@ -197,12 +267,60 @@ async def run_gate_scan(
     findings from the other scanners. Suppressions are loaded from
     ``suppression_root`` (the base commit for head scans), so a pull request
     cannot suppress its own findings. Repo-supplied scanner ignore files are
-    quarantined inside the disposable clone.
+    quarantined for the duration of the scan; they are restored afterwards so
+    local scans never mutate the working tree.
+
+    When ``include_paths`` is provided, scanners run against a disposable tree
+    containing only those files. An empty set skips scanning entirely. The
+    returned outcome records the mirror in ``scan_root`` so callers can
+    normalize findings against the same root.
     """
     root_path = Path(root)
     outcome = GateScanOutcome()
+
+    scan_path = root_path
+    if include_paths is not None:
+        if not include_paths:
+            return outcome
+        scan_path = _materialize_changed_files(root_path, include_paths)
+        outcome.scan_root = str(scan_path)
+
     scanner_map = scanners if scanners is not None else build_gate_scanners()
-    _quarantine_repo_config(root_path)
+    try:
+        moved = _quarantine_repo_config(scan_path)
+        try:
+            return await _scan_tree(
+                root_path=root_path,
+                scan_path=scan_path,
+                outcome=outcome,
+                scanner_map=scanner_map,
+                suppression_root=suppression_root,
+                include_paths=include_paths,
+            )
+        finally:
+            _restore_repo_config(moved)
+    except BaseException:
+        discard_scan_mirror(outcome.scan_root)
+        raise
+
+
+async def _scan_tree(
+    *,
+    root_path: Path,
+    scan_path: Path,
+    outcome: GateScanOutcome,
+    scanner_map: Dict[str, BaseScanner],
+    suppression_root: str | Path | None,
+    include_paths: Optional[Set[str]],
+) -> GateScanOutcome:
+    """Run the available scanners against one prepared tree."""
+    if include_paths is not None and not any(
+        path.is_file()
+        and not path.is_symlink()
+        and not path.name.startswith(".onyx-gate-quarantine-")
+        for path in scan_path.rglob("*")
+    ):
+        return outcome
 
     availability = await asyncio.gather(
         *(_safe_available(name, scanner) for name, scanner in scanner_map.items())
@@ -226,7 +344,7 @@ async def run_gate_scan(
         try:
             findings = await asyncio.wait_for(
                 scanner.scan(
-                    str(root_path),
+                    str(scan_path),
                     f"{scan_id}-{name}",
                     **_scanner_kwargs(name),
                 ),
@@ -299,5 +417,5 @@ async def run_gate_scan(
             f"Suppression engine failed: {safe_error}"
         )
 
-    outcome.findings = dedupe_findings(findings, root_path)
+    outcome.findings = dedupe_findings(findings, scan_path)
     return outcome

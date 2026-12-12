@@ -866,18 +866,20 @@ async def execute_gate_run(
         head_path = head_clone["local_path"]
 
         changed_files = detect_changed_files(base_path, head_path)
-        base_scan = await run_gate_scan(base_path)
+        base_scan = await run_gate_scan(base_path, include_paths=changed_files)
         # A pull request must not be able to suppress its own findings. The
         # head scan therefore uses the base commit's suppression file.
         head_scan = await run_gate_scan(
-            head_path, suppression_root=base_path
+            head_path,
+            suppression_root=base_path,
+            include_paths=changed_files,
         )
 
         comparison = compare_findings(
             base_scan.findings,
-            base_path,
+            base_scan.scan_root or base_path,
             head_scan.findings,
-            head_path,
+            head_scan.scan_root or head_path,
             changed_files,
         )
         scanner_errors = _dedupe_errors(

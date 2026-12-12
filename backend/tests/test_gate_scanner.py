@@ -1,10 +1,15 @@
 """Tests for gate-profile scanner execution."""
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
 
 from config import settings
-from services.gate.scanner import build_gate_scan_config, run_gate_scan
+from services.gate.scanner import (
+    build_gate_scan_config,
+    discard_scan_mirror,
+    run_gate_scan,
+)
 from services.scanning.base.models import Finding, Severity
 
 
@@ -301,17 +306,39 @@ class TestRunGateScan:
         assert len(outcome.findings) == 1
         assert outcome.scanner_errors == []
 
-    async def test_quarantines_repo_scanner_config(self, tmp_path):
+    async def test_quarantines_then_restores_repo_scanner_config(self, tmp_path):
         for name in (".semgrepignore", ".gitleaks.toml", ".gitleaksignore"):
             (tmp_path / name).write_text("", encoding="utf-8")
 
         await run_gate_scan(tmp_path, {"semgrep": FakeScanner()})
 
         for name in (".semgrepignore", ".gitleaks.toml", ".gitleaksignore"):
-            assert not (tmp_path / name).exists()
-            assert list(
+            assert (tmp_path / name).exists()
+            assert not list(
                 tmp_path.glob(f".onyx-gate-quarantine-*-{name.lstrip('.')}")
             )
+
+    async def test_repo_scanner_config_is_hidden_during_the_scan(
+        self, tmp_path
+    ):
+        (tmp_path / ".semgrepignore").write_text("", encoding="utf-8")
+        observed = {}
+
+        class ObservingScanner(FakeScanner):
+            async def scan(self, target, scan_id, **kwargs):
+                observed["hidden"] = not (
+                    Path(target) / ".semgrepignore"
+                ).exists()
+                observed["quarantined"] = list(
+                    Path(target).glob(".onyx-gate-quarantine-*")
+                )
+                return await super().scan(target, scan_id, **kwargs)
+
+        await run_gate_scan(tmp_path, {"semgrep": ObservingScanner()})
+
+        assert observed["hidden"] is True
+        assert observed["quarantined"]
+        assert (tmp_path / ".semgrepignore").exists()
 
     async def test_dedupes_identical_findings(self, tmp_path):
         scanner = FakeScanner(findings=[_finding(), _finding()])
@@ -319,3 +346,147 @@ class TestRunGateScan:
         outcome = await run_gate_scan(tmp_path, {"semgrep": scanner})
 
         assert len(outcome.findings) == 1
+
+    async def test_scans_only_included_paths(self, tmp_path):
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "app.py").write_text(
+            "print('changed')\n", encoding="utf-8"
+        )
+        (tmp_path / "src" / "other.py").write_text(
+            "print('unchanged')\n", encoding="utf-8"
+        )
+        (tmp_path / "README.md").write_text("docs\n", encoding="utf-8")
+        scanner = FakeScanner(findings=[_finding()])
+
+        outcome = await run_gate_scan(
+            tmp_path,
+            {"semgrep": scanner},
+            include_paths={"src/app.py"},
+        )
+
+        assert outcome.scan_root is not None
+        mirror = Path(outcome.scan_root)
+        assert mirror.parent == tmp_path
+        assert sorted(
+            path.relative_to(mirror).as_posix()
+            for path in mirror.rglob("*")
+            if path.is_file()
+        ) == ["src/app.py"]
+        assert scanner.calls[0]["target"] == outcome.scan_root
+        assert [finding.rule_id for finding in outcome.findings] == ["R1"]
+
+    async def test_empty_include_paths_skip_scanners(self, tmp_path):
+        scanner = FakeScanner(findings=[_finding()])
+
+        outcome = await run_gate_scan(
+            tmp_path, {"semgrep": scanner}, include_paths=set()
+        )
+
+        assert outcome.findings == []
+        assert outcome.scanners_used == []
+        assert outcome.scanner_errors == []
+        assert outcome.scan_root is None
+        assert scanner.calls == []
+
+    async def test_missing_included_paths_skip_scanners(self, tmp_path):
+        scanner = FakeScanner(findings=[_finding()])
+
+        outcome = await run_gate_scan(
+            tmp_path,
+            {"semgrep": scanner},
+            include_paths={"src/deleted.py"},
+        )
+
+        assert outcome.scan_root is not None
+        assert scanner.calls == []
+        assert outcome.findings == []
+        assert outcome.scanner_errors == []
+
+    async def test_include_paths_skip_traversal_and_symlinks(self, tmp_path):
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "app.py").write_text(
+            "print('changed')\n", encoding="utf-8"
+        )
+        outside = tmp_path.parent / "onyx-outside.py"
+        outside.write_text("secret\n", encoding="utf-8")
+        link = tmp_path / "link.py"
+        try:
+            link.symlink_to(outside)
+        except OSError:
+            link = None
+            pytest.skip("symlinks are unavailable on this host")
+
+        outcome = await run_gate_scan(
+            tmp_path,
+            {"semgrep": FakeScanner()},
+            include_paths={"../onyx-outside.py", "link.py", "src/app.py"},
+        )
+
+        mirror = Path(outcome.scan_root)
+        assert [
+            path.relative_to(mirror).as_posix()
+            for path in mirror.rglob("*")
+            if path.is_file()
+        ] == ["src/app.py"]
+
+    async def test_suppressions_use_original_tree_with_a_mirror(self, tmp_path):
+        base = tmp_path / "base"
+        head = tmp_path / "head"
+        base.mkdir()
+        head.mkdir()
+        suppression = (
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: accepted\n"
+            "    rule_ids:\n"
+            "      - R1\n"
+        )
+        (base / ".security-suppressions.yaml").write_text(
+            suppression, encoding="utf-8"
+        )
+        (head / ".security-suppressions.yaml").write_text(
+            suppression, encoding="utf-8"
+        )
+        (head / "src").mkdir()
+        (head / "src" / "app.py").write_text(
+            "print('changed')\n", encoding="utf-8"
+        )
+        scanner = FakeScanner(findings=[_finding("R1"), _finding("R2")])
+
+        outcome = await run_gate_scan(
+            head,
+            {"semgrep": scanner},
+            suppression_root=base,
+            include_paths={"src/app.py"},
+        )
+
+        assert [finding.rule_id for finding in outcome.findings] == ["R2"]
+
+    async def test_quarantines_repo_config_in_the_mirror(self, tmp_path):
+        (tmp_path / ".semgrepignore").write_text("", encoding="utf-8")
+        scanner = FakeScanner()
+
+        outcome = await run_gate_scan(
+            tmp_path,
+            {"semgrep": scanner},
+            include_paths={".semgrepignore"},
+        )
+
+        mirror = Path(outcome.scan_root)
+        assert scanner.calls == []
+        assert (mirror / ".semgrepignore").exists()
+        assert (tmp_path / ".semgrepignore").exists()
+        assert not list(
+            mirror.glob(".onyx-gate-quarantine-*-semgrepignore")
+        )
+
+    def test_discard_scan_mirror_only_removes_mirrors(self, tmp_path):
+        project = tmp_path / "project"
+        project.mkdir()
+        discard_scan_mirror(project)
+        assert project.exists()
+
+        mirror = tmp_path / ".onyx-gate-scan-test"
+        mirror.mkdir()
+        discard_scan_mirror(str(mirror))
+        assert not mirror.exists()
