@@ -21,7 +21,7 @@
 Metrics describe the repository at the verified commit, not a promise about any
 externally hosted instance.
 
-### Live deployment checks (read-only, 2026-12-12)
+### Live deployment checks (read-only, 2026-12-13)
 
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
@@ -29,8 +29,9 @@ externally hosted instance.
 - `GET https://onyx.ajuna.website/health` reported `healthy`, a connected
   database, configured AI, and four available scanners: Semgrep, Bandit,
   Safety, and GitLeaks.
-- The live instance reported commit `392897a`. Local verified work adds the
-  Jira issue integration and has not been pushed or deployed.
+- The live instance reported commit `9c078df`, including the Jira issue
+  integration. `GET /api/integrations/jira` returned `401` without
+  authentication, confirming the deployed routes remain protected.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
 
@@ -149,12 +150,13 @@ externally hosted instance.
 
 ## Current Limitations
 
-- The Oracle primary deployment has not been run from this workspace, and no
-  live Oracle host or Atlas cluster was available for verification. DNS and TLS
-  are configured only after the tunnel is running.
-- Oracle assets are shell-checked and CI-validated, but image builds, ARM64
-  runtime behavior, Cloudflare Tunnel connectivity, and Atlas access have not
-  been exercised. Docker was unavailable in the audit environment.
+- The live deployment was verified read-only at commit `9c078df`, but this
+  workspace does not have host-level access to run Oracle backup, restore, or
+  rollback drills. DNS and TLS are configured only after the tunnel is running.
+- Oracle assets are shell-checked and CI-validated. Docker image builds, the
+  public Cloudflare ingress, and Atlas connectivity are verified through CI and
+  the live health endpoint; ARM64 host behavior and host-level recovery remain
+  unverified from this workspace.
 - Oracle backup, restore, and rollback scripts are implemented but have not
   been rehearsed against a live host and Atlas cluster. Atlas M0 has no managed
   backups, so `backup.sh` output is the only portable copy.

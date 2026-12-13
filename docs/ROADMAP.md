@@ -73,7 +73,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Priority | Why |
 |---|---|---|
-| Deploy and verify the Oracle primary stack | Critical | Assets are CI-checked but have not run on an Oracle host; DNS/TLS follow the tunnel |
+| Verify the Oracle primary stack | Critical | Live deployment is healthy at `9c078df`; backup, restore, rollback, and live GitHub App checks remain unverified |
 | Rehearse Oracle backup, restore, and rollback | Critical | Destructive recovery paths need a live host and Atlas drill |
 | Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
 | Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
