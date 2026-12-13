@@ -66,6 +66,33 @@ class TestRootAndHealth:
         assert any("scheduled scans are paused" in issue for issue in data["issues"])
         assert any("Multiple workers" in warning for warning in data["warnings"])
 
+    def test_health_hides_exception_text(self, test_app):
+        with (
+            patch("app.db_manager.db", MagicMock()),
+            patch(
+                "app.db_manager.test_connection",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError(
+                    "mongodb://onyx:super-secret@cluster.example.com"
+                ),
+            ),
+        ):
+            response = test_app.get("/health")
+
+        assert response.status_code == 200
+        assert "super-secret" not in response.text
+        assert "Database connection failed" in response.json()["issues"]
+
+    def test_trailing_slash_redirect_uses_relative_location(self, test_app):
+        response = test_app.get(
+            "/some-page/?a=1",
+            follow_redirects=False,
+            headers={"Host": "attacker.example.com"},
+        )
+
+        assert response.status_code == 301
+        assert response.headers["location"] == "/some-page?a=1"
+
 
 class TestPublicStats:
     """Test /api/stats/public endpoint."""

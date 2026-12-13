@@ -62,6 +62,18 @@ def test_message_round_trips_through_the_email_parser():
     assert parsed.get_payload(1).get_content_type() == "text/html"
 
 
+def test_plain_text_ignores_script_and_style_content():
+    text = _service()._html_to_text(
+        "<style>.hidden { color: red; }</style>"
+        "<p>Visible body</p>"
+        "<script>stealCredentials()</script>"
+    )
+
+    assert "Visible body" in text
+    assert "stealCredentials" not in text
+    assert "color: red" not in text
+
+
 def test_reply_to_can_point_at_the_sender():
     with patch.object(settings, "frontend_url", "https://onyx.example.com"):
         message = _service()._build_message(

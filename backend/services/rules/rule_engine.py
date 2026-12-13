@@ -20,6 +20,8 @@ def _utc_now() -> datetime:
 
 from pydantic import BaseModel, Field, validator
 
+from config import settings
+
 from .rule_security import (
     AllowedLanguage,
     AllowedRuleType,
@@ -31,6 +33,46 @@ from .rule_security import (
 )
 
 logger = logging.getLogger(__name__)
+
+# Rule and template identifiers become file stems on disk. Restrict them to the
+# same alphabet the API already enforces before joining them to a path.
+_IDENTIFIER_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,49}$")
+
+
+def _safe_member_path(base: Path, identifier: str, suffix: str) -> Optional[Path]:
+    """Return ``base/identifier+suffix`` only when it stays inside ``base``."""
+    if not isinstance(identifier, str) or not _IDENTIFIER_RE.fullmatch(identifier):
+        return None
+    resolved_base = base.resolve()
+    candidate = (resolved_base / f"{identifier}{suffix}").resolve()
+    if candidate.parent != resolved_base:
+        return None
+    return candidate
+
+
+def _is_safe_glob_pattern(pattern: str) -> bool:
+    """Reject absolute and parent-traversing glob patterns."""
+    if not isinstance(pattern, str) or not pattern or len(pattern) > 200:
+        return False
+    normalized = pattern.replace("\\", "/")
+    if normalized.startswith("/") or re.match(r"^[A-Za-z]:", pattern):
+        return False
+    return all(part != ".." for part in normalized.split("/"))
+
+
+def _iter_repo_files(repo_root: Path, pattern: str):
+    """Yield regular files matching ``pattern`` that stay inside ``repo_root``."""
+    if not _is_safe_glob_pattern(pattern):
+        return
+    for candidate in repo_root.glob(pattern):
+        if not candidate.is_file():
+            continue
+        try:
+            resolved = candidate.resolve()
+            resolved.relative_to(repo_root)
+        except (OSError, ValueError):
+            continue
+        yield resolved
 
 
 # Use security boundary enums instead of local ones
@@ -251,12 +293,15 @@ class CustomRuleEngine:
         """Load a rule by ID"""
         if rule_id in self.rules_cache:
             return self.rules_cache[rule_id]
-        
-        rule_file = self.rules_directory / f"{rule_id}.yaml"
+
+        rule_file = _safe_member_path(self.rules_directory, rule_id, ".yaml")
+        if rule_file is None:
+            logger.warning("Rejected rule identifier outside the rules directory")
+            return None
         if not rule_file.exists():
-            rule_file = self.rules_directory / f"{rule_id}.json"
+            rule_file = _safe_member_path(self.rules_directory, rule_id, ".json")
         
-        if rule_file.exists():
+        if rule_file is not None and rule_file.exists():
             try:
                 with open(rule_file, 'r') as f:
                     if rule_file.suffix == '.yaml':
@@ -299,7 +344,9 @@ class CustomRuleEngine:
             rule.updated_at = _utc_now()
             
             # Step 4: Save to disk
-            rule_file = self.rules_directory / f"{rule.id}.yaml"
+            rule_file = _safe_member_path(self.rules_directory, rule.id, ".yaml")
+            if rule_file is None:
+                raise RuleSecurityError("Rule identifier is not a safe file name")
             rule_data = rule.dict()
             
             with open(rule_file, 'w') as f:
@@ -379,6 +426,28 @@ class CustomRuleEngine:
                 warnings=warnings
             )
     
+    def _resolve_test_repository(self, test_repository_path: str) -> Optional[Path]:
+        """Resolve a caller-supplied repo path inside RULE_TEST_REPO_ROOT.
+
+        Rule testing reads arbitrary files, so it must never accept a path
+        chosen by the client. Operators opt in by configuring a root directory.
+        """
+        configured_root = getattr(settings, "rule_test_repo_root", "") or ""
+        if not configured_root:
+            return None
+        root = Path(configured_root).resolve()
+        try:
+            candidate = Path(test_repository_path).resolve()
+            candidate.relative_to(root)
+        except (OSError, ValueError):
+            logger.warning(
+                "Rejected rule test repository outside RULE_TEST_REPO_ROOT"
+            )
+            return None
+        if not candidate.is_dir():
+            return None
+        return candidate
+
     async def test_rule_in_sandbox(self, rule: CustomRule, test_repository_path: str) -> Dict[str, Any]:
         """Test rule in a sandboxed environment with execution limits"""
         test_results = {
@@ -399,10 +468,19 @@ class CustomRuleEngine:
                 rule.dict(), rule.test_cases
             )
             
-            # Additional repository testing if path provided
-            if test_repository_path and Path(test_repository_path).exists():
-                repo_results = await self._test_rule_on_repository(rule, test_repository_path)
-                framework_results.update(repo_results)
+            # Additional repository testing if an allowlisted path is provided
+            if test_repository_path:
+                repo_root = self._resolve_test_repository(test_repository_path)
+                if repo_root is None:
+                    test_results['warnings'].append(
+                        "Repository testing requires RULE_TEST_REPO_ROOT and a "
+                        "path inside it; only rule samples were tested"
+                    )
+                else:
+                    repo_results = await self._test_rule_on_repository(
+                        rule, str(repo_root)
+                    )
+                    framework_results.update(repo_results)
             
             test_results.update({
                 'test_status': 'completed' if success else 'failed',
@@ -434,39 +512,38 @@ class CustomRuleEngine:
         }
         
         try:
-            repo_path = Path(repo_path)
+            repo_path = Path(repo_path).resolve()
             files_scanned = 0
             matches_found = 0
             
             # Iterate through files matching the rule's patterns
             for pattern in rule.file_patterns:
-                for file_path in repo_path.glob(pattern):
-                    if file_path.is_file():
-                        files_scanned += 1
-                        
-                        # Safety limit on number of files
-                        if files_scanned > RuleExecutionLimits.MAX_FILES_PER_SCAN:
-                            results['scan_errors'].append(
-                                f"File limit exceeded ({RuleExecutionLimits.MAX_FILES_PER_SCAN})"
-                            )
-                            break
-                        
-                        # Safety limit on file size
-                        if file_path.stat().st_size > RuleExecutionLimits.MAX_FILE_SIZE_MB * 1024 * 1024:
-                            continue
-                        
-                        # Execute rule on file
-                        file_matches = self.testing_framework._execute_rule_on_file(
-                            rule.dict(), str(file_path)
+                for file_path in _iter_repo_files(repo_path, pattern):
+                    files_scanned += 1
+                    
+                    # Safety limit on number of files
+                    if files_scanned > RuleExecutionLimits.MAX_FILES_PER_SCAN:
+                        results['scan_errors'].append(
+                            f"File limit exceeded ({RuleExecutionLimits.MAX_FILES_PER_SCAN})"
                         )
-                        matches_found += len(file_matches)
-                        
-                        # Safety limit on matches
-                        if matches_found > RuleExecutionLimits.MAX_MATCHES_PER_RULE:
-                            results['scan_errors'].append(
-                                f"Match limit exceeded ({RuleExecutionLimits.MAX_MATCHES_PER_RULE})"
-                            )
-                            break
+                        break
+                    
+                    # Safety limit on file size
+                    if file_path.stat().st_size > RuleExecutionLimits.MAX_FILE_SIZE_MB * 1024 * 1024:
+                        continue
+                    
+                    # Execute rule on file
+                    file_matches = self.testing_framework._execute_rule_on_file(
+                        rule.dict(), str(file_path)
+                    )
+                    matches_found += len(file_matches)
+                    
+                    # Safety limit on matches
+                    if matches_found > RuleExecutionLimits.MAX_MATCHES_PER_RULE:
+                        results['scan_errors'].append(
+                            f"Match limit exceeded ({RuleExecutionLimits.MAX_MATCHES_PER_RULE})"
+                        )
+                        break
             
             results.update({
                 'repo_matches': matches_found,
@@ -533,7 +610,7 @@ class CustomRuleEngine:
     
     async def _test_against_repo(self, rule: CustomRule, repo_path: str) -> Dict[str, Any]:
         """Test rule against a repository"""
-        repo_path = Path(repo_path)
+        repo_path = Path(repo_path).resolve()
         results = {
             'files_scanned': 0,
             'matches_found': 0,
@@ -548,24 +625,23 @@ class CustomRuleEngine:
         file_patterns = rule.file_patterns or ['**/*.py', '**/*.js', '**/*.java', '**/*.php']
         
         for pattern in file_patterns:
-            for file_path in repo_path.glob(pattern):
-                if file_path.is_file():
-                    try:
-                        with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
-                            content = f.read()
-                        
-                        results['files_scanned'] += 1
-                        
-                        if rule.type == RuleType.REGEX and rule.pattern:
-                            matches = re.findall(rule.pattern, content)
-                            if matches:
-                                results['matches_found'] += len(matches)
-                                results['files_with_matches'].append({
-                                    'file': str(file_path.relative_to(repo_path)),
-                                    'matches': len(matches)
-                                })
-                    except Exception as e:
-                        logger.warning(f"Could not scan file {file_path}: {e}")
+            for file_path in _iter_repo_files(repo_path, pattern):
+                try:
+                    with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
+                        content = f.read()
+                    
+                    results['files_scanned'] += 1
+                    
+                    if rule.type == RuleType.REGEX and rule.pattern:
+                        matches = re.findall(rule.pattern, content)
+                        if matches:
+                            results['matches_found'] += len(matches)
+                            results['files_with_matches'].append({
+                                'file': str(file_path.relative_to(repo_path)),
+                                'matches': len(matches)
+                            })
+                except Exception as e:
+                    logger.warning(f"Could not scan file {file_path}: {e}")
         
         results['performance']['scan_time'] = time.time() - start_time
         return results
@@ -630,12 +706,19 @@ class CustomRuleEngine:
         """Load a rule template"""
         if template_id in self.templates_cache:
             return self.templates_cache[template_id]
-        
-        template_file = self.templates_directory / f"{template_id}.yaml"
+
+        template_file = _safe_member_path(
+            self.templates_directory, template_id, ".yaml"
+        )
+        if template_file is None:
+            logger.warning("Rejected template identifier outside the template directory")
+            return None
         if not template_file.exists():
-            template_file = self.templates_directory / f"{template_id}.json"
+            template_file = _safe_member_path(
+                self.templates_directory, template_id, ".json"
+            )
         
-        if template_file.exists():
+        if template_file is not None and template_file.exists():
             try:
                 with open(template_file, 'r') as f:
                     if template_file.suffix == '.yaml':
@@ -654,7 +737,12 @@ class CustomRuleEngine:
     def _save_template(self, template: RuleTemplate):
         """Save a template to disk"""
         try:
-            template_file = self.templates_directory / f"{template.template_id}.yaml"
+            template_file = _safe_member_path(
+                self.templates_directory, template.template_id, ".yaml"
+            )
+            if template_file is None:
+                logger.error("Refusing to save template with an unsafe identifier")
+                return
             with open(template_file, 'w') as f:
                 yaml.dump(template.dict(), f, default_flow_style=False)
             self.templates_cache[template.template_id] = template

@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1725 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1746 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 460 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
@@ -158,7 +158,15 @@ here:
   preflight/smoke checks, and TLS
 - Grouped weekly Dependabot update PRs for pip, npm, and GitHub Actions;
   major-version upgrades stay manual
-- 1725 backend and 460 frontend tests, plus public and authenticated E2E flows
+- GitHub rulesets block force-pushes and deletions on `master` and
+  `production`; Dependabot alerts and security updates, secret scanning with
+  push protection, private vulnerability reporting, and CodeQL default setup
+  are enabled in repository settings
+- API 500 responses never echo exception text; health and scanner checks report
+  generic failures while logs retain scrubbed diagnostics
+- Custom-rule identifiers and file patterns are constrained to their configured
+  directories; repository rule testing requires `RULE_TEST_REPO_ROOT`
+- 1746 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,

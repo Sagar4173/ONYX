@@ -308,6 +308,9 @@ class Settings(BaseSettings):
     # Storage
     temp_dir: str = Field(default="/tmp/onyx", env="TEMP_DIR")
     cleanup_after_scan: bool = Field(default=True, env="CLEANUP_AFTER_SCAN")
+    # Optional root for the rule-validation repository test. Leave empty to
+    # disable repository testing; client-supplied paths are rejected.
+    rule_test_repo_root: str = Field(default="", env="RULE_TEST_REPO_ROOT")
     
     @property
     def cors_origins_list(self) -> list[str]:

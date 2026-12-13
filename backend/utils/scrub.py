@@ -23,9 +23,14 @@ _SECRET_RE = re.compile(
     r"github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_\-]{10,})"
 )
 
+# Error text is diagnostic, not a document. Bound the input before running the
+# regexes so a malicious upstream payload cannot force polynomial backtracking.
+_MAX_SCRUB_CHARS = 4000
+
 
 def scrub_text(text: Any, limit: int = 300) -> str:
-    scrubbed = _URL_USERINFO_RE.sub(r"\1[REDACTED]@", str(text))
+    scrubbed = str(text)[:_MAX_SCRUB_CHARS]
+    scrubbed = _URL_USERINFO_RE.sub(r"\1[REDACTED]@", scrubbed)
     scrubbed = _PROTOCOL_RELATIVE_USERINFO_RE.sub("//[REDACTED]@", scrubbed)
     scrubbed = _SCP_CREDENTIAL_RE.sub(r"\1[REDACTED]@", scrubbed)
     scrubbed = _SCP_PASSWORD_RE.sub("[REDACTED]@", scrubbed)

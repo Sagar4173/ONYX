@@ -6,6 +6,8 @@ from typing import Any, Dict, List
 
 from fastapi import APIRouter
 
+from utils.scrub import scrub_text
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(tags=["Scanners"])
@@ -33,7 +35,12 @@ async def _check_scanner_availability(scanner_name: str, command: List[str]) -> 
     except FileNotFoundError:
         return {"status": "not_installed", "version": "N/A", "error": "Scanner not found in PATH"}
     except Exception as e:
-        return {"status": "error", "version": "N/A", "error": str(e)}
+        logger.warning(
+            "Scanner availability check failed for %s: %s",
+            scanner_name,
+            scrub_text(str(e), limit=300),
+        )
+        return {"status": "error", "version": "N/A", "error": "Check failed"}
 
 
 @router.get("/scanners/health")

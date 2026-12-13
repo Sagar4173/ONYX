@@ -1,7 +1,7 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-13
-- **Baseline:** `master` with 1725 backend and 460 frontend tests passing; 186
+- **Baseline:** `master` with 1746 backend and 460 frontend tests passing; 186
   OpenAPI paths / 214 operations
 
 This roadmap describes work that is not yet complete. Implemented capabilities

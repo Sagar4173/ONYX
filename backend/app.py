@@ -87,6 +87,7 @@ from services.service_registry import ServiceRegistry
 
 # Rate limiter setup
 from utils.rate_limit import limiter
+from utils.scrub import scrub_text
 
 # Setup logging
 logging.basicConfig(level=logging.INFO)
@@ -309,7 +310,6 @@ app.include_router(ml_router, prefix="/api")
 @app.middleware("http")
 async def redirect_trailing_slash(request: Request, call_next):
     """Handle trailing slash redirects properly"""
-    url = str(request.url)
     path = request.url.path
     
     # Don't redirect API calls or root - let FastAPI handle them
@@ -317,10 +317,14 @@ async def redirect_trailing_slash(request: Request, call_next):
         response = await call_next(request)
         return response
     
-    # Handle other redirects
-    if url.endswith("/") and len(url) > 1:
-        url = url[:-1]
-        return RedirectResponse(url=url, status_code=301)
+    # Handle other redirects with a relative Location header. Using
+    # str(request.url) would put the Host header into the response, which a
+    # proxy or attacker can spoof.
+    if path.endswith("/") and len(path) > 1:
+        target = path[:-1]
+        if request.url.query:
+            target = f"{target}?{request.url.query}"
+        return RedirectResponse(url=target, status_code=301)
     
     response = await call_next(request)
     return response
@@ -410,10 +414,12 @@ async def health_check():
         if db_status != "connected":
             issues.append(f"Database not connected: status={db_status}")
     except Exception as e:
-        logger.warning(f"Database health check failed: {e}")
+        logger.warning(
+            "Database health check failed: %s", scrub_text(str(e), limit=500)
+        )
         health_data["services"]["database"] = "error"
         health_data["database"]["connected"] = False
-        issues.append(f"Database connection failed: {str(e)}")
+        issues.append("Database connection failed")
     
     # Check AI configuration
     try:
@@ -425,10 +431,13 @@ async def health_check():
         if not ai_valid:
             warnings.append(f"AI not configured: {ai_message}")
     except Exception as e:
+        logger.warning(
+            "AI configuration check failed: %s", scrub_text(str(e), limit=500)
+        )
         health_data["ai"]["configured"] = False
-        health_data["ai"]["message"] = str(e)
+        health_data["ai"]["message"] = "Configuration check failed"
         health_data["services"]["ai"] = "error"
-        warnings.append(f"AI configuration check failed: {str(e)}")
+        warnings.append("AI configuration check failed")
     
     # Check scanner availability
     available_scanners = []
@@ -475,9 +484,12 @@ async def health_check():
                 "use REDIS_URL to prevent duplicate scheduled scans"
             )
     except Exception as e:
+        logger.warning(
+            "Shared-state health check failed: %s", scrub_text(str(e), limit=500)
+        )
         health_data["services"]["shared_state"] = "error"
         issues.append("Shared-state health check failed")
-        warnings.append(f"Shared-state health check error: {str(e)}")
+        warnings.append("Shared-state health check error")
     
     # Determine overall status
     health_data["issues"] = issues

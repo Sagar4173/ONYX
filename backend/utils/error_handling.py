@@ -6,6 +6,8 @@ import logging
 import os
 from typing import Optional
 
+from utils.scrub import scrub_text
+
 logger = logging.getLogger(__name__)
 
 # Check if we're in production
@@ -45,17 +47,20 @@ def get_safe_error_detail(
 ) -> str:
     """
     Get a safe error detail for HTTPException.
-    
+
+    Exception text can contain connection strings, credentials, file paths, or
+    upstream payloads, so it is never returned to clients. Callers log the
+    scrubbed exception for diagnostics.
+
     Args:
         error: The caught exception
-        default_message: Default message to use in production
-    
+        default_message: Message returned to the client
+
     Returns:
-        str: Safe error message
+        str: Client-safe error message
     """
-    if IS_PRODUCTION:
-        return default_message
-    return str(error)
+    logger.debug("Suppressed client-visible detail for %s", type(error).__name__)
+    return default_message
 
 
 class SafeHTTPException:
@@ -69,15 +74,17 @@ class SafeHTTPException:
         """Create a safe 500 Internal Server Error"""
         from fastapi import HTTPException
         
-        logger.error(f"{operation} failed: {str(error)}", exc_info=True)
-        
-        detail = (
-            f"{operation} failed. Please try again later."
-            if IS_PRODUCTION
-            else f"{operation} failed: {str(error)}"
+        logger.error(
+            "%s failed: %s",
+            operation,
+            scrub_text(str(error), limit=500),
+            exc_info=True,
         )
         
-        return HTTPException(status_code=status_code, detail=detail)
+        return HTTPException(
+            status_code=status_code,
+            detail=f"{operation} failed. Please try again later.",
+        )
     
     @staticmethod
     def bad_request(message: str, error: Optional[Exception] = None):

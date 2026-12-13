@@ -9,7 +9,7 @@ from routes.dependencies import get_current_user
 from services.rules.policy_engine import policy_service
 from services.scanning.baseline import baseline_service
 from utils.datetime_utils import utc_now
-from utils.error_handling import get_safe_error_detail
+from utils.scrub import scrub_text
 
 logger = logging.getLogger(__name__)
 
@@ -49,8 +49,10 @@ async def full_security_analysis(
             )
             analysis_result["drift_analysis"] = drift.dict() if drift else None
         except Exception as e:
-            logger.warning(f"Drift analysis failed: {e}")
-            analysis_result["drift_analysis"] = {"error": str(e)}
+            logger.warning(
+                "Drift analysis failed: %s", scrub_text(str(e), limit=500)
+            )
+            analysis_result["drift_analysis"] = {"error": "Drift analysis failed"}
 
         try:
             policy_results = await policy_service.evaluate_all_policies(
@@ -62,8 +64,12 @@ async def full_security_analysis(
             )
             analysis_result["policy_evaluation"] = [result.dict() for result in policy_results]
         except Exception as e:
-            logger.warning(f"Policy evaluation failed: {e}")
-            analysis_result["policy_evaluation"] = {"error": str(e)}
+            logger.warning(
+                "Policy evaluation failed: %s", scrub_text(str(e), limit=500)
+            )
+            analysis_result["policy_evaluation"] = {
+                "error": "Policy evaluation failed"
+            }
 
         if create_baseline:
             try:
@@ -77,8 +83,12 @@ async def full_security_analysis(
                 )
                 analysis_result["new_baseline"] = baseline.dict()
             except Exception as e:
-                logger.warning(f"Baseline creation failed: {e}")
-                analysis_result["new_baseline"] = {"error": str(e)}
+                logger.warning(
+                    "Baseline creation failed: %s", scrub_text(str(e), limit=500)
+                )
+                analysis_result["new_baseline"] = {
+                    "error": "Baseline creation failed"
+                }
 
         recommendations = []
 
@@ -99,5 +109,7 @@ async def full_security_analysis(
         return analysis_result
 
     except Exception as e:
-        logger.error(f"Error in full security analysis: {e}")
-        raise HTTPException(status_code=500, detail=get_safe_error_detail(e))
+        logger.error(
+            "Error in full security analysis: %s", scrub_text(str(e), limit=500)
+        )
+        raise HTTPException(status_code=500, detail="Security analysis failed")

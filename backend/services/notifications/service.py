@@ -16,6 +16,7 @@ from email.mime.base import MIMEBase
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.utils import formataddr, formatdate, make_msgid
+from html.parser import HTMLParser
 from typing import Any, Dict, List, Optional
 
 import aiosmtplib
@@ -31,6 +32,71 @@ logger = logging.getLogger(__name__)
 def _sanitize_header(value: str) -> str:
     """Collapse CR/LF so user text cannot break email headers."""
     return re.sub(r"[\r\n]+", " ", str(value)).strip()
+
+
+class _PlainTextExtractor(HTMLParser):
+    """Convert alert HTML into a readable text/plain alternative.
+
+    A real parser is used instead of tag-stripping regexes so script/style
+    content, comments, and malformed markup cannot leak into the plain-text
+    part. Link targets are preserved in parentheses for clients that prefer
+    plain text.
+    """
+
+    _SKIP_TAGS = {"head", "script", "style", "title"}
+    _BLOCK_TAGS = {"div", "h1", "h2", "h3", "h4", "h5", "h6", "li", "p", "tr"}
+
+    def __init__(self) -> None:
+        super().__init__(convert_charrefs=True)
+        self._parts: List[str] = []
+        self._skip_depth = 0
+        self._link_href: Optional[str] = None
+        self._link_text: List[str] = []
+
+    def handle_starttag(self, tag: str, attrs) -> None:
+        tag = tag.lower()
+        if tag in self._SKIP_TAGS:
+            self._skip_depth += 1
+            return
+        if self._skip_depth:
+            return
+        if tag == "a":
+            self._link_href = dict(attrs).get("href") or ""
+            self._link_text = []
+        elif tag == "br":
+            self._parts.append("\n")
+
+    def handle_endtag(self, tag: str) -> None:
+        tag = tag.lower()
+        if tag in self._SKIP_TAGS:
+            self._skip_depth = max(0, self._skip_depth - 1)
+            return
+        if self._skip_depth:
+            return
+        if tag == "a":
+            text = " ".join("".join(self._link_text).split())
+            if self._link_href:
+                self._parts.append(f"{text} ({self._link_href})")
+            elif text:
+                self._parts.append(text)
+            self._link_href = None
+            self._link_text = []
+        elif tag in self._BLOCK_TAGS:
+            self._parts.append("\n")
+
+    def handle_data(self, data: str) -> None:
+        if self._skip_depth:
+            return
+        if self._link_href is not None:
+            self._link_text.append(data)
+        else:
+            self._parts.append(data)
+
+    def text(self) -> str:
+        text = "".join(self._parts).replace("\xa0", " ")
+        text = re.sub(r"[ \t]+", " ", text)
+        text = re.sub(r"\n\s*\n\s*\n+", "\n\n", text)
+        return text.strip()
 
 
 class EmailService:
@@ -188,19 +254,10 @@ class EmailService:
     @staticmethod
     def _html_to_text(html_body: str) -> str:
         """Plain-text alternative that keeps link targets and line structure."""
-        text = re.sub(
-            r'<a\b[^>]*?href=["\']([^"\']+)["\'][^>]*>(.*?)</a>',
-            lambda m: f"{re.sub(r'<[^>]+>', '', m.group(2)).strip()} ({m.group(1)})",
-            html_body,
-            flags=re.IGNORECASE | re.DOTALL,
-        )
-        text = re.sub(r'<br\s*/?>', '\n', text, flags=re.IGNORECASE)
-        text = re.sub(r'</(p|div|tr|li|h[1-6])>', '\n', text, flags=re.IGNORECASE)
-        text = re.sub(r'<[^>]+>', '', text)
-        text = html_utils.unescape(text)
-        text = re.sub(r'[ \t]+', ' ', text)
-        text = re.sub(r'\n\s*\n\s*\n+', '\n\n', text)
-        return text.strip()
+        parser = _PlainTextExtractor()
+        parser.feed(html_body)
+        parser.close()
+        return parser.text()
 
     
     async def _send_smtp_email(self, message: MIMEMultipart, to_email: str):

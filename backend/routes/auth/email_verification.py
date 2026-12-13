@@ -11,6 +11,7 @@ from models.user import EmailVerificationRequest, User, UserRole, UserStatus
 from services.auth.auth_service import auth_service
 from services.notifications.templates.base_template import get_base_template
 from utils.datetime_utils import utc_now
+from utils.scrub import scrub_text
 
 logger = logging.getLogger(__name__)
 
@@ -176,8 +177,11 @@ async def test_email_configuration(
             }
 
     except Exception as e:
+        logger.error(
+            "Email configuration test failed: %s", scrub_text(str(e), limit=500)
+        )
         return {
-            "message": f"Email test failed: {str(e)}",
+            "message": "Email test failed",
             "success": False,
-            "error": str(e)
+            "error": "Email delivery failed. Check the server logs for details.",
         }

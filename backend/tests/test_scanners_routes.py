@@ -107,3 +107,17 @@ class TestScannerHealth:
             result = await _check_scanner_availability("broken", ["broken"])
             assert result["status"] == "error"
             assert "error" in result
+
+    @pytest.mark.asyncio
+    async def test_check_scanner_availability_hides_exception_text(self):
+        from routes.scanners import _check_scanner_availability
+
+        with patch(
+            "asyncio.create_subprocess_exec",
+            side_effect=RuntimeError("token=super-secret"),
+        ):
+            result = await _check_scanner_availability("broken", ["broken"])
+
+        assert result["status"] == "error"
+        assert result["error"] == "Check failed"
+        assert "super-secret" not in str(result)

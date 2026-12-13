@@ -10,6 +10,8 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List
 
+from utils.scrub import scrub_text
+
 from ..base.config import ScanConfig
 from ..base.exceptions import ScanTimeoutError
 from ..base.models import Finding, ScanType, Severity
@@ -152,8 +154,11 @@ class BaseScanner(ABC):
             Tuple of (stdout, stderr, return_code)
         """
         timeout = timeout or self.config.scan_timeout
-        
-        self.logger.debug(f"Running command: {' '.join(cmd)}")
+
+        safe_command = scrub_text(
+            " ".join(str(part) for part in cmd), limit=300
+        ).replace("\n", " ")
+        self.logger.debug("Running command: %s", safe_command)
         
         try:
             process = await asyncio.create_subprocess_exec(
