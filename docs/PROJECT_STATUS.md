@@ -28,10 +28,14 @@ externally hosted instance.
   policy, and a restrictive permissions policy.
 - `GET https://onyx.ajuna.website/health` reported `healthy`, a connected
   database, configured AI, and four available scanners: Semgrep, Bandit,
-  Safety, and GitLeaks.
-- The live instance reported commit `9c078df`, including the Jira issue
-  integration. `GET /api/integrations/jira` returned `401` without
-  authentication, confirming the deployed routes remain protected.
+  Safety, and GitLeaks. Shared state is reported as `disabled`, matching the
+  single-worker Oracle deployment.
+- The live instance reported commit `6cd5305`, including shared scan
+  cancellation, scheduler reconciliation, and Bitbucket pull-request support.
+  `GET /api/integrations/jira` returned `401` without authentication,
+  confirming the deployed routes remain protected.
+- GitHub Actions run `49115713549` passed all seven jobs at `6cd5305`, and the
+  `production` branch fast-forwarded to the same commit.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
 
@@ -155,14 +159,14 @@ here:
 - 1724 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
-- Optional Redis shared state for rate limits, scheduled-scan leases, and
-  WebSocket fan-out across backend workers
+- Optional Redis shared state for rate limits, scheduled-scan leases,
+  cancellation flags, and WebSocket fan-out across backend workers
 
 ---
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `9c078df`, but this
+- The live deployment was verified read-only at commit `6cd5305`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
