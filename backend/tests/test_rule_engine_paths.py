@@ -5,7 +5,12 @@ from unittest.mock import patch
 import pytest
 import yaml
 
-from services.rules.rule_engine import CustomRule, CustomRuleEngine
+from config import settings
+from services.rules.rule_engine import (
+    CustomRule,
+    CustomRuleEngine,
+    _safe_member_path,
+)
 from services.rules.rule_security import AllowedLanguage, AllowedRuleType, SeverityLevel
 
 
@@ -41,6 +46,17 @@ def _write_rule(directory, rule: CustomRule) -> None:
     (directory / f"{rule.id}.yaml").write_text(
         yaml.safe_dump(payload), encoding="utf-8"
     )
+
+
+def test_safe_member_path_stays_inside_base(tmp_path):
+    assert _safe_member_path(tmp_path, "../evil", ".yaml") is None
+    assert _safe_member_path(tmp_path, "nested/evil", ".yaml") is None
+    assert _safe_member_path(tmp_path, "..\\evil", ".yaml") is None
+    assert _safe_member_path(tmp_path, "UPPER", ".yaml") is None
+
+    member = _safe_member_path(tmp_path, "good-rule", ".yaml")
+
+    assert member == (tmp_path / "good-rule.yaml").resolve()
 
 
 @pytest.mark.asyncio
@@ -113,10 +129,50 @@ async def test_rule_test_scans_files_inside_repository(tmp_path):
     repo.mkdir()
     (repo / "inside.py").write_text("secret\n", encoding="utf-8")
 
-    results = await engine._test_rule_on_repository(_rule(), str(repo))
+    results = await engine._test_rule_on_repository(_rule(), repo)
 
     assert results["files_scanned"] == 1
     assert results["repo_matches"] == 1
+
+
+@pytest.mark.asyncio
+async def test_rule_test_supports_recursive_patterns(tmp_path):
+    engine = _engine(tmp_path)
+    repo = tmp_path / "repo"
+    nested = repo / "pkg"
+    nested.mkdir(parents=True)
+    (nested / "deep.py").write_text("secret\n", encoding="utf-8")
+
+    results = await engine._test_rule_on_repository(
+        _rule(file_patterns=["**/*.py"]), repo
+    )
+
+    assert results["files_scanned"] == 1
+    assert results["repo_matches"] == 1
+
+
+def test_resolve_test_repository_requires_configured_root(tmp_path, monkeypatch):
+    monkeypatch.setattr(settings, "rule_test_repo_root", "")
+    engine = _engine(tmp_path)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    assert engine._resolve_test_repository(str(repo)) is None
+
+
+def test_resolve_test_repository_only_inside_root(tmp_path, monkeypatch):
+    root = tmp_path / "allowed"
+    repo = root / "repo"
+    repo.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    monkeypatch.setattr(settings, "rule_test_repo_root", str(root))
+
+    engine = _engine(tmp_path)
+
+    assert engine._resolve_test_repository(str(repo)) == repo.resolve()
+    assert engine._resolve_test_repository("repo") == repo.resolve()
+    assert engine._resolve_test_repository(str(outside)) is None
 
 
 @pytest.mark.asyncio
@@ -131,12 +187,12 @@ async def test_rule_test_ignores_patterns_that_escape_repository(tmp_path):
 
     relative_rule = _rule(file_patterns=["../outside/*.py"])
     relative_results = await engine._test_rule_on_repository(
-        relative_rule, str(repo)
+        relative_rule, repo
     )
 
     absolute_rule = _rule(file_patterns=[str(outside / "*.py")])
     absolute_results = await engine._test_rule_on_repository(
-        absolute_rule, str(repo)
+        absolute_rule, repo
     )
 
     assert relative_results["files_scanned"] == 0

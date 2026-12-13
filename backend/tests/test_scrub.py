@@ -1,4 +1,6 @@
 """Tests for credential scrubbing of client-visible error text."""
+import time
+
 import pytest
 
 from utils.scrub import scrub_text
@@ -129,3 +131,12 @@ def test_bounds_length():
 
 def test_accepts_non_string_input():
     assert scrub_text(RuntimeError("boom")) == "boom"
+
+
+def test_pathological_at_sign_input_is_bounded_and_fast():
+    started = time.monotonic()
+    result = scrub_text("https://" + ("a@" * 5000))
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 2.0
+    assert "[REDACTED]" in result

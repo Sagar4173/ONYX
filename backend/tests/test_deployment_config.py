@@ -2,7 +2,7 @@
 import pytest
 
 from config import Settings
-from database import DatabaseManager, _mask_mongo_uri
+from database import DatabaseManager
 
 
 def _settings(**overrides):
@@ -39,42 +39,38 @@ def test_ml_and_docs_env_overrides(monkeypatch):
     assert s.enable_docs is False
 
 
-def test_mask_mongo_uri_hides_password():
-    masked = _mask_mongo_uri(
-        "mongodb+srv://user:p%40ss@cluster.example/onyx?retryWrites=true"
-    )
-
-    assert masked == "mongodb+srv://user:***@cluster.example/onyx?retryWrites=true"
-    assert "p%40ss" not in masked
-
-
-def test_mask_mongo_uri_without_password_is_unchanged():
-    uri = "mongodb://localhost:27017/onyx"
-
-    assert _mask_mongo_uri(uri) == uri
-
-
-def test_mask_mongo_uri_handles_multi_host_authority():
-    masked = _mask_mongo_uri(
-        "mongodb://user:p%40ss@h1.example:27017,h2.example:27018/onyx?replicaSet=rs0"
-    )
-
-    assert masked == (
-        "mongodb://user:***@h1.example:27017,h2.example:27018/onyx?replicaSet=rs0"
-    )
-    assert "p%40ss" not in masked
-
-
 @pytest.mark.parametrize(
     "option",
     ["tlsInsecure", "tlsAllowInvalidCertificates", "tlsAllowInvalidHostnames"],
 )
 @pytest.mark.asyncio
-async def test_connect_rejects_insecure_tls_options(monkeypatch, option):
+async def test_connect_rejects_insecure_tls_options(monkeypatch, caplog, option):
     monkeypatch.setenv(
         "MONGODB_URI",
         "mongodb+srv://user:pass@cluster.example/onyx"
         f"?retryWrites=true&{option}=true",
     )
 
-    assert await DatabaseManager().connect() is False
+    with caplog.at_level("ERROR"):
+        assert await DatabaseManager().connect() is False
+
+    assert "pass@" not in caplog.text
+    assert "mongodb+srv://" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_connect_does_not_log_mongodb_uri(monkeypatch, caplog):
+    monkeypatch.setenv(
+        "MONGODB_URI", "mongodb+srv://user:pass@cluster.example/onyx"
+    )
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError("client unavailable")
+
+    monkeypatch.setattr("database.AsyncIOMotorClient", unavailable)
+
+    with caplog.at_level("INFO"):
+        assert await DatabaseManager().connect() is False
+
+    assert "pass@" not in caplog.text
+    assert "cluster.example" not in caplog.text

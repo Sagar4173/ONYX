@@ -5,6 +5,7 @@ This module provides secure rule management with comprehensive validation
 import hashlib
 import json
 import logging
+import os
 import re
 from datetime import datetime, timezone
 from enum import Enum
@@ -40,14 +41,43 @@ _IDENTIFIER_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,49}$")
 
 
 def _safe_member_path(base: Path, identifier: str, suffix: str) -> Optional[Path]:
-    """Return ``base/identifier+suffix`` only when it stays inside ``base``."""
+    """Return ``base/identifier+suffix`` only when it stays inside ``base``.
+
+    The identifier allowlist rejects path separators before a path is built,
+    and ``realpath`` plus the prefix check is the normalization pattern used
+    to prove containment to static analysis.
+    """
+    if not isinstance(identifier, str):
+        return None
+    safe_name = os.path.basename(identifier)
+    if safe_name != identifier or not _IDENTIFIER_RE.fullmatch(safe_name):
+        return None
+    base_path = os.path.realpath(str(base))
+    candidate = os.path.realpath(os.path.join(base_path, f"{safe_name}{suffix}"))
+    if not candidate.startswith(base_path + os.sep):
+        return None
+    return Path(candidate)
+
+
+def _find_member(
+    base: Path, identifier: str, suffixes: tuple[str, ...]
+) -> Optional[Path]:
+    """Find an existing member without building a path from the identifier.
+
+    The identifier is only compared with directory entries; the returned path
+    always comes from the directory itself.
+    """
     if not isinstance(identifier, str) or not _IDENTIFIER_RE.fullmatch(identifier):
         return None
-    resolved_base = base.resolve()
-    candidate = (resolved_base / f"{identifier}{suffix}").resolve()
-    if candidate.parent != resolved_base:
+    try:
+        entries = list(base.iterdir())
+    except OSError:
         return None
-    return candidate
+    for suffix in suffixes:
+        for entry in entries:
+            if entry.is_file() and entry.suffix == suffix and entry.stem == identifier:
+                return entry
+    return None
 
 
 def _is_safe_glob_pattern(pattern: str) -> bool:
@@ -64,12 +94,18 @@ def _iter_repo_files(repo_root: Path, pattern: str):
     """Yield regular files matching ``pattern`` that stay inside ``repo_root``."""
     if not _is_safe_glob_pattern(pattern):
         return
-    for candidate in repo_root.glob(pattern):
+    resolved_root = repo_root.resolve()
+    root_path = os.path.realpath(str(repo_root))
+    normalized = os.path.normpath(os.path.join(root_path, pattern))
+    if not normalized.startswith(root_path + os.sep):
+        return
+    safe_pattern = os.path.relpath(normalized, root_path)
+    for candidate in repo_root.glob(safe_pattern):
         if not candidate.is_file():
             continue
         try:
             resolved = candidate.resolve()
-            resolved.relative_to(repo_root)
+            resolved.relative_to(resolved_root)
         except (OSError, ValueError):
             continue
         yield resolved
@@ -294,29 +330,24 @@ class CustomRuleEngine:
         if rule_id in self.rules_cache:
             return self.rules_cache[rule_id]
 
-        rule_file = _safe_member_path(self.rules_directory, rule_id, ".yaml")
+        rule_file = _find_member(self.rules_directory, rule_id, (".yaml", ".json"))
         if rule_file is None:
-            logger.warning("Rejected rule identifier outside the rules directory")
+            logger.warning("Rule not found or identifier outside the rules directory")
             return None
-        if not rule_file.exists():
-            rule_file = _safe_member_path(self.rules_directory, rule_id, ".json")
-        
-        if rule_file is not None and rule_file.exists():
-            try:
-                with open(rule_file, 'r') as f:
-                    if rule_file.suffix == '.yaml':
-                        rule_data = yaml.safe_load(f)
-                    else:
-                        rule_data = json.load(f)
-                
-                rule = CustomRule(**rule_data)
-                self.rules_cache[rule_id] = rule
-                return rule
-            except Exception as e:
-                logger.error(f"Error loading rule {rule_id}: {e}")
-                return None
-        
-        return None
+
+        try:
+            with open(rule_file, 'r') as f:
+                if rule_file.suffix == '.yaml':
+                    rule_data = yaml.safe_load(f)
+                else:
+                    rule_data = json.load(f)
+
+            rule = CustomRule(**rule_data)
+            self.rules_cache[rule_id] = rule
+            return rule
+        except Exception as e:
+            logger.error(f"Error loading rule {rule_id}: {e}")
+            return None
     
     async def save_rule(self, rule: CustomRule) -> bool:
         """Save a rule to disk with comprehensive security validation"""
@@ -431,22 +462,46 @@ class CustomRuleEngine:
 
         Rule testing reads arbitrary files, so it must never accept a path
         chosen by the client. Operators opt in by configuring a root directory.
+        The directory is discovered by scanning the configured root rather than
+        by joining the caller-supplied string to a path.
         """
         configured_root = getattr(settings, "rule_test_repo_root", "") or ""
-        if not configured_root:
+        if not configured_root or not isinstance(test_repository_path, str):
             return None
         root = Path(configured_root).resolve()
+        if not root.is_dir():
+            return None
+
+        requested = test_repository_path.strip().rstrip("/\\")
+        if not requested:
+            return None
+        requested_normalized = requested.replace("\\", "/")
+        if requested_normalized in (".", str(root).replace("\\", "/")):
+            return root
+
+        max_entries = 10_000
         try:
-            candidate = Path(test_repository_path).resolve()
-            candidate.relative_to(root)
-        except (OSError, ValueError):
-            logger.warning(
-                "Rejected rule test repository outside RULE_TEST_REPO_ROOT"
-            )
+            entries = root.rglob("*")
+            for index, entry in enumerate(entries):
+                if index >= max_entries:
+                    logger.warning(
+                        "Stopped rule test repository lookup after %d entries",
+                        max_entries,
+                    )
+                    return None
+                if entry.is_symlink() or not entry.is_dir():
+                    continue
+                if str(entry).rstrip("/\\") == requested:
+                    return entry
+                if entry.relative_to(root).as_posix() == requested_normalized:
+                    return entry
+        except OSError:
             return None
-        if not candidate.is_dir():
-            return None
-        return candidate
+
+        logger.warning(
+            "Rejected rule test repository outside RULE_TEST_REPO_ROOT"
+        )
+        return None
 
     async def test_rule_in_sandbox(self, rule: CustomRule, test_repository_path: str) -> Dict[str, Any]:
         """Test rule in a sandboxed environment with execution limits"""
@@ -478,7 +533,7 @@ class CustomRuleEngine:
                     )
                 else:
                     repo_results = await self._test_rule_on_repository(
-                        rule, str(repo_root)
+                        rule, repo_root
                     )
                     framework_results.update(repo_results)
             
@@ -503,7 +558,7 @@ class CustomRuleEngine:
         
         return test_results
     
-    async def _test_rule_on_repository(self, rule: CustomRule, repo_path: str) -> Dict[str, Any]:
+    async def _test_rule_on_repository(self, rule: CustomRule, repo_path: Path) -> Dict[str, Any]:
         """Test rule on a real repository with safety limits"""
         results = {
             'repo_matches': 0,
@@ -512,7 +567,6 @@ class CustomRuleEngine:
         }
         
         try:
-            repo_path = Path(repo_path).resolve()
             files_scanned = 0
             matches_found = 0
             
@@ -608,9 +662,8 @@ class CustomRuleEngine:
             'note': f'Test execution not implemented for {rule.type} rules'
         }
     
-    async def _test_against_repo(self, rule: CustomRule, repo_path: str) -> Dict[str, Any]:
+    async def _test_against_repo(self, rule: CustomRule, repo_path: Path) -> Dict[str, Any]:
         """Test rule against a repository"""
-        repo_path = Path(repo_path).resolve()
         results = {
             'files_scanned': 0,
             'matches_found': 0,
@@ -707,30 +760,27 @@ class CustomRuleEngine:
         if template_id in self.templates_cache:
             return self.templates_cache[template_id]
 
-        template_file = _safe_member_path(
-            self.templates_directory, template_id, ".yaml"
+        template_file = _find_member(
+            self.templates_directory, template_id, (".yaml", ".json")
         )
         if template_file is None:
-            logger.warning("Rejected template identifier outside the template directory")
-            return None
-        if not template_file.exists():
-            template_file = _safe_member_path(
-                self.templates_directory, template_id, ".json"
+            logger.warning(
+                "Template not found or identifier outside the template directory"
             )
-        
-        if template_file is not None and template_file.exists():
-            try:
-                with open(template_file, 'r') as f:
-                    if template_file.suffix == '.yaml':
-                        template_data = yaml.safe_load(f)
-                    else:
-                        template_data = json.load(f)
-                
-                template = RuleTemplate(**template_data)
-                self.templates_cache[template_id] = template
-                return template
-            except Exception as e:
-                logger.error(f"Error loading template {template_id}: {e}")
+            return None
+
+        try:
+            with open(template_file, 'r') as f:
+                if template_file.suffix == '.yaml':
+                    template_data = yaml.safe_load(f)
+                else:
+                    template_data = json.load(f)
+
+            template = RuleTemplate(**template_data)
+            self.templates_cache[template_id] = template
+            return template
+        except Exception as e:
+            logger.error(f"Error loading template {template_id}: {e}")
         
         return None
     

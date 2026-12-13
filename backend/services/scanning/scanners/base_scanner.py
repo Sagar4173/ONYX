@@ -10,8 +10,6 @@ import logging
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List
 
-from utils.scrub import scrub_text
-
 from ..base.config import ScanConfig
 from ..base.exceptions import ScanTimeoutError
 from ..base.models import Finding, ScanType, Severity
@@ -155,10 +153,13 @@ class BaseScanner(ABC):
         """
         timeout = timeout or self.config.scan_timeout
 
-        safe_command = scrub_text(
-            " ".join(str(part) for part in cmd), limit=300
-        ).replace("\n", " ")
-        self.logger.debug("Running command: %s", safe_command)
+        # Scanner arguments can carry credentials. Log only the scanner name
+        # and argument count; the full command is never written to logs.
+        self.logger.debug(
+            "Running %s command with %d arguments",
+            self.SCANNER_NAME,
+            len(cmd),
+        )
         
         try:
             process = await asyncio.create_subprocess_exec(

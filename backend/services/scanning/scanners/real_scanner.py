@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -135,10 +134,10 @@ class RealSecurityScanner:
     async def _clone_repository(self, repository_url: str, branch: str) -> str:
         """Clone repository to temporary directory (non-blocking)"""
         validate_repo_url(repository_url)
-        repo_name = repository_url.split("/")[-1].replace(".git", "")
-        repo_name = re.sub(r"[^A-Za-z0-9._-]", "_", repo_name.replace("\\", "_"))
-        repo_name = re.sub(r"\.{2,}", "_", repo_name).strip(". ")[:40] or "repo"
-        clone_path = tempfile.mkdtemp(prefix=f"{repo_name}_", dir=self.temp_dir)
+        # Use a constant prefix. The repository name comes from user input,
+        # and deriving a temp-directory name from it makes all later uses of
+        # the clone path look like path injection.
+        clone_path = tempfile.mkdtemp(prefix="onyx_repo_", dir=self.temp_dir)
         
         # Run blocking git clone in thread pool to avoid blocking event loop
         loop = asyncio.get_event_loop()
@@ -632,10 +631,21 @@ class RealSecurityScanner:
         return owasp_mapping.get(test_id, 'A05:2021 - Security Misconfiguration')
     
     async def _cleanup(self, repo_path: Optional[str]):
-        """Clean up temporary files"""
+        """Remove a repository clone created inside this scanner's temp dir."""
+        if not repo_path:
+            return
         try:
-            if repo_path and os.path.exists(repo_path):
-                shutil.rmtree(repo_path)
-                logger.info(f"🧹 Cleaned up temporary directory: {repo_path}")
+            temp_root = os.path.realpath(self.temp_dir)
+            candidate = os.path.realpath(repo_path)
+            if not candidate.startswith(temp_root + os.sep):
+                logger.warning(
+                    "Refusing to clean up a path outside the scan temp directory"
+                )
+                return
+            if os.path.exists(candidate):
+                shutil.rmtree(candidate)
+                logger.info("Cleaned up scan temporary directory")
         except Exception as e:
-            logger.warning(f"Failed to cleanup {repo_path}: {e}")
+            logger.warning(
+                "Failed to clean up scan temporary directory: %s", type(e).__name__
+            )
