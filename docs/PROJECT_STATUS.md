@@ -30,14 +30,15 @@ externally hosted instance.
   database, configured AI, and four available scanners: Semgrep, Bandit,
   Safety, and GitLeaks. Shared state is reported as `disabled`, matching the
   single-worker Oracle deployment.
-- The live instance reported commit `6cd5305`, including shared scan
-  cancellation, scheduler reconciliation, and Bitbucket pull-request support.
-  `GET /api/integrations/jira` returned `401` without authentication,
-  confirming the deployed routes remain protected.
-- GitHub Actions run `49115713549` passed all seven jobs at `6cd5305`, and the
-  `production` branch fast-forwarded to the same commit. Later
-  documentation-only commits deploy the same application code; `/health`
-  reports the current deployed commit.
+- The live instance reported commit `fe8e562`, including shared scan
+  cancellation, scheduler reconciliation, Bitbucket pull-request support, and
+  the exception-redaction and path-confinement hardening. `GET /api/schedules`
+  returned `401` without authentication, confirming the deployed routes remain
+  protected.
+- GitHub Actions run `49128631785` passed all seven CI jobs at `fe8e562`,
+  `production` fast-forwarded to the same commit, and the CodeQL analysis for
+  the commit completed successfully. Later documentation-only commits deploy
+  the same application code; `/health` reports the current deployed commit.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
 
@@ -176,7 +177,12 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `6cd5305`, but this
+- GitHub secret scanning reported exposed OpenRouter and MongoDB Atlas
+  credentials in historical `.env`, `RENDER_DEPLOY.md`, and `.env.railway`
+  commits. The values remain in public history and in a public fork, so they
+  must be rotated in the provider consoles and the alerts marked **Revoked**;
+  deleting files or rewriting history does not undo the exposure.
+- The live deployment was verified read-only at commit `fe8e562`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
