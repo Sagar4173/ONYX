@@ -51,6 +51,15 @@ async def run_scheduled_scan(schedule_id: str) -> None:
         )
         return
 
+    if not schedule.enabled:
+        # A peer may still hold a job for a schedule that was disabled after
+        # this worker last reconciled. Re-check at execution time.
+        logger.info(
+            "Scheduled scan %s skipped: the schedule is disabled",
+            schedule_id,
+        )
+        return
+
     await service._execute_scan(schedule, scheduled=True)
 
 
@@ -59,6 +68,7 @@ class ScanSchedulerService:
         self.scheduler: Optional[AsyncIOScheduler] = None
         self._running = False
         self._jobstore_client: Optional[MongoClient] = None
+        self._sync_task: Optional[asyncio.Task] = None
 
     def initialize(self):
         if self.scheduler is not None:
@@ -112,8 +122,46 @@ class ScanSchedulerService:
             except Exception as e:
                 logger.warning(f"Failed to schedule job for {schedule.name} ({schedule.id}): {e}")
         logger.info(f"ScanSchedulerService started with {loaded} scheduled jobs")
+        self._start_sync_loop()
+
+    def _start_sync_loop(self) -> None:
+        interval = settings.schedule_sync_interval_seconds
+        if interval <= 0:
+            return
+        self._sync_task = asyncio.create_task(self._sync_loop(interval))
+
+    async def _sync_loop(self, interval: int) -> None:
+        while self._running:
+            await asyncio.sleep(interval)
+            if not self._running:
+                return
+            try:
+                result = await self.reconcile_jobs()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.warning(
+                    "Scheduler reconciliation failed: %s", type(exc).__name__
+                )
+                continue
+            if any(result.values()):
+                logger.info(
+                    "Scheduler reconciled jobs: %s added, %s updated, %s removed",
+                    result["added"],
+                    result["updated"],
+                    result["removed"],
+                )
 
     async def stop(self):
+        sync_task = self._sync_task
+        self._sync_task = None
+        if sync_task is not None and not sync_task.done():
+            sync_task.cancel()
+            try:
+                await sync_task
+            except asyncio.CancelledError:
+                pass
+
         if self.scheduler and self._running:
             self.scheduler.shutdown(wait=False)
             self._running = False
@@ -200,6 +248,71 @@ class ScanSchedulerService:
                 ScanSchedule.project_id == project_id
             ).sort(-ScanSchedule.created_at).to_list()
         return await ScanSchedule.find_all().sort(-ScanSchedule.created_at).to_list()
+
+    async def reconcile_jobs(self) -> Dict[str, int]:
+        """Converge this worker's APScheduler jobs with enabled schedules.
+
+        Workers share schedule rows in MongoDB but keep independent APScheduler
+        instances. Reconciliation makes a schedule created, changed, toggled,
+        or deleted through another worker take effect here without a restart.
+        """
+        result = {"added": 0, "updated": 0, "removed": 0}
+        if self.scheduler is None or not self._running:
+            return result
+
+        enabled_schedules = await ScanSchedule.find({"enabled": True}).to_list()
+        desired = {str(schedule.id): schedule for schedule in enabled_schedules}
+
+        for job in self.scheduler.get_jobs():
+            if job.func is not run_scheduled_scan:
+                continue
+            if job.id not in desired:
+                try:
+                    self.scheduler.remove_job(job.id)
+                    result["removed"] += 1
+                except Exception as exc:
+                    logger.warning(
+                        "Failed to remove stale scheduled job %s: %s",
+                        job.id,
+                        type(exc).__name__,
+                    )
+
+        for schedule_id, schedule in desired.items():
+            job = self.scheduler.get_job(schedule_id)
+            try:
+                if job is None:
+                    self._add_job_for_schedule(schedule)
+                    result["added"] += 1
+                elif not self._job_matches_schedule(job, schedule):
+                    self._add_job_for_schedule(schedule)
+                    result["updated"] += 1
+            except Exception as exc:
+                logger.warning(
+                    "Failed to apply schedule %s (%s): %s",
+                    schedule.name,
+                    schedule_id,
+                    exc,
+                )
+        return result
+
+    @staticmethod
+    def _job_matches_schedule(job, schedule: ScanSchedule) -> bool:
+        try:
+            trigger = CronTrigger.from_crontab(
+                schedule.cron_expression, timezone=schedule.timezone
+            )
+        except Exception:
+            return False
+        return (
+            job.name == schedule.name
+            and list(job.args or []) == [str(schedule.id)]
+            and job.misfire_grace_time == schedule.misfire_grace_time
+            and job.coalesce == schedule.coalesce
+            and job.max_instances == schedule.max_instances
+            and str(job.trigger) == str(trigger)
+            # CronTrigger.__str__ omits the timezone, so compare it directly.
+            and str(job.trigger.timezone) == str(trigger.timezone)
+        )
 
     async def get_schedule_history(self, schedule_id: str, limit: int = 20) -> List[Dict[str, Any]]:
         from models.report import ScanReport

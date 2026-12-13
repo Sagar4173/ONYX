@@ -323,6 +323,93 @@ class TestScanOperations:
             report = await ScanReport.find_one({"scan_id": "nonexistent"})
             assert report is None
 
+class _AwaitableReportQuery:
+    """Awaitable query object with an async update() like Beanie's find_one()."""
+
+    def __init__(self, report):
+        self.report = report
+        self.update = AsyncMock()
+
+    def __await__(self):
+        async def _resolve():
+            return self.report
+
+        return _resolve().__await__()
+
+
+class TestScanCancellationOperations:
+    @staticmethod
+    def _report(status):
+        from datetime import datetime, timezone
+
+        from models.report import ScanStatus
+
+        report = MagicMock()
+        report.scan_id = "scan-1"
+        report.status = status or ScanStatus.RUNNING
+        report.user_id = "user-1"
+        report.project_name = "demo"
+        report.total_findings = 0
+        report.findings_by_severity = {}
+        report.created_at = datetime.now(timezone.utc)
+        report.started_at = None
+        report.completed_at = None
+        report.progress = 45
+        report.current_scanner = None
+        report.error_message = None
+        return report
+
+    @pytest.mark.asyncio
+    async def test_stop_scan_marks_shared_cancellation(self):
+        from routes.webhook import scan_operations
+
+        report = self._report(None)
+        query = _AwaitableReportQuery(report)
+        report_cls = MagicMock()
+        report_cls.find_one = MagicMock(return_value=query)
+        current_user = MagicMock()
+        current_user.id = "user-1"
+        try:
+            with (
+                patch.object(scan_operations, "ScanReport", report_cls),
+                patch.object(
+                    scan_operations, "mark_scan_cancelled", AsyncMock()
+                ) as mark,
+            ):
+                response = await scan_operations.stop_scan("scan-1", current_user)
+
+            assert response.status_code == 200
+            assert scan_operations.active_scans["scan-1"] is False
+            mark.assert_awaited_once_with("scan-1")
+            query.update.assert_awaited_once()
+        finally:
+            scan_operations.active_scans.pop("scan-1", None)
+
+    @pytest.mark.asyncio
+    async def test_scan_status_reports_shared_cancellation(self):
+        import json
+
+        from routes.webhook import scan_operations
+
+        report = self._report(None)
+        query = _AwaitableReportQuery(report)
+        report_cls = MagicMock()
+        report_cls.find_one = MagicMock(return_value=query)
+        current_user = MagicMock()
+        current_user.id = "user-1"
+        with (
+            patch.object(scan_operations, "ScanReport", report_cls),
+            patch.object(
+                scan_operations, "is_scan_cancelled", AsyncMock(return_value=True)
+            ) as is_cancelled,
+        ):
+            response = await scan_operations.get_scan_status("scan-1", current_user)
+
+        assert response.status_code == 200
+        assert json.loads(response.body)["is_cancelled"] is True
+        is_cancelled.assert_awaited_once_with("scan-1", local=False)
+
+
 class TestScanDuration:
     """Scan duration must reflect observed elapsed time."""
 

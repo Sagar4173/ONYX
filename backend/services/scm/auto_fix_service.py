@@ -187,6 +187,10 @@ class AutoFixService:
             return await self._create_gitlab_pr(
                 repo_url, branch, branch_name, title, body, token
             )
+        elif platform == "bitbucket":
+            return await self._create_bitbucket_pr(
+                owner, repo_name, branch, branch_name, title, body, token
+            )
         else:
             raise AutoFixError(f"Unsupported SCM platform: {platform}")
 
@@ -291,6 +295,57 @@ class AutoFixService:
 
         data = response.json()
         return data.get("web_url", ""), data.get("iid", 0)
+
+    async def _create_bitbucket_pr(
+        self,
+        workspace: str,
+        repo_slug: str,
+        base_branch: str,
+        head_branch: str,
+        title: str,
+        body: str,
+        token: str,
+    ) -> tuple:
+        from urllib.parse import quote
+
+        workspace = quote(workspace, safe="")
+        repo_slug = quote(repo_slug, safe="")
+        api_url = (
+            "https://api.bitbucket.org/2.0/repositories/"
+            f"{workspace}/{repo_slug}/pullrequests"
+        )
+        headers = {
+            "Authorization": f"Bearer {token}",
+            "User-Agent": "onyx-security-platform",
+        }
+        payload = {
+            "title": title,
+            "description": body,
+            "source": {"branch": {"name": head_branch}},
+            "destination": {"branch": {"name": base_branch}},
+            "close_source_branch": False,
+        }
+
+        async with httpx.AsyncClient() as client:
+            response = await client.post(api_url, json=payload, headers=headers)
+
+        if response.status_code not in (201,):
+            logger.warning(
+                "Bitbucket PR creation failed (HTTP %s): %s",
+                response.status_code,
+                scrub_text(response.text, limit=500),
+            )
+            raise AutoFixError(
+                f"Bitbucket PR creation failed (HTTP {response.status_code})"
+            )
+
+        data = response.json()
+        if not isinstance(data, dict):
+            return "", 0
+        html_url = (
+            (data.get("links") or {}).get("html", {}).get("href", "")
+        )
+        return html_url, data.get("id", 0)
 
 
 auto_fix_service = AutoFixService()

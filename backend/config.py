@@ -186,6 +186,16 @@ class Settings(BaseSettings):
     schedule_lock_ttl_seconds: int = Field(
         default=3600, env="SCHEDULE_LOCK_TTL_SECONDS"
     )
+    # How often each backend worker reconciles its APScheduler jobs with the
+    # schedules stored in MongoDB. 0 disables the background reconciliation.
+    schedule_sync_interval_seconds: int = Field(
+        default=60, env="SCHEDULE_SYNC_INTERVAL_SECONDS"
+    )
+    # Lifetime of a shared scan-cancellation flag. Must exceed the longest scan
+    # runtime so a runner on another worker cannot miss the stop request.
+    scan_cancel_ttl_seconds: int = Field(
+        default=86400, env="SCAN_CANCEL_TTL_SECONDS"
+    )
     
     # Logging
     log_level: str = Field(default="INFO", env="LOG_LEVEL")

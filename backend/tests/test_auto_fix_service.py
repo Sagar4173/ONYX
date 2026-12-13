@@ -128,10 +128,11 @@ class TestParseRepoInfo:
             service._parse_repo_info("https://github.com/single")
 
 
-def _mock_httpx_client(status_code, text):
+def _mock_httpx_client(status_code, text, json_data=None):
     response = MagicMock()
     response.status_code = status_code
     response.text = text
+    response.json = MagicMock(return_value=json_data or {})
     client = AsyncMock()
     client.post = AsyncMock(return_value=response)
     context = MagicMock()
@@ -286,6 +287,32 @@ class TestCredentialHygiene:
         assert "glpat-leakedtoken1234567890" not in caplog.text
         assert "[REDACTED]" in caplog.text
 
+    @pytest.mark.asyncio
+    async def test_bitbucket_pr_failure_hides_response_body(self, service, caplog):
+        context = _mock_httpx_client(
+            401, "Bearer ATBBleakedtoken123456 is invalid"
+        )
+        with patch(
+            "services.scm.auto_fix_service.httpx.AsyncClient", return_value=context
+        ):
+            with caplog.at_level(logging.WARNING):
+                with pytest.raises(AutoFixError) as excinfo:
+                    await service._create_bitbucket_pr(
+                        "owner",
+                        "repo",
+                        "main",
+                        "branch",
+                        "title",
+                        "body",
+                        "ATBBleakedtoken123456",
+                    )
+
+        message = str(excinfo.value)
+        assert message == "Bitbucket PR creation failed (HTTP 401)"
+        assert "ATBBleakedtoken123456" not in message
+        assert "ATBBleakedtoken123456" not in caplog.text
+        assert "[REDACTED]" in caplog.text
+
     def test_detect_platform_error_omits_url(self, service):
         url = "https://ghp_leakedtoken123456@example.com/owner/repo.git"
         with pytest.raises(AutoFixError) as excinfo:
@@ -369,6 +396,75 @@ class TestCredentialHygiene:
             refspec="branch:branch",
             push_url="ssh://git@github.com/owner/repo.git",
         )
+
+
+class TestBitbucketPullRequest:
+    @pytest.mark.asyncio
+    async def test_creates_pull_request(self, service):
+        context = _mock_httpx_client(
+            201,
+            "{}",
+            json_data={
+                "id": 7,
+                "links": {
+                    "html": {
+                        "href": "https://bitbucket.org/owner/repo/pull-requests/7"
+                    }
+                },
+            },
+        )
+        with patch(
+            "services.scm.auto_fix_service.httpx.AsyncClient", return_value=context
+        ):
+            url, number = await service._create_bitbucket_pr(
+                "owner",
+                "repo",
+                "main",
+                "onyx-auto-fix/branch",
+                "Fix SQL Injection",
+                "## Body",
+                "ATBBtoken",
+            )
+
+        assert url == "https://bitbucket.org/owner/repo/pull-requests/7"
+        assert number == 7
+        client = context.__aenter__.return_value
+        client.post.assert_awaited_once_with(
+            "https://api.bitbucket.org/2.0/repositories/owner/repo/pullrequests",
+            json={
+                "title": "Fix SQL Injection",
+                "description": "## Body",
+                "source": {"branch": {"name": "onyx-auto-fix/branch"}},
+                "destination": {"branch": {"name": "main"}},
+                "close_source_branch": False,
+            },
+            headers={
+                "Authorization": "Bearer ATBBtoken",
+                "User-Agent": "onyx-security-platform",
+            },
+        )
+
+    @pytest.mark.asyncio
+    async def test_create_pr_dispatches_to_bitbucket(
+        self, service, scan_report, finding
+    ):
+        service._create_bitbucket_pr = AsyncMock(
+            return_value=("https://bitbucket.org/owner/repo/pull-requests/7", 7)
+        )
+        url, number = await service._create_pr(
+            repo_url="https://bitbucket.org/owner/repo.git",
+            branch="main",
+            branch_name="onyx-auto-fix/branch",
+            finding=finding,
+            token="ATBBtoken",
+            scan_report=scan_report,
+        )
+
+        assert url == "https://bitbucket.org/owner/repo/pull-requests/7"
+        assert number == 7
+        args = service._create_bitbucket_pr.await_args.args
+        assert args[:4] == ("owner", "repo", "main", "onyx-auto-fix/branch")
+        assert finding.title in args[4]
 
 
 class TestOpenPrForPatchPath:

@@ -20,7 +20,8 @@ Only one live deployment may run against the Atlas database at a time. The
 scheduler and WebSocket manager are in-process by default, so a second backend
 would duplicate scheduled scans and split socket state. Optional Redis shared
 state (`REDIS_URL`) coordinates workers inside one Compose deployment, not
-separate deployments, and scan cancellation state is still process-local.
+separate deployments; scan cancellation flags are shared only when Redis is
+configured, and scan execution remains process-local.
 
 ---
 
@@ -345,11 +346,11 @@ uvicorn app:app --host 127.0.0.1 --port 8000 --workers 1
 ```
 
 Use one worker unless `REDIS_URL` is configured. With Redis, rate limits,
-scheduled-scan leases, and WebSocket fan-out are shared across workers; scan
-cancellation remains local, so stop requests must reach the worker running the
-scan. Schedule edits apply to the worker that served the request; restart the
-other workers to converge their jobs. Validate multi-worker behavior on the
-target host before raising the worker count.
+scheduled-scan leases, cancellation flags, and WebSocket fan-out are shared
+across workers, so a stop request reaches the worker running the scan. Scan
+execution and queuing remain process-local. Schedule edits converge on every
+worker within `SCHEDULE_SYNC_INTERVAL_SECONDS`. Validate multi-worker behavior
+on the target host before raising the worker count.
 
 ### Frontend
 
@@ -422,7 +423,9 @@ Use cloud AI or a smaller model.
 - 8 GB+ extra capacity if running Ollama
 - external uptime monitoring and log retention
 - least-privilege SCM tokens and a documented key-rotation process
-- regular dependency and host patching
+- regular dependency and host patching; Dependabot opens grouped weekly
+  minor/patch PRs for pip, npm, and GitHub Actions, and CI validates them.
+  Major upgrades are manual. Enable Dependabot alerts in repository settings.
 
 ---
 

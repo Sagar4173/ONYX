@@ -9,11 +9,11 @@ Cloud behind a Cloudflare Tunnel, with MongoDB Atlas as the managed database.
 The EC2/Jenkins path is a dormant fallback. The root `docker-compose.yml` is the
 local/self-hosted alternative and includes a MongoDB container.
 
-The backend is asynchronous but is not fully stateless. Scan cancellation state
-stays process-local. The WebSocket connection manager, scheduler, and rate
-limiter can use optional Redis-backed shared state (`REDIS_URL`) for multiple
-workers; without Redis they remain process-local and the deployment should run
-one worker.
+The backend is asynchronous but is not fully stateless. Scan execution state
+stays process-local. The WebSocket connection manager, scheduler, rate limiter,
+and scan cancellation flags can use optional Redis-backed shared state
+(`REDIS_URL`) for multiple workers; without Redis they remain process-local and
+the deployment should run one worker.
 
 ---
 
@@ -119,7 +119,7 @@ backend/
 ├── cli/                    # CLI clients (`gate`, `scan`, `fix`, `hooks`, `mcp`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1706 verified tests)
+├── tests/                  # Pytest suite (1724 verified tests)
 └── Dockerfile
 ```
 
@@ -436,15 +436,15 @@ See [SECURITY.md](../SECURITY.md) for the deployment checklist and limitations.
 
 ## Scalability and Operational Constraints
 
-- Async I/O supports concurrent scans and API requests. Scan execution and
-  cancellation state remain process-local. Rate limits, scheduled-scan leases,
-  and WebSocket delivery become shared when `REDIS_URL` is configured.
+- Async I/O supports concurrent scans and API requests. Scan execution remains
+  process-local. Rate limits, scheduled-scan leases, cancellation flags, and
+  WebSocket delivery become shared when `REDIS_URL` is configured.
 - The default deployment runs one backend worker. With `REDIS_URL`, workers
-  share rate-limit counters, only one worker executes each scheduled run, and
-  notifications fan out over Redis pub/sub. A stop request for a scan started
-  by another worker still requires shared cancellation state or a queue.
-  Schedule CRUD is applied by the worker that serves the request; restart the
-  other workers to converge trigger changes until scheduler sync is added.
+  share rate-limit counters, scheduled-scan leases, cancellation flags, and
+  notifications over Redis pub/sub. Scan execution and queuing remain
+  process-local. Each worker reconciles its APScheduler jobs with MongoDB every
+  `SCHEDULE_SYNC_INTERVAL_SECONDS` (default 60), so schedule CRUD converges
+  without a restart.
 - MongoDB indexes support common report, project, and user queries.
 - Scans are resource-intensive. Container and host memory should be sized for
   the selected scanners and AI model.

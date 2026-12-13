@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1706 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1724 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 460 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
@@ -34,6 +34,16 @@ externally hosted instance.
   authentication, confirming the deployed routes remain protected.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
+
+### External verification evidence
+
+No host or provider drill has been completed from this repository yet. Use
+[PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md) and record each result
+here:
+
+| Date | Commit | Drill | Result | Operator |
+|---|---|---|---|---|
+| — | — | — | Not yet recorded | — |
 
 ---
 
@@ -140,7 +150,9 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 1706 backend and 460 frontend tests, plus public and authenticated E2E flows
+- Grouped weekly Dependabot update PRs for pip, npm, and GitHub Actions;
+  major-version upgrades stay manual
+- 1724 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases, and
@@ -166,11 +178,12 @@ externally hosted instance.
 - Authenticated E2E runs only against a dedicated `_e2e` database with
   deterministic mock scanners; it does not exercise external repository clones
   or the production scanner binaries.
-- Optional Redis state coordinates rate limits, scheduled-scan leases, and
-  WebSocket fan-out across backend workers. Scan execution and cancellation
-  state remain process-local, so horizontal scan workers still need a queue and
-  shared cancellation. Schedule CRUD updates only the worker that served the
-  request; restart peers after edits until scheduler sync exists.
+- Optional Redis state coordinates rate limits, scheduled-scan leases,
+  cancellation flags, and WebSocket fan-out across backend workers. Scan
+  execution and queuing remain process-local, so horizontal scan workers still
+  need a queue. Each worker reconciles its APScheduler jobs with MongoDB every
+  `SCHEDULE_SYNC_INTERVAL_SECONDS` (default 60), so schedule edits converge
+  without a restart.
 - Optional scanner binaries must be installed on the host or added to the
   backend image.
 - Compose starts Ollama only with the `local-ai` profile; pull a model before
@@ -247,7 +260,8 @@ externally hosted instance.
 
 ## Next Work
 
-Priority items, in practical order:
+Priority items, in practical order. Use
+[PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md) to record evidence.
 
 1. Deploy on Oracle using `deploy/oracle/README.md`; verify the tunnel, DNS/TLS,
    Atlas connectivity and allowlisting, scanner binaries, first-admin bootstrap,
@@ -269,6 +283,7 @@ Priority items, in practical order:
 - [API Reference](API.md)
 - [Architecture](ARCHITECTURE.md)
 - [CI Security Gate](CI_GATE.md)
+- [Production Verification](PRODUCTION_VERIFICATION.md)
 - [Deployment](DEPLOYMENT.md)
 - [User Guide](USER_GUIDE.md)
 - [Security Policy](../SECURITY.md)

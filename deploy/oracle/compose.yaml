@@ -33,9 +33,9 @@ services:
       # Container values override anything copied from the AWS systemd setup.
       HOST: 0.0.0.0
       PORT: "8000"
-      # Default: one worker because scan cancellation and scheduler state are
-      # process-local. Add compose.shared-state.yaml (Redis) and raise the
-      # uvicorn --workers value only after validating multi-worker behavior.
+      # Default: one worker because scan execution state is process-local.
+      # Add compose.shared-state.yaml (Redis) and raise the uvicorn --workers
+      # value only after validating multi-worker behavior.
       WORKERS: "1"
       PYTHONUNBUFFERED: "1"
       PYTHONDONTWRITEBYTECODE: "1"

@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import pytest
 
 from config import settings
-from models.report import GitMetadata
+from models.report import GitMetadata, ScanStatus
 from routes.webhook.schemas import ScanRequest
 from services.scanning.scanners import (
     MockSecurityScanner,
@@ -183,3 +183,133 @@ class TestMockScanPipeline:
         assert ws.notify_scan_completed.await_args.kwargs["user_id"] == "user-1"
         enrich.assert_not_awaited()
         post_scan_ai.assert_not_called()
+
+    async def test_cancelled_scan_does_not_run_scanner(self):
+        from routes.webhook import scan_operations
+
+        scanner = MagicMock()
+        scanner.scan_repository = AsyncMock()
+
+        report = MagicMock()
+        report.user_id = "user-1"
+        scan_report_cls = MagicMock()
+        scan_report_cls.find_one = MagicMock(
+            side_effect=lambda *_args: _ReportQuery(report)
+        )
+
+        ws = MagicMock()
+        ws.notify_scan_started = AsyncMock()
+        ws.notify_scan_progress = AsyncMock()
+        ws.notify_scan_completed = AsyncMock()
+        ws.notify_scan_failed = AsyncMock()
+
+        scan_request = ScanRequest(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            project_id="project-1",
+        )
+        git_metadata = GitMetadata(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            commit_hash="pending",
+            commit_message="Manual scan initiated",
+            commit_author="Manual Scan",
+            event_type="manual_scan",
+        )
+
+        try:
+            with (
+                patch.object(settings, "use_mock_scanners", True),
+                patch.object(settings, "environment", "test"),
+                patch.object(scan_operations, "get_security_scanner", return_value=scanner),
+                patch.object(scan_operations, "ScanReport", scan_report_cls),
+                patch.object(scan_operations, "ws_manager", ws),
+                patch.object(
+                    scan_operations,
+                    "is_scan_cancelled",
+                    AsyncMock(return_value=True),
+                ),
+            ):
+                await scan_operations.process_real_scan(
+                    "scan-mock-cancelled", scan_request, git_metadata
+                )
+        finally:
+            scan_operations.active_scans.pop("scan-mock-cancelled", None)
+
+        scanner.scan_repository.assert_not_awaited()
+        ws.notify_scan_completed.assert_not_awaited()
+
+    async def test_stop_before_task_start_is_not_overwritten_by_running(self):
+        from routes.webhook import scan_operations
+
+        scanner = MagicMock()
+        scanner.scan_repository = AsyncMock()
+
+        report = MagicMock()
+        report.user_id = "user-1"
+        updates = []
+
+        class TrackingQuery(_ReportQuery):
+            async def update(self, payload, *_args, **_kwargs):
+                updates.append(payload)
+
+        scan_report_cls = MagicMock()
+        scan_report_cls.find_one = MagicMock(
+            side_effect=lambda *_args: TrackingQuery(report)
+        )
+
+        ws = MagicMock()
+        ws.notify_scan_started = AsyncMock()
+        ws.notify_scan_progress = AsyncMock()
+        ws.notify_scan_completed = AsyncMock()
+        ws.notify_scan_failed = AsyncMock()
+
+        scan_request = ScanRequest(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            project_id="project-1",
+        )
+        git_metadata = GitMetadata(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            commit_hash="pending",
+            commit_message="Manual scan initiated",
+            commit_author="Manual Scan",
+            event_type="manual_scan",
+        )
+
+        async def cancelled(_scan_id, local=False):
+            return local
+
+        scan_operations.active_scans["scan-mock-early"] = False
+        try:
+            with (
+                patch.object(settings, "use_mock_scanners", True),
+                patch.object(settings, "environment", "test"),
+                patch.object(
+                    scan_operations, "get_security_scanner", return_value=scanner
+                ),
+                patch.object(scan_operations, "ScanReport", scan_report_cls),
+                patch.object(scan_operations, "ws_manager", ws),
+                patch.object(
+                    scan_operations,
+                    "is_scan_cancelled",
+                    AsyncMock(side_effect=cancelled),
+                ),
+            ):
+                await scan_operations.process_real_scan(
+                    "scan-mock-early", scan_request, git_metadata
+                )
+        finally:
+            scan_operations.active_scans.pop("scan-mock-early", None)
+
+        statuses = [
+            entry["$set"].get("status")
+            for entry in updates
+            if isinstance(entry, dict) and "$set" in entry
+        ]
+        assert ScanStatus.RUNNING not in statuses
+        assert statuses[-1] == ScanStatus.FAILED
+        assert updates[-1]["$set"]["error_message"] == "Scan cancelled by user"
+        scanner.scan_repository.assert_not_awaited()
+        ws.notify_scan_started.assert_not_awaited()

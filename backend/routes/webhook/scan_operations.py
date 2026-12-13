@@ -27,6 +27,11 @@ from services.ai.enrichment import enrich_detailed_findings
 from services.ai.post_scan import schedule_post_scan_ai
 from services.infrastructure.project_service import ProjectService
 from services.notifications.websocket_manager import ws_manager
+from services.scanning.cancellation import (
+    clear_scan_cancelled,
+    is_scan_cancelled,
+    mark_scan_cancelled,
+)
 from services.scanning.scanners import get_security_scanner
 from services.service_registry import ServiceRegistry
 from utils.error_handling import get_safe_error_detail
@@ -68,6 +73,28 @@ def calculate_scan_duration(started_at: datetime, completed_at: datetime) -> int
     return max(0, int((completed_at - started_at).total_seconds()))
 
 
+async def _persist_cancelled(scan_id: str) -> None:
+    """Make the cancellation terminal even if the stop route's write failed."""
+    try:
+        await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
+            {
+                "$set": {
+                    "status": ScanStatus.FAILED,
+                    "error_message": "Scan cancelled by user",
+                    "completed_at": datetime.now(timezone.utc),
+                    "current_scanner": None,
+                    "updated_at": datetime.now(timezone.utc),
+                }
+            }
+        )
+    except Exception as exc:
+        logger.warning(
+            "Failed to persist cancellation for scan %s: %s",
+            scan_id,
+            type(exc).__name__,
+        )
+
+
 @router.get("/scan/{scan_id}/status")
 async def get_scan_status(
     scan_id: str,
@@ -85,6 +112,11 @@ async def get_scan_status(
         if report_user_id and report_user_id != user_id:
             raise HTTPException(status_code=403, detail="Access denied to this scan")
 
+        cancelled = await is_scan_cancelled(
+            scan_id,
+            local=scan_id in active_scans and not active_scans[scan_id],
+        )
+
         return JSONResponse(
             status_code=200,
             content={
@@ -100,7 +132,7 @@ async def get_scan_status(
                 "progress": getattr(scan_report, 'progress', 0),
                 "current_scanner": getattr(scan_report, 'current_scanner', None),
                 "error_message": getattr(scan_report, 'error_message', None),
-                "is_cancelled": scan_id in active_scans and not active_scans[scan_id],
+                "is_cancelled": cancelled,
                 "log": get_scan_log(scan_id)
             }
         )
@@ -139,6 +171,7 @@ async def stop_scan(
             )
 
         active_scans[scan_id] = False
+        await mark_scan_cancelled(scan_id)
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({
             "$set": {
@@ -273,11 +306,20 @@ async def process_real_scan(
     scan_user_id = None
 
     try:
-        active_scans[scan_id] = True
+        # A stop request may arrive before this task starts. Preserve that
+        # cancellation instead of overwriting it with a fresh RUNNING state.
+        active_scans.setdefault(scan_id, True)
         scan_started_at = datetime.now(timezone.utc)
 
         scan_report = await ScanReport.find_one(ScanReport.scan_id == scan_id)
         scan_user_id = getattr(scan_report, "user_id", None) if scan_report else None
+
+        if await is_scan_cancelled(
+            scan_id, local=not active_scans.get(scan_id, True)
+        ):
+            logger.info(f"Scan {scan_id} was cancelled before starting")
+            await _persist_cancelled(scan_id)
+            return
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {
@@ -293,8 +335,11 @@ async def process_real_scan(
 
         logger.info(f"Starting real security scan for {scan_id}")
 
-        if not active_scans.get(scan_id, True):
+        if await is_scan_cancelled(
+            scan_id, local=not active_scans.get(scan_id, True)
+        ):
             logger.info(f"Scan {scan_id} was cancelled before starting")
+            await _persist_cancelled(scan_id)
             return
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
@@ -307,8 +352,11 @@ async def process_real_scan(
 
         scanner = get_security_scanner()
 
-        if not active_scans.get(scan_id, True):
+        if await is_scan_cancelled(
+            scan_id, local=not active_scans.get(scan_id, True)
+        ):
             logger.info(f"Scan {scan_id} was cancelled")
+            await _persist_cancelled(scan_id)
             return
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
@@ -344,8 +392,11 @@ async def process_real_scan(
             branch=scan_request.branch
         )
 
-        if not active_scans.get(scan_id, True):
+        if await is_scan_cancelled(
+            scan_id, local=not active_scans.get(scan_id, True)
+        ):
             logger.info(f"Scan {scan_id} was cancelled after scan")
+            await _persist_cancelled(scan_id)
             return
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
@@ -532,6 +583,13 @@ async def process_real_scan(
             if enrichment_applied:
                 logger.info(f"AI remediation enrichment applied for scan {scan_id}")
 
+        if await is_scan_cancelled(
+            scan_id, local=not active_scans.get(scan_id, True)
+        ):
+            logger.info(f"Scan {scan_id} was cancelled before completion")
+            await _persist_cancelled(scan_id)
+            return
+
         final_update = {
             "status": ScanStatus.COMPLETED,
             "completed_at": completed_at,
@@ -550,6 +608,15 @@ async def process_real_scan(
             final_update["metadata.findings"] = detailed_findings
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({"$set": final_update})
+
+        # A stop request may land between the pre-write check and this update.
+        # Re-check and restore the cancelled state if that happened.
+        if await is_scan_cancelled(
+            scan_id, local=not active_scans.get(scan_id, True)
+        ):
+            await _persist_cancelled(scan_id)
+            logger.info(f"Scan {scan_id} was cancelled before completion")
+            return
 
         if not settings.use_mock_scanners:
             schedule_post_scan_ai(scan_id)
@@ -677,3 +744,6 @@ async def process_real_scan(
             scan_id, project_name, user_error, user_id=scan_user_id
         )
         add_scan_log(scan_id, "ERROR", f"Scan failed: {user_error}")
+
+    finally:
+        await clear_scan_cancelled(scan_id)

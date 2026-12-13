@@ -79,9 +79,12 @@ Open **Scheduled Scans**:
 3. Enable the schedule.
 4. Use run-now to test it and history to inspect previous executions.
 
-Schedules are stored in MongoDB and run through the backend scheduler. The
-current scheduler is process-local, so run one backend worker unless the
-deployment has shared scheduling.
+Schedules are stored in MongoDB and run through the backend scheduler. Each
+backend worker reconciles its jobs with MongoDB every
+`SCHEDULE_SYNC_INTERVAL_SECONDS` (default 60), so schedule edits made through one
+worker take effect on the others without a restart. Run one backend worker
+unless the deployment configures shared state, so each scheduled run executes
+once.
 
 ---
 

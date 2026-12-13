@@ -421,3 +421,135 @@ async def test_start_loads_enabled_schedules_with_dict_query():
         assert service._running is True
 
         await service.stop()
+
+
+@pytest.mark.asyncio
+async def test_run_scheduled_scan_skips_disabled_schedule():
+    mock_schedule = _make_mock_schedule(enabled=False)
+    mock_service = MagicMock()
+    mock_service._execute_scan = AsyncMock()
+    with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule, patch(
+        "services.service_registry.ServiceRegistry.get_scan_scheduler",
+        return_value=mock_service,
+    ):
+        MockScanSchedule.get = AsyncMock(return_value=mock_schedule)
+        from services.scheduling.scheduler_service import run_scheduled_scan
+
+        await run_scheduled_scan(str(mock_schedule.id))
+
+    mock_service._execute_scan.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_reconcile_converges_jobs_with_database():
+    stale = _make_mock_schedule(id="stale_id", name="Stale Scan")
+    desired = _make_mock_schedule(id="desired_id", name="Desired Scan")
+    from services.scheduling.scheduler_service import ScanSchedulerService
+
+    service = ScanSchedulerService()
+    service.initialize()
+    service.scheduler.start()
+    service._running = True
+    service._update_next_run = AsyncMock()
+    try:
+        service._add_job_for_schedule(stale)
+        service.scheduler.add_job(
+            lambda: None, "interval", hours=1, id="unrelated_job"
+        )
+        assert service.scheduler.get_job("stale_id") is not None
+
+        with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule:
+            MockScanSchedule.find.return_value.to_list = AsyncMock(
+                return_value=[desired]
+            )
+            result = await service.reconcile_jobs()
+
+            assert result == {"added": 1, "updated": 0, "removed": 1}
+            assert service.scheduler.get_job("stale_id") is None
+            assert service.scheduler.get_job("desired_id") is not None
+            # Jobs not created by this service are left alone.
+            assert service.scheduler.get_job("unrelated_job") is not None
+
+            # A second pass is a no-op, so reconciliation is idempotent.
+            result = await service.reconcile_jobs()
+            assert result == {"added": 0, "updated": 0, "removed": 0}
+    finally:
+        service.scheduler.shutdown(wait=False)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_updates_changed_trigger():
+    schedule = _make_mock_schedule(id="changed_id", name="Changed Scan")
+    from services.scheduling.scheduler_service import ScanSchedulerService
+
+    service = ScanSchedulerService()
+    service.initialize()
+    service.scheduler.start()
+    service._running = True
+    service._update_next_run = AsyncMock()
+    try:
+        service._add_job_for_schedule(schedule)
+        original = str(service.scheduler.get_job("changed_id").trigger)
+
+        schedule.cron_expression = "0 3 * * *"
+        with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule:
+            MockScanSchedule.find.return_value.to_list = AsyncMock(
+                return_value=[schedule]
+            )
+            result = await service.reconcile_jobs()
+
+        assert result == {"added": 0, "updated": 1, "removed": 0}
+        assert str(service.scheduler.get_job("changed_id").trigger) != original
+    finally:
+        service.scheduler.shutdown(wait=False)
+
+
+@pytest.mark.asyncio
+async def test_reconcile_updates_changed_timezone():
+    schedule = _make_mock_schedule(id="tz_id", name="Timezone Scan")
+    from services.scheduling.scheduler_service import ScanSchedulerService
+
+    service = ScanSchedulerService()
+    service.initialize()
+    service.scheduler.start()
+    service._running = True
+    service._update_next_run = AsyncMock()
+    try:
+        service._add_job_for_schedule(schedule)
+        original_zone = str(service.scheduler.get_job("tz_id").trigger.timezone)
+
+        schedule.timezone = "America/New_York"
+        with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule:
+            MockScanSchedule.find.return_value.to_list = AsyncMock(
+                return_value=[schedule]
+            )
+            result = await service.reconcile_jobs()
+
+        assert result == {"added": 0, "updated": 1, "removed": 0}
+        assert (
+            str(service.scheduler.get_job("tz_id").trigger.timezone) != original_zone
+        )
+    finally:
+        service.scheduler.shutdown(wait=False)
+
+
+@pytest.mark.asyncio
+async def test_start_runs_sync_loop_and_stop_cancels_it(monkeypatch):
+    from config import settings
+    from services.scheduling.scheduler_service import ScanSchedulerService
+
+    monkeypatch.setattr(settings, "schedule_sync_interval_seconds", 3600)
+    with patch("database.db_manager") as mock_db_manager, patch(
+        f"{SERVICE_MODULE}.ScanSchedule"
+    ) as MockScanSchedule:
+        mock_db_manager.db = None
+        MockScanSchedule.find.return_value.to_list = AsyncMock(return_value=[])
+
+        service = ScanSchedulerService()
+        await service.start()
+        task = service._sync_task
+        assert task is not None
+        assert not task.done()
+
+        await service.stop()
+        assert task.cancelled() or task.done()

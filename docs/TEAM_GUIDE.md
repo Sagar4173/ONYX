@@ -156,7 +156,7 @@ cd ..
 git diff --check
 ```
 
-Current verified counts: 1706 backend tests, 460 frontend tests.
+Current verified counts: 1724 backend tests, 460 frontend tests.
 
 Before declaring a change complete:
 

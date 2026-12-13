@@ -1,7 +1,7 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-13
-- **Baseline:** `master` with 1706 backend and 460 frontend tests passing; 186
+- **Baseline:** `master` with 1724 backend and 460 frontend tests passing; 186
   OpenAPI paths / 214 operations
 
 This roadmap describes work that is not yet complete. Implemented capabilities
@@ -43,8 +43,12 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Authenticated E2E coverage for scans, WebSocket scan updates, and signed
   webhooks
 - Isolated E2E database with a seeded account and deterministic mock scanners
-- Optional Redis shared state for rate limits, scheduled-scan leases, and
-  WebSocket fan-out across backend workers
+- Optional Redis shared state for rate limits, scheduled-scan leases, shared
+  scan cancellation, and WebSocket fan-out across backend workers
+- Cross-worker scheduled-scan reconciliation, so schedule edits converge without
+  a worker restart
+- Grouped weekly Dependabot update PRs for pip, npm, and GitHub Actions;
+  major-version upgrades stay manual
 - Compose runtime smoke test in GitHub Actions
 - Security regression fixes for credential-bearing repository URLs
 - PR security gate v1: exact base/head comparison, changed-file scoping,
@@ -78,7 +82,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
 | Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
-| Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
+| Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows with `docs/PRODUCTION_VERIFICATION.md` |
 
 ---
 
@@ -86,9 +90,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Notes |
 |---|---|
-| Cross-worker scheduler sync | Schedule edits apply to the worker that served the request; converge peers without a restart |
 | Off-instance encrypted backups | The host volume is the only local copy; copy archives off Oracle and test retention |
-| Dependency update policy | Automate audit review and pinned upgrades |
 | Optional scanner installation | Document host packages or build scanner images |
 
 ---
@@ -100,7 +102,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | SAML/OIDC beyond Google | Enterprise identity-provider support |
 | Organization/multi-tenant isolation | Requires data-model and authorization work |
 | Plugin API for scanners | Stable extension contract and sandboxing |
-| Horizontal scan workers | Scan queue and shared cancellation; WebSocket fan-out already exists |
+| Horizontal scan workers | Scan queue and distributed execution; shared cancellation flags and WebSocket fan-out already exist |
 | Custom dashboards | User-configurable reporting widgets |
 | IDE extension | Reuse API and auth model |
 | Vulnerability forecasting | Only with a measurable evaluation plan |

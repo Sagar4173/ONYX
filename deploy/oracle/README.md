@@ -366,9 +366,9 @@ outbound connection.
 
 ### Scale backend workers (optional)
 
-The base stack runs one uvicorn worker because scan cancellation state is still
-process-local. Shared rate limits, scheduled-scan leases, and WebSocket fan-out
-can be enabled with the Redis overlay:
+The base stack runs one uvicorn worker because scan execution state is
+process-local. Shared rate limits, scheduled-scan leases, cancellation flags,
+and WebSocket fan-out can be enabled with the Redis overlay:
 
 ```bash
 cd /opt/onyx/ONYX
@@ -384,12 +384,14 @@ the backend `command` in `compose.yaml` and keep the overlay enabled. Then check
 - A scheduled scan runs once, not once per worker.
 - Rate-limit counters are shared.
 
-Stop requests for a scan are still delivered to one worker; multi-worker scan
-cancellation needs shared cancellation state or a queue.
+Stop requests reach the worker running the scan through shared cancellation
+flags. Scan execution and queuing remain process-local; a queue is still needed
+before independent scan workers scale horizontally.
 
-Schedule edits are applied by the worker that handled the API request. Restart
-the other backend workers after changing a schedule so their APScheduler jobs
-match, or keep one worker until cross-worker scheduler sync is implemented.
+Schedule edits converge across backend workers without a restart: each worker
+reconciles its APScheduler jobs with MongoDB every
+`SCHEDULE_SYNC_INTERVAL_SECONDS` (default 60). A stale job is also skipped at
+execution time if its schedule was disabled or deleted.
 
 If Redis is unreachable while the overlay is enabled, `/health` reports
 `degraded`, scheduled scans pause, and the container healthcheck fails. The API
