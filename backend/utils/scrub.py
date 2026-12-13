@@ -4,17 +4,11 @@ from typing import Any
 
 from utils.url_redaction import SENSITIVE_QUERY_PARAM_RE
 
-# These patterns deliberately avoid nested quantifiers. A greedy character
-# class followed by a literal ``@`` lets the regex engine find the last ``@``
-# in the authority without backtracking polynomially.
-_URL_USERINFO_RE = re.compile(r"([a-zA-Z][a-zA-Z0-9+.\-]*://)[^\s/]+@")
+# These patterns deliberately avoid nested quantifiers. The URL pattern only
+# matches after a literal ``://`` so no variable-length scheme repetition can
+# backtrack, and the SCP forms are handled by a linear token parser below.
+_URL_USERINFO_RE = re.compile(r"(?<=://)[^\s/]+@")
 _PROTOCOL_RELATIVE_USERINFO_RE = re.compile(r"(?<!:)//[^\s/]+@")
-_SCP_CREDENTIAL_RE = re.compile(
-    r"(?<!\S)([^\s@]+@)[^\s/]*@([^\s@:/]+)([:/])", re.MULTILINE
-)
-_SCP_PASSWORD_RE = re.compile(
-    r"(?<!\S)([^\s@:]+):(?!//)[^\s@]+@(?:[^\s/]*@)?([^\s@:/]+)([:/])"
-)
 _AUTH_BASIC_RE = re.compile(
     r"(Authorization:\s*Basic\s+)[A-Za-z0-9+/]{4,}={0,2}", re.IGNORECASE
 )
@@ -31,12 +25,53 @@ _SECRET_RE = re.compile(
 _MAX_SCRUB_CHARS = 4000
 
 
+def _redact_scp_token(token: str) -> str:
+    """Redact credentials from a single SCP-like repository token.
+
+    Scan right-to-left for an ``@`` followed by a host segment. A prefix is
+    only treated as credentials when it contains a password colon or another
+    ``@``, so ``git@github.com:owner/repo`` and ordinary e-mail addresses are
+    left unchanged. The scan is linear and performs no regex backtracking.
+    """
+    if "://" in token or "@" not in token:
+        return token
+
+    for at_index in range(len(token) - 1, -1, -1):
+        if token[at_index] != "@":
+            continue
+        host_start = at_index + 1
+        host_end = host_start
+        while host_end < len(token) and token[host_end] not in "@:/":
+            host_end += 1
+        if host_end == host_start:
+            continue
+        if host_end < len(token) and token[host_end] not in ":/":
+            continue
+        userinfo = token[:at_index]
+        if host_end == len(token) and "/" in userinfo:
+            continue
+        if "@" not in userinfo and ":" not in userinfo:
+            continue
+        leading, separator, _rest = userinfo.partition("@")
+        if separator and ":" not in leading:
+            return f"{leading}@[REDACTED]@{token[host_start:]}"
+        return f"[REDACTED]@{token[host_start:]}"
+    return token
+
+
+def _redact_scp_tokens(text: str) -> str:
+    parts = re.split(r"(\s+)", text)
+    return "".join(
+        part if not part or part.isspace() else _redact_scp_token(part)
+        for part in parts
+    )
+
+
 def scrub_text(text: Any, limit: int = 300) -> str:
     scrubbed = str(text)[:_MAX_SCRUB_CHARS]
-    scrubbed = _URL_USERINFO_RE.sub(r"\1[REDACTED]@", scrubbed)
+    scrubbed = _URL_USERINFO_RE.sub("[REDACTED]@", scrubbed)
     scrubbed = _PROTOCOL_RELATIVE_USERINFO_RE.sub("//[REDACTED]@", scrubbed)
-    scrubbed = _SCP_CREDENTIAL_RE.sub(r"\1[REDACTED]@\2\3", scrubbed)
-    scrubbed = _SCP_PASSWORD_RE.sub(r"[REDACTED]@\2\3", scrubbed)
+    scrubbed = _redact_scp_tokens(scrubbed)
     scrubbed = SENSITIVE_QUERY_PARAM_RE.sub(r"\1[REDACTED]", scrubbed)
     scrubbed = _AUTH_BASIC_RE.sub(r"\1[REDACTED]", scrubbed)
     scrubbed = _SECRET_RE.sub("[REDACTED]", scrubbed)

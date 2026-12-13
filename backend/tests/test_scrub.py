@@ -133,6 +133,38 @@ def test_accepts_non_string_input():
     assert scrub_text(RuntimeError("boom")) == "boom"
 
 
+def test_plain_email_unchanged():
+    text = "Contact user@example.com for access"
+    assert scrub_text(text) == text
+
+
+def test_scp_username_without_credentials_unchanged():
+    text = "git@github.com:owner/repo.git"
+    assert scrub_text(text) == text
+
+    refspec = "git@github.com:owner/repo@v1"
+    assert scrub_text(refspec) == refspec
+
+
+def test_redacts_scp_credentials_without_path_delimiter():
+    result = scrub_text("git@user:pass@github.com")
+    assert "user:pass" not in result
+    assert "git@[REDACTED]@github.com" in result
+
+    result = scrub_text("user:pass@github.com")
+    assert "user:pass" not in result
+    assert result == "[REDACTED]@github.com"
+
+
+def test_pathological_scp_input_is_bounded_and_fast():
+    started = time.monotonic()
+    result = scrub_text("git@" + ("a@" * 1000) + "github.com:owner/repo.git")
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 2.0
+    assert "git@[REDACTED]@github.com:owner/repo.git" in result
+
+
 def test_pathological_at_sign_input_is_bounded_and_fast():
     started = time.monotonic()
     result = scrub_text("https://" + ("a@" * 5000))
