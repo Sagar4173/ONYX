@@ -119,7 +119,7 @@ backend/
 ├── cli/                    # CLI clients (`gate`, `scan`, `fix`, `hooks`, `mcp`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1724 verified tests)
+├── tests/                  # Pytest suite (1725 verified tests)
 └── Dockerfile
 ```
 

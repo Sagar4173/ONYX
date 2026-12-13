@@ -239,6 +239,105 @@ class TestMockScanPipeline:
         scanner.scan_repository.assert_not_awaited()
         ws.notify_scan_completed.assert_not_awaited()
 
+    async def test_stop_after_completion_write_restores_failed_status(self):
+        from routes.webhook import scan_operations
+
+        scanner = MagicMock()
+        scanner.scan_repository = AsyncMock(
+            return_value=await MockSecurityScanner().scan_repository(
+                "https://github.com/onyx-e2e/demo-app.git"
+            )
+        )
+
+        report = MagicMock()
+        report.user_id = "user-1"
+        updates = []
+
+        class TrackingQuery(_ReportQuery):
+            async def update(self, payload, *_args, **_kwargs):
+                updates.append(payload)
+
+        scan_report_cls = MagicMock()
+        scan_report_cls.find_one = MagicMock(
+            side_effect=lambda *_args: TrackingQuery(report)
+        )
+
+        async def cancelled(_scan_id, local=False):
+            if local:
+                return True
+            return any(
+                isinstance(update, dict)
+                and update.get("$set", {}).get("status") == ScanStatus.COMPLETED
+                for update in updates
+            )
+
+        ws = MagicMock()
+        ws.notify_scan_started = AsyncMock()
+        ws.notify_scan_progress = AsyncMock()
+        ws.notify_scan_completed = AsyncMock()
+        ws.notify_scan_failed = AsyncMock()
+        ws.notify_critical_vulnerability = AsyncMock()
+
+        project_service = MagicMock()
+        project_service.update_project_from_scan = AsyncMock(return_value=None)
+
+        scan_request = ScanRequest(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            project_id="project-1",
+        )
+        git_metadata = GitMetadata(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            commit_hash="pending",
+            commit_message="Manual scan initiated",
+            commit_author="Manual Scan",
+            event_type="manual_scan",
+        )
+
+        try:
+            with (
+                patch.object(settings, "use_mock_scanners", True),
+                patch.object(settings, "environment", "test"),
+                patch.object(
+                    scan_operations, "get_security_scanner", return_value=scanner
+                ),
+                patch.object(scan_operations, "ScanReport", scan_report_cls),
+                patch.object(scan_operations, "ws_manager", ws),
+                patch.object(scan_operations, "project_service", project_service),
+                patch.object(
+                    scan_operations,
+                    "is_scan_cancelled",
+                    AsyncMock(side_effect=cancelled),
+                ),
+                patch.object(
+                    scan_operations.ServiceRegistry,
+                    "get_threat_intelligence",
+                    return_value=None,
+                ),
+                patch(
+                    "services.compliance.compliance_analyzer.ComplianceAnalysisService"
+                ) as compliance_cls,
+            ):
+                compliance_cls.return_value.analyze_scan_for_compliance = AsyncMock(
+                    return_value=None
+                )
+                await scan_operations.process_real_scan(
+                    "scan-mock-race", scan_request, git_metadata
+                )
+        finally:
+            scan_operations.active_scans.pop("scan-mock-race", None)
+
+        statuses = [
+            entry["$set"].get("status")
+            for entry in updates
+            if isinstance(entry, dict) and "$set" in entry
+        ]
+        assert ScanStatus.COMPLETED in statuses
+        assert statuses[-1] == ScanStatus.FAILED
+        assert updates[-1]["$set"]["error_message"] == "Scan cancelled by user"
+        ws.notify_scan_completed.assert_not_awaited()
+
     async def test_stop_before_task_start_is_not_overwritten_by_running(self):
         from routes.webhook import scan_operations
 

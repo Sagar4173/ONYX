@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1724 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1725 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 460 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
@@ -35,7 +35,9 @@ externally hosted instance.
   `GET /api/integrations/jira` returned `401` without authentication,
   confirming the deployed routes remain protected.
 - GitHub Actions run `49115713549` passed all seven jobs at `6cd5305`, and the
-  `production` branch fast-forwarded to the same commit.
+  `production` branch fast-forwarded to the same commit. Later
+  documentation-only commits deploy the same application code; `/health`
+  reports the current deployed commit.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
 
@@ -156,7 +158,7 @@ here:
   preflight/smoke checks, and TLS
 - Grouped weekly Dependabot update PRs for pip, npm, and GitHub Actions;
   major-version upgrades stay manual
-- 1724 backend and 460 frontend tests, plus public and authenticated E2E flows
+- 1725 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
