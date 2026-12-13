@@ -7,6 +7,7 @@ import {
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 import SettingCard from "./SettingCard";
+import JiraCard from "./JiraCard";
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
 const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } };
@@ -186,6 +187,10 @@ const ApiTab = ({ user }) => {
             )}
           </div>
         </SettingCard>
+      </motion.div>
+
+      <motion.div variants={item}>
+        <JiraCard />
       </motion.div>
 
       <motion.div variants={item}>

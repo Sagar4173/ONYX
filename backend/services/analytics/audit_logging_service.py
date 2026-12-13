@@ -60,6 +60,7 @@ class AuditEventType(str, Enum):
     # Configuration Events
     CONFIG_UPDATED = "config_updated"
     INTEGRATION_CONFIGURED = "integration_configured"
+    INTEGRATION_USED = "integration_used"
     WEBHOOK_CONFIGURED = "webhook_configured"
     API_KEY_GENERATED = "api_key_generated"
     API_KEY_REVOKED = "api_key_revoked"

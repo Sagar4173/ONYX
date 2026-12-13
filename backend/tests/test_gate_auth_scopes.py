@@ -48,3 +48,15 @@ def test_github_routes_are_not_available_to_api_tokens():
         ("/api/github/installations/sync", "POST"),
     ):
         assert _allowed_api_token_scopes(_request(path, method)) is None
+
+
+def test_jira_routes_are_not_available_to_api_tokens():
+    for path, method in (
+        ("/api/integrations/jira", "GET"),
+        ("/api/integrations/jira", "PUT"),
+        ("/api/integrations/jira", "DELETE"),
+        ("/api/integrations/jira/test", "POST"),
+        ("/api/integrations/jira/issues", "GET"),
+        ("/api/integrations/jira/issues", "POST"),
+    ):
+        assert _allowed_api_token_scopes(_request(path, method)) is None

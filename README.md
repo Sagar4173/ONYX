@@ -48,6 +48,8 @@ it is not required in production.
 - Scheduled scans with run history
 - GitHub, GitLab, and Bitbucket push/merge-request webhooks
 - Real-time WebSocket notifications plus Slack, Teams, and email integrations
+- Per-user Jira issue creation from findings with encrypted API tokens and
+  SSRF-safe requests; tickets are created only when a user asks
 - SBOM generation in SPDX and CycloneDX formats
 - PDF reports, scan trends, branch comparisons, and remediation tracking
 - Compliance mappings, control status, risk summaries, and trends across major
@@ -198,7 +200,7 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified counts: **1551 backend tests** and **442 frontend tests**.
+Current verified counts: **1706 backend tests** and **460 frontend tests**.
 
 ---
 

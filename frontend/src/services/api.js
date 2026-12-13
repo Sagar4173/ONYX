@@ -1546,5 +1546,74 @@ export const mlAPI = {
   },
 };
 
+/**
+ * Jira integration API
+ * Per-user connection management and user-initiated issue creation
+ */
+export const jiraAPI = {
+  getConnection: async () => {
+    try {
+      const response = await api.get("/integrations/jira");
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching Jira connection:", error);
+      throw error;
+    }
+  },
+
+  saveConnection: async (payload) => {
+    try {
+      const response = await api.put("/integrations/jira", payload);
+      return response.data;
+    } catch (error) {
+      // Do not log the Axios config: it contains the Jira API token.
+      if (error?.config) error.config.data = "[redacted]";
+      console.error("Error saving Jira connection");
+      throw error;
+    }
+  },
+
+  deleteConnection: async () => {
+    try {
+      await api.delete("/integrations/jira");
+    } catch (error) {
+      console.error("Error deleting Jira connection:", error);
+      throw error;
+    }
+  },
+
+  testConnection: async () => {
+    try {
+      const response = await api.post("/integrations/jira/test");
+      return response.data;
+    } catch (error) {
+      console.error("Error testing Jira connection:", error);
+      throw error;
+    }
+  },
+
+  getIssues: async ({ scanId, findingId }) => {
+    try {
+      const response = await api.get("/integrations/jira/issues", {
+        params: { scan_id: scanId, finding_id: findingId },
+      });
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching Jira issues:", error);
+      throw error;
+    }
+  },
+
+  createIssue: async (payload) => {
+    try {
+      const response = await api.post("/integrations/jira/issues", payload);
+      return response.data;
+    } catch (error) {
+      console.error("Error creating Jira issue:", error);
+      throw error;
+    }
+  },
+};
+
 // Default export
 export default api;

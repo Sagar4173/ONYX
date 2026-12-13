@@ -109,9 +109,33 @@ CycloneDX formats from the enterprise security views.
 - Use triage scoring to prioritize business impact.
 - Generate a fix preview when AI-assisted remediation is enabled.
 - Approve an auto-fix before any branch or pull request is created.
+- Create a Jira issue when a tracker connection is configured.
 
 Auto-fix is not autonomous. Review generated code and the resulting PR/MR before
 merging.
+
+### Jira issues
+
+Connect your own Jira account in **Settings → API & Integration → Jira**:
+
+- Enter the Jira site URL, the account email, and an API token created at
+  `id.atlassian.com`.
+- Set optional default values for the project key and issue type.
+- Save the connection, then use **Test connection** to verify it.
+
+The API token is encrypted before storage and is never returned by the API.
+The site must be a public HTTPS URL; private, loopback, link-local, reserved,
+and IPv4-embedded IPv6 targets are rejected. Leaving the token blank keeps the
+stored token, but changing the Jira site requires entering the token again.
+Changing the site, email, or token clears the verification status until you
+test the connection again.
+
+On a finding detail page, the Jira card shows the connection state. Choose the
+project key and issue type, then select **Create Jira issue**. The created key
+links to Jira. Creating an issue is always a user action: scans, triage, and
+auto-fix never file tickets. Repeating the request returns the existing link
+instead of creating a duplicate. Disconnecting the account from the same
+settings card also removes your stored issue links.
 
 ### Secret history
 

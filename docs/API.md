@@ -10,9 +10,9 @@ authoritative in the generated OpenAPI document.
 - Local API base: `http://localhost:8000`
 - Same-origin Docker API base: `/api`
 
-Last generated from the application schema: **2026-12-12**
+Last generated from the application schema: **2026-12-13**
 
-- Schema size: **183 paths / 208 operations**
+- Schema size: **186 paths / 214 operations**
 - Source of truth: `app.openapi()`; `/docs` and `/openapi.json` render it live.
 
 ---
@@ -358,6 +358,57 @@ return `503` when `GITHUB_APP_ENABLED=false`; the webhook also returns `503`
 when the App credentials or webhook secret are missing. See
 [CI Security Gate](CI_GATE.md) for App setup, permissions, branch protection,
 fork behavior, and recovery.
+
+### Jira issue integration (`/api/integrations/jira`)
+
+```text
+GET    /api/integrations/jira
+PUT    /api/integrations/jira
+DELETE /api/integrations/jira
+POST   /api/integrations/jira/test
+GET    /api/integrations/jira/issues
+POST   /api/integrations/jira/issues
+```
+
+The Jira integration is per-user. `PUT` stores a site URL, account email, and
+optional API token. The token is encrypted at rest and is never returned by any
+route; `GET` returns only `connected`, the site URL, email, a fixed `********`
+token hint, defaults, and last-verification metadata. The site must be a public
+HTTPS URL with a strict fully qualified hostname, without embedded credentials,
+query, or fragment. Private, loopback, link-local, reserved, site-local,
+multicast, deprecated IPv4-compatible (`::/96`), local-use NAT64
+(`64:ff9b:1::/48`), 6to4, Teredo, and IPv4-mapped or NAT64-embedded private
+addresses are rejected. Resolution failures are reported generically, outbound
+requests do not follow redirects, and each connection is pinned to the
+validated addresses, with bounded failover when the first address is
+unreachable. Sending a token is optional on update and preserves the stored
+token when omitted, but changing the site scheme, host, or port requires
+re-entering the token. Changing the site, email, or token resets verification
+metadata until `POST /test` succeeds. `DELETE` also removes the caller's stored
+issue links. Connection and issue routes are rate limited (`PUT`, `DELETE`, and
+`POST /test` at 10/minute; connection and issue reads at 60/minute; issue
+creation at 30/minute).
+
+`POST /test` calls Jira `/rest/api/2/myself` and returns the account identity
+plus refreshed verification metadata; authentication failures return `400`,
+connectivity failures return `502`, and both record a failed verification.
+`POST /issues` creates one issue from a finding the caller can already access
+and returns `{"issue_key", "issue_url", "created"}`. The report must be
+accessible, the finding must exist, and a connection plus project key are
+required. Each issue carries a deterministic `onyx-<digest>` label; before
+creating, ONYX searches Jira for that label and links an existing issue instead
+of filing a duplicate. The first successful call records a link; repeated calls
+for the same user, scan, and finding return `created: false` with the existing
+key, while a concurrent in-flight creation returns `409`. A failed request whose
+outcome is unknown (timeout or connection loss after send) keeps the pending
+reservation for a two-minute reconciliation window rather than immediately
+allowing a retry; abandoned reservations are removed by a TTL index. Proven
+pre-send failures are released immediately. Safe Jira 4xx responses are
+preserved (`404` for unknown projects, `422` for invalid fields, `429` for rate
+limits); other upstream failures return `502`. If Jira created the issue but the
+link could not be saved, the response asks the caller to retry so the marker
+reconciliation can attach it. Issue creation is always user-initiated; no scan
+or remediation flow files tickets automatically.
 
 ### Scheduled scans (`/api/schedules`)
 

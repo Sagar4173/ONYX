@@ -9,6 +9,7 @@ import { SecretFindingChips } from "../components/reports/SecretFindingChips";
 import { LabelControls } from "../components/triage/LabelControls";
 import { InvestigatePanel } from "../components/reports/InvestigatePanel";
 import { FixTriggerCard } from "../components/reports/FixTriggerCard";
+import { JiraIssueCard } from "../components/reports/JiraIssueCard";
 import { FixReviewSection } from "../components/reports/FixReviewSection";
 import { useLabelFinding } from "../hooks/useLabelFinding";
 import { useFixRun } from "../hooks/useFixRun";
@@ -196,6 +197,11 @@ export default function FindingDetail() {
           <FixTriggerCard
             key={`fix:${reportId}:${findingId}`}
             fix={fix}
+            scanId={report.scan_id}
+            findingId={findingId}
+          />
+          <JiraIssueCard
+            key={`jira:${reportId}:${findingId}`}
             scanId={report.scan_id}
             findingId={findingId}
           />

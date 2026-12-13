@@ -1,8 +1,8 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-12
-- **Baseline:** `master` with 1551 backend and 442 frontend tests passing; 183
-  OpenAPI paths / 208 operations
+- **Updated:** 2026-12-13
+- **Baseline:** `master` with 1706 backend and 460 frontend tests passing; 186
+  OpenAPI paths / 214 operations
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -63,6 +63,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   verification, and the `onyx_local_fix` MCP tool
 - Deterministic AI App Security scanner for OWASP LLM code paths and MCP
   manifests, included in project and orchestrator SAST scans
+- Per-user Jira integration: encrypted tokens, SSRF-safe HTTPS/public-host
+  validation with validated-IP pinning, connection testing, and atomic
+  idempotent finding-to-issue links created only on explicit user action
 
 ---
 
@@ -96,7 +99,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 |---|---|
 | SAML/OIDC beyond Google | Enterprise identity-provider support |
 | Organization/multi-tenant isolation | Requires data-model and authorization work |
-| Jira and issue-tracker integrations | Approval and credential model required |
 | Plugin API for scanners | Stable extension contract and sandboxing |
 | Horizontal scan workers | Scan queue and shared cancellation; WebSocket fan-out already exists |
 | Custom dashboards | User-configurable reporting widgets |

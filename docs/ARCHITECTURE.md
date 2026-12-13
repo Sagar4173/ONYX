@@ -100,7 +100,7 @@ backend/
 │   ├── enterprise/         # Audit, compliance, retention
 │   ├── enterprise_security/# SBOM, trends, comparisons, CVE enrichment
 │   ├── ci_gate.py          # PR gate API endpoints
-│   └── root modules        # AI, ML, schedules, triage, analytics, stats
+│   └── root modules        # AI, ML, schedules, integrations, triage, analytics, stats
 ├── services/
 │   ├── ai/                 # Providers, gateway, RAG, agents, ML, enrichment
 │   ├── scanning/           # Orchestrator, scanner implementations, findings
@@ -108,6 +108,7 @@ backend/
 │   ├── compliance/
 │   ├── notifications/
 │   ├── infrastructure/     # Encryption and monitoring
+│   ├── integrations/       # Jira URL guard, client, services
 │   ├── scheduling/
 │   ├── scm/
 │   ├── auth/
@@ -118,7 +119,7 @@ backend/
 ├── cli/                    # CLI clients (`gate`, `scan`, `fix`, `hooks`, `mcp`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1551 verified tests)
+├── tests/                  # Pytest suite (1706 verified tests)
 └── Dockerfile
 ```
 
@@ -333,7 +334,9 @@ auto-fix actions require approval before code changes or SCM submissions.
 ## Data and Persistence
 
 MongoDB stores users, sessions, projects, reports, findings, schedules, audit
-records, webhook events, compliance data, gate runs (`gate_runs`), and settings.
+records, webhook events, compliance data, gate runs (`gate_runs`), per-user Jira
+connections with encrypted tokens (`jira_connections`), Jira issue links
+(`jira_issue_links`), and settings.
 Beanie provides schema models and indexes.
 
 The knowledge corpus is stored in `backend/data/knowledge.db` (SQLite with
@@ -369,6 +372,44 @@ current codebase.
 
 ---
 
+## Jira Integration
+
+The Jira path is deliberately narrow and user-driven:
+
+```text
+Settings (React) or finding card
+  -> authenticated /api/integrations/jira route (JWT, current user)
+  -> JiraConnectionService (per-user document)
+  -> JiraClient (HTTPS only, public-host guard, redirects disabled)
+  -> Jira REST API v2 /myself or /issue
+  -> JiraIssueLink (unique per user + scan + finding)
+```
+
+- `JiraConnection` stores `user_id`, site URL, email, Fernet-encrypted API
+  token, optional project/issue defaults, and verification metadata. The token
+  is never serialized in a response or written to logs.
+- `normalize_jira_site` and `ensure_public_jira_host` reject non-HTTPS schemes,
+  embedded credentials, query/fragment tricks, unsafe path segments, internal
+  names, and any DNS resolution that includes a non-global address. DNS is
+  checked immediately before each request, and the httpx client does not follow
+  redirects.
+- `JiraIssueService` resolves findings from both `findings` and nested
+  `scan_results[*].findings`. It builds a capped plain-text description with
+  severity, scanner, rule, location, identifiers, repository metadata,
+  remediation, and references.
+- Issue creation first resolves the report through
+  `get_accessible_scan_report`, so ownership or project membership is required.
+  A user can only read or write their own connection and links.
+- A unique index on `(user_id, provider, scan_id, finding_id)` makes retries
+  idempotent. The route returns the existing key with `created: false` rather
+  than creating a second issue.
+- Connection saves, disconnects, and issue creations emit audit events.
+
+No scanner, triage, SOAR, or auto-fix path calls Jira. A ticket exists only
+because a signed-in user explicitly requested one.
+
+---
+
 ## Security Boundaries
 
 - In the Oracle deployment, cloudflared is the only public ingress and no host
@@ -381,6 +422,10 @@ current codebase.
   when `WEBHOOK_SECRET` is absent.
 - Sensitive fields are encrypted with Fernet; `SECRET_KEY` signs JWTs and
   derives that encryption key, so rotation requires a data migration.
+- User-supplied Jira sites must be public HTTPS endpoints. Outbound requests
+  reject private, loopback, link-local, and reserved resolutions, do not follow
+  redirects, and never include the token in logs or error messages. Jira access
+  is scoped to the connection owner and to reports the user can already access.
 - URLs are redacted before storage/exposure, but operators should rotate any
   credential that may have been stored by older versions.
 - Audit hashes provide tamper evidence, not tamper-proof storage.

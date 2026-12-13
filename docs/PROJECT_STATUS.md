@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-12
+- **Last verified:** 2026-12-13
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
   backup, restore, and rollback drills remain unverified by this document.
@@ -11,10 +11,10 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1551 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 442 passing |
-| OpenAPI paths | 183 |
-| OpenAPI operations | 208 |
+| Backend tests | 1706 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Frontend tests | 460 passing |
+| OpenAPI paths | 186 |
+| OpenAPI operations | 214 |
 | Scanner integrations | 14 |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
@@ -29,8 +29,8 @@ externally hosted instance.
 - `GET https://onyx.ajuna.website/health` reported `healthy`, a connected
   database, configured AI, and four available scanners: Semgrep, Bandit,
   Safety, and GitLeaks.
-- The live instance reported commit `179eb6c`. Local verified work is ahead of
-  that commit and has not been pushed or deployed.
+- The live instance reported commit `392897a`. Local verified work adds the
+  Jira issue integration and has not been pushed or deployed.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
 
@@ -104,6 +104,11 @@ externally hosted instance.
 - Severity, trend, branch comparison, and remediation analytics
 - SBOM generation in SPDX and CycloneDX
 - Secret history, status updates, summaries, and trends
+- Per-user Jira issue integration: encrypted API tokens, strict HTTPS/public-host
+  validation with redirects disabled and validated-IP pinning, bounded DNS,
+  connection testing with verification metadata, and atomic idempotent
+  finding-to-issue links with marker-based reconciliation and TTL cleanup,
+  created only on explicit user action
 - Compliance frameworks, controls, risk summaries, trends, assessments, and
   reports, including custom identifiers
 
@@ -134,7 +139,7 @@ externally hosted instance.
   as the AWS fallback)
 - Reusable `deploy/` assets for systemd, nginx, production env examples,
   preflight/smoke checks, and TLS
-- 1551 backend and 442 frontend tests, plus public and authenticated E2E flows
+- 1706 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases, and

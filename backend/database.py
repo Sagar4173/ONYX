@@ -463,13 +463,14 @@ async def init_database():
             GitHubInstallation,
             GitHubWebhookDelivery,
         )
+        from models.integration import JiraConnection, JiraIssueLink
         from models.report import ScanReport, WebhookEvent
         from models.schedule import ScanSchedule
         
         # Initialize Beanie using the existing db_manager connection (no duplicate client)
         await init_beanie(
             database=db_manager.db,
-            document_models=[ScanReport, WebhookEvent, ScannerHealth, User, UserSession, APIToken, Project, ScanSchedule, SsoNonce, GateRun, GitHubInstallation, GitHubGateConfig, GitHubWebhookDelivery]
+            document_models=[ScanReport, WebhookEvent, ScannerHealth, User, UserSession, APIToken, Project, ScanSchedule, SsoNonce, GateRun, GitHubInstallation, GitHubGateConfig, GitHubWebhookDelivery, JiraConnection, JiraIssueLink]
         )
         
         # TTL index: auto-expire consumed/abandoned SSO nonces 10 minutes after issuance

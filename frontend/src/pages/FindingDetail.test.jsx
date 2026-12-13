@@ -16,8 +16,15 @@ import FindingDetail from "./FindingDetail";
 vi.mock("../services/api", () => ({
   reportsAPI: { getReport: vi.fn() },
   labelsAPI: { setFindingLabel: vi.fn() },
+  jiraAPI: {
+    getConnection: vi.fn(),
+    getIssues: vi.fn(),
+    createIssue: vi.fn(),
+  },
   api: { post: vi.fn() },
   API_BASE_URL: "http://api.test",
+  getApiErrorMessage: (error, fallback) =>
+    error?.response?.data?.detail || error?.message || fallback,
   utils: { getStatusColor: () => "text-gray-400" },
 }));
 
