@@ -112,7 +112,6 @@ def build_project(owner_id: str) -> dict:
             "scan_schedule": None,
             "auto_scan_on_push": False,
             "scan_timeout_minutes": 10,
-            "fail_on_critical": False,
         },
         "owner_id": owner_id,
         "team_members": [],

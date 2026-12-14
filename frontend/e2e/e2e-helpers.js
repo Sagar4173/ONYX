@@ -84,7 +84,6 @@ export async function ensureSeededProject(request, session) {
         enabled_scanners: ["sast", "secrets", "sca"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 10,
-        fail_on_critical: false,
       },
       tags: ["e2e", "seeded"],
     },

@@ -44,7 +44,6 @@ class ScanConfiguration(BaseModel):
     scan_schedule: Optional[str] = Field(default=None, description="Cron schedule for automated scans")
     auto_scan_on_push: bool = Field(default=False, description="Auto-scan on repository push")
     scan_timeout_minutes: int = Field(default=60, description="Scan timeout in minutes")
-    fail_on_critical: bool = Field(default=False, description="Fail build on critical vulnerabilities")
     
     class Config:
         json_schema_extra = {
@@ -52,8 +51,7 @@ class ScanConfiguration(BaseModel):
                 "enabled_scanners": ["sast", "secrets", "container", "infrastructure"],
                 "scan_schedule": "0 2 * * *",  # Daily at 2 AM
                 "auto_scan_on_push": True,
-                "scan_timeout_minutes": 120,
-                "fail_on_critical": True
+                "scan_timeout_minutes": 120
             }
         }
 

@@ -260,7 +260,7 @@ const EditProjectModal = ({
                 );
               })}
             </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3">
               <label className="flex cursor-pointer items-start gap-3 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-4 transition-colors hover:border-gray-700">
                 <input
                   type="checkbox"
@@ -277,25 +277,6 @@ const EditProjectModal = ({
                   <p className="text-sm text-white">Auto-scan on push</p>
                   <p className="mt-0.5 text-xs text-gray-500">
                     Scan automatically when code is pushed
-                  </p>
-                </div>
-              </label>
-              <label className="flex cursor-pointer items-start gap-3 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-4 transition-colors hover:border-gray-700">
-                <input
-                  type="checkbox"
-                  checked={editForm.scan_config.fail_on_critical}
-                  onChange={(e) =>
-                    setEditForm((prev) => ({
-                      ...prev,
-                      scan_config: { ...prev.scan_config, fail_on_critical: e.target.checked },
-                    }))
-                  }
-                  className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-[#0e1011] accent-brass-400 focus:ring-brass-400 focus:ring-offset-0"
-                />
-                <div>
-                  <p className="text-sm text-white">Fail on critical</p>
-                  <p className="mt-0.5 text-xs text-gray-500">
-                    Mark the scan failed if critical issues are found
                   </p>
                 </div>
               </label>

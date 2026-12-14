@@ -76,6 +76,8 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Security remediation: junction/symlink-confined rule testing, root-safe scan
   cleanup, type-only MongoDB error logging, and linear credential scrubbing;
   CodeQL reports zero open alerts
+- Project scan configuration no longer exposes an unenforced fail-on-critical
+  toggle; the fixed gate policy remains the only pass/fail control
 - Verified live Oracle deployment at `79d787b`: healthy API, Atlas connected,
   four scanner binaries active, and shared state disabled
 
@@ -115,7 +117,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Notes |
 |---|---|
-| Reconcile `fail_on_critical` | The legacy project toggle is stored but unused; wire it into the gate or remove it |
 | Fix-first v2 | Support bounded bulk fixes and open dependency-upgrade PRs |
 | Secret response workflow | Verify leaked secrets, guide revoke/rotate, and record evidence instead of only alerting |
 
@@ -156,7 +157,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Legacy `fail_on_critical` toggle unused | Medium | Gate uses its own policy; wire the toggle in or remove it |
 | Hosted instance verification | High | Read-only DNS, TLS, health, and DB checks pass at `79d787b`; App callbacks and recovery remain unverified |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |

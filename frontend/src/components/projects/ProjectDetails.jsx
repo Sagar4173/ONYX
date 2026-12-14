@@ -47,7 +47,6 @@ const ProjectDetails = () => {
       enabled_scanners: ["sast", "secrets"],
       auto_scan_on_push: false,
       scan_timeout_minutes: 60,
-      fail_on_critical: false,
     },
     tags: [],
   });
@@ -282,7 +281,6 @@ const ProjectDetails = () => {
         enabled_scanners: project.scan_config?.enabled_scanners || ["sast", "secrets"],
         auto_scan_on_push: project.scan_config?.auto_scan_on_push || false,
         scan_timeout_minutes: project.scan_config?.scan_timeout_minutes || 60,
-        fail_on_critical: project.scan_config?.fail_on_critical || false,
       },
       tags: project.tags || [],
     });

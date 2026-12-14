@@ -598,9 +598,9 @@ python -m cli.onyx gate \
   visible in the response and CLI output, but the gate does not fail closed.
   It does not override clone or infrastructure failures, which always produce
   `error`.
-- The gate deliberately does not use the project's `scan_config.fail_on_critical`
-  flag. That flag describes whole-report behavior and would make pre-existing
-  debt block every pull request.
+- The gate deliberately uses its own fixed policy. Project scan configuration
+  has no fail-on-critical override: a project-level switch would let pre-existing
+  debt or a configuration change weaken the gate.
 
 ## Exit codes
 

@@ -16,7 +16,6 @@ const INITIAL_STATE = {
     enabled_scanners: ["sast", "secrets"],
     auto_scan_on_push: false,
     scan_timeout_minutes: 60,
-    fail_on_critical: false,
   },
   tags: [],
 };
@@ -64,7 +63,6 @@ function formReducer(state, action) {
           enabled_scanners: action.project.scan_config?.enabled_scanners || ["sast", "secrets"],
           auto_scan_on_push: action.project.scan_config?.auto_scan_on_push || false,
           scan_timeout_minutes: action.project.scan_config?.scan_timeout_minutes || 60,
-          fail_on_critical: action.project.scan_config?.fail_on_critical || false,
         },
         tags: action.project.tags || [],
       };
@@ -331,21 +329,6 @@ const ProjectForm = ({ isOpen, onClose, project, onSuccess }) => {
                   className="h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] accent-brass-400 focus:ring-brass-400 focus:ring-offset-0"
                 />
                 <span className="text-sm text-gray-300">Auto-scan on push</span>
-              </label>
-              <label className="flex cursor-pointer items-center gap-3">
-                <input
-                  type="checkbox"
-                  checked={state.scan_config.fail_on_critical}
-                  onChange={(e) =>
-                    dispatch({
-                      type: "SET_SCAN_FIELD",
-                      field: "fail_on_critical",
-                      value: e.target.checked,
-                    })
-                  }
-                  className="h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] accent-brass-400 focus:ring-brass-400 focus:ring-offset-0"
-                />
-                <span className="text-sm text-gray-300">Fail build on critical findings</span>
               </label>
             </div>
           </Section>
