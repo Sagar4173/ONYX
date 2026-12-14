@@ -1,8 +1,9 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-13
-- **Baseline:** `master` with 1746 backend and 460 frontend tests passing; 186
-  OpenAPI paths / 214 operations
+- **Updated:** 2026-12-14
+- **Baseline:** `master` and `production` at `79d787b` (verified code
+  `8cc6b26`); 1762 backend tests passing, 8 skipped locally; 460 frontend
+  tests; 186 OpenAPI paths / 214 operations; zero open CodeQL alerts.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -70,6 +71,11 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Per-user Jira integration: encrypted tokens, SSRF-safe HTTPS/public-host
   validation with validated-IP pinning, connection testing, and atomic
   idempotent finding-to-issue links created only on explicit user action
+- Security remediation: junction/symlink-confined rule testing, root-safe scan
+  cleanup, type-only MongoDB error logging, and linear credential scrubbing;
+  CodeQL reports zero open alerts
+- Verified live Oracle deployment at `79d787b`: healthy API, Atlas connected,
+  four scanner binaries active, and shared state disabled
 
 ---
 
@@ -77,12 +83,33 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Priority | Why |
 |---|---|---|
-| Verify the Oracle primary stack | Critical | Live deployment is healthy at `6cd5305`; backup, restore, rollback, and live GitHub App checks remain unverified |
+| Rotate exposed OpenRouter and Atlas credentials | Critical | Secret-scanning alerts remain open and the values are in public history and the fork |
+| Verify the Oracle primary stack | Critical | Live `/health` is healthy at `79d787b`; backup, restore, rollback, and live GitHub App checks remain unverified |
 | Rehearse Oracle backup, restore, and rollback | Critical | Destructive recovery paths need a live host and Atlas drill |
+| Copy encrypted backups off-instance | High | The Oracle volume is the only local copy; retention and scratch restore are unverified |
+| Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
 | Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
-| Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
-| Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows with `docs/PRODUCTION_VERIFICATION.md` |
+| Scanner coverage in the deployed image | High | Live health reports four active scanner binaries; install the intended set or document the minimal image |
+| Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
+
+### Acceptance criteria for the current priorities
+
+- **Credential rotation:** the old OpenRouter key and Atlas credentials fail;
+  production `/health` remains healthy; each secret-scanning alert is closed as
+  `Revoked` or, for a confirmed placeholder, `False positive`.
+- **GitHub App gate:** a test repository with branch protection shows
+  `ONYX Security Gate`; a new critical/high finding fails the check; a clean PR
+  passes; a fork PR is handled safely; re-evaluation and stale-run recovery
+  work.
+- **Oracle recovery:** backup, restore, deploy auto-rollback, and manual rollback
+  are exercised on the host; `/health` and login are verified after each step.
+- **Off-instance backup:** an archive is copied outside Oracle, its checksum is
+  verified, and a restore into a scratch environment succeeds.
+- **Live integrations:** Atlas persistence and at least one SCM provider are
+  verified with real credentials, not mocks.
+- **Scanner coverage:** the deployed image reports the intended scanner set, or
+  the minimal image and its coverage limits are documented in the UI and docs.
 
 ---
 
@@ -90,8 +117,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Notes |
 |---|---|
-| Off-instance encrypted backups | The host volume is the only local copy; copy archives off Oracle and test retention |
-| Optional scanner installation | Document host packages or build scanner images |
+| Reconcile `fail_on_critical` | The legacy project toggle is stored but unused; wire it into the gate or remove it |
+| Fix-first v2 | Run repository tests after a fix, support bounded bulk fixes, and open dependency-upgrade PRs |
+| Secret response workflow | Verify leaked secrets, guide revoke/rotate, and record evidence instead of only alerting |
 
 ---
 
@@ -104,7 +132,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Plugin API for scanners | Stable extension contract and sandboxing |
 | Horizontal scan workers | Scan queue and distributed execution; shared cancellation flags and WebSocket fan-out already exist |
 | Custom dashboards | User-configurable reporting widgets |
-| IDE extension | Reuse API and auth model |
+| IDE extension | Reuse the CLI/MCP contract and auth model |
+| Remote MCP transport | Stdio is implemented; add an authenticated remote transport for hosted use |
+| Runtime guardrails for agentic AI | Policy and tool-use checks beyond static AI App Security scanning |
 | Vulnerability forecasting | Only with a measurable evaluation plan |
 
 ---
@@ -128,6 +158,8 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance not independently verified | High | Verify DNS, TLS, services, and callbacks |
+| Secret-scanning alerts remain open | High | Rotate the OpenRouter and Atlas credentials, then close the alerts |
+| Legacy `fail_on_critical` toggle unused | Medium | Gate uses its own policy; wire the toggle in or remove it |
+| Hosted instance verification | High | Read-only DNS, TLS, health, and DB checks pass at `79d787b`; App callbacks and recovery remain unverified |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |
