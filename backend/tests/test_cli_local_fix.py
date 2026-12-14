@@ -586,6 +586,35 @@ class TestDetectTestCommand:
         assert local_fix.detect_test_command(repo) is None
 
 
+class TestSplitTestCommand:
+    def test_splits_a_quoted_executable_path(self):
+        parts = local_fix._split_test_command(
+            '"C:\\Program Files\\Python\\python.exe" -m pytest -q'
+        )
+
+        assert parts == [
+            "C:\\Program Files\\Python\\python.exe",
+            "-m",
+            "pytest",
+            "-q",
+        ]
+
+    def test_keeps_quoted_code_as_one_argument(self):
+        parts = local_fix._split_test_command(
+            'python -c "import sys; print(\'ok\')"'
+        )
+
+        assert parts == ["python", "-c", "import sys; print('ok')"]
+
+    def test_rejects_an_unterminated_quote(self):
+        with pytest.raises(local_fix.LocalFixError, match="quote"):
+            local_fix._split_test_command('python -c "print(1)')
+
+    def test_rejects_an_empty_command(self):
+        with pytest.raises(local_fix.LocalFixError, match="empty"):
+            local_fix._split_test_command("   ")
+
+
 class TestRunTests:
     def test_records_a_passing_command(self, repo):
         outcome = local_fix._run_tests(
@@ -643,6 +672,14 @@ class TestRunTests:
 
         assert "sk-or-v1-abcdefghijklmnop" not in outcome.output
         assert "[REDACTED]" in outcome.output
+
+    def test_reports_a_malformed_command_without_raising(self, repo):
+        outcome = local_fix._run_tests(
+            repo, 'python -c "print(1)', timeout=30
+        )
+
+        assert outcome.passed is False
+        assert "quote" in outcome.output.lower()
 
 
 class TestVerifyFix:

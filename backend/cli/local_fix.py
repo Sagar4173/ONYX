@@ -12,6 +12,7 @@ import asyncio
 import json
 import os
 import re
+import shutil
 import signal
 import stat
 import subprocess
@@ -385,6 +386,54 @@ def _kill_process_tree(process: subprocess.Popen) -> None:
         pass
 
 
+def _split_test_command(command: str) -> List[str]:
+    """Split a test command with simple single/double-quote handling.
+
+    The command is executed directly, not through a shell, so operators such
+    as pipes and redirection are not interpreted. Use a wrapper script when a
+    repository needs shell features.
+    """
+    args: List[str] = []
+    current: List[str] = []
+    token_started = False
+    quote: Optional[str] = None
+    for char in command:
+        if quote is not None:
+            if char == quote:
+                quote = None
+            else:
+                current.append(char)
+        elif char in ("'", '"'):
+            quote = char
+            token_started = True
+        elif char.isspace():
+            if token_started or current:
+                args.append("".join(current))
+                current = []
+                token_started = False
+        else:
+            current.append(char)
+            token_started = True
+    if quote is not None:
+        raise LocalFixError("Unterminated quote in test command")
+    if token_started or current:
+        args.append("".join(current))
+    if not args:
+        raise LocalFixError("Test command is empty")
+    return args
+
+
+def _resolve_test_executable(token: str, root: Path) -> str:
+    """Resolve the first command token without invoking a shell."""
+    candidate = Path(token)
+    if candidate.is_absolute():
+        return str(candidate)
+    local = root / candidate
+    if local.is_file():
+        return str(local)
+    return shutil.which(token) or token
+
+
 def _run_tests(
     root: Path,
     command: str,
@@ -392,10 +441,21 @@ def _run_tests(
 ) -> TestRunResult:
     """Run one repository test command with a bounded timeout.
 
-    The command is explicit user intent and runs through the platform shell.
-    ONYX and provider credentials are removed from the child environment, and
-    captured output is redacted before it is stored or printed.
+    The command is explicit user intent and is split into arguments, then run
+    directly without a shell. ONYX and provider credentials are removed from
+    the child environment, and captured output is redacted before it is stored
+    or printed.
     """
+    try:
+        args = _split_test_command(command)
+    except LocalFixError as exc:
+        return TestRunResult(
+            command=command,
+            passed=False,
+            output=str(exc),
+        )
+    args[0] = _resolve_test_executable(args[0], root)
+
     options: Dict[str, Any] = {}
     if os.name == "nt":
         options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
@@ -403,9 +463,8 @@ def _run_tests(
         options["start_new_session"] = True
     try:
         process = subprocess.Popen(
-            command,
+            args,
             cwd=str(root),
-            shell=True,
             stdout=subprocess.PIPE,
             stderr=subprocess.PIPE,
             text=True,

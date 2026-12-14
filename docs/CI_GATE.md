@@ -489,11 +489,13 @@ replace, then re-scans that file with the gate profile.
   Detection is deterministic; polyglot repositories should pass an explicit
   command.
 - Test verification requires `--apply` because it runs against the patched
-  file. It executes repository code through the platform shell, so treat the
-  checkout as trusted. ONYX removes its own and provider credential variables
-  from the child environment, bounds the run with `--test-timeout` (default
-  300 seconds), and redacts captured output. If the tests fail or time out, the
-  original bytes are restored and the command exits nonzero.
+  file. It executes repository code directly, without a shell, so treat the
+  checkout as trusted. Arguments use simple single/double quoting; use a
+  wrapper script for pipes, redirection, or variable expansion. ONYX removes
+  its own and provider credential variables from the child environment, bounds
+  the run with `--test-timeout` (default 300 seconds), and redacts captured
+  output. If the tests fail or time out, the original bytes are restored and
+  the command exits nonzero.
 - Local fixes do not create a pull request. Use the hosted auto-fix flow for
   the approval-gated PR path.
 
