@@ -3,13 +3,18 @@
 One finding at a time: run the gate profile, hand the finding to the existing
 bounded fix-agent, show the validated diff, apply it only when explicitly
 requested, then re-scan the patched file before claiming the fix is verified.
+An optional repository test command provides a second, regression-focused
+verification step; it is opt-in because tests execute repository code.
 """
 from __future__ import annotations
 
 import asyncio
 import json
 import os
+import re
+import signal
 import stat
+import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, field
@@ -30,14 +35,70 @@ EXIT_FAILED = 1
 EXIT_ERROR = 2
 
 _MAX_FIX_BYTES = 1_000_000
+_MAX_TEST_OUTPUT = 4000
+_DEFAULT_TEST_TIMEOUT = 300
 _SCANNER_ALIASES = {
     "detect-secrets": "detect_secrets",
     "owasp-zap": "owasp_zap",
 }
 
+# Repository tests are untrusted code from the scanned project's perspective.
+# Do not hand them the credentials ONYX loaded for its own provider, database,
+# or service integrations.
+_SECRET_ENV_PREFIXES = (
+    "ONYX_",
+    "OPENROUTER_",
+    "MONGODB_",
+    "ATLAS_",
+    "JWT_",
+    "ENCRYPTION_",
+    "OPENAI_",
+    "ANTHROPIC_",
+    "GROQ_",
+    "AWS_",
+    "AZURE_",
+    "GCP_",
+)
+_SECRET_ENV_SUFFIXES = (
+    "_TOKEN",
+    "_SECRET",
+    "_PASSWORD",
+    "_API_KEY",
+    "_PRIVATE_KEY",
+    "_CREDENTIALS",
+)
+_SECRET_ENV_NAMES = frozenset(
+    {
+        "DATABASE_URL",
+        "REDIS_URL",
+        "SECRET_KEY",
+        "GOOGLE_APPLICATION_CREDENTIALS",
+    }
+)
+
 
 class LocalFixError(Exception):
     """An expected local-fix failure worth exit code 2."""
+
+
+@dataclass
+class TestRunResult:
+    """Outcome of one repository test command."""
+
+    command: str
+    passed: bool
+    exit_code: Optional[int] = None
+    output: str = ""
+    timed_out: bool = False
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "command": self.command,
+            "passed": self.passed,
+            "exit_code": self.exit_code,
+            "output": self.output,
+            "timed_out": self.timed_out,
+        }
 
 
 @dataclass
@@ -51,6 +112,7 @@ class LocalFixResult:
     verification_error: str = ""
     remaining: List[Dict[str, Any]] = field(default_factory=list)
     model_used: str = ""
+    tests: Optional[Dict[str, Any]] = None
 
     @property
     def exit_code(self) -> int:
@@ -73,6 +135,7 @@ class LocalFixResult:
             "verification_error": self.verification_error,
             "remaining": list(self.remaining),
             "model_used": self.model_used,
+            "tests": dict(self.tests) if self.tests else None,
         }
 
 
@@ -266,6 +329,237 @@ def _restore(path: Path, original: bytes) -> None:
         )
 
 
+def _test_environment() -> Dict[str, str]:
+    """Return the current environment without ONYX and provider secrets."""
+    environment: Dict[str, str] = {}
+    for key, value in os.environ.items():
+        upper = key.upper()
+        if upper in _SECRET_ENV_NAMES:
+            continue
+        if any(upper.startswith(prefix) for prefix in _SECRET_ENV_PREFIXES):
+            continue
+        if any(upper.endswith(suffix) for suffix in _SECRET_ENV_SUFFIXES):
+            continue
+        environment[key] = value
+    return environment
+
+
+def _format_test_output(stdout: Any, stderr: Any) -> str:
+    parts: List[str] = []
+    for value in (stdout, stderr):
+        if not value:
+            continue
+        if isinstance(value, bytes):
+            text = value.decode("utf-8", errors="replace")
+        else:
+            text = str(value)
+        if text.strip():
+            parts.append(text.rstrip())
+    combined = "\n".join(parts)
+    if len(combined) > _MAX_TEST_OUTPUT:
+        combined = combined[-_MAX_TEST_OUTPUT:]
+    return scrub_text(combined, limit=_MAX_TEST_OUTPUT)
+
+
+def _kill_process_tree(process: subprocess.Popen) -> None:
+    """Best-effort termination of a timed-out test process and its children."""
+    if os.name == "nt":
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                capture_output=True,
+                check=False,
+            )
+            return
+        except OSError:
+            pass
+    else:
+        try:
+            os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+            return
+        except (OSError, ProcessLookupError):
+            pass
+    try:
+        process.kill()
+    except OSError:
+        pass
+
+
+def _run_tests(
+    root: Path,
+    command: str,
+    timeout: float = _DEFAULT_TEST_TIMEOUT,
+) -> TestRunResult:
+    """Run one repository test command with a bounded timeout.
+
+    The command is explicit user intent and runs through the platform shell.
+    ONYX and provider credentials are removed from the child environment, and
+    captured output is redacted before it is stored or printed.
+    """
+    options: Dict[str, Any] = {}
+    if os.name == "nt":
+        options["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+    else:
+        options["start_new_session"] = True
+    try:
+        process = subprocess.Popen(
+            command,
+            cwd=str(root),
+            shell=True,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=_test_environment(),
+            **options,
+        )
+    except OSError as exc:
+        detail = scrub_text(
+            f"Could not start the test command: {exc}",
+            limit=_MAX_TEST_OUTPUT,
+        )
+        return TestRunResult(
+            command=command,
+            passed=False,
+            output=detail,
+        )
+
+    try:
+        stdout, stderr = process.communicate(timeout=timeout)
+    except subprocess.TimeoutExpired:
+        _kill_process_tree(process)
+        try:
+            stdout, stderr = process.communicate(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()
+            stdout, stderr = process.communicate()
+        return TestRunResult(
+            command=command,
+            passed=False,
+            exit_code=None,
+            output=_format_test_output(stdout, stderr),
+            timed_out=True,
+        )
+    return TestRunResult(
+        command=command,
+        passed=process.returncode == 0,
+        exit_code=process.returncode,
+        output=_format_test_output(stdout, stderr),
+    )
+
+
+def _has_pytest_config(root: Path) -> bool:
+    if (root / "pytest.ini").is_file():
+        return True
+    if (root / "conftest.py").is_file():
+        return True
+    for name in ("pyproject.toml", "tox.ini", "setup.cfg"):
+        path = root / name
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "[tool.pytest" in text or "[pytest]" in text or "[tool:pytest]" in text:
+            return True
+    return False
+
+
+def _has_python_tests_without_config(root: Path) -> bool:
+    if not (root / "tests").is_dir():
+        return False
+    if next(root.glob("*.py"), None) is not None:
+        return True
+    for name in (
+        "pyproject.toml",
+        "setup.py",
+        "setup.cfg",
+        "requirements.txt",
+        "Pipfile",
+    ):
+        if (root / name).is_file():
+            return True
+    return False
+
+
+def _python_executable(root: Path) -> str:
+    candidates = (
+        (".venv", "Scripts", "python.exe"),
+        ("venv", "Scripts", "python.exe"),
+    ) if os.name == "nt" else (
+        (".venv", "bin", "python"),
+        ("venv", "bin", "python"),
+    )
+    for parts in candidates:
+        path = root.joinpath(*parts)
+        if path.is_file():
+            return str(path)
+    return sys.executable
+
+
+def _package_test_script(root: Path) -> bool:
+    path = root / "package.json"
+    if not path.is_file():
+        return False
+    try:
+        payload = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    scripts = payload.get("scripts") if isinstance(payload, dict) else None
+    if not isinstance(scripts, dict):
+        return False
+    command = scripts.get("test")
+    if not isinstance(command, str):
+        return False
+    normalized = command.strip().lower()
+    return bool(normalized) and "no test specified" not in normalized
+
+
+def detect_test_command(root: Path) -> Optional[str]:
+    """Detect one conventional test command for a repository root.
+
+    Detection is intentionally conservative and deterministic. Polyglot
+    repositories should pass ``--test-command`` explicitly.
+    """
+    root = Path(root)
+    if _has_pytest_config(root):
+        return f'"{_python_executable(root)}" -m pytest -q'
+    if _package_test_script(root):
+        return "npm test"
+    if _has_python_tests_without_config(root):
+        return f'"{_python_executable(root)}" -m pytest -q'
+    if (root / "go.mod").is_file():
+        return "go test ./..."
+    if (root / "Cargo.toml").is_file():
+        return "cargo test"
+    if (root / "pom.xml").is_file():
+        return "mvn -q test"
+    if os.name == "nt" and (root / "gradlew.bat").is_file():
+        return "gradlew.bat test"
+    if (root / "gradlew").is_file():
+        return "./gradlew test"
+    if (root / "build.gradle").is_file() or (
+        root / "build.gradle.kts"
+    ).is_file():
+        return "gradle test"
+    try:
+        if next(root.glob("*.sln"), None) or next(root.glob("*.csproj"), None):
+            return "dotnet test"
+    except OSError:
+        pass
+    makefile = root / "Makefile"
+    if makefile.is_file():
+        try:
+            text = makefile.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            text = ""
+        if re.search(r"(?m)^test\s*:", text):
+            return "make test"
+    return None
+
+
 def _verify_fix(root: Path, payload: Dict[str, Any]) -> tuple[bool, List[Dict[str, Any]]]:
     from services.gate.scanner import discard_scan_mirror, run_gate_scan
 
@@ -314,8 +608,18 @@ def run_local_fix(
     apply: bool = False,
     base: Optional[str] = None,
     staged: bool = False,
+    run_tests: bool = False,
+    test_command: Optional[str] = None,
+    test_timeout: float = _DEFAULT_TEST_TIMEOUT,
 ) -> LocalFixResult:
     """Propose one validated fix and optionally apply it after re-scanning."""
+    explicit_test_command = (test_command or "").strip()
+    tests_requested = bool(run_tests or explicit_test_command)
+    if tests_requested and not apply:
+        raise LocalFixError("Test verification requires --apply")
+    if tests_requested and test_timeout <= 0:
+        raise LocalFixError("Test timeout must be greater than zero")
+
     raw_root = Path(path).resolve()
     if not raw_root.exists():
         raise LocalFixError(f"Path does not exist: {raw_root}")
@@ -337,6 +641,14 @@ def run_local_fix(
         raise LocalFixError(f"Local scan failed: {detail}") from exc
 
     root = Path(scan.root)
+    resolved_test_command: Optional[str] = None
+    if tests_requested:
+        resolved_test_command = explicit_test_command or detect_test_command(root)
+        if not resolved_test_command:
+            raise LocalFixError(
+                "No test command was detected; pass --test-command"
+            )
+
     payload = select_finding(scan, rule_id, file_path, line)
     finding = _to_vulnerability_finding(payload)
     target = _resolve_target(root, str(payload.get("file") or ""))
@@ -401,6 +713,32 @@ def run_local_fix(
 
     result.remaining = remaining
     if verified:
+        if resolved_test_command:
+            test_outcome = _run_tests(
+                root, resolved_test_command, timeout=test_timeout
+            )
+            result.tests = test_outcome.as_dict()
+            if not test_outcome.passed:
+                _restore(target, original)
+                result.status = "failed"
+                result.applied = False
+                result.verified = True
+                if test_outcome.timed_out:
+                    result.verification_error = (
+                        f"Tests timed out after {test_timeout:g}s; "
+                        "the file was restored."
+                    )
+                elif test_outcome.exit_code is not None:
+                    result.verification_error = (
+                        f"Tests failed (exit {test_outcome.exit_code}); "
+                        "the file was restored."
+                    )
+                else:
+                    result.verification_error = (
+                        "Tests failed: the test command could not be started; "
+                        "the file was restored."
+                    )
+                return result
         result.status = "verified"
         result.applied = True
         result.verified = True
@@ -434,6 +772,24 @@ def print_result(result: LocalFixResult) -> None:
         print()
         print("Proposed diff:")
         print(result.diff.rstrip())
+    if result.tests:
+        tests = result.tests
+        if tests.get("timed_out"):
+            test_state = "timed out"
+        elif tests.get("passed"):
+            test_state = "passed"
+        else:
+            test_state = "failed"
+        exit_code = tests.get("exit_code")
+        exit_suffix = f" (exit {exit_code})" if exit_code is not None else ""
+        print(
+            f"Tests: {test_state}{exit_suffix} - "
+            f"{tests.get('command', '')}"
+        )
+        if not tests.get("passed") and tests.get("output"):
+            print()
+            print("Test output (tail):")
+            print(str(tests["output"]).rstrip())
     if result.status == "proposed":
         print()
         print("No files were changed. Re-run with --apply to write the patch.")
@@ -463,6 +819,11 @@ def run_fix_command(args: Any) -> int:
             apply=bool(getattr(args, "apply", False)),
             base=getattr(args, "base", None),
             staged=bool(getattr(args, "staged", False)),
+            run_tests=bool(getattr(args, "run_tests", False)),
+            test_command=getattr(args, "test_command", None),
+            test_timeout=getattr(
+                args, "test_timeout", _DEFAULT_TEST_TIMEOUT
+            ),
         )
     except LocalFixError as exc:
         print(f"ONYX fix error: {exc}", file=sys.stderr)
@@ -478,6 +839,8 @@ def run_fix_command(args: Any) -> int:
 __all__ = [
     "LocalFixError",
     "LocalFixResult",
+    "TestRunResult",
+    "detect_test_command",
     "print_result",
     "run_fix_command",
     "run_local_fix",

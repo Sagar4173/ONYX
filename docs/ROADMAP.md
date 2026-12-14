@@ -2,7 +2,7 @@
 
 - **Updated:** 2026-12-14
 - **Baseline:** `master` and `production` at `79d787b` (verified code
-  `8cc6b26`); 1762 backend tests passing, 8 skipped locally; 460 frontend
+  `8cc6b26`); 1795 backend tests passing, 8 skipped locally; 460 frontend
   tests; 186 OpenAPI paths / 214 operations; zero open CodeQL alerts.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
@@ -65,7 +65,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   runs
 - Fix-first developer workflow: one-finding `onyx fix` proposals from the
   bounded fix-agent, explicit `--apply`, atomic writes with restore, re-scan
-  verification, and the `onyx_local_fix` MCP tool
+  verification, optional detected or explicit repository test verification with
+  a bounded timeout and credential-stripped environment, and the
+  `onyx_local_fix` MCP tool
 - Deterministic AI App Security scanner for OWASP LLM code paths and MCP
   manifests, included in project and orchestrator SAST scans
 - Per-user Jira integration: encrypted tokens, SSRF-safe HTTPS/public-host
@@ -114,7 +116,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Work | Notes |
 |---|---|
 | Reconcile `fail_on_critical` | The legacy project toggle is stored but unused; wire it into the gate or remove it |
-| Fix-first v2 | Run repository tests after a fix, support bounded bulk fixes, and open dependency-upgrade PRs |
+| Fix-first v2 | Support bounded bulk fixes and open dependency-upgrade PRs |
 | Secret response workflow | Verify leaked secrets, guide revoke/rotate, and record evidence instead of only alerting |
 
 ---

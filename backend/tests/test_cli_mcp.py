@@ -283,6 +283,83 @@ class TestLocalFixTool:
         assert captured["apply"] is True
         assert _tool_text(response)["verified"] is True
 
+    def test_schema_exposes_test_verification(self):
+        server = _server()
+        response = server.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "tools/list",
+                "params": {},
+            }
+        )
+        tools = response["result"]["tools"]
+        schema = next(
+            tool for tool in tools if tool["name"] == "onyx_local_fix"
+        )["inputSchema"]["properties"]
+
+        assert "run_tests" in schema
+        assert "test_timeout" in schema
+        assert "test_command" not in schema
+
+    def test_test_options_are_forwarded(self, monkeypatch):
+        captured = {}
+        result = self._result(status="verified", applied=True)
+
+        def fake_fix(**kwargs):
+            captured.update(kwargs)
+            return result
+
+        monkeypatch.setattr(local_fix, "run_local_fix", fake_fix)
+
+        response = _call(
+            _server(),
+            "onyx_local_fix",
+            {
+                "rule_id": "B101",
+                "file": "a.py",
+                "apply": True,
+                "run_tests": True,
+                "test_timeout": 45,
+            },
+        )
+
+        assert response["result"]["isError"] is False
+        assert captured["run_tests"] is True
+        assert captured.get("test_command") is None
+        assert captured["test_timeout"] == 45
+
+    def test_rejects_a_non_positive_test_timeout(self):
+        response = _call(
+            _server(),
+            "onyx_local_fix",
+            {
+                "rule_id": "B101",
+                "file": "a.py",
+                "apply": True,
+                "test_timeout": 0,
+            },
+        )
+
+        assert response["result"]["isError"] is True
+        assert "test_timeout" in response["result"]["content"][0]["text"]
+
+    def test_rejects_an_explicit_test_command(self):
+        response = _call(
+            _server(),
+            "onyx_local_fix",
+            {
+                "rule_id": "B101",
+                "file": "a.py",
+                "apply": True,
+                "run_tests": True,
+                "test_command": "pytest -q",
+            },
+        )
+
+        assert response["result"]["isError"] is True
+        assert "CLI" in response["result"]["content"][0]["text"]
+
     def test_requires_rule_and_file(self):
         response = _call(_server(), "onyx_local_fix", {"rule_id": "B101"})
         assert response["result"]["isError"] is True

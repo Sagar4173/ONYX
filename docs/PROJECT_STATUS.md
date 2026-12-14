@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1762 passing, 8 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1795 passing, 8 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 460 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
@@ -93,8 +93,11 @@ here:
 - Fix-first workflow: `onyx fix` selects one current local finding, asks the
   bounded fix-agent for a validated patch, prints the diff by default, and only
   writes with `--apply`; the patched file is re-scanned and the original bytes
-  are restored on verification failure. Also exposed as the `onyx_local_fix`
-  MCP tool
+  are restored on verification failure. `--run-tests` or `--test-command` adds
+  a bounded repository test run after the re-scan, with ONYX and provider
+  credentials stripped from the child environment and output redacted; a test
+  failure or timeout restores the original file. Also exposed as the
+  `onyx_local_fix` MCP tool
 - Local scans quarantine repository scanner config only for the scan and
   restore it afterwards; changed-file mirrors are removed before returning
 - Parallel scanner execution with graceful degradation
@@ -172,7 +175,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1762 backend and 460 frontend tests, plus public and authenticated E2E flows
+- 1795 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,

@@ -454,6 +454,9 @@ tree modified.
 python -m cli.onyx fix --path . --rule-id B101 --file app.py
 python -m cli.onyx fix --path . --rule-id B101 --file app.py --line 12
 python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply
+python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply --run-tests
+python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply \
+  --test-command "npm test -- --runInBand" --test-timeout 600
 python -m cli.onyx fix --path . --rule-id B101 --file app.py --json
 ```
 
@@ -480,6 +483,17 @@ replace, then re-scans that file with the gate profile.
   exits nonzero.
 - Verification ignores line movement and other findings in the same file. It
   proves the selected finding is gone, not that the file is free of findings.
+- `--run-tests` adds a second verification step after the re-scan: ONYX detects
+  one conventional test command (`pytest`, `npm test`, `go test`, `cargo test`,
+  Maven, Gradle, .NET, or a `make test` target) or uses `--test-command`.
+  Detection is deterministic; polyglot repositories should pass an explicit
+  command.
+- Test verification requires `--apply` because it runs against the patched
+  file. It executes repository code through the platform shell, so treat the
+  checkout as trusted. ONYX removes its own and provider credential variables
+  from the child environment, bounds the run with `--test-timeout` (default
+  300 seconds), and redacts captured output. If the tests fail or time out, the
+  original bytes are restored and the command exits nonzero.
 - Local fixes do not create a pull request. Use the hosted auto-fix flow for
   the approval-gated PR path.
 

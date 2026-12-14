@@ -514,6 +514,30 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Scan files staged for commit",
     )
+    fix.add_argument(
+        "--run-tests",
+        action="store_true",
+        help=(
+            "After --apply and re-scan, run the detected repository test "
+            "command (executes repository code)"
+        ),
+    )
+    fix.add_argument(
+        "--test-command",
+        default=None,
+        metavar="COMMAND",
+        help=(
+            "Repository test command; implies --run-tests and "
+            "requires --apply"
+        ),
+    )
+    fix.add_argument(
+        "--test-timeout",
+        type=int,
+        default=300,
+        metavar="SECONDS",
+        help="Bounded time for the repository test command (default: 300)",
+    )
     fix.add_argument("--json", action="store_true", dest="json_output")
 
     hooks = subparsers.add_parser(

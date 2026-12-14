@@ -1,5 +1,7 @@
 """Tests for the local fix-first workflow."""
 import json
+import os
+import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -306,6 +308,342 @@ class TestRunLocalFix:
                 path=repo, rule_id="B101", file_path="link.py"
             )
 
+    def _patch_tests(self, monkeypatch, outcome):
+        calls = {}
+
+        def fake_tests(root, command, timeout):
+            calls.update(root=root, command=command, timeout=timeout)
+            return outcome
+
+        monkeypatch.setattr(local_fix, "_run_tests", fake_tests)
+        return calls
+
+    def test_tests_run_after_a_verified_rescan(self, repo, monkeypatch):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+        calls = self._patch_tests(
+            monkeypatch,
+            local_fix.TestRunResult(
+                command="pytest -q", passed=True, exit_code=0, output="1 passed"
+            ),
+        )
+
+        result = local_fix.run_local_fix(
+            path=repo,
+            rule_id="B101",
+            file_path="a.py",
+            apply=True,
+            run_tests=True,
+            test_command="pytest -q",
+            test_timeout=42,
+        )
+
+        assert calls["command"] == "pytest -q"
+        assert calls["timeout"] == 42
+        assert calls["root"] == repo.resolve()
+        assert result.status == "verified"
+        assert result.applied is True
+        assert result.verified is True
+        assert result.tests["passed"] is True
+        assert (repo / "a.py").read_text(encoding="utf-8") == "safe = 1\n"
+
+    def test_failing_tests_restore_the_file(self, repo, monkeypatch):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+        self._patch_tests(
+            monkeypatch,
+            local_fix.TestRunResult(
+                command="pytest -q", passed=False, exit_code=1, output="1 failed"
+            ),
+        )
+
+        result = local_fix.run_local_fix(
+            path=repo,
+            rule_id="B101",
+            file_path="a.py",
+            apply=True,
+            run_tests=True,
+            test_command="pytest -q",
+        )
+
+        assert result.status == "failed"
+        assert result.exit_code == 1
+        assert result.applied is False
+        assert result.verified is True
+        assert result.tests["passed"] is False
+        assert "Tests failed" in result.verification_error
+        assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
+
+    def test_timed_out_tests_restore_the_file(self, repo, monkeypatch):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+        self._patch_tests(
+            monkeypatch,
+            local_fix.TestRunResult(
+                command="pytest -q", passed=False, timed_out=True
+            ),
+        )
+
+        result = local_fix.run_local_fix(
+            path=repo,
+            rule_id="B101",
+            file_path="a.py",
+            apply=True,
+            run_tests=True,
+            test_command="pytest -q",
+        )
+
+        assert result.status == "failed"
+        assert result.applied is False
+        assert "timed out" in result.verification_error
+        assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
+
+    def test_test_verification_requires_apply(self, repo):
+        with pytest.raises(local_fix.LocalFixError, match="--apply"):
+            local_fix.run_local_fix(
+                path=repo,
+                rule_id="B101",
+                file_path="a.py",
+                run_tests=True,
+            )
+
+    def test_missing_detected_test_command_is_an_error(
+        self, repo, monkeypatch
+    ):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+
+        with pytest.raises(local_fix.LocalFixError, match="No test command"):
+            local_fix.run_local_fix(
+                path=repo,
+                rule_id="B101",
+                file_path="a.py",
+                apply=True,
+                run_tests=True,
+            )
+
+        assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
+
+    def test_a_rescan_failure_skips_tests(self, repo, monkeypatch):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+
+        def broken_verify(root, payload):
+            raise local_fix.LocalFixError("scanner unavailable")
+
+        monkeypatch.setattr(local_fix, "_verify_fix", broken_verify)
+        calls = self._patch_tests(
+            monkeypatch,
+            local_fix.TestRunResult(command="pytest", passed=True),
+        )
+
+        result = local_fix.run_local_fix(
+            path=repo,
+            rule_id="B101",
+            file_path="a.py",
+            apply=True,
+            run_tests=True,
+            test_command="pytest",
+        )
+
+        assert calls == {}
+        assert result.status == "error"
+        assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
+
+    def test_explicit_test_command_implies_verification(
+        self, repo, monkeypatch
+    ):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+        calls = self._patch_tests(
+            monkeypatch,
+            local_fix.TestRunResult(
+                command="pytest -q", passed=True, exit_code=0
+            ),
+        )
+
+        result = local_fix.run_local_fix(
+            path=repo,
+            rule_id="B101",
+            file_path="a.py",
+            apply=True,
+            test_command="pytest -q",
+        )
+
+        assert calls["command"] == "pytest -q"
+        assert result.status == "verified"
+
+
+def _python_command(code: str) -> str:
+    return f'"{sys.executable}" -c "{code}"'
+
+
+class TestDetectTestCommand:
+    def test_detects_pytest_from_pyproject(self, repo):
+        (repo / "pyproject.toml").write_text(
+            "[tool.pytest.ini_options]\naddopts = '-q'\n",
+            encoding="utf-8",
+        )
+
+        command = local_fix.detect_test_command(repo)
+
+        assert command is not None
+        assert "-m pytest -q" in command
+
+    def test_detects_pytest_from_tests_directory(self, repo):
+        (repo / "tests").mkdir()
+        (repo / "requirements.txt").write_text("pytest\n", encoding="utf-8")
+
+        command = local_fix.detect_test_command(repo)
+
+        assert command is not None
+        assert "-m pytest -q" in command
+
+    def test_prefers_a_project_virtualenv_interpreter(self, repo):
+        (repo / "pyproject.toml").write_text(
+            "[tool.pytest.ini_options]\naddopts = '-q'\n",
+            encoding="utf-8",
+        )
+        if os.name == "nt":
+            interpreter = repo / ".venv" / "Scripts" / "python.exe"
+        else:
+            interpreter = repo / ".venv" / "bin" / "python"
+        interpreter.parent.mkdir(parents=True)
+        interpreter.write_bytes(b"")
+
+        command = local_fix.detect_test_command(repo)
+
+        assert command is not None
+        assert str(interpreter) in command
+        assert "-m pytest -q" in command
+
+    def test_detects_npm_test_script(self, repo):
+        (repo / "package.json").write_text(
+            json.dumps({"scripts": {"test": "jest"}}), encoding="utf-8"
+        )
+
+        assert local_fix.detect_test_command(repo) == "npm test"
+
+    def test_package_test_script_wins_over_a_generic_tests_directory(self, repo):
+        (repo / "package.json").write_text(
+            json.dumps({"scripts": {"test": "jest"}}), encoding="utf-8"
+        )
+        (repo / "tests").mkdir()
+
+        assert local_fix.detect_test_command(repo) == "npm test"
+
+    def test_a_javascript_tests_directory_does_not_select_pytest(self, repo):
+        (repo / "a.py").unlink()
+        (repo / "package.json").write_text(
+            json.dumps({"scripts": {"build": "tsc"}}), encoding="utf-8"
+        )
+        (repo / "tests").mkdir()
+
+        assert local_fix.detect_test_command(repo) is None
+
+    def test_ignores_packages_without_a_test_script(self, repo):
+        (repo / "package.json").write_text(
+            json.dumps({"scripts": {"build": "tsc"}}), encoding="utf-8"
+        )
+
+        assert local_fix.detect_test_command(repo) is None
+
+    @pytest.mark.parametrize(
+        ("filename", "expected"),
+        [
+            ("go.mod", "go test ./..."),
+            ("Cargo.toml", "cargo test"),
+            ("pom.xml", "mvn -q test"),
+            ("build.gradle", "gradle test"),
+            ("app.sln", "dotnet test"),
+        ],
+    )
+    def test_detects_common_stacks(self, repo, filename, expected):
+        (repo / filename).write_text("x\n", encoding="utf-8")
+
+        assert local_fix.detect_test_command(repo) == expected
+
+    def test_detects_a_make_test_target(self, repo):
+        (repo / "Makefile").write_text(
+            "build:\n\ttrue\n\ntest:\n\tpytest -q\n", encoding="utf-8"
+        )
+
+        assert local_fix.detect_test_command(repo) == "make test"
+
+    def test_returns_none_for_an_unknown_project(self, repo):
+        assert local_fix.detect_test_command(repo) is None
+
+
+class TestRunTests:
+    def test_records_a_passing_command(self, repo):
+        outcome = local_fix._run_tests(
+            repo, _python_command("print('ok')"), timeout=30
+        )
+
+        assert outcome.passed is True
+        assert outcome.exit_code == 0
+        assert outcome.timed_out is False
+        assert "ok" in outcome.output
+
+    def test_records_a_failing_command(self, repo):
+        outcome = local_fix._run_tests(
+            repo,
+            _python_command("import sys; print('boom'); sys.exit(3)"),
+            timeout=30,
+        )
+
+        assert outcome.passed is False
+        assert outcome.exit_code == 3
+        assert outcome.timed_out is False
+        assert "boom" in outcome.output
+
+    def test_reports_a_timeout(self, repo):
+        outcome = local_fix._run_tests(
+            repo,
+            _python_command("import time; time.sleep(10)"),
+            timeout=3.0,
+        )
+
+        assert outcome.passed is False
+        assert outcome.timed_out is True
+
+    def test_strips_secret_environment_variables(self, repo, monkeypatch):
+        monkeypatch.setenv("OPENROUTER_API_KEY", "sk-or-secret-value-123")
+
+        outcome = local_fix._run_tests(
+            repo,
+            _python_command(
+                "import os; print(os.environ.get("
+                "'OPENROUTER_API_KEY', 'absent'))"
+            ),
+            timeout=30,
+        )
+
+        assert "sk-or-secret-value-123" not in outcome.output
+        assert "absent" in outcome.output
+
+    def test_redacts_secret_shaped_output(self, repo):
+        outcome = local_fix._run_tests(
+            repo,
+            _python_command("print('sk-or-v1-abcdefghijklmnop')"),
+            timeout=30,
+        )
+
+        assert "sk-or-v1-abcdefghijklmnop" not in outcome.output
+        assert "[REDACTED]" in outcome.output
+
 
 class TestVerifyFix:
     def _finding(self, rule_id="B101", file="a.py"):
@@ -406,6 +744,9 @@ class TestCommand:
             "apply": False,
             "base": None,
             "staged": False,
+            "run_tests": False,
+            "test_command": None,
+            "test_timeout": 300,
             "json_output": False,
         }
         values.update(overrides)
@@ -461,6 +802,57 @@ class TestCommand:
         assert "ONYX local fix: PROPOSED" in output
         assert "No files were changed" in output
 
+    def test_forwards_test_options(self, monkeypatch, capsys):
+        captured = {}
+        result = local_fix.LocalFixResult(
+            status="proposed",
+            path="/repo",
+            finding=_payload(),
+        )
+
+        def fake_fix(**kwargs):
+            captured.update(kwargs)
+            return result
+
+        monkeypatch.setattr(local_fix, "run_local_fix", fake_fix)
+
+        local_fix.run_fix_command(
+            self._args(
+                run_tests=True,
+                test_command="pytest -q",
+                test_timeout=90,
+            )
+        )
+
+        assert captured["run_tests"] is True
+        assert captured["test_command"] == "pytest -q"
+        assert captured["test_timeout"] == 90
+
+    def test_plain_output_reports_test_results(self, monkeypatch, capsys):
+        result = local_fix.LocalFixResult(
+            status="verified",
+            path="/repo",
+            finding=_payload(),
+            applied=True,
+            verified=True,
+            tests={
+                "command": "pytest -q",
+                "passed": True,
+                "exit_code": 0,
+                "timed_out": False,
+                "output": "1 passed",
+            },
+        )
+        monkeypatch.setattr(
+            local_fix, "run_local_fix", lambda **kwargs: result
+        )
+
+        local_fix.run_fix_command(self._args())
+
+        output = capsys.readouterr().out
+        assert "Tests: passed" in output
+        assert "pytest -q" in output
+
 
 class TestCliDispatch:
     def test_fix_command_is_dispatched_lazily(self, monkeypatch):
@@ -480,3 +872,35 @@ class TestCliDispatch:
 
         assert code == 7
         assert called == {"rule_id": "B101", "file": "a.py"}
+
+    def test_fix_command_accepts_test_options(self, monkeypatch):
+        monkeypatch.setattr(cli_onyx, "load_backend_env", lambda: None)
+        captured = {}
+
+        def fake_command(args):
+            captured.update(vars(args))
+            return 0
+
+        monkeypatch.setattr(local_fix, "run_fix_command", fake_command)
+
+        code = cli_onyx.main(
+            [
+                "fix",
+                "--rule-id",
+                "B101",
+                "--file",
+                "a.py",
+                "--apply",
+                "--run-tests",
+                "--test-command",
+                "pytest -q",
+                "--test-timeout",
+                "45",
+            ]
+        )
+
+        assert code == 0
+        assert captured["apply"] is True
+        assert captured["run_tests"] is True
+        assert captured["test_command"] == "pytest -q"
+        assert captured["test_timeout"] == 45

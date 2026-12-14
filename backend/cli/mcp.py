@@ -106,7 +106,10 @@ TOOLS: List[Dict[str, Any]] = [
             "Run the gate profile, select one finding, and ask the bounded "
             "fix-agent for a validated patch. Dry-run by default. Set apply "
             "to write the patch and re-scan the file; the original bytes are "
-            "restored when verification fails."
+            "restored when verification fails. Optionally run the detected "
+            "repository test command after the re-scan; tests execute "
+            "repository code with ONYX and provider credentials removed. "
+            "Use the CLI for a custom test command."
         ),
         "inputSchema": {
             "type": "object",
@@ -143,6 +146,22 @@ TOOLS: List[Dict[str, Any]] = [
                     "type": "boolean",
                     "description": "Scan only files staged for commit.",
                     "default": False,
+                },
+                "run_tests": {
+                    "type": "boolean",
+                    "description": (
+                        "After a successful re-scan, run the detected "
+                        "repository test command. Requires apply."
+                    ),
+                    "default": False,
+                },
+                "test_timeout": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "description": (
+                        "Bounded seconds for the test command (default: 300)."
+                    ),
+                    "default": 300,
                 },
             },
             "required": ["rule_id", "file"],
@@ -579,6 +598,20 @@ class McpServer:
             if line < 1:
                 raise ToolError("line must be at least 1")
 
+        test_command = arguments.get("test_command")
+        if test_command is not None:
+            raise ToolError(
+                "test_command is CLI-only; use run_tests or configure a "
+                "test script in the repository"
+            )
+        test_timeout = arguments.get("test_timeout", 300)
+        try:
+            test_timeout = int(test_timeout)
+        except (TypeError, ValueError) as exc:
+            raise ToolError("test_timeout must be an integer") from exc
+        if test_timeout < 1:
+            raise ToolError("test_timeout must be at least 1")
+
         try:
             result = run_local_fix(
                 path=arguments.get("path") or ".",
@@ -588,6 +621,8 @@ class McpServer:
                 apply=bool(arguments.get("apply", False)),
                 base=arguments.get("base"),
                 staged=bool(arguments.get("staged", False)),
+                run_tests=bool(arguments.get("run_tests", False)),
+                test_timeout=test_timeout,
             )
         except LocalFixError as exc:
             raise ToolError(str(exc)) from exc
