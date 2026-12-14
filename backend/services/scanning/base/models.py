@@ -10,7 +10,7 @@ This file re-exports them for convenience within the scanning package.
 """
 
 import logging
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from typing import Any, Dict, List, Optional
 
@@ -168,3 +168,5 @@ class ScanMetrics:
     memory_used_mb: float = 0.0
     findings_count: int = 0
     errors_count: int = 0
+    findings_by_severity: Dict[str, int] = field(default_factory=dict)
+    findings_by_source: Dict[str, int] = field(default_factory=dict)

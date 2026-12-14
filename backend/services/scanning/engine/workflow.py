@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 from utils.datetime_utils import utc_now
 
 from ..base.config import ScanConfig
-from ..base.models import Finding, ScanResult, ScanType
+from ..base.models import Finding, ScannerType, ScanResult, ScanType
 from .orchestrator import ScanOrchestrator, ScanRequest
 
 logger = logging.getLogger(__name__)
@@ -195,11 +195,13 @@ class ScanWorkflow:
             logger.error(f"Workflow {workflow_config.name} timed out")
             return WorkflowResult(
                 scan_result=ScanResult(
+                    scanner=ScannerType.SEMGREP,
                     scan_id=request.scan_id,
                     target=target,
                     status="timeout",
+                    duration_seconds=0.0,
                     findings=[],
-                    error="Workflow timed out"
+                    error_message="Workflow timed out",
                 ),
                 workflow_type=workflow_type,
                 passed=False,
