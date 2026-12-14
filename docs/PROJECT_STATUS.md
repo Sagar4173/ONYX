@@ -182,11 +182,10 @@ here:
 
 ## Current Limitations
 
-- GitHub secret scanning reported exposed OpenRouter and MongoDB Atlas
-  credentials in historical `.env`, `RENDER_DEPLOY.md`, and `.env.railway`
-  commits. The values remain in public history and in a public fork, so they
-  must be rotated in the provider consoles and the alerts marked **Revoked**;
-  deleting files or rewriting history does not undo the exposure.
+- Credential rotation for the historical OpenRouter and MongoDB Atlas exposures
+  is owned by the project owner and tracked outside this repository. The values
+  remain in public history and in a public fork, so deleting files or rewriting
+  history does not undo the exposure.
 - The live deployment was verified read-only at commit `8cc6b26`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
@@ -296,8 +295,7 @@ Priority items, in practical order. Use
 3. Keep the AWS EC2/Jenkins fallback deployable and exercise its rollback when
    that path is next used.
 4. Add live integration tests for MongoDB Atlas and at least one SCM provider.
-5. Rotate any credentials that may remain in historical repository URLs.
-6. Verify the GitHub App gate live with a test repository: registration,
+5. Verify the GitHub App gate live with a test repository: registration,
    webhook delivery, check runs, forks, and branch protection.
 
 ---

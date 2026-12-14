@@ -83,7 +83,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Priority | Why |
 |---|---|---|
-| Rotate exposed OpenRouter and Atlas credentials | Critical | Secret-scanning alerts remain open and the values are in public history and the fork |
 | Verify the Oracle primary stack | Critical | Live `/health` is healthy at `79d787b`; backup, restore, rollback, and live GitHub App checks remain unverified |
 | Rehearse Oracle backup, restore, and rollback | Critical | Destructive recovery paths need a live host and Atlas drill |
 | Copy encrypted backups off-instance | High | The Oracle volume is the only local copy; retention and scratch restore are unverified |
@@ -95,9 +94,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ### Acceptance criteria for the current priorities
 
-- **Credential rotation:** the old OpenRouter key and Atlas credentials fail;
-  production `/health` remains healthy; each secret-scanning alert is closed as
-  `Revoked` or, for a confirmed placeholder, `False positive`.
 - **GitHub App gate:** a test repository with branch protection shows
   `ONYX Security Gate`; a new critical/high finding fails the check; a clean PR
   passes; a fork PR is handled safely; re-evaluation and stale-run recovery
@@ -158,7 +154,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Secret-scanning alerts remain open | High | Rotate the OpenRouter and Atlas credentials, then close the alerts |
 | Legacy `fail_on_critical` toggle unused | Medium | Gate uses its own policy; wire the toggle in or remove it |
 | Hosted instance verification | High | Read-only DNS, TLS, health, and DB checks pass at `79d787b`; App callbacks and recovery remain unverified |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
