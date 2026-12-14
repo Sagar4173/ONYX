@@ -1,5 +1,7 @@
 """Path-handling regression tests for the custom rule engine."""
 import json
+import os
+import subprocess
 from unittest.mock import patch
 
 import pytest
@@ -69,6 +71,21 @@ async def test_load_rule_reads_valid_identifier(tmp_path):
 
     assert loaded is not None
     assert loaded.id == "legit-rule"
+
+
+@pytest.mark.asyncio
+async def test_load_rule_rejects_symlink_outside_rules_directory(tmp_path):
+    engine = _engine(tmp_path)
+    outside = tmp_path / "outside"
+    _write_rule(outside, _rule())
+    engine.rules_directory.mkdir(parents=True, exist_ok=True)
+    link = engine.rules_directory / "safe-rule.yaml"
+    try:
+        link.symlink_to(outside / "safe-rule.yaml")
+    except OSError:
+        pytest.skip("symlink creation is unavailable")
+
+    assert await engine.load_rule("safe-rule") is None
 
 
 @pytest.mark.asyncio
@@ -173,6 +190,46 @@ def test_resolve_test_repository_only_inside_root(tmp_path, monkeypatch):
     assert engine._resolve_test_repository(str(repo)) == repo.resolve()
     assert engine._resolve_test_repository("repo") == repo.resolve()
     assert engine._resolve_test_repository(str(outside)) is None
+
+
+def test_resolve_test_repository_normalizes_redundant_segments(tmp_path, monkeypatch):
+    root = tmp_path / "allowed"
+    repo = root / "repo"
+    nested = root / "nested"
+    repo.mkdir(parents=True)
+    nested.mkdir()
+    monkeypatch.setattr(settings, "rule_test_repo_root", str(root))
+
+    engine = _engine(tmp_path)
+
+    assert engine._resolve_test_repository("./repo") == repo.resolve()
+    assert engine._resolve_test_repository("nested/../repo") == repo.resolve()
+    assert engine._resolve_test_repository(str(root)) == root.resolve()
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows junctions are Windows-only")
+def test_resolve_test_repository_rejects_junction_escape(tmp_path, monkeypatch):
+    root = tmp_path / "allowed"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "leak.py").write_text("secret\n", encoding="utf-8")
+    junction = root / "linked"
+    result = subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(junction), str(outside)],
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode != 0:
+        pytest.skip("junction creation is unavailable")
+    monkeypatch.setattr(settings, "rule_test_repo_root", str(root))
+
+    engine = _engine(tmp_path)
+    try:
+        assert engine._resolve_test_repository("linked") is None
+        assert engine._resolve_test_repository("linked/leak.py") is None
+    finally:
+        os.rmdir(junction)
 
 
 @pytest.mark.asyncio

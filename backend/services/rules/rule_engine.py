@@ -65,18 +65,29 @@ def _find_member(
     """Find an existing member without building a path from the identifier.
 
     The identifier is only compared with directory entries; the returned path
-    always comes from the directory itself.
+    is resolved and must remain directly inside ``base``. This rejects symlinks
+    and Windows junctions that point outside the rules or templates directory.
     """
     if not isinstance(identifier, str) or not _IDENTIFIER_RE.fullmatch(identifier):
         return None
     try:
+        resolved_base = base.resolve()
         entries = list(base.iterdir())
     except OSError:
         return None
     for suffix in suffixes:
         for entry in entries:
-            if entry.is_file() and entry.suffix == suffix and entry.stem == identifier:
-                return entry
+            if entry.suffix != suffix or entry.stem != identifier:
+                continue
+            try:
+                if not entry.is_file():
+                    continue
+                resolved = entry.resolve()
+            except (OSError, RuntimeError):
+                continue
+            if resolved.parent != resolved_base:
+                continue
+            return resolved
     return None
 
 
@@ -462,8 +473,8 @@ class CustomRuleEngine:
 
         Rule testing reads arbitrary files, so it must never accept a path
         chosen by the client. Operators opt in by configuring a root directory.
-        The directory is discovered by scanning the configured root rather than
-        by joining the caller-supplied string to a path.
+        ``realpath`` resolves ``..`` segments, symlinks, and Windows junctions;
+        the normalized path must stay under the resolved root.
         """
         configured_root = getattr(settings, "rule_test_repo_root", "") or ""
         if not configured_root or not isinstance(test_repository_path, str):
@@ -472,36 +483,21 @@ class CustomRuleEngine:
         if not root.is_dir():
             return None
 
-        requested = test_repository_path.strip().rstrip("/\\")
+        requested = test_repository_path.strip()
         if not requested:
             return None
-        requested_normalized = requested.replace("\\", "/")
-        if requested_normalized in (".", str(root).replace("\\", "/")):
-            return root
-
-        max_entries = 10_000
-        try:
-            entries = root.rglob("*")
-            for index, entry in enumerate(entries):
-                if index >= max_entries:
-                    logger.warning(
-                        "Stopped rule test repository lookup after %d entries",
-                        max_entries,
-                    )
-                    return None
-                if entry.is_symlink() or not entry.is_dir():
-                    continue
-                if str(entry).rstrip("/\\") == requested:
-                    return entry
-                if entry.relative_to(root).as_posix() == requested_normalized:
-                    return entry
-        except OSError:
+        root_path = os.path.realpath(str(root))
+        candidate = os.path.realpath(os.path.join(root_path, requested))
+        root_prefix = root_path if root_path.endswith(os.sep) else root_path + os.sep
+        if candidate != root_path and not candidate.startswith(root_prefix):
+            logger.warning(
+                "Rejected rule test repository outside RULE_TEST_REPO_ROOT"
+            )
             return None
-
-        logger.warning(
-            "Rejected rule test repository outside RULE_TEST_REPO_ROOT"
-        )
-        return None
+        candidate_path = Path(candidate)
+        if not candidate_path.is_dir():
+            return None
+        return candidate_path
 
     async def test_rule_in_sandbox(self, rule: CustomRule, test_repository_path: str) -> Dict[str, Any]:
         """Test rule in a sandboxed environment with execution limits"""

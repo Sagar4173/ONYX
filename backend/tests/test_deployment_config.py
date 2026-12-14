@@ -65,7 +65,9 @@ async def test_connect_does_not_log_mongodb_uri(monkeypatch, caplog):
     )
 
     def unavailable(*args, **kwargs):
-        raise RuntimeError("client unavailable")
+        raise RuntimeError(
+            "driver rejected mongodb+srv://user:pass@cluster.example/onyx"
+        )
 
     monkeypatch.setattr("database.AsyncIOMotorClient", unavailable)
 
@@ -74,3 +76,4 @@ async def test_connect_does_not_log_mongodb_uri(monkeypatch, caplog):
 
     assert "pass@" not in caplog.text
     assert "cluster.example" not in caplog.text
+    assert "RuntimeError" in caplog.text

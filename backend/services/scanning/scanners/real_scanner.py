@@ -37,7 +37,11 @@ class RealSecurityScanner:
         Args:
             temp_dir: Directory for temporary repository clones
         """
-        self.temp_dir = temp_dir or tempfile.mkdtemp(prefix="secdev_scan_")
+        self.temp_dir = (
+            os.path.realpath(temp_dir)
+            if temp_dir
+            else tempfile.mkdtemp(prefix="secdev_scan_")
+        )
         self.findings = []
         self.scan_metadata = {}
     
@@ -637,7 +641,10 @@ class RealSecurityScanner:
         try:
             temp_root = os.path.realpath(self.temp_dir)
             candidate = os.path.realpath(repo_path)
-            if not candidate.startswith(temp_root + os.sep):
+            temp_prefix = (
+                temp_root if temp_root.endswith(os.sep) else temp_root + os.sep
+            )
+            if candidate == temp_root or not candidate.startswith(temp_prefix):
                 logger.warning(
                     "Refusing to clean up a path outside the scan temp directory"
                 )

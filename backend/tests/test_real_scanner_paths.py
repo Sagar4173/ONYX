@@ -70,3 +70,20 @@ async def test_cleanup_refuses_paths_outside_temp_dir(tmp_path, caplog):
     assert (outside / "keep.txt").exists()
     assert (sibling / "keep.txt").exists()
     assert "outside the scan temp directory" in caplog.text
+
+
+async def test_cleanup_removes_clone_after_cwd_change(tmp_path, monkeypatch):
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.chdir(work)
+    scanner = RealSecurityScanner(temp_dir="scan_tmp")
+    clone = Path(scanner.temp_dir) / "onyx_repo_test"
+    clone.mkdir(parents=True)
+    (clone / "file.txt").write_text("x", encoding="utf-8")
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+
+    await scanner._cleanup(str(clone))
+
+    assert not clone.exists()

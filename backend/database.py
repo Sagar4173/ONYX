@@ -111,8 +111,12 @@ class DatabaseManager:
             self.connected = False
             return False
         except Exception as e:
-            logger.error(f"❌ MongoDB connection error: {type(e).__name__}: {e}")
-            logger.error("❌ Database will not be available - login and Beanie features disabled")
+            # Driver exception text can echo the connection URI; log only the
+            # exception type and keep the database unavailable report generic.
+            logger.error(
+                "❌ MongoDB connection error: %s. Database will not be available.",
+                type(e).__name__,
+            )
             self.connected = False
             return False
     
