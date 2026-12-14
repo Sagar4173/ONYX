@@ -205,6 +205,39 @@ def test_resolve_test_repository_normalizes_redundant_segments(tmp_path, monkeyp
     assert engine._resolve_test_repository("./repo") == repo.resolve()
     assert engine._resolve_test_repository("nested/../repo") == repo.resolve()
     assert engine._resolve_test_repository(str(root)) == root.resolve()
+    assert engine._resolve_test_repository("../outside") is None
+    assert engine._resolve_test_repository("nested/../../outside") is None
+
+
+@pytest.mark.skipif(os.name != "nt", reason="Windows paths are case-insensitive")
+def test_resolve_test_repository_matches_case_insensitively(tmp_path, monkeypatch):
+    root = tmp_path / "allowed"
+    repo = root / "repo"
+    repo.mkdir(parents=True)
+    monkeypatch.setattr(settings, "rule_test_repo_root", str(root))
+
+    engine = _engine(tmp_path)
+
+    assert engine._resolve_test_repository("REPO") == repo.resolve()
+
+
+def test_resolve_test_repository_ignores_symlinked_directory(
+    tmp_path, monkeypatch
+):
+    root = tmp_path / "allowed"
+    root.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    link = root / "linked"
+    try:
+        link.symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("symlink creation is unavailable")
+    monkeypatch.setattr(settings, "rule_test_repo_root", str(root))
+
+    engine = _engine(tmp_path)
+
+    assert engine._resolve_test_repository("linked") is None
 
 
 @pytest.mark.skipif(os.name != "nt", reason="Windows junctions are Windows-only")

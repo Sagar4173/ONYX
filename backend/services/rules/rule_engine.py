@@ -10,7 +10,7 @@ import re
 from datetime import datetime, timezone
 from enum import Enum
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterator, List, Optional
 
 import yaml
 
@@ -99,6 +99,78 @@ def _is_safe_glob_pattern(pattern: str) -> bool:
     if normalized.startswith("/") or re.match(r"^[A-Za-z]:", pattern):
         return False
     return all(part != ".." for part in normalized.split("/"))
+
+
+def _lookup_key(value: str) -> Optional[str]:
+    """Normalize a path spelling into a key without touching the filesystem.
+
+    The request is only ever compared with directory entries discovered by the
+    server, so no caller-supplied string is joined into a filesystem path.
+    """
+    text = value.strip().replace("\\", "/")
+    drive = ""
+    if len(text) >= 2 and text[1] == ":" and text[0].isalpha():
+        drive = text[0].lower()
+        text = text[2:]
+    absolute = text.startswith("/")
+    if drive and not absolute:
+        return None
+    parts: List[str] = []
+    for part in text.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if not parts:
+                return None
+            parts.pop()
+            continue
+        parts.append(part)
+    joined = "/".join(parts)
+    key = f"abs:{drive}/{joined}" if absolute else f"rel:{joined}"
+    return key.casefold() if os.name == "nt" else key
+
+
+def _is_contained(path: str, root: str) -> bool:
+    """Return whether ``path`` is ``root`` or a descendant of it."""
+    prefix = root if root.endswith(os.sep) else root + os.sep
+    return path == root or path.startswith(prefix)
+
+
+def _iter_contained_directories(
+    root_path: str,
+) -> Iterator[tuple[tuple[str, ...], str]]:
+    """Yield ``(relative_parts, resolved_path)`` for directories under a root.
+
+    Reparse points (symlinks and Windows junctions) are never traversed, and
+    every resolved entry must remain under the configured root.
+    """
+    stack = [((), root_path)]
+    seen = {os.path.normcase(root_path)}
+    while stack:
+        parts, directory = stack.pop()
+        yield parts, directory
+        try:
+            with os.scandir(directory) as entries:
+                for entry in entries:
+                    try:
+                        if entry.is_symlink() or getattr(
+                            entry, "is_junction", lambda: False
+                        )():
+                            continue
+                        if not entry.is_dir(follow_symlinks=False):
+                            continue
+                        resolved = os.path.realpath(entry.path)
+                    except OSError:
+                        continue
+                    if not _is_contained(resolved, root_path):
+                        continue
+                    identity = os.path.normcase(resolved)
+                    if identity in seen:
+                        continue
+                    seen.add(identity)
+                    stack.append((parts + (entry.name,), resolved))
+        except OSError:
+            continue
 
 
 def _iter_repo_files(repo_root: Path, pattern: str):
@@ -473,31 +545,38 @@ class CustomRuleEngine:
 
         Rule testing reads arbitrary files, so it must never accept a path
         chosen by the client. Operators opt in by configuring a root directory.
-        ``realpath`` resolves ``..`` segments, symlinks, and Windows junctions;
-        the normalized path must stay under the resolved root.
+        The request is normalized as a key and matched against directories
+        discovered by walking the root; symlinks and Windows junctions are
+        skipped and no caller-supplied string is joined into a path.
         """
         configured_root = getattr(settings, "rule_test_repo_root", "") or ""
         if not configured_root or not isinstance(test_repository_path, str):
             return None
-        root = Path(configured_root).resolve()
+        root = Path(configured_root)
         if not root.is_dir():
             return None
 
         requested = test_repository_path.strip()
         if not requested:
             return None
-        root_path = os.path.realpath(str(root))
-        candidate = os.path.realpath(os.path.join(root_path, requested))
-        root_prefix = root_path if root_path.endswith(os.sep) else root_path + os.sep
-        if candidate != root_path and not candidate.startswith(root_prefix):
+        lookup_key = _lookup_key(requested)
+        if lookup_key is None:
             logger.warning(
                 "Rejected rule test repository outside RULE_TEST_REPO_ROOT"
             )
             return None
-        candidate_path = Path(candidate)
-        if not candidate_path.is_dir():
-            return None
-        return candidate_path
+
+        root_path = os.path.realpath(str(root))
+        for parts, directory in _iter_contained_directories(root_path):
+            relative_key = _lookup_key("/".join(parts))
+            absolute_key = _lookup_key(directory)
+            if lookup_key in (relative_key, absolute_key):
+                return Path(directory)
+
+        logger.warning(
+            "Rejected rule test repository outside RULE_TEST_REPO_ROOT"
+        )
+        return None
 
     async def test_rule_in_sandbox(self, rule: CustomRule, test_repository_path: str) -> Dict[str, Any]:
         """Test rule in a sandboxed environment with execution limits"""

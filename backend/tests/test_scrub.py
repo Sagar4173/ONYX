@@ -172,3 +172,22 @@ def test_pathological_at_sign_input_is_bounded_and_fast():
 
     assert elapsed < 2.0
     assert "[REDACTED]" in result
+
+
+def test_url_like_input_without_at_sign_is_linear():
+    started = time.monotonic()
+    result = scrub_text("https://" + ("!" * 4000))
+    elapsed = time.monotonic() - started
+
+    assert elapsed < 2.0
+    assert result.startswith("https://!!!")
+    assert "[REDACTED]" not in result
+
+
+def test_redacts_userinfo_in_multiple_urls():
+    result = scrub_text("https://a:b@x.test and //c:d@y.test")
+
+    assert "a:b" not in result
+    assert "c:d" not in result
+    assert "https://[REDACTED]@x.test" in result
+    assert "//[REDACTED]@y.test" in result

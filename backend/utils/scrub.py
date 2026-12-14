@@ -4,11 +4,8 @@ from typing import Any
 
 from utils.url_redaction import SENSITIVE_QUERY_PARAM_RE
 
-# These patterns deliberately avoid nested quantifiers. The URL pattern only
-# matches after a literal ``://`` so no variable-length scheme repetition can
-# backtrack, and the SCP forms are handled by a linear token parser below.
-_URL_USERINFO_RE = re.compile(r"(?<=://)[^\s/]+@")
-_PROTOCOL_RELATIVE_USERINFO_RE = re.compile(r"(?<!:)//[^\s/]+@")
+# These patterns deliberately avoid nested quantifiers. URL userinfo and SCP
+# forms are handled by linear token parsers below.
 _AUTH_BASIC_RE = re.compile(
     r"(Authorization:\s*Basic\s+)[A-Za-z0-9+/]{4,}={0,2}", re.IGNORECASE
 )
@@ -59,6 +56,44 @@ def _redact_scp_token(token: str) -> str:
     return token
 
 
+def _redact_url_userinfo(text: str) -> str:
+    """Redact userinfo from absolute and protocol-relative URLs.
+
+    The scan is a single left-to-right pass. For each URL marker the userinfo
+    window ends at whitespace or ``/``; the rightmost ``@`` in that window is
+    the userinfo separator, matching URL parsing rules. No regex is used, so
+    unterminated userinfo cannot cause backtracking.
+    """
+    pieces = []
+    cursor = 0
+    index = 0
+    length = len(text)
+    while index < length:
+        if text.startswith("://", index):
+            marker_end = index + 3
+        elif text.startswith("//", index) and (
+            index == 0 or text[index - 1] != ":"
+        ):
+            marker_end = index + 2
+        else:
+            index += 1
+            continue
+
+        end = marker_end
+        while end < length and not text[end].isspace() and text[end] != "/":
+            end += 1
+        at_index = text.rfind("@", marker_end, end)
+        pieces.append(text[cursor:marker_end])
+        if at_index > marker_end:
+            pieces.append("[REDACTED]@" + text[at_index + 1:end])
+        else:
+            pieces.append(text[marker_end:end])
+        cursor = end
+        index = end
+    pieces.append(text[cursor:])
+    return "".join(pieces)
+
+
 def _redact_scp_tokens(text: str) -> str:
     parts = re.split(r"(\s+)", text)
     return "".join(
@@ -69,8 +104,7 @@ def _redact_scp_tokens(text: str) -> str:
 
 def scrub_text(text: Any, limit: int = 300) -> str:
     scrubbed = str(text)[:_MAX_SCRUB_CHARS]
-    scrubbed = _URL_USERINFO_RE.sub("[REDACTED]@", scrubbed)
-    scrubbed = _PROTOCOL_RELATIVE_USERINFO_RE.sub("//[REDACTED]@", scrubbed)
+    scrubbed = _redact_url_userinfo(scrubbed)
     scrubbed = _redact_scp_tokens(scrubbed)
     scrubbed = SENSITIVE_QUERY_PARAM_RE.sub(r"\1[REDACTED]", scrubbed)
     scrubbed = _AUTH_BASIC_RE.sub(r"\1[REDACTED]", scrubbed)
