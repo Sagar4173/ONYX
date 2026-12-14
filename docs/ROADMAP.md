@@ -2,7 +2,7 @@
 
 - **Updated:** 2026-12-14
 - **Baseline:** `master` and `production` at `79d787b` (verified code
-  `8cc6b26`); 1800 backend tests passing, 8 skipped locally; 460 frontend
+  `8cc6b26`); 1802 backend tests passing, 9 skipped locally on Windows; 460 frontend
   tests; 186 OpenAPI paths / 214 operations; zero open CodeQL alerts.
 
 This roadmap describes work that is not yet complete. Implemented capabilities

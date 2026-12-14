@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1800 passing, 8 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1802 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 460 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
@@ -175,7 +175,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1800 backend and 460 frontend tests, plus public and authenticated E2E flows
+- 1802 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,

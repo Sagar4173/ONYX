@@ -423,14 +423,12 @@ def _split_test_command(command: str) -> List[str]:
     return args
 
 
-def _resolve_test_executable(token: str, root: Path) -> str:
-    """Resolve the first command token without invoking a shell."""
-    candidate = Path(token)
-    if candidate.is_absolute():
-        return str(candidate)
-    local = root / candidate
-    if local.is_file():
-        return str(local)
+def _resolve_test_executable(token: str) -> str:
+    """Resolve a command name on PATH without invoking a shell.
+
+    Paths are left untouched so subprocess resolves them against the scan
+    root; the fallback keeps the original token when lookup fails.
+    """
     return shutil.which(token) or token
 
 
@@ -454,7 +452,7 @@ def _run_tests(
             passed=False,
             output=str(exc),
         )
-    args[0] = _resolve_test_executable(args[0], root)
+    args[0] = _resolve_test_executable(args[0])
 
     options: Dict[str, Any] = {}
     if os.name == "nt":
@@ -596,9 +594,9 @@ def detect_test_command(root: Path) -> Optional[str]:
     if (root / "pom.xml").is_file():
         return "mvn -q test"
     if os.name == "nt" and (root / "gradlew.bat").is_file():
-        return "gradlew.bat test"
+        return f'"{root / "gradlew.bat"}" test'
     if (root / "gradlew").is_file():
-        return "./gradlew test"
+        return f'"{root / "gradlew"}" test'
     if (root / "build.gradle").is_file() or (
         root / "build.gradle.kts"
     ).is_file():

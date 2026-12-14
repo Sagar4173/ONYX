@@ -575,6 +575,20 @@ class TestDetectTestCommand:
 
         assert local_fix.detect_test_command(repo) == expected
 
+    @pytest.mark.skipif(os.name != "nt", reason="gradlew.bat is Windows-only")
+    def test_detects_a_windows_gradle_wrapper(self, repo):
+        wrapper = repo / "gradlew.bat"
+        wrapper.write_text("@echo off\n", encoding="utf-8")
+
+        assert local_fix.detect_test_command(repo) == f'"{wrapper}" test'
+
+    @pytest.mark.skipif(os.name == "nt", reason="gradlew is POSIX-only")
+    def test_detects_a_posix_gradle_wrapper(self, repo):
+        wrapper = repo / "gradlew"
+        wrapper.write_text("#!/bin/sh\n", encoding="utf-8")
+
+        assert local_fix.detect_test_command(repo) == f'"{wrapper}" test'
+
     def test_detects_a_make_test_target(self, repo):
         (repo / "Makefile").write_text(
             "build:\n\ttrue\n\ntest:\n\tpytest -q\n", encoding="utf-8"
@@ -680,6 +694,17 @@ class TestRunTests:
 
         assert outcome.passed is False
         assert "quote" in outcome.output.lower()
+
+    @pytest.mark.skipif(os.name != "nt", reason="Windows batch wrapper")
+    def test_runs_a_detected_windows_gradle_wrapper(self, repo):
+        (repo / "gradlew.bat").write_text(
+            "@echo off\r\nexit /b 0\r\n", encoding="ascii"
+        )
+
+        command = local_fix.detect_test_command(repo)
+        outcome = local_fix._run_tests(repo, command, timeout=30)
+
+        assert outcome.passed is True
 
 
 class TestVerifyFix:
