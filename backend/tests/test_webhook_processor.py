@@ -145,26 +145,20 @@ class TestProcessScanWorkflow:
             patch.object(ScanReport, "save", new_callable=AsyncMock, create=True),
             patch.object(WebhookEvent, "save", new_callable=AsyncMock, create=True) as event_save,
             patch(
-                "routes.webhook.processor.repo_cloner.clone_repository",
+                "routes.webhook.scan_operations.process_real_scan",
                 new_callable=AsyncMock,
-            ) as clone,
-            patch(
-                "routes.webhook.processor.enhanced_workflow.execute_comprehensive_scan",
-                new_callable=AsyncMock,
+                return_value="completed",
             ),
-            patch("routes.webhook.processor.settings.cleanup_after_scan", False),
         ):
-            clone.return_value = {"local_path": "/tmp/test-repo"}
-
             await processor._process_scan_workflow(webhook_event, _git_metadata())
 
         assert created, "workflow did not create a scan report"
         assert isinstance(webhook_event.scan_report_id, str)
         assert webhook_event.scan_report_id == str(created[0].scan_id)
-        assert webhook_event.status == "processing"
+        assert webhook_event.status == "completed"
         event_save.assert_awaited()
 
-    async def test_failed_clone_records_event_and_fails_scan_report(self):
+    async def test_scanner_failure_records_event_and_fails_scan_report(self):
         processor = WebhookProcessor()
         webhook_event = _webhook_event()
         created: List[ScanReport] = []
@@ -179,11 +173,10 @@ class TestProcessScanWorkflow:
             patch.object(ScanReport, "save", new_callable=AsyncMock, create=True) as report_save,
             patch.object(WebhookEvent, "save", new_callable=AsyncMock, create=True) as event_save,
             patch(
-                "routes.webhook.processor.repo_cloner.clone_repository",
+                "routes.webhook.scan_operations.process_real_scan",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError("clone failed"),
             ),
-            patch("routes.webhook.processor.settings.cleanup_after_scan", False),
         ):
             await processor._process_scan_workflow(webhook_event, _git_metadata())
 
@@ -195,6 +188,140 @@ class TestProcessScanWorkflow:
         assert created[0].duration_seconds >= 0
         event_save.assert_awaited()
         report_save.assert_awaited()
+
+    async def test_push_is_skipped_when_auto_scan_is_disabled(self):
+        processor = WebhookProcessor()
+        webhook_event = _webhook_event()
+        project = MagicMock()
+        project.id = "proj-1"
+        project.owner_id = "user-1"
+        project.scan_config.auto_scan_on_push = False
+
+        project_cls = MagicMock()
+        project_cls.find_one = AsyncMock(return_value=project)
+        scan_cls = MagicMock()
+
+        with (
+            patch("models.project.Project", new=project_cls),
+            patch("routes.webhook.processor.ScanReport", new=scan_cls),
+            patch.object(WebhookEvent, "save", new_callable=AsyncMock) as event_save,
+            patch(
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+            ) as run_scan,
+        ):
+            await processor._process_scan_workflow(webhook_event, _git_metadata())
+
+        assert webhook_event.status == "skipped"
+        assert webhook_event.scan_report_id is None
+        scan_cls.assert_not_called()
+        run_scan.assert_not_awaited()
+        event_save.assert_awaited()
+
+    async def test_push_runs_with_the_project_timeout_when_enabled(self):
+        processor = WebhookProcessor()
+        webhook_event = _webhook_event()
+        created: List[ScanReport] = []
+        project = MagicMock()
+        project.id = "proj-1"
+        project.owner_id = "user-1"
+        project.scan_config.auto_scan_on_push = True
+        project.scan_config.scan_timeout_minutes = 15
+        project.scan_config.enabled_scanners = ["sast", "secrets"]
+
+        project_cls = MagicMock()
+        project_cls.find_one = AsyncMock(return_value=project)
+
+        with (
+            patch("models.project.Project", new=project_cls),
+            patch(
+                "routes.webhook.processor.ScanReport",
+                new=_scan_report_factory(created),
+            ),
+            patch.object(ScanReport, "insert", new_callable=AsyncMock, create=True),
+            patch.object(ScanReport, "save", new_callable=AsyncMock, create=True),
+            patch.object(WebhookEvent, "save", new_callable=AsyncMock),
+            patch(
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                return_value="completed",
+            ) as run_scan,
+        ):
+            await processor._process_scan_workflow(webhook_event, _git_metadata())
+
+        assert webhook_event.status == "completed"
+        assert isinstance(webhook_event.scan_report_id, str)
+        run_scan.assert_awaited_once()
+        scan_id, scan_request, _ = run_scan.await_args.args
+        assert scan_id == str(created[0].scan_id)
+        assert run_scan.await_args.kwargs["timeout_seconds"] == 900
+        assert scan_request.project_id == "proj-1"
+        assert scan_request.scan_types == ["sast", "secrets"]
+
+    async def test_pull_request_scans_even_when_push_auto_scan_is_disabled(self):
+        processor = WebhookProcessor()
+        webhook_event = _webhook_event()
+        created: List[ScanReport] = []
+        project = MagicMock()
+        project.id = "proj-1"
+        project.owner_id = "user-1"
+        project.scan_config.auto_scan_on_push = False
+        project.scan_config.scan_timeout_minutes = 15
+        project.scan_config.enabled_scanners = ["sast"]
+
+        project_cls = MagicMock()
+        project_cls.find_one = AsyncMock(return_value=project)
+        metadata = _git_metadata().model_copy(
+            update={"event_type": "pull_request", "pr_number": 7}
+        )
+
+        with (
+            patch("models.project.Project", new=project_cls),
+            patch(
+                "routes.webhook.processor.ScanReport",
+                new=_scan_report_factory(created),
+            ),
+            patch.object(ScanReport, "insert", new_callable=AsyncMock, create=True),
+            patch.object(ScanReport, "save", new_callable=AsyncMock, create=True),
+            patch.object(WebhookEvent, "save", new_callable=AsyncMock),
+            patch(
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                return_value="completed",
+            ) as run_scan,
+        ):
+            await processor._process_scan_workflow(webhook_event, metadata)
+
+        run_scan.assert_awaited_once()
+        assert webhook_event.status == "completed"
+
+    async def test_scan_runner_failure_marks_event_and_report_failed(self):
+        processor = WebhookProcessor()
+        webhook_event = _webhook_event()
+        created: List[ScanReport] = []
+
+        with (
+            patch("models.project.Project", new=_project_mock()),
+            patch(
+                "routes.webhook.processor.ScanReport",
+                new=_scan_report_factory(created),
+            ),
+            patch.object(ScanReport, "insert", new_callable=AsyncMock, create=True),
+            patch.object(ScanReport, "save", new_callable=AsyncMock, create=True),
+            patch.object(WebhookEvent, "save", new_callable=AsyncMock) as event_save,
+            patch(
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("scan exploded"),
+            ),
+        ):
+            await processor._process_scan_workflow(webhook_event, _git_metadata())
+
+        assert webhook_event.status == "failed"
+        assert "scan exploded" in webhook_event.error_message
+        assert isinstance(webhook_event.scan_report_id, str)
+        assert created[0].status == ScanStatus.FAILED
+        event_save.assert_awaited()
 
     @pytest.mark.asyncio
     async def test_process_webhook_event_redacts_repository_url(self):

@@ -43,7 +43,12 @@ class ScanConfiguration(BaseModel):
     )
     scan_schedule: Optional[str] = Field(default=None, description="Cron schedule for automated scans")
     auto_scan_on_push: bool = Field(default=False, description="Auto-scan on repository push")
-    scan_timeout_minutes: int = Field(default=60, description="Scan timeout in minutes")
+    scan_timeout_minutes: int = Field(
+        default=60,
+        ge=5,
+        le=180,
+        description="Scan timeout in minutes",
+    )
     
     class Config:
         json_schema_extra = {

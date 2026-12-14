@@ -1,5 +1,6 @@
 """Tests for deterministic E2E scanner selection."""
 
+import asyncio
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -73,6 +74,41 @@ class TestScannerFactory:
         ):
             with pytest.raises(RuntimeError, match="must not be enabled"):
                 get_security_scanner()
+
+
+class TestScanTimeout:
+    async def test_slow_scan_raises_a_clear_timeout(self):
+        from routes.webhook import scan_operations
+
+        scanner = MagicMock()
+
+        async def slow_scan(**_kwargs):
+            await asyncio.sleep(5)
+
+        scanner.scan_repository = slow_scan
+
+        with pytest.raises(RuntimeError, match="timed out"):
+            await scan_operations._scan_with_timeout(
+                scanner,
+                "https://github.com/onyx-e2e/demo-app.git",
+                "main",
+                timeout_seconds=0.01,
+            )
+
+    async def test_scan_without_a_timeout_is_awaited_directly(self):
+        from routes.webhook import scan_operations
+
+        scanner = MagicMock()
+        scanner.scan_repository = AsyncMock(return_value={"total_findings": 0})
+
+        result = await scan_operations._scan_with_timeout(
+            scanner,
+            "https://github.com/onyx-e2e/demo-app.git",
+            "main",
+            timeout_seconds=None,
+        )
+
+        assert result == {"total_findings": 0}
 
 
 class _ReportQuery:

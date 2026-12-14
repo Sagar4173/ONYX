@@ -7,12 +7,9 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import HTTPException
 
-from config import settings
 from models.report import GitMetadata, ScanReport, ScanStatus, WebhookEvent
 from services.notifications.websocket_manager import ws_manager
-from services.scanning.workflow import enhanced_workflow
 from utils.error_handling import get_safe_error_detail
-from utils.repo_clone import repo_cloner
 from utils.scrub import scrub_text
 from utils.url_redaction import has_embedded_credentials, strip_url_credentials
 
@@ -308,6 +305,21 @@ class WebhookProcessor:
             )
             project_id = str(project.id) if project else None
             user_id = project.owner_id if project else None
+            scan_config = project.scan_config if project else None
+
+            if (
+                git_metadata.event_type == "push"
+                and scan_config is not None
+                and not scan_config.auto_scan_on_push
+            ):
+                webhook_event.status = "skipped"
+                webhook_event.processed_at = datetime.now(timezone.utc)
+                await webhook_event.save()
+                logger.info(
+                    "Skipping push scan for %s: auto_scan_on_push is disabled",
+                    scrub_text(git_metadata.repository_url, limit=500),
+                )
+                return
 
             scan_report = ScanReport(
                 project_name=self._extract_project_name(git_metadata.repository_url),
@@ -323,70 +335,41 @@ class WebhookProcessor:
             webhook_event.scan_report_id = scan_id
             await webhook_event.save()
 
-            scan_report.status = ScanStatus.RUNNING
-            scan_report.started_at = datetime.now(timezone.utc)
-            await scan_report.save()
-
             add_scan_log(scan_id, "INFO", f"Webhook event received - {git_metadata.repository_url}")
             add_scan_log(scan_id, "INFO", f"Branch: {git_metadata.branch or 'default'}")
-            await ws_manager.notify_scan_started(scan_id, scan_report.project_name, user_id=user_id)
 
-            async def _progress(progress_pct: int, message: str) -> None:
-                scan_report.progress = progress_pct
-                scan_report.current_scanner = message
-                add_scan_log(scan_id, "SCAN", message)
-                try:
-                    await scan_report.save()
-                except Exception as e:
-                    logger.warning("Failed to persist scan progress: %s", e)
-                try:
-                    await ws_manager.notify_scan_progress(
-                        scan_id, scan_report.project_name, progress_pct, message, user_id=user_id
-                    )
-                except Exception as e:
-                    logger.warning("Failed to broadcast scan progress: %s", e)
+            from routes.webhook.scan_operations import process_real_scan
+            from routes.webhook.schemas import ScanRequest
 
-            logger.info("Cloning repository...")
-            await _progress(5, "Cloning repository and preparing codebase...")
-            clone_info = await repo_cloner.clone_repository(
-                git_metadata.repository_url,
-                git_metadata.branch,
-                git_metadata.commit_hash
+            scan_request = ScanRequest(
+                repository_url=git_metadata.repository_url,
+                branch=git_metadata.branch or "main",
+                scan_types=(
+                    list(scan_config.enabled_scanners)
+                    if scan_config and scan_config.enabled_scanners
+                    else ["sast", "secrets", "container"]
+                ),
+                project_id=project_id,
+            )
+            timeout_seconds = (
+                scan_config.scan_timeout_minutes * 60
+                if scan_config and scan_config.scan_timeout_minutes
+                else None
             )
 
-            local_path = clone_info['local_path']
-
-            try:
-                logger.info("Starting enhanced scanning workflow...")
-                _updated_scan_report = await enhanced_workflow.execute_comprehensive_scan(
-                    scan_report=scan_report,
-                    repository_path=local_path,
-                    target_url=None,
-                    progress_callback=_progress
-                )
-
-                logger.info(f"Enhanced scan workflow completed successfully for {scrub_text(git_metadata.repository_url, limit=500)}")
-
-            finally:
-                if settings.cleanup_after_scan:
-                    await repo_cloner.cleanup_repository(local_path)
-
-            add_scan_log(
-                scan_id, "INFO",
-                f"Scan completed: {scan_report.total_findings} findings "
-                f"({scan_report.findings_by_severity.get('critical', 0)} critical, "
-                f"{scan_report.findings_by_severity.get('high', 0)} high, "
-                f"{scan_report.findings_by_severity.get('medium', 0)} medium, "
-                f"{scan_report.findings_by_severity.get('low', 0)} low)"
+            result = await process_real_scan(
+                scan_id,
+                scan_request,
+                git_metadata,
+                timeout_seconds=timeout_seconds,
             )
-            try:
-                await ws_manager.notify_scan_completed(
-                    scan_id, scan_report.project_name,
-                    scan_report.total_findings, scan_report.findings_by_severity,
-                    user_id=user_id
+            webhook_event.status = result or "completed"
+            webhook_event.processed_at = datetime.now(timezone.utc)
+            if webhook_event.status == "failed":
+                webhook_event.error_message = (
+                    "Scan failed; see the scan report for details"
                 )
-            except Exception as e:
-                logger.warning("Failed to broadcast scan completion: %s", e)
+            await webhook_event.save()
 
         except Exception as e:
             error_msg = scrub_text(f"Scan workflow failed: {e}", limit=500)

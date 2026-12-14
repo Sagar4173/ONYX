@@ -273,39 +273,117 @@ async def test_list_schedules_with_project():
 
 
 @pytest.mark.asyncio
-async def test_execute_scan_no_orchestrator():
+async def test_execute_scan_delegates_to_the_shared_scan_runner():
     mock_schedule = _make_mock_schedule()
+
     with (
         patch.object(mock_schedule, "save", AsyncMock()),
-        patch("services.service_registry.ServiceRegistry.get_scan_orchestrator", return_value=None),
+        patch("models.report.ScanReport") as scan_cls,
+        patch(
+            "routes.webhook.scan_operations.process_real_scan",
+            new_callable=AsyncMock,
+            return_value="completed",
+        ) as run_scan,
     ):
+        scan_cls.return_value.insert = AsyncMock()
         from services.scheduling.scheduler_service import ScanSchedulerService
 
         service = ScanSchedulerService()
         await service._execute_scan(mock_schedule)
 
-        assert mock_schedule.last_status == "failed"
+    assert mock_schedule.last_status == "success"
+    scan_cls.return_value.insert.assert_awaited_once()
+    metadata = scan_cls.call_args.kwargs["metadata"]
+    assert metadata["schedule_id"] == "test_id"
+    assert metadata["schedule_name"] == "Daily Scan"
+    run_scan.assert_awaited_once()
+    _, scan_request, _ = run_scan.await_args.args
+    assert run_scan.await_args.kwargs["timeout_seconds"] is None
+    assert scan_request.branch == "main"
+    assert scan_request.scan_types == ["sast", "secrets"]
 
 
 @pytest.mark.asyncio
-async def test_execute_scan_orchestrator_error():
+async def test_execute_scan_uses_the_project_branch_and_timeout():
     mock_schedule = _make_mock_schedule()
-    mock_orchestrator = MagicMock()
-    mock_orchestrator.run_scan = AsyncMock(side_effect=Exception("Scan failed"))
-    mock_ws = MagicMock()
-    mock_ws.notify_scan_started = AsyncMock()
-    mock_ws.notify_scan_failed = AsyncMock()
+    mock_schedule.project_id = "proj-1"
+    project = MagicMock()
+    project.id = "proj-1"
+    project.name = "Demo Project"
+    project.owner_id = "owner-1"
+    project.repository.branch = "develop"
+    project.scan_config.scan_timeout_minutes = 30
+
     with (
         patch.object(mock_schedule, "save", AsyncMock()),
-        patch("services.service_registry.ServiceRegistry.get_scan_orchestrator", return_value=mock_orchestrator),
-        patch(f"{SERVICE_MODULE}.ws_manager", mock_ws),
+        patch("models.report.ScanReport") as scan_cls,
+        patch(
+            "models.project.Project.get",
+            new_callable=AsyncMock,
+            return_value=project,
+        ),
+        patch(
+            "routes.webhook.scan_operations.process_real_scan",
+            new_callable=AsyncMock,
+            return_value="completed",
+        ) as run_scan,
     ):
+        scan_cls.return_value.insert = AsyncMock()
         from services.scheduling.scheduler_service import ScanSchedulerService
 
         service = ScanSchedulerService()
         await service._execute_scan(mock_schedule)
 
-        assert mock_schedule.last_status == "failed"
+    scan_request = run_scan.await_args.args[1]
+    assert scan_request.branch == "develop"
+    assert scan_request.project_id == "proj-1"
+    assert run_scan.await_args.kwargs["timeout_seconds"] == 1800
+    assert scan_cls.call_args.kwargs["project_name"] == "Demo Project"
+    assert mock_schedule.last_status == "success"
+
+
+@pytest.mark.asyncio
+async def test_execute_scan_marks_failed_runner_results():
+    mock_schedule = _make_mock_schedule()
+
+    with (
+        patch.object(mock_schedule, "save", AsyncMock()),
+        patch("models.report.ScanReport") as scan_cls,
+        patch(
+            "routes.webhook.scan_operations.process_real_scan",
+            new_callable=AsyncMock,
+            return_value="failed",
+        ),
+    ):
+        scan_cls.return_value.insert = AsyncMock()
+        from services.scheduling.scheduler_service import ScanSchedulerService
+
+        service = ScanSchedulerService()
+        await service._execute_scan(mock_schedule)
+
+    assert mock_schedule.last_status == "failed"
+
+
+@pytest.mark.asyncio
+async def test_execute_scan_failure_does_not_raise():
+    mock_schedule = _make_mock_schedule()
+
+    with (
+        patch.object(mock_schedule, "save", AsyncMock()),
+        patch("models.report.ScanReport") as scan_cls,
+        patch(
+            "routes.webhook.scan_operations.process_real_scan",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("scan failed"),
+        ),
+    ):
+        scan_cls.return_value.insert = AsyncMock()
+        from services.scheduling.scheduler_service import ScanSchedulerService
+
+        service = ScanSchedulerService()
+        await service._execute_scan(mock_schedule)
+
+    assert mock_schedule.last_status == "failed"
 
 
 @pytest.mark.asyncio

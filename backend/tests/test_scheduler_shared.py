@@ -1,5 +1,4 @@
 """Scheduler shared-lease coordination tests."""
-from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import fakeredis
@@ -18,10 +17,12 @@ def _make_schedule(schedule_id="schedule-1"):
     schedule = MagicMock()
     schedule.id = schedule_id
     schedule.name = "Daily Scan"
+    schedule.project_id = None
     schedule.target = "https://github.com/test/repo.git"
     schedule.scan_types = [ScanType.SAST]
     schedule.cron_expression = "0 2 * * *"
     schedule.timezone = "UTC"
+    schedule.created_by = "user-1"
     schedule.last_status = None
     schedule.last_run = None
     schedule.save = AsyncMock()
@@ -49,15 +50,15 @@ class TestScheduledScanLease:
         with (
             patch(f"{SERVICE_MODULE}.get_redis", AsyncMock(return_value=fake_redis)),
             patch(
-                "services.service_registry.ServiceRegistry.get_scan_orchestrator"
-            ) as get_orchestrator,
+                "routes.webhook.scan_operations.process_real_scan"
+            ) as run_scan,
         ):
             from services.scheduling.scheduler_service import ScanSchedulerService
 
             service = ScanSchedulerService()
             await service._execute_scan(schedule, scheduled=True)
 
-        get_orchestrator.assert_not_called()
+        run_scan.assert_not_called()
         schedule.save.assert_not_awaited()
         assert schedule.last_status is None
 
@@ -68,15 +69,15 @@ class TestScheduledScanLease:
         with (
             patch(f"{SERVICE_MODULE}.get_redis", AsyncMock(return_value=None)),
             patch(
-                "services.service_registry.ServiceRegistry.get_scan_orchestrator"
-            ) as get_orchestrator,
+                "routes.webhook.scan_operations.process_real_scan"
+            ) as run_scan,
         ):
             from services.scheduling.scheduler_service import ScanSchedulerService
 
             service = ScanSchedulerService()
             await service._execute_scan(schedule, scheduled=True)
 
-        get_orchestrator.assert_not_called()
+        run_scan.assert_not_called()
         schedule.save.assert_not_awaited()
 
     async def test_manual_run_still_executes_when_redis_is_unavailable(
@@ -87,11 +88,14 @@ class TestScheduledScanLease:
 
         with (
             patch(f"{SERVICE_MODULE}.get_redis", AsyncMock(return_value=None)),
+            patch("models.report.ScanReport") as scan_report,
             patch(
-                "services.service_registry.ServiceRegistry.get_scan_orchestrator",
-                return_value=None,
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                return_value="failed",
             ),
         ):
+            scan_report.return_value.insert = AsyncMock()
             from services.scheduling.scheduler_service import ScanSchedulerService
 
             service = ScanSchedulerService()
@@ -113,15 +117,15 @@ class TestScheduledScanLease:
                 AsyncMock(side_effect=ConnectionError("gone")),
             ),
             patch(
-                "services.service_registry.ServiceRegistry.get_scan_orchestrator"
-            ) as get_orchestrator,
+                "routes.webhook.scan_operations.process_real_scan"
+            ) as run_scan,
         ):
             from services.scheduling.scheduler_service import ScanSchedulerService
 
             service = ScanSchedulerService()
             await service._execute_scan(schedule, scheduled=True)
 
-        get_orchestrator.assert_not_called()
+        run_scan.assert_not_called()
         schedule.save.assert_not_awaited()
 
     async def test_manual_run_proceeds_when_lease_acquisition_errors(
@@ -136,11 +140,14 @@ class TestScheduledScanLease:
                 f"{SERVICE_MODULE}.acquire_lease",
                 AsyncMock(side_effect=ConnectionError("gone")),
             ),
+            patch("models.report.ScanReport") as scan_report,
             patch(
-                "services.service_registry.ServiceRegistry.get_scan_orchestrator",
-                return_value=None,
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                return_value="failed",
             ),
         ):
+            scan_report.return_value.insert = AsyncMock()
             from services.scheduling.scheduler_service import ScanSchedulerService
 
             service = ScanSchedulerService()
@@ -154,31 +161,22 @@ class TestScheduledScanLease:
         schedule = _make_schedule()
         lease_key = shared_key("schedule", str(schedule.id))
 
-        orchestrator = MagicMock()
-        orchestrator.run_scan = AsyncMock(
-            return_value=SimpleNamespace(scan_id="scan-1")
-        )
-        websocket = MagicMock()
-        websocket.notify_scan_started = AsyncMock()
-        websocket.notify_scan_completed = AsyncMock()
-        websocket.notify_scan_failed = AsyncMock()
-
         with (
             patch(f"{SERVICE_MODULE}.get_redis", AsyncMock(return_value=fake_redis)),
-            patch(f"{SERVICE_MODULE}.ws_manager", websocket),
-            patch(
-                "services.service_registry.ServiceRegistry.get_scan_orchestrator",
-                return_value=orchestrator,
-            ),
             patch("models.report.ScanReport") as scan_report,
+            patch(
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                return_value="completed",
+            ),
         ):
-            scan_report.find_one = AsyncMock(return_value=None)
+            scan_report.return_value.insert = AsyncMock()
             from services.scheduling.scheduler_service import ScanSchedulerService
 
             service = ScanSchedulerService()
             await service._execute_scan(schedule, scheduled=True)
 
-        assert schedule.last_status == "completed"
+        assert schedule.last_status == "success"
         assert await fake_redis.get(lease_key) is None
 
     async def test_lease_is_released_after_failure(self, fake_redis, monkeypatch):
@@ -186,21 +184,16 @@ class TestScheduledScanLease:
         schedule = _make_schedule()
         lease_key = shared_key("schedule", str(schedule.id))
 
-        orchestrator = MagicMock()
-        orchestrator.run_scan = AsyncMock(side_effect=RuntimeError("scan failed"))
-        websocket = MagicMock()
-        websocket.notify_scan_started = AsyncMock()
-        websocket.notify_scan_completed = AsyncMock()
-        websocket.notify_scan_failed = AsyncMock()
-
         with (
             patch(f"{SERVICE_MODULE}.get_redis", AsyncMock(return_value=fake_redis)),
-            patch(f"{SERVICE_MODULE}.ws_manager", websocket),
+            patch("models.report.ScanReport") as scan_report,
             patch(
-                "services.service_registry.ServiceRegistry.get_scan_orchestrator",
-                return_value=orchestrator,
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("scan failed"),
             ),
         ):
+            scan_report.return_value.insert = AsyncMock()
             from services.scheduling.scheduler_service import ScanSchedulerService
 
             service = ScanSchedulerService()
@@ -208,4 +201,3 @@ class TestScheduledScanLease:
 
         assert schedule.last_status == "failed"
         assert await fake_redis.get(lease_key) is None
-        websocket.notify_scan_failed.assert_awaited_once()

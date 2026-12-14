@@ -272,7 +272,7 @@ class WebhookEvent(Document):
     pr_number: Optional[int] = Field(None)
     
     # Processing status
-    status: str = Field(default="received")  # received, processing, completed, failed
+    status: str = Field(default="received")  # received, processing, completed, failed, skipped, cancelled
     processed_at: Optional[datetime] = Field(None)
     scan_report_id: Optional[str] = Field(None)  # String reference instead of ObjectId
     

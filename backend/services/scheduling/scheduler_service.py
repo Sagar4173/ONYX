@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import uuid
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
 
@@ -11,7 +12,6 @@ from pymongo import MongoClient
 from config import settings
 from models.schedule import ScanSchedule
 from services.infrastructure.shared_state import get_redis, shared_key
-from services.notifications.websocket_manager import ws_manager
 from utils.redis_lock import acquire_lease, release_lease
 
 logger = logging.getLogger(__name__)
@@ -23,6 +23,19 @@ def _validate_cron(expression: str) -> None:
         CronTrigger.from_crontab(expression)
     except Exception as e:
         raise ValueError(f"Invalid cron expression: {e}")
+
+
+def _text_or_none(value: Any) -> Optional[str]:
+    """Return a non-empty string, or None for any other value."""
+    return value if isinstance(value, str) and value else None
+
+
+def _repository_name(repository_url: str) -> str:
+    """Derive a display name from a repository URL."""
+    name = str(repository_url).rstrip("/")
+    if name.endswith(".git"):
+        name = name[:-4]
+    return name.rsplit("/", 1)[-1] or "scheduled-scan"
 
 
 async def run_scheduled_scan(schedule_id: str) -> None:
@@ -400,65 +413,102 @@ class ScanSchedulerService:
             schedule.last_run = datetime.now(timezone.utc)
             await schedule.save()
 
-            from services.service_registry import ServiceRegistry
+            from models.base import ScanStatus
+            from models.project import Project
+            from models.report import GitMetadata, ScanReport
+            from routes.webhook.schemas import ScanRequest
 
-            orchestrator = ServiceRegistry.get_scan_orchestrator()
-            if not orchestrator:
-                logger.error("Scan orchestrator not available for scheduled scan")
-                schedule.last_status = "failed"
-                await schedule.save()
-                return
+            project = None
+            if schedule.project_id:
+                try:
+                    project = await Project.get(schedule.project_id)
+                except Exception as exc:
+                    logger.warning(
+                        "Could not load project %s for scheduled scan %s: %s",
+                        schedule.project_id,
+                        schedule.id,
+                        type(exc).__name__,
+                    )
 
-            from services.scanning.engine.orchestrator import ScanRequest as OrchestratorScanRequest
-
-            scan_request = OrchestratorScanRequest(
-                target=schedule.target,
-                scan_types=schedule.scan_types,
+            project_repository = getattr(project, "repository", None)
+            repository_url = (
+                _text_or_none(getattr(project_repository, "url", None))
+                or schedule.target
+            )
+            branch = (
+                _text_or_none(getattr(project_repository, "branch", None))
+                or "main"
+            )
+            scan_config = getattr(project, "scan_config", None)
+            timeout_seconds = (
+                scan_config.scan_timeout_minutes * 60
+                if scan_config and scan_config.scan_timeout_minutes
+                else None
+            )
+            project_name = (
+                _text_or_none(getattr(project, "name", None))
+                or _repository_name(repository_url)
             )
 
-            try:
-                await ws_manager.notify_scan_started(str(schedule.id), schedule.name)
+            git_metadata = GitMetadata(
+                repository_url=repository_url,
+                branch=branch,
+                commit_hash="",
+                commit_message=f"Scheduled scan: {schedule.name}",
+                event_type="schedule",
+            )
+            scan_report = ScanReport(
+                project_name=project_name,
+                project_id=schedule.project_id,
+                user_id=(
+                    _text_or_none(getattr(project, "owner_id", None))
+                    or _text_or_none(schedule.created_by)
+                ),
+                scan_id=str(uuid.uuid4()),
+                git_metadata=git_metadata,
+                status=ScanStatus.PENDING,
+                metadata={
+                    "schedule_id": str(schedule.id),
+                    "schedule_name": schedule.name,
+                },
+            )
+            await scan_report.insert()
+            scan_id = str(scan_report.scan_id)
 
-                result = await orchestrator.run_scan(scan_request)
+            scan_types = [
+                scan_type.value if hasattr(scan_type, "value") else str(scan_type)
+                for scan_type in (schedule.scan_types or [])
+            ]
+            scan_request = ScanRequest(
+                repository_url=repository_url,
+                branch=branch,
+                scan_types=scan_types or ["sast", "secrets", "container"],
+                project_id=schedule.project_id,
+            )
 
-                from models.report import ScanReport
-                report = await ScanReport.find_one(ScanReport.scan_id == result.scan_id)
-                if report:
-                    from models.report import ScanStatus
-                    if report.status == ScanStatus.COMPLETED:
-                        schedule.last_status = "success"
-                    elif report.status == ScanStatus.FAILED:
-                        schedule.last_status = "failed"
-                    else:
-                        schedule.last_status = "completed"
+            # Scheduled scans share the manual/webhook runner so reports,
+            # progress updates, notifications, and cancellation all behave
+            # the same way regardless of how a scan was triggered.
+            from routes.webhook.scan_operations import process_real_scan
 
-                    if not report.metadata:
-                        report.metadata = {}
-                    report.metadata["schedule_id"] = str(schedule.id)
-                    report.metadata["schedule_name"] = schedule.name
-                    await report.save()
+            result = await process_real_scan(
+                scan_id,
+                scan_request,
+                git_metadata,
+                timeout_seconds=timeout_seconds,
+            )
 
-                    await ws_manager.notify_scan_completed(
-                        str(schedule.id), schedule.name,
-                        report.total_findings or 0,
-                        report.findings_by_severity or {},
-                    )
-                else:
-                    schedule.last_status = "completed"
-                    await ws_manager.notify_scan_completed(
-                        str(schedule.id), schedule.name, 0, {}
-                    )
-
-                schedule.last_run = datetime.now(timezone.utc)
-                await schedule.save()
-                logger.info(f"Scheduled scan completed: {schedule.name}")
-            except Exception as e:
-                logger.error(f"Scheduled scan failed: {schedule.name} - {e}")
-                schedule.last_status = "failed"
-                schedule.last_run = datetime.now(timezone.utc)
-                await schedule.save()
-
-                await ws_manager.notify_scan_failed(str(schedule.id), schedule.name, str(e))
+            schedule.last_status = "success" if result == "completed" else str(
+                result or "completed"
+            )
+            schedule.last_run = datetime.now(timezone.utc)
+            await schedule.save()
+            logger.info(f"Scheduled scan completed: {schedule.name}")
+        except Exception as e:
+            logger.error(f"Scheduled scan failed: {schedule.name} - {e}")
+            schedule.last_status = "failed"
+            schedule.last_run = datetime.now(timezone.utc)
+            await schedule.save()
         finally:
             if redis_client is not None and lease_token is not None:
                 await release_lease(redis_client, lease_key, lease_token)

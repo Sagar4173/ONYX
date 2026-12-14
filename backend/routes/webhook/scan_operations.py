@@ -4,12 +4,13 @@ import re
 import traceback
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Dict
+from typing import Dict, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 from config import settings
+from models.project import Project
 from models.report import (
     GitMetadata,
     ScannerType,
@@ -71,6 +72,50 @@ router = APIRouter()
 def calculate_scan_duration(started_at: datetime, completed_at: datetime) -> int:
     """Return the observed scan duration in whole seconds."""
     return max(0, int((completed_at - started_at).total_seconds()))
+
+
+async def _scan_with_timeout(
+    scanner,
+    repository_url: str,
+    branch: str,
+    timeout_seconds: Optional[float],
+):
+    """Run the repository scanner under an optional overall deadline."""
+    if timeout_seconds is None:
+        return await scanner.scan_repository(
+            repository_url=repository_url, branch=branch
+        )
+    try:
+        return await asyncio.wait_for(
+            scanner.scan_repository(
+                repository_url=repository_url, branch=branch
+            ),
+            timeout=timeout_seconds,
+        )
+    except asyncio.TimeoutError as exc:
+        if timeout_seconds >= 60:
+            label = f"{timeout_seconds / 60:g} minute(s)"
+        else:
+            label = f"{timeout_seconds:g} second(s)"
+        raise RuntimeError(f"Scan timed out after {label}") from exc
+
+
+async def _project_scan_timeout(project_id: Optional[str]) -> Optional[int]:
+    """Return a project's configured scan timeout in seconds."""
+    if not project_id:
+        return None
+    try:
+        project = await Project.get(project_id)
+    except Exception as exc:
+        logger.warning(
+            "Could not load scan timeout for project %s: %s",
+            project_id,
+            type(exc).__name__,
+        )
+        return None
+    if not project:
+        return None
+    return project.scan_config.scan_timeout_minutes * 60
 
 
 async def _persist_cancelled(scan_id: str) -> None:
@@ -255,8 +300,16 @@ async def submit_scan(
 
             await scan_report.insert()
 
+            timeout_seconds = await _project_scan_timeout(
+                scan_request.project_id
+            )
             asyncio.create_task(
-                process_real_scan(scan_id, scan_request, git_metadata)
+                process_real_scan(
+                    scan_id,
+                    scan_request,
+                    git_metadata,
+                    timeout_seconds=timeout_seconds,
+                )
             )
 
         except Exception as creation_error:
@@ -300,8 +353,9 @@ async def submit_scan(
 async def process_real_scan(
     scan_id: str,
     scan_request: ScanRequest,
-    git_metadata: GitMetadata
-):
+    git_metadata: GitMetadata,
+    timeout_seconds: Optional[float] = None,
+) -> str:
     project_name = str(scan_request.repository_url).split('/')[-1].replace('.git', '')
     scan_user_id = None
 
@@ -319,7 +373,7 @@ async def process_real_scan(
         ):
             logger.info(f"Scan {scan_id} was cancelled before starting")
             await _persist_cancelled(scan_id)
-            return
+            return "cancelled"
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {
@@ -340,7 +394,7 @@ async def process_real_scan(
         ):
             logger.info(f"Scan {scan_id} was cancelled before starting")
             await _persist_cancelled(scan_id)
-            return
+            return "cancelled"
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 10, "current_scanner": "Cloning repository and preparing codebase..."}}
@@ -357,7 +411,7 @@ async def process_real_scan(
         ):
             logger.info(f"Scan {scan_id} was cancelled")
             await _persist_cancelled(scan_id)
-            return
+            return "cancelled"
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 20, "current_scanner": "Running SAST (Static Application Security Testing)..."}}
@@ -387,9 +441,11 @@ async def process_real_scan(
         )
         add_scan_log(scan_id, "SCAN", "Dependency Analysis")
 
-        scan_results = await scanner.scan_repository(
-            repository_url=str(scan_request.repository_url),
-            branch=scan_request.branch
+        scan_results = await _scan_with_timeout(
+            scanner,
+            str(scan_request.repository_url),
+            scan_request.branch,
+            timeout_seconds,
         )
 
         if await is_scan_cancelled(
@@ -397,7 +453,7 @@ async def process_real_scan(
         ):
             logger.info(f"Scan {scan_id} was cancelled after scan")
             await _persist_cancelled(scan_id)
-            return
+            return "cancelled"
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 70, "current_scanner": "Processing and categorizing findings..."}}
@@ -588,7 +644,7 @@ async def process_real_scan(
         ):
             logger.info(f"Scan {scan_id} was cancelled before completion")
             await _persist_cancelled(scan_id)
-            return
+            return "cancelled"
 
         final_update = {
             "status": ScanStatus.COMPLETED,
@@ -616,7 +672,7 @@ async def process_real_scan(
         ):
             await _persist_cancelled(scan_id)
             logger.info(f"Scan {scan_id} was cancelled before completion")
-            return
+            return "cancelled"
 
         if not settings.use_mock_scanners:
             schedule_post_scan_ai(scan_id)
@@ -699,10 +755,13 @@ async def process_real_scan(
             logger.warning(f"Failed to send scan notification: {notify_err}")
 
         logger.info(f"Real scan {scan_id} completed successfully with {total_findings} findings")
+        return "completed"
 
     except Exception as e:
         error_str = str(e)
-        if "No space left on device" in error_str:
+        if error_str.startswith("Scan timed out"):
+            user_error = error_str
+        elif "No space left on device" in error_str:
             user_error = "Disk space is full. Please free up disk space and try again."
         elif "Could not find remote ref" in error_str or "not found" in error_str.lower():
             user_error = "Branch or repository not found. Please check the repository URL and branch name."
@@ -744,6 +803,7 @@ async def process_real_scan(
             scan_id, project_name, user_error, user_id=scan_user_id
         )
         add_scan_log(scan_id, "ERROR", f"Scan failed: {user_error}")
+        return "failed"
 
     finally:
         await clear_scan_cancelled(scan_id)
