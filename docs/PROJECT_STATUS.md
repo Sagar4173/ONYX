@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-13
+- **Last verified:** 2026-12-14
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
   backup, restore, and rollback drills remain unverified by this document.
@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1746 passing, 6 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 3 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1762 passing, 8 skipped locally (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 460 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
@@ -21,24 +21,27 @@
 Metrics describe the repository at the verified commit, not a promise about any
 externally hosted instance.
 
-### Live deployment checks (read-only, 2026-12-13)
+### Live deployment checks (read-only, 2026-12-14)
 
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.
-- `GET https://onyx.ajuna.website/health` reported `healthy`, a connected
-  database, configured AI, and four available scanners: Semgrep, Bandit,
-  Safety, and GitLeaks. Shared state is reported as `disabled`, matching the
-  single-worker Oracle deployment.
-- The live instance reported commit `fe8e562`, including shared scan
-  cancellation, scheduler reconciliation, Bitbucket pull-request support, and
-  the exception-redaction and path-confinement hardening. `GET /api/schedules`
-  returned `401` without authentication, confirming the deployed routes remain
-  protected.
-- GitHub Actions run `49128631785` passed all seven CI jobs at `fe8e562`,
-  `production` fast-forwarded to the same commit, and the CodeQL analysis for
-  the commit completed successfully. Later documentation-only commits deploy
-  the same application code; `/health` reports the current deployed commit.
+- `GET https://onyx.ajuna.website/health` at commit `8cc6b26` reported
+  `healthy`, a connected database, configured AI, and four available scanners:
+  Semgrep, Bandit, Safety, and GitLeaks. Shared state is reported as `disabled`,
+  matching the single-worker Oracle deployment.
+- The live instance reported commit `8cc6b26`, including shared scan
+  cancellation, scheduler reconciliation, Bitbucket pull-request support,
+  exception redaction, junction/symlink-confined rule testing, and the linear
+  credential scrubber.
+- GitHub Actions run `49226172005` passed all seven CI jobs at `8cc6b26`,
+  `production` fast-forwarded to the same commit, and CodeQL run `49226171630`
+  completed successfully for Python, JavaScript/TypeScript, and Actions.
+- An authenticated read-only alert query after the CodeQL scan returned zero
+  open code-scanning alerts, closing the remaining path-injection and ReDoS
+  findings from `96c0f11`.
+- Documentation-only commits after `8cc6b26` deploy the same application code;
+  `/health` reports the current deployed commit.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
 
@@ -166,8 +169,10 @@ here:
 - API 500 responses never echo exception text; health and scanner checks report
   generic failures while logs retain scrubbed diagnostics
 - Custom-rule identifiers and file patterns are constrained to their configured
-  directories; repository rule testing requires `RULE_TEST_REPO_ROOT`
-- 1746 backend and 460 frontend tests, plus public and authenticated E2E flows
+  directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
+  resolves requests only against enumerated directories, skipping symlinks and
+  Windows junctions
+- 1762 backend and 460 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -182,7 +187,7 @@ here:
   commits. The values remain in public history and in a public fork, so they
   must be rotated in the provider consoles and the alerts marked **Revoked**;
   deleting files or rewriting history does not undo the exposure.
-- The live deployment was verified read-only at commit `fe8e562`, but this
+- The live deployment was verified read-only at commit `8cc6b26`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
