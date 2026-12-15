@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-14
+- **Last verified:** 2026-12-15
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
   backup, restore, and rollback drills remain unverified by this document.
@@ -21,21 +21,21 @@
 Metrics describe the repository at the verified commit, not a promise about any
 externally hosted instance.
 
-### Live deployment checks (read-only, 2026-12-14)
+### Live deployment checks (read-only, 2026-12-15)
 
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.
-- `GET https://onyx.ajuna.website/health` at commit `afc67b5` reported
+- `GET https://onyx.ajuna.website/health` at commit `8df65d4` reported
   `healthy`, a connected database, configured AI, and four available scanners:
   Semgrep, Bandit, Safety, and GitLeaks. Shared state is reported as `disabled`,
   matching the single-worker Oracle deployment.
-- The live instance reported commit `afc67b5`, including the webhook and
-  scheduled-scan execution repair, category-aware repository scanning, and the
-  advanced scan orchestration/report repair.
-- GitHub Actions run `49268902589` passed all CI jobs at `afc67b5`, and
-  `production` fast-forwarded to the same commit. CodeQL analysis jobs for
-  Python, JavaScript/TypeScript, and Actions completed successfully.
+- The live instance reported commit `8df65d4`, including category-aware
+  repository scans that run only the requested SAST, secrets, and SCA stages,
+  record skipped categories, and offer only implemented scanners in the UI.
+- GitHub Actions run `49491814796` passed all CI jobs at `8df65d4`, and
+  `production` fast-forwarded to the same commit. CodeQL run `49491813664`
+  completed successfully for Python, JavaScript/TypeScript, and Actions.
 - An authenticated code-scanning query returned zero open alerts after the
   CodeQL scan at `8cc6b26`; open-alert status at later commits requires an
   authenticated re-query before it is claimed here.
@@ -187,7 +187,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `afc67b5`, but this
+- The live deployment was verified read-only at commit `8df65d4`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
