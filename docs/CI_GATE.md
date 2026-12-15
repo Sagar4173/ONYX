@@ -458,6 +458,9 @@ python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply --run-tests
 python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply \
   --test-command "npm test -- --runInBand" --test-timeout 600
 python -m cli.onyx fix --path . --rule-id B101 --file app.py --json
+python -m cli.onyx fix --path . --all
+python -m cli.onyx fix --path . --all --max-fixes 3 --apply
+python -m cli.onyx fix --path . --all --rule-id B101 --file app.py --apply
 ```
 
 The command runs the gate profile, selects exactly one current finding, and
@@ -499,8 +502,35 @@ replace, then re-scans that file with the gate profile.
 - Local fixes do not create a pull request. Use the hosted auto-fix flow for
   the approval-gated PR path.
 
-Exit codes: `0` proposed or verified, `1` verification rejected the patch and
-restored the file, `2` scan, configuration, selection, or fix-agent failure.
+#### Bulk fixes
+
+`--all` processes a bounded batch instead of exactly one finding. `--rule-id`
+and `--file` become optional filters; `--line` is single-finding only.
+`--max-fixes` defaults to `5` and accepts `1`–`10`; larger values are rejected.
+Selection is deterministic: severity (`critical`, `high`, `medium`, `low`,
+`info`, then unknown), file path, line, and rule ID. Findings without a file or
+a positive line are reported as skipped and do not consume the limit.
+
+Each selected finding is proposed and gated independently against the current
+working tree. With `--apply`, every touched file is backed up before its first
+write, then re-scanned:
+
+- A failed re-scan restores only that finding's file; the remaining findings
+  are still processed.
+- `--run-tests`/`--test-command` runs once after all fixes, not once per fix.
+  A failing or timed-out test run restores every file changed by the batch.
+- Aggregate status is `proposed` (dry run), `verified` (all applied fixes
+  verified), `partial` (at least one verified and at least one failed), or
+  `failed` (none verified, or the test run failed and everything was restored).
+  `--json` emits the aggregate plus one result per finding and skipped counts.
+
+Exit codes: `0` proposed or verified, `1` a fix or the test run failed and
+files were restored (including `partial`), `2` scan, configuration, selection,
+or fix-agent failure.
+
+Dependency findings are not edited by `onyx fix`; they are handled by the
+hosted approval-gated auto-fix flow, which upgrades a single pinned
+`requirements.txt` package to the lowest OSV-reported fixed version.
 
 ### Managed pre-push hook
 

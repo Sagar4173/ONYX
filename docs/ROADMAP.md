@@ -68,6 +68,11 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   verification, optional detected or explicit repository test verification with
   a bounded timeout and credential-stripped environment, and the
   `onyx_local_fix` MCP tool
+- Fix-first v2: deterministic severity-ordered `onyx fix --all` batches
+  (default 5, hard cap 10) with per-finding verification, per-file restore, and
+  full-batch rollback when the post-fix test run fails; approval-gated Python
+  dependency-upgrade PRs that pick the lowest OSV fixed version for a pinned
+  `requirements.txt` package and pass a one-line, no-model dependency gate
 - Deterministic AI App Security scanner for OWASP LLM code paths and MCP
   manifests, included in project and orchestrator SAST scans
 - Per-user Jira integration: encrypted tokens, SSRF-safe HTTPS/public-host
@@ -117,7 +122,6 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Notes |
 |---|---|
-| Fix-first v2 | Support bounded bulk fixes and open dependency-upgrade PRs |
 | Secret response workflow | Verify leaked secrets, guide revoke/rotate, and record evidence instead of only alerting |
 
 ---

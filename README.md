@@ -35,7 +35,9 @@ Bandit, and Safety.
 - Retrieval-augmented chat with citations from the local knowledge corpus
 - Prompt-injection screening before AI analysis
 - Investigation and triage workflows
-- Approval-gated auto-fix generation and pull/merge request creation
+- Approval-gated auto-fix generation and pull/merge request creation, including
+  deterministic Python dependency-upgrade PRs for pinned `requirements.txt`
+  packages
 - Optional IsolationForest anomaly detection for unusual scan results
 
 `AI_PROVIDER=auto` follows `AI_PROVIDER_CHAIN` from left to right. The default

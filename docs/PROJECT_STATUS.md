@@ -95,11 +95,14 @@ here:
 - Fix-first workflow: `onyx fix` selects one current local finding, asks the
   bounded fix-agent for a validated patch, prints the diff by default, and only
   writes with `--apply`; the patched file is re-scanned and the original bytes
-  are restored on verification failure. `--run-tests` or `--test-command` adds
-  a bounded repository test run after the re-scan, with ONYX and provider
-  credentials stripped from the child environment and output redacted; a test
-  failure or timeout restores the original file. Also exposed as the
-  `onyx_local_fix` MCP tool
+  are restored on verification failure. `--all` processes a deterministic,
+  severity-ordered batch of up to `--max-fixes` findings (default 5, hard cap
+  10), verifies each fix independently, restores only a failed finding's file,
+  and restores the whole batch when the single post-fix test run fails.
+  `--run-tests` or `--test-command` adds a bounded repository test run after
+  the re-scan, with ONYX and provider credentials stripped from the child
+  environment and output redacted. Also exposed as the `onyx_local_fix` MCP
+  tool (single finding only).
 - Local scans quarantine repository scanner config only for the scan and
   restore it afterwards; changed-file mirrors are removed before returning
 - Parallel scanner execution with graceful degradation
@@ -121,7 +124,10 @@ here:
 - RAG chat with citations over the local knowledge corpus
 - Prompt-injection screening
 - Investigation and triage workflows
-- Approval-gated auto-fix generation and PR/MR creation
+- Approval-gated auto-fix generation and PR/MR creation, including
+  deterministic Python dependency upgrades: Safety findings for a single
+  pinned `requirements.txt` package resolve the lowest OSV-reported fixed
+  version and pass a one-line dependency gate; no model chooses the version
 - Optional IsolationForest anomaly detection (disabled by default)
 
 ### Reporting and compliance
