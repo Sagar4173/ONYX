@@ -16,9 +16,6 @@ const SCANNER_OPTIONS = [
   { value: "sast", label: "SAST", description: "Static Application Security Testing" },
   { value: "secrets", label: "Secrets", description: "Secret & credential detection" },
   { value: "dependency", label: "Dependencies", description: "Dependency vulnerability scanning" },
-  { value: "container", label: "Container", description: "Container image security scanning" },
-  { value: "iac", label: "IaC", description: "Infrastructure as Code scanning" },
-  { value: "dast", label: "DAST", description: "Dynamic Application Security Testing" },
 ];
 
 const TABS = [

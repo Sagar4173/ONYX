@@ -16,14 +16,12 @@ import { PageContainer, PageHeader } from "../../layouts";
 import ParticleBackground from "../projects/ParticleBackground";
 import SecurityTab from "./SecurityTab";
 import NotificationTab from "./NotificationTab";
-import ScanningTab from "./ScanningTab";
 import ApiTab from "./ApiTab";
 import SystemTab from "./SystemTab";
 
 const TABS = [
   { key: "security", label: "Security", icon: ShieldCheckIcon },
   { key: "notifications", label: "Notifications", icon: BellIcon },
-  { key: "scanning", label: "Scanning", icon: CogIcon },
   { key: "api", label: "API & Integration", icon: DocumentTextIcon },
   { key: "system", label: "System", icon: ComputerDesktopIcon },
 ];
@@ -89,13 +87,6 @@ const Settings = () => {
       scan_completion: true,
       new_vulnerabilities: true,
       weekly_reports: true,
-    },
-    scanning: {
-      auto_scan_on_push: false,
-      scan_timeout: 300,
-      max_concurrent_scans: 3,
-      enabled_scanners: ["sast", "secrets", "container", "infrastructure"],
-      custom_rules_enabled: false,
     },
     api: {
       api_key: "sk-••••••••••••••••••••••••••••••••",
@@ -172,7 +163,6 @@ const Settings = () => {
     notifications: (
       <NotificationTab settings={settings} handleSettingChange={handleSettingChange} />
     ),
-    scanning: <ScanningTab settings={settings} handleSettingChange={handleSettingChange} />,
     api: <ApiTab user={user} />,
     system: <SystemTab user={user} />,
   };

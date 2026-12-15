@@ -119,7 +119,7 @@ backend/
 ├── cli/                    # CLI clients (`gate`, `scan`, `fix`, `hooks`, `mcp`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1802 verified tests)
+├── tests/                  # Pytest suite (1837 verified tests)
 └── Dockerfile
 ```
 
@@ -183,8 +183,12 @@ Manual scan request or SCM webhook
   -> report/trend/SBOM queries
 ```
 
-Scanner availability is checked at runtime. Missing optional binaries degrade
-the scan instead of crashing the application. Current integrations:
+Manual scan requests, schedules, and SCM webhooks all select repository scan
+categories. The repository runner executes the supported SAST, secrets, and SCA
+stages that were requested and records unsupported categories as skipped instead
+of claiming them. The broader orchestrator (advanced comprehensive/SAST/DAST/IaC
+routes) exposes the additional integrations below. Missing optional binaries
+degrade the scan instead of crashing the application. Current integrations:
 
 | Category | Integrations |
 |---|---|

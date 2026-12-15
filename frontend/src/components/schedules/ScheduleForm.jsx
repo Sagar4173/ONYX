@@ -1,6 +1,10 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { XMarkIcon } from "@heroicons/react/24/outline";
+import {
+  SCHEDULE_SCAN_TYPE_OPTIONS as SCAN_TYPE_OPTIONS,
+  normalizeScheduleScanTypes,
+} from "../../utils/scanTypes";
 
 const CRON_PRESETS = [
   { label: "Every hour", value: "0 * * * *" },
@@ -11,16 +15,6 @@ const CRON_PRESETS = [
   { label: "Weekly on Sunday midnight", value: "0 0 * * 0" },
   { label: "Monthly on 1st at midnight", value: "0 0 1 * *" },
   { label: "Custom", value: "custom" },
-];
-
-const SCAN_TYPE_OPTIONS = [
-  { value: "sast", label: "SAST", desc: "Static analysis" },
-  { value: "dast", label: "DAST", desc: "Dynamic analysis" },
-  { value: "sca", label: "SCA", desc: "Dependency check" },
-  { value: "secrets", label: "Secrets", desc: "Secret detection" },
-  { value: "iac", label: "IaC", desc: "Infrastructure as Code" },
-  { value: "container", label: "Container", desc: "Container scan" },
-  { value: "comprehensive", label: "Comprehensive", desc: "All scanners" },
 ];
 
 const TIMEZONES = [
@@ -67,7 +61,7 @@ const ScheduleForm = ({ initial, onSubmit, onCancel }) => {
   const [name, setName] = useState(initial?.name || "");
   const [description, setDescription] = useState(initial?.description || "");
   const [target, setTarget] = useState(initial?.target || "");
-  const [scanTypes, setScanTypes] = useState(initial?.scan_types || ["sast", "secrets"]);
+  const [scanTypes, setScanTypes] = useState(normalizeScheduleScanTypes(initial?.scan_types));
   const [timezone, setTimezone] = useState(initial?.timezone || "UTC");
   const [submitting, setSubmitting] = useState(false);
   const [cronError, setCronError] = useState("");

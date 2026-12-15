@@ -9,6 +9,10 @@ from beanie import Document
 from pydantic import BaseModel, Field, field_validator
 from pymongo import IndexModel
 
+from utils.scan_selection import (
+    REPOSITORY_SCAN_TYPES,
+    resolve_repository_scan_types,
+)
 from utils.url_redaction import has_embedded_credentials, strip_url_credentials
 
 # Import shared enums from the single source of truth
@@ -38,7 +42,7 @@ class RepositoryConfig(BaseModel):
 class ScanConfiguration(BaseModel):
     """Scan configuration for project"""
     enabled_scanners: List[str] = Field(
-        default_factory=lambda: ["sast", "secrets", "container"],
+        default_factory=lambda: list(REPOSITORY_SCAN_TYPES),
         description="List of enabled security scanners"
     )
     scan_schedule: Optional[str] = Field(default=None, description="Cron schedule for automated scans")
@@ -53,7 +57,7 @@ class ScanConfiguration(BaseModel):
     class Config:
         json_schema_extra = {
             "example": {
-                "enabled_scanners": ["sast", "secrets", "container", "infrastructure"],
+                "enabled_scanners": ["sast", "secrets", "dependency"],
                 "scan_schedule": "0 2 * * *",  # Daily at 2 AM
                 "auto_scan_on_push": True,
                 "scan_timeout_minutes": 120
@@ -223,6 +227,23 @@ class Project(Document):
         }
 
 
+def _validated_scan_configuration(
+    value: Optional[ScanConfiguration],
+) -> Optional[ScanConfiguration]:
+    """Reject unsupported project scanners and store canonical categories."""
+    if value is None:
+        return None
+    _, selected, unsupported = resolve_repository_scan_types(
+        value.enabled_scanners
+    )
+    if unsupported:
+        raise ValueError(
+            "Unsupported scanner categories: " + ", ".join(unsupported)
+        )
+    value.enabled_scanners = selected or list(REPOSITORY_SCAN_TYPES)
+    return value
+
+
 # Project Management DTOs
 class ProjectCreateRequest(BaseModel):
     """Request model for creating a project"""
@@ -242,6 +263,13 @@ class ProjectCreateRequest(BaseModel):
                 "Repository URL must not embed credentials; use access_token instead"
             )
         return value
+
+    @field_validator("scan_config")
+    @classmethod
+    def _validate_scan_config(
+        cls, value: Optional[ScanConfiguration]
+    ) -> Optional[ScanConfiguration]:
+        return _validated_scan_configuration(value)
 
     class Config:
         json_schema_extra = {
@@ -281,6 +309,13 @@ class ProjectUpdateRequest(BaseModel):
                 "Repository URL must not embed credentials; use access_token instead"
             )
         return value
+
+    @field_validator("scan_config")
+    @classmethod
+    def _validate_scan_config(
+        cls, value: Optional[ScanConfiguration]
+    ) -> Optional[ScanConfiguration]:
+        return _validated_scan_configuration(value)
 
 
 class TeamMemberRequest(BaseModel):

@@ -18,6 +18,30 @@ def _validate_cron_expression(expression: str) -> str:
     return expression
 
 
+_REPOSITORY_SCHEDULE_SCAN_TYPES = {
+    ScanType.SAST,
+    ScanType.SECRETS,
+    ScanType.SCA,
+    ScanType.DEPENDENCIES,
+    ScanType.COMPREHENSIVE,
+}
+
+
+def _validate_repository_scan_types(values: List[ScanType]) -> List[ScanType]:
+    """Reject scheduled scan types the repository scanner cannot execute."""
+    unsupported = [
+        value.value
+        for value in values
+        if value not in _REPOSITORY_SCHEDULE_SCAN_TYPES
+    ]
+    if unsupported:
+        raise ValueError(
+            "Scheduled scans run repository scans only; unsupported scan "
+            f"types: {', '.join(unsupported)}"
+        )
+    return values
+
+
 class ScanSchedule(Document):
     name: str
     description: Optional[str] = None
@@ -61,6 +85,11 @@ class ScheduleCreate(BaseModel):
     def _validate_cron(cls, v: str) -> str:
         return _validate_cron_expression(v)
 
+    @field_validator("scan_types")
+    @classmethod
+    def _validate_scan_types(cls, v: List[ScanType]) -> List[ScanType]:
+        return _validate_repository_scan_types(v)
+
 
 class ScheduleUpdate(BaseModel):
     name: Optional[str] = None
@@ -80,6 +109,15 @@ class ScheduleUpdate(BaseModel):
     def _validate_cron(cls, v: Optional[str]) -> Optional[str]:
         if v is not None:
             return _validate_cron_expression(v)
+        return v
+
+    @field_validator("scan_types")
+    @classmethod
+    def _validate_scan_types(
+        cls, v: Optional[List[ScanType]]
+    ) -> Optional[List[ScanType]]:
+        if v is not None:
+            return _validate_repository_scan_types(v)
         return v
 
 

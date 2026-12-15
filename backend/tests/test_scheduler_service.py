@@ -304,6 +304,32 @@ async def test_execute_scan_delegates_to_the_shared_scan_runner():
 
 
 @pytest.mark.asyncio
+async def test_execute_scan_falls_back_for_legacy_scan_types():
+    mock_schedule = _make_mock_schedule()
+    mock_schedule.scan_types = [ScanType.CONTAINER]
+
+    with (
+        patch.object(mock_schedule, "save", AsyncMock()),
+        patch("models.report.ScanReport") as scan_cls,
+        patch(
+            "routes.webhook.scan_operations.process_real_scan",
+            new_callable=AsyncMock,
+            return_value="completed",
+        ) as run_scan,
+    ):
+        scan_cls.return_value.insert = AsyncMock()
+        from services.scheduling.scheduler_service import ScanSchedulerService
+
+        service = ScanSchedulerService()
+        await service._execute_scan(mock_schedule)
+
+    run_scan.assert_awaited_once()
+    scan_request = run_scan.await_args.args[1]
+    assert scan_request.scan_types == ["sast", "secrets", "dependency"]
+    assert mock_schedule.last_status == "success"
+
+
+@pytest.mark.asyncio
 async def test_execute_scan_uses_the_project_branch_and_timeout():
     mock_schedule = _make_mock_schedule()
     mock_schedule.project_id = "proj-1"

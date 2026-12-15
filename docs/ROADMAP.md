@@ -1,9 +1,9 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-14
-- **Baseline:** `master` and `production` at `79d787b` (verified code
-  `8cc6b26`); 1802 backend tests passing, 9 skipped locally on Windows; 460 frontend
-  tests; 186 OpenAPI paths / 214 operations; zero open CodeQL alerts.
+- **Updated:** 2026-12-15
+- **Last verified release:** `afc67b5`, deployed to `master` and `production`;
+  1837 backend tests passing, 9 skipped locally on Windows; 467 frontend tests;
+  186 OpenAPI paths / 214 operations; CI green and `/health` reporting `afc67b5`.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).

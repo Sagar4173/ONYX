@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional
 from git import Repo
 
 from utils.repo_clone import validate_repo_url
+from utils.scan_selection import resolve_repository_scan_types
 from utils.scrub import scrub_text
 
 from .ai_app_scanner import AIAppScanner
@@ -45,13 +46,20 @@ class RealSecurityScanner:
         self.findings = []
         self.scan_metadata = {}
     
-    async def scan_repository(self, repository_url: str, branch: str = "main") -> Dict[str, Any]:
+    async def scan_repository(
+        self,
+        repository_url: str,
+        branch: str = "main",
+        scan_types: Optional[List[str]] = None,
+    ) -> Dict[str, Any]:
         """
         Perform comprehensive security scan of a repository
         
         Args:
             repository_url: GitHub repository URL
             branch: Branch to scan
+            scan_types: Requested categories (sast, secrets, sca/dependency).
+                When omitted, every implemented repository stage runs.
             
         Returns:
             Dictionary containing scan results and findings
@@ -60,44 +68,65 @@ class RealSecurityScanner:
             "Starting real security scan of %s",
             scrub_text(repository_url, limit=500),
         )
+
+        requested_types, selected_types, unsupported_types = (
+            resolve_repository_scan_types(scan_types)
+        )
+        if not selected_types:
+            requested_label = ", ".join(unsupported_types or requested_types)
+            raise ValueError(
+                "Requested scan types are not supported by the repository "
+                f"scanner: {requested_label}"
+            )
         
         try:
             # Clone repository
             repo_path = await self._clone_repository(repository_url, branch)
             
-            # Perform different types of scans
+            # Perform the requested scan stages
             findings = []
             
             # 1. Static Application Security Testing (SAST)
-            logger.info("🔍 Running SAST scan...")
-            sast_findings = await self._run_sast_scan(repo_path)
-            findings.extend(sast_findings)
-            
-            # 2. Secrets Detection
-            logger.info("🔍 Running secrets detection...")
-            secrets_findings = await self._run_secrets_scan(repo_path)
-            findings.extend(secrets_findings)
-            
-            # 3. Dependency Vulnerability Scan (SCA)
-            logger.info("🔍 Running dependency scan...")
-            dependency_findings = await self._run_dependency_scan(repo_path)
-            findings.extend(dependency_findings)
-            
-            # 4. Code Quality and Security Issues
-            logger.info("🔍 Running code quality scan...")
-            quality_findings = await self._run_code_quality_scan(repo_path)
-            findings.extend(quality_findings)
+            if "sast" in selected_types:
+                logger.info("🔍 Running SAST scan...")
+                sast_findings = await self._run_sast_scan(repo_path)
+                findings.extend(sast_findings)
 
-            # 5. AI application security (OWASP LLM/MCP)
-            logger.info("🔍 Running AI application security scan...")
-            ai_findings = await self._run_ai_app_scan(repo_path)
-            findings.extend(ai_findings)
+            # 2. Secrets Detection
+            if "secrets" in selected_types:
+                logger.info("🔍 Running secrets detection...")
+                secrets_findings = await self._run_secrets_scan(repo_path)
+                findings.extend(secrets_findings)
+
+            # 3. Dependency Vulnerability Scan (SCA)
+            if "dependency" in selected_types:
+                logger.info("🔍 Running dependency scan...")
+                dependency_findings = await self._run_dependency_scan(repo_path)
+                findings.extend(dependency_findings)
+
+            # 4. Code Quality and AI application checks are static analysis.
+            if "sast" in selected_types:
+                logger.info("🔍 Running code quality scan...")
+                quality_findings = await self._run_code_quality_scan(repo_path)
+                findings.extend(quality_findings)
+
+                logger.info("🔍 Running AI application security scan...")
+                ai_findings = await self._run_ai_app_scan(repo_path)
+                findings.extend(ai_findings)
             
             # Categorize findings by severity
             findings_by_severity = self._categorize_findings(findings)
             
             # Get repository metadata
             repo_metadata = await self._get_repo_metadata(repo_path)
+
+            tools_used = []
+            if "sast" in selected_types:
+                tools_used.extend(["bandit", "custom", "ai-app"])
+            if "secrets" in selected_types:
+                tools_used.append("detect-secrets")
+            if "dependency" in selected_types:
+                tools_used.append("safety")
             
             result = {
                 'total_findings': len(findings),
@@ -105,8 +134,10 @@ class RealSecurityScanner:
                 'detailed_findings': findings,
                 'repository_metadata': repo_metadata,
                 'scan_metadata': {
-                    'scan_types': ['sast', 'secrets', 'sca', 'code_quality', 'ai_app'],
-                    'tools_used': ['bandit', 'detect-secrets', 'safety', 'custom', 'ai-app'],
+                    'scan_types': selected_types,
+                    'requested_scan_types': requested_types or selected_types,
+                    'unsupported_scan_types': unsupported_types,
+                    'tools_used': tools_used,
                     'scanned_files': self._count_files(repo_path),
                     'scan_completed': True
                 }

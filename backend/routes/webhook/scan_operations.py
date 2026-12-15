@@ -37,12 +37,42 @@ from services.scanning.scanners import get_security_scanner
 from services.service_registry import ServiceRegistry
 from utils.error_handling import get_safe_error_detail
 from utils.rate_limit import limiter
+from utils.scan_selection import (
+    REPOSITORY_SCAN_TYPES,
+    resolve_repository_scan_types,
+)
 from utils.scrub import scrub_text
 from utils.url_redaction import strip_url_credentials
 
 logger = logging.getLogger(__name__)
 
 project_service = ProjectService()
+
+_SCAN_STAGE_PROGRESS = {
+    "sast": (
+        "Running SAST (Static Application Security Testing)...",
+        "SAST Analysis",
+    ),
+    "secrets": (
+        "Scanning for exposed secrets and credentials...",
+        "Secrets Detection",
+    ),
+    "dependency": (
+        "Analyzing dependencies for known vulnerabilities...",
+        "Dependency Analysis",
+    ),
+}
+
+
+def _scan_stage_progress(scan_types):
+    """Return progress updates only for the stages that will execute."""
+    _, selected, _ = resolve_repository_scan_types(scan_types)
+    if not selected:
+        selected = list(REPOSITORY_SCAN_TYPES)
+    return [
+        (20 + index * 15, *_SCAN_STAGE_PROGRESS[stage])
+        for index, stage in enumerate(selected)
+    ]
 
 _SCANNER_TYPE_BY_NAME = {
     "bandit": ScannerType.SEMGREP,
@@ -79,16 +109,17 @@ async def _scan_with_timeout(
     repository_url: str,
     branch: str,
     timeout_seconds: Optional[float],
+    **scan_kwargs,
 ):
     """Run the repository scanner under an optional overall deadline."""
     if timeout_seconds is None:
         return await scanner.scan_repository(
-            repository_url=repository_url, branch=branch
+            repository_url=repository_url, branch=branch, **scan_kwargs
         )
     try:
         return await asyncio.wait_for(
             scanner.scan_repository(
-                repository_url=repository_url, branch=branch
+                repository_url=repository_url, branch=branch, **scan_kwargs
             ),
             timeout=timeout_seconds,
         )
@@ -413,39 +444,24 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
-        await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-            {"$set": {"progress": 20, "current_scanner": "Running SAST (Static Application Security Testing)..."}}
-        )
-        await ws_manager.notify_scan_progress(
-            scan_id, project_name, 20, "SAST Analysis", user_id=scan_user_id
-        )
-        add_scan_log(scan_id, "SCAN", "SAST Analysis")
-
-        await asyncio.sleep(0.5)
-
-        await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-            {"$set": {"progress": 35, "current_scanner": "Scanning for exposed secrets and credentials..."}}
-        )
-        await ws_manager.notify_scan_progress(
-            scan_id, project_name, 35, "Secrets Detection", user_id=scan_user_id
-        )
-        add_scan_log(scan_id, "SCAN", "Secrets Detection")
-
-        await asyncio.sleep(0.5)
-
-        await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-            {"$set": {"progress": 50, "current_scanner": "Analyzing dependencies for known vulnerabilities..."}}
-        )
-        await ws_manager.notify_scan_progress(
-            scan_id, project_name, 50, "Dependency Analysis", user_id=scan_user_id
-        )
-        add_scan_log(scan_id, "SCAN", "Dependency Analysis")
+        stage_progress = _scan_stage_progress(scan_request.scan_types)
+        for index, (progress, current_scanner, label) in enumerate(stage_progress):
+            await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
+                {"$set": {"progress": progress, "current_scanner": current_scanner}}
+            )
+            await ws_manager.notify_scan_progress(
+                scan_id, project_name, progress, label, user_id=scan_user_id
+            )
+            add_scan_log(scan_id, "SCAN", label)
+            if index < len(stage_progress) - 1:
+                await asyncio.sleep(0.5)
 
         scan_results = await _scan_with_timeout(
             scanner,
             str(scan_request.repository_url),
             scan_request.branch,
             timeout_seconds,
+            scan_types=list(scan_request.scan_types or []),
         )
 
         if await is_scan_cancelled(
@@ -561,7 +577,15 @@ async def process_real_scan(
                 "progress": 85,
                 "metadata.findings": detailed_findings,
                 "metadata.scan_completed": True,
-                "metadata.scan_types": scan_request.scan_types,
+                "metadata.scan_types": scan_metadata.get(
+                    'scan_types', scan_request.scan_types
+                ),
+                "metadata.requested_scan_types": scan_metadata.get(
+                    'requested_scan_types', scan_request.scan_types
+                ),
+                "metadata.unsupported_scan_types": scan_metadata.get(
+                    'unsupported_scan_types', []
+                ),
                 "metadata.tools_used": scan_metadata.get('tools_used', []),
                 "metadata.scanned_files": scan_metadata.get('scanned_files', {}),
                 "metadata.real_scan": True

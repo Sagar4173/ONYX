@@ -11,6 +11,7 @@ import {
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 import { projectsAPI, reportsAPI } from "../../services/api";
+import { normalizeProjectScanners, PROJECT_DEFAULT_SCANNERS } from "../../utils/scanTypes";
 import { PageContainer, PageHeader } from "../../layouts";
 import ProjectSidebar from "./ProjectSidebar";
 import ParticleBackground from "./ParticleBackground";
@@ -44,7 +45,7 @@ const ProjectDetails = () => {
     category: "other",
     repository: { url: "", branch: "main", access_token: "" },
     scan_config: {
-      enabled_scanners: ["sast", "secrets"],
+      enabled_scanners: [...PROJECT_DEFAULT_SCANNERS],
       auto_scan_on_push: false,
       scan_timeout_minutes: 60,
     },
@@ -248,7 +249,7 @@ const ProjectDetails = () => {
     startScanMutation.mutate({
       repository_url: project.repository?.url,
       branch: project.repository?.branch || "main",
-      scan_types: project.scan_config?.enabled_scanners || ["sast", "secrets", "container"],
+      scan_types: normalizeProjectScanners(project.scan_config?.enabled_scanners),
       project_id: projectId,
     });
   };
@@ -278,7 +279,7 @@ const ProjectDetails = () => {
         access_token: project.repository?.access_token || "",
       },
       scan_config: {
-        enabled_scanners: project.scan_config?.enabled_scanners || ["sast", "secrets"],
+        enabled_scanners: normalizeProjectScanners(project.scan_config?.enabled_scanners),
         auto_scan_on_push: project.scan_config?.auto_scan_on_push || false,
         scan_timeout_minutes: project.scan_config?.scan_timeout_minutes || 60,
       },

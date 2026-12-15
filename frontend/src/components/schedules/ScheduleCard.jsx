@@ -9,6 +9,7 @@ import {
   ChevronDownIcon,
 } from "@heroicons/react/24/outline";
 import { schedulesAPI } from "../../services/api";
+import { normalizeScheduleScanTypes } from "../../utils/scanTypes";
 import toast from "react-hot-toast";
 
 const CRON_PRESETS = [
@@ -151,7 +152,7 @@ const ScheduleCard = ({ schedule, onUpdate, onDelete }) => {
             Scan Types
           </span>
           <div className="mt-1 flex flex-wrap gap-1">
-            {(schedule.scan_types || []).map((st) => (
+            {normalizeScheduleScanTypes(schedule.scan_types).map((st) => (
               <span
                 key={st}
                 className="rounded border border-gray-800 bg-gray-800/40 px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wider text-gray-400"

@@ -13,6 +13,7 @@ from config import settings
 from models.schedule import ScanSchedule
 from services.infrastructure.shared_state import get_redis, shared_key
 from utils.redis_lock import acquire_lease, release_lease
+from utils.scan_selection import ensure_executable_scan_types
 
 logger = logging.getLogger(__name__)
 
@@ -475,14 +476,18 @@ class ScanSchedulerService:
             await scan_report.insert()
             scan_id = str(scan_report.scan_id)
 
-            scan_types = [
-                scan_type.value if hasattr(scan_type, "value") else str(scan_type)
-                for scan_type in (schedule.scan_types or [])
-            ]
+            scan_types = ensure_executable_scan_types(
+                [
+                    scan_type.value
+                    if hasattr(scan_type, "value")
+                    else str(scan_type)
+                    for scan_type in (schedule.scan_types or [])
+                ]
+            )
             scan_request = ScanRequest(
                 repository_url=repository_url,
                 branch=branch,
-                scan_types=scan_types or ["sast", "secrets", "container"],
+                scan_types=scan_types,
                 project_id=schedule.project_id,
             )
 

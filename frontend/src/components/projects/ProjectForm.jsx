@@ -5,6 +5,11 @@ import { XMarkIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { toast } from "react-hot-toast";
 import { Modal, Button } from "../ui/StyleComponents";
 import { projectsAPI } from "../../services/api";
+import {
+  PROJECT_DEFAULT_SCANNERS,
+  PROJECT_SCANNER_OPTIONS as scanners,
+  normalizeProjectScanners,
+} from "../../utils/scanTypes";
 
 const INITIAL_STATE = {
   name: "",
@@ -13,7 +18,7 @@ const INITIAL_STATE = {
   priority: "medium",
   repository: { url: "", branch: "main", access_token: "", scan_paths: ["/"], exclude_paths: [] },
   scan_config: {
-    enabled_scanners: ["sast", "secrets"],
+    enabled_scanners: [...PROJECT_DEFAULT_SCANNERS],
     auto_scan_on_push: false,
     scan_timeout_minutes: 60,
   },
@@ -60,7 +65,7 @@ function formReducer(state, action) {
           exclude_paths: action.project.repository?.exclude_paths || [],
         },
         scan_config: {
-          enabled_scanners: action.project.scan_config?.enabled_scanners || ["sast", "secrets"],
+          enabled_scanners: normalizeProjectScanners(action.project.scan_config?.enabled_scanners),
           auto_scan_on_push: action.project.scan_config?.auto_scan_on_push || false,
           scan_timeout_minutes: action.project.scan_config?.scan_timeout_minutes || 60,
         },
@@ -70,14 +75,6 @@ function formReducer(state, action) {
       return state;
   }
 }
-
-const scanners = [
-  { value: "sast", label: "SAST", description: "Static code analysis" },
-  { value: "secrets", label: "Secrets", description: "Credential detection" },
-  { value: "dependency", label: "Dependencies", description: "Vulnerable packages" },
-  { value: "container", label: "Container", description: "Image scanning" },
-  { value: "iac", label: "IaC", description: "Infrastructure as Code" },
-];
 
 const inputClasses =
   "w-full rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30 transition-colors";

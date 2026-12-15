@@ -10,6 +10,7 @@ from fastapi import HTTPException
 from models.report import GitMetadata, ScanReport, ScanStatus, WebhookEvent
 from services.notifications.websocket_manager import ws_manager
 from utils.error_handling import get_safe_error_detail
+from utils.scan_selection import ensure_executable_scan_types
 from utils.scrub import scrub_text
 from utils.url_redaction import has_embedded_credentials, strip_url_credentials
 
@@ -344,10 +345,10 @@ class WebhookProcessor:
             scan_request = ScanRequest(
                 repository_url=git_metadata.repository_url,
                 branch=git_metadata.branch or "main",
-                scan_types=(
-                    list(scan_config.enabled_scanners)
+                scan_types=ensure_executable_scan_types(
+                    scan_config.enabled_scanners
                     if scan_config and scan_config.enabled_scanners
-                    else ["sast", "secrets", "container"]
+                    else None
                 ),
                 project_id=project_id,
             )

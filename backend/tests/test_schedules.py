@@ -93,3 +93,55 @@ class TestCronValidation:
             with pytest.raises(ValueError, match="Invalid cron expression"):
                 await service.create_schedule(schedule)
             insert.assert_not_called()
+
+
+class TestScheduledScanTypes:
+    def test_repository_categories_are_accepted(self):
+        from models.schedule import ScheduleCreate
+
+        schedule = ScheduleCreate(
+            name="repository-scan",
+            target="https://github.com/test/repo",
+            scan_types=["sast", "secrets", "sca", "dependencies", "comprehensive"],
+            cron_expression="0 2 * * *",
+        )
+
+        assert [scan_type.value for scan_type in schedule.scan_types] == [
+            "sast",
+            "secrets",
+            "sca",
+            "dependencies",
+            "comprehensive",
+        ]
+
+    def test_dynamic_and_packaging_categories_are_rejected(self):
+        from models.schedule import ScheduleCreate
+
+        for scan_type in ("dast", "iac", "container", "pentest"):
+            with pytest.raises(ValidationError, match="unsupported scan types"):
+                ScheduleCreate(
+                    name="unsupported",
+                    target="https://github.com/test/repo",
+                    scan_types=[scan_type],
+                    cron_expression="0 2 * * *",
+                )
+
+    def test_create_endpoint_rejects_unsupported_scan_type(self):
+        response = TestClient(app).post(
+            "/api/schedules",
+            json={
+                "name": "dast-schedule",
+                "target": "https://github.com/test/repo",
+                "scan_types": ["dast"],
+                "cron_expression": "0 2 * * *",
+            },
+        )
+
+        assert response.status_code == 422
+        assert "unsupported scan types" in response.text
+
+    def test_update_rejects_unsupported_scan_type(self):
+        from models.schedule import ScheduleUpdate
+
+        with pytest.raises(ValidationError, match="unsupported scan types"):
+            ScheduleUpdate(scan_types=["container"])

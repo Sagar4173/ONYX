@@ -11,8 +11,8 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1802 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 460 passing |
+| Backend tests | 1837 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
+| Frontend tests | 467 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
 | Scanner integrations | 14 |
@@ -26,22 +26,19 @@ externally hosted instance.
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.
-- `GET https://onyx.ajuna.website/health` at commit `8cc6b26` reported
+- `GET https://onyx.ajuna.website/health` at commit `afc67b5` reported
   `healthy`, a connected database, configured AI, and four available scanners:
   Semgrep, Bandit, Safety, and GitLeaks. Shared state is reported as `disabled`,
   matching the single-worker Oracle deployment.
-- The live instance reported commit `8cc6b26`, including shared scan
-  cancellation, scheduler reconciliation, Bitbucket pull-request support,
-  exception redaction, junction/symlink-confined rule testing, and the linear
-  credential scrubber.
-- GitHub Actions run `49226172005` passed all seven CI jobs at `8cc6b26`,
-  `production` fast-forwarded to the same commit, and CodeQL run `49226171630`
-  completed successfully for Python, JavaScript/TypeScript, and Actions.
-- An authenticated read-only alert query after the CodeQL scan returned zero
-  open code-scanning alerts, closing the remaining path-injection and ReDoS
-  findings from `96c0f11`.
-- Documentation-only commits after `8cc6b26` deploy the same application code;
-  `/health` reports the current deployed commit.
+- The live instance reported commit `afc67b5`, including the webhook and
+  scheduled-scan execution repair, category-aware repository scanning, and the
+  advanced scan orchestration/report repair.
+- GitHub Actions run `49268902589` passed all CI jobs at `afc67b5`, and
+  `production` fast-forwarded to the same commit. CodeQL analysis jobs for
+  Python, JavaScript/TypeScript, and Actions completed successfully.
+- An authenticated code-scanning query returned zero open alerts after the
+  CodeQL scan at `8cc6b26`; open-alert status at later commits requires an
+  authenticated re-query before it is claimed here.
 - Host-level backup, restore, and rollback drills and the live GitHub App flow
   remain unverified.
 
@@ -75,6 +72,11 @@ here:
 
 - Project CRUD, templates, categories, team membership, and analytics
 - Manual scans, scheduled scans, and SCM-triggered scans
+- Project, webhook, and scheduled scans run the selected repository categories
+  (SAST, secrets, SCA); unsupported categories are recorded and rejected instead
+  of silently skipped, and the project UI only offers implemented scanners
+- Advanced comprehensive/SAST/DAST/IaC scans share the repaired orchestrator
+  report path and persist API-ready finding dictionaries
 - PR security gate for GitHub Actions: exact base/head comparison,
   changed-files-only execution through disposable file mirrors, fail-on-new
   critical/high policy, base/head suppression trust, inline-suppression and
@@ -175,7 +177,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1802 backend and 460 frontend tests, plus public and authenticated E2E flows
+- 1837 backend and 467 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -185,11 +187,7 @@ here:
 
 ## Current Limitations
 
-- Credential rotation for the historical OpenRouter and MongoDB Atlas exposures
-  is owned by the project owner and tracked outside this repository. The values
-  remain in public history and in a public fork, so deleting files or rewriting
-  history does not undo the exposure.
-- The live deployment was verified read-only at commit `8cc6b26`, but this
+- The live deployment was verified read-only at commit `afc67b5`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the

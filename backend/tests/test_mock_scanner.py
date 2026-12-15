@@ -15,6 +15,51 @@ from services.scanning.scanners import (
 )
 
 
+class TestScanRequestValidation:
+    def test_default_includes_dependency_scanning(self):
+        request = ScanRequest(
+            repository_url="https://github.com/onyx-e2e/demo-app.git"
+        )
+
+        assert request.scan_types == ["sast", "secrets", "dependency"]
+
+    def test_unsupported_only_categories_are_rejected(self):
+        with pytest.raises(ValueError, match="Unsupported repository scan types"):
+            ScanRequest(
+                repository_url="https://github.com/onyx-e2e/demo-app.git",
+                scan_types=["container"],
+            )
+
+    def test_mixed_categories_keep_supported_and_unsupported_for_metadata(self):
+        request = ScanRequest(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            scan_types=["sast", "container"],
+        )
+
+        assert request.scan_types == ["sast", "container"]
+
+
+class TestScanStageProgress:
+    def test_reports_only_selected_stages(self):
+        from routes.webhook.scan_operations import _scan_stage_progress
+
+        progress = _scan_stage_progress(["secrets"])
+
+        assert [label for _, _, label in progress] == ["Secrets Detection"]
+        assert progress[0][0] == 20
+
+    def test_reports_stages_in_execution_order(self):
+        from routes.webhook.scan_operations import _scan_stage_progress
+
+        progress = _scan_stage_progress(["dependency", "sast"])
+
+        assert [label for _, _, label in progress] == [
+            "SAST Analysis",
+            "Dependency Analysis",
+        ]
+        assert [percent for percent, _, _ in progress] == [20, 35]
+
+
 class TestMockScanner:
     async def test_results_are_deterministic(self):
         scanner = MockSecurityScanner()
@@ -53,6 +98,28 @@ class TestMockScanner:
         }
         for finding in result["detailed_findings"]:
             assert required_keys <= finding.keys()
+
+    async def test_selected_categories_filter_mock_findings(self):
+        result = await MockSecurityScanner().scan_repository(
+            "https://github.com/onyx-e2e/demo-app.git",
+            "main",
+            scan_types=["secrets"],
+        )
+
+        assert result["total_findings"] == 1
+        assert [f["scanner"] for f in result["detailed_findings"]] == [
+            "detect-secrets"
+        ]
+        assert result["findings_by_severity"]["high"] == 1
+        assert result["scan_metadata"]["scan_types"] == ["secrets"]
+
+    async def test_unsupported_categories_are_rejected(self):
+        with pytest.raises(ValueError, match="not supported by the repository"):
+            await MockSecurityScanner().scan_repository(
+                "https://github.com/onyx-e2e/demo-app.git",
+                "main",
+                scan_types=["container"],
+            )
 
 
 class TestScannerFactory:
@@ -109,6 +176,26 @@ class TestScanTimeout:
         )
 
         assert result == {"total_findings": 0}
+
+    async def test_scan_types_are_forwarded_to_the_scanner(self):
+        from routes.webhook import scan_operations
+
+        scanner = MagicMock()
+        scanner.scan_repository = AsyncMock(return_value={"total_findings": 0})
+
+        await scan_operations._scan_with_timeout(
+            scanner,
+            "https://github.com/onyx-e2e/demo-app.git",
+            "main",
+            timeout_seconds=None,
+            scan_types=["secrets"],
+        )
+
+        scanner.scan_repository.assert_awaited_once_with(
+            repository_url="https://github.com/onyx-e2e/demo-app.git",
+            branch="main",
+            scan_types=["secrets"],
+        )
 
 
 class _ReportQuery:
@@ -212,6 +299,11 @@ class TestMockScanPipeline:
             )
 
         scanner.scan_repository.assert_awaited_once()
+        assert scanner.scan_repository.await_args.kwargs["scan_types"] == [
+            "sast",
+            "secrets",
+            "dependency",
+        ]
         ws.notify_scan_started.assert_awaited_once_with(
             "scan-mock-1", "demo-app", user_id="user-1"
         )

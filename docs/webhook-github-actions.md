@@ -180,7 +180,7 @@ Content-Type: application/json
 {
   "repository_url": "https://github.com/example/repo.git",
   "branch": "main",
-  "scan_types": ["sast", "secrets", "container"]
+  "scan_types": ["sast", "secrets", "dependency"]
 }
 ```
 

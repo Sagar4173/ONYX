@@ -13,7 +13,7 @@ async def get_project_templates() -> Dict[str, Any]:
                 "value": "web_application",
                 "label": "Web Application",
                 "description": "Frontend and full-stack web applications",
-                "default_scanners": ["sast", "secrets", "container"]
+                "default_scanners": ["sast", "secrets", "dependency"]
             },
             {
                 "value": "mobile_application",
@@ -25,19 +25,19 @@ async def get_project_templates() -> Dict[str, Any]:
                 "value": "api_service",
                 "label": "API Service",
                 "description": "REST APIs and microservices",
-                "default_scanners": ["sast", "secrets", "container", "infrastructure"]
+                "default_scanners": ["sast", "secrets", "dependency"]
             },
             {
                 "value": "infrastructure",
                 "label": "Infrastructure",
                 "description": "Infrastructure as Code (IaC) projects",
-                "default_scanners": ["infrastructure", "secrets"]
+                "default_scanners": ["sast", "secrets"]
             },
             {
                 "value": "microservice",
                 "label": "Microservice",
                 "description": "Individual microservice components",
-                "default_scanners": ["sast", "secrets", "container"]
+                "default_scanners": ["sast", "secrets", "dependency"]
             },
             {
                 "value": "library",
@@ -96,14 +96,9 @@ async def get_project_templates() -> Dict[str, Any]:
                 "description": "Detect exposed secrets and credentials"
             },
             {
-                "value": "container",
-                "label": "Container Security",
-                "description": "Container and image vulnerability scanning"
-            },
-            {
-                "value": "infrastructure",
-                "label": "Infrastructure as Code",
-                "description": "IaC security configuration scanning"
+                "value": "dependency",
+                "label": "Dependency Analysis (SCA)",
+                "description": "Check dependencies for known vulnerabilities"
             }
         ]
     }

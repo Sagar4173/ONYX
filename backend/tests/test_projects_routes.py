@@ -95,3 +95,44 @@ class TestProjectService:
         with patch.object(svc, 'get_project_analytics', new_callable=AsyncMock, return_value={"analytics": {}}):
             result = await svc.get_project_analytics("user-id")
             assert "analytics" in result
+
+
+class TestProjectScanConfigurationValidation:
+    def test_create_rejects_unsupported_scanners(self):
+        from pydantic import ValidationError
+
+        from models.project import ProjectCreateRequest
+
+        with pytest.raises(ValidationError, match="Unsupported scanner categories"):
+            ProjectCreateRequest(
+                name="Bad project",
+                repository={"url": "https://github.com/test/repo"},
+                scan_config={"enabled_scanners": ["container"]},
+            )
+
+    def test_create_canonicalizes_supported_aliases(self):
+        from models.project import ProjectCreateRequest
+
+        request = ProjectCreateRequest(
+            name="Alias project",
+            repository={"url": "https://github.com/test/repo"},
+            scan_config={
+                "enabled_scanners": ["sca", "secret", "code_quality"]
+            },
+        )
+
+        assert request.scan_config.enabled_scanners == [
+            "sast",
+            "secrets",
+            "dependency",
+        ]
+
+    def test_update_rejects_unsupported_scanners(self):
+        from pydantic import ValidationError
+
+        from models.project import ProjectUpdateRequest
+
+        with pytest.raises(ValidationError, match="Unsupported scanner categories"):
+            ProjectUpdateRequest(
+                scan_config={"enabled_scanners": ["iac", "dast"]}
+            )

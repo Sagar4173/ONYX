@@ -2,8 +2,10 @@ import { motion } from "framer-motion";
 import { PencilIcon, TrashIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
 import { getPriorityColor, getStatusColor } from "./projectHelpers";
 import SecurityScoreGlobe from "./SecurityScoreGlobe";
+import { normalizeProjectScanners } from "../../utils/scanTypes";
 
 const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEdit, onDelete }) => {
+  const scanners = normalizeProjectScanners(project.scan_config?.enabled_scanners);
   const severityCells = [
     {
       key: "critical",
@@ -108,11 +110,11 @@ const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEd
         </div>
       )}
 
-      {project.scan_config?.enabled_scanners?.length > 0 && (
+      {scanners.length > 0 && (
         <div className="border-t border-gray-800/80 pt-5">
           <h4 className="eyebrow mb-2.5">Scanners</h4>
           <div className="flex flex-wrap gap-1.5">
-            {project.scan_config.enabled_scanners.map((scanner) => (
+            {scanners.map((scanner) => (
               <span
                 key={scanner}
                 className="rounded border border-brass-500/20 bg-brass-500/[0.07] px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-brass-300"

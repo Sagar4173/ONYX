@@ -258,6 +258,41 @@ class TestProcessScanWorkflow:
         assert scan_request.project_id == "proj-1"
         assert scan_request.scan_types == ["sast", "secrets"]
 
+    async def test_push_falls_back_to_supported_scanners_for_legacy_config(self):
+        processor = WebhookProcessor()
+        webhook_event = _webhook_event()
+        created: List[ScanReport] = []
+        project = MagicMock()
+        project.id = "proj-1"
+        project.owner_id = "user-1"
+        project.scan_config.auto_scan_on_push = True
+        project.scan_config.scan_timeout_minutes = 15
+        project.scan_config.enabled_scanners = ["container"]
+
+        project_cls = MagicMock()
+        project_cls.find_one = AsyncMock(return_value=project)
+
+        with (
+            patch("models.project.Project", new=project_cls),
+            patch(
+                "routes.webhook.processor.ScanReport",
+                new=_scan_report_factory(created),
+            ),
+            patch.object(ScanReport, "insert", new_callable=AsyncMock, create=True),
+            patch.object(ScanReport, "save", new_callable=AsyncMock, create=True),
+            patch.object(WebhookEvent, "save", new_callable=AsyncMock),
+            patch(
+                "routes.webhook.scan_operations.process_real_scan",
+                new_callable=AsyncMock,
+                return_value="completed",
+            ) as run_scan,
+        ):
+            await processor._process_scan_workflow(webhook_event, _git_metadata())
+
+        run_scan.assert_awaited_once()
+        scan_request = run_scan.await_args.args[1]
+        assert scan_request.scan_types == ["sast", "secrets", "dependency"]
+
     async def test_pull_request_scans_even_when_push_auto_scan_is_disabled(self):
         processor = WebhookProcessor()
         webhook_event = _webhook_event()

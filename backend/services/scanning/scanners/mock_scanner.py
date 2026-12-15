@@ -5,15 +5,36 @@ or invoking external security tools. It is only selected when
 ``USE_MOCK_SCANNERS=true`` and the environment is not production.
 """
 
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
+
+from utils.scan_selection import resolve_repository_scan_types
+
+_STAGE_BY_SCANNER = {
+    "bandit": "sast",
+    "detect-secrets": "secrets",
+    "safety": "dependency",
+}
 
 
 class MockSecurityScanner:
     """In-memory scanner with a stable, reproducible result set."""
 
     async def scan_repository(
-        self, repository_url: str, branch: str = "main"
+        self,
+        repository_url: str,
+        branch: str = "main",
+        scan_types: Optional[List[str]] = None,
     ) -> Dict[str, Any]:
+        requested_types, selected_types, unsupported_types = (
+            resolve_repository_scan_types(scan_types)
+        )
+        if not selected_types:
+            requested_label = ", ".join(unsupported_types or requested_types)
+            raise ValueError(
+                "Requested scan types are not supported by the repository "
+                f"scanner: {requested_label}"
+            )
+
         detailed_findings: List[Dict[str, Any]] = [
             {
                 "scanner": "bandit",
@@ -56,13 +77,21 @@ class MockSecurityScanner:
             },
         ]
 
+        detailed_findings = [
+            finding
+            for finding in detailed_findings
+            if _STAGE_BY_SCANNER[finding["scanner"]] in selected_types
+        ]
+
         findings_by_severity = {
-            "critical": 1,
-            "high": 1,
+            "critical": 0,
+            "high": 0,
             "medium": 0,
-            "low": 1,
+            "low": 0,
             "info": 0,
         }
+        for finding in detailed_findings:
+            findings_by_severity[finding["severity"]] += 1
 
         return {
             "total_findings": len(detailed_findings),
@@ -74,7 +103,9 @@ class MockSecurityScanner:
                 "commit_author": "ONYX E2E",
             },
             "scan_metadata": {
-                "scan_types": ["sast", "secrets", "sca"],
+                "scan_types": selected_types,
+                "requested_scan_types": requested_types or selected_types,
+                "unsupported_scan_types": unsupported_types,
                 "tools_used": ["mock-scanner"],
                 "scanned_files": {"files_scanned": 3, "total_files": 3},
                 "scan_completed": True,
