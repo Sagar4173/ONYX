@@ -11,7 +11,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1897 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
+| Backend tests | 1899 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
 | Frontend tests | 467 passing |
 | OpenAPI paths | 186 |
 | OpenAPI operations | 214 |
@@ -26,18 +26,18 @@ externally hosted instance.
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.
-- `GET https://onyx.ajuna.website/health` at commit `3a8f2c0` reported
+- `GET https://onyx.ajuna.website/health` at commit `77c032b` reported
   `healthy`, a connected database, configured AI, and four available scanners:
   Semgrep, Bandit, Safety, and GitLeaks. Shared state is reported as `disabled`,
   matching the single-worker Oracle deployment.
-- The live instance reported commit `3a8f2c0`, including bounded bulk local
+- The live instance reported commit `77c032b`, including bounded bulk local
   fixes (`onyx fix --all`) and deterministic, approval-gated Python
   dependency-upgrade PRs.
-- GitHub Actions run `49496455044` passed all CI jobs at `3a8f2c0`, and
-  `production` fast-forwarded to the same commit. CodeQL run `49496479397`
+- GitHub Actions run `49501807693` passed all CI jobs at `77c032b`, and
+  `production` fast-forwarded to the same commit. CodeQL run `49501806968`
   completed successfully. Documentation-only commits are promoted through the
   same CI path; `/health` reports the current documentation commit while
-  `3a8f2c0` remains the verified code release.
+  `77c032b` remains the verified code release.
 - An authenticated code-scanning query returned zero open alerts after the
   CodeQL scan at `8cc6b26`; open-alert status at later commits requires an
   authenticated re-query before it is claimed here.
@@ -185,7 +185,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1897 backend and 467 frontend tests, plus public and authenticated E2E flows
+- 1899 backend and 467 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -195,7 +195,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `3a8f2c0`, but this
+- The live deployment was verified read-only at commit `77c032b`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
