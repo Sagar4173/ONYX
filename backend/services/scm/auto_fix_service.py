@@ -156,6 +156,7 @@ class AutoFixService:
         token: Optional[str],
         scan_report: ScanReport,
         body_extra: str = "",
+        pr_title: Optional[str] = None,
     ) -> tuple:
         if not token:
             raise AutoFixError(
@@ -166,7 +167,7 @@ class AutoFixService:
         platform = self._detect_platform(repo_url)
         owner, repo_name = self._parse_repo_info(repo_url)
 
-        title = f"{settings.auto_fix_pr_title_prefix}{finding.title}"
+        title = pr_title or f"{settings.auto_fix_pr_title_prefix}{finding.title}"
         body = (
             f"## Auto-Generated Fix\n\n"
             f"**Finding:** {finding.title}\n"

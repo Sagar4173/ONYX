@@ -1269,3 +1269,194 @@ async def test_refresh_report_warns_without_raw_exception(scan_report, caplog):
         f"Could not refresh scan report {scan_report.id} (RuntimeError)"
     ]
     assert all("db secret" not in message for message in warnings)
+
+
+def _use_dependency_finding(scan_report, **overrides):
+    finding = _dependency_finding(**overrides)
+    scan_report.scan_results = [
+        ScanResult(
+            scanner=ScannerType.SAFETY,
+            status=ScanStatus.COMPLETED,
+            findings=[finding],
+        )
+    ]
+    return finding
+
+
+def _requirements_workspace(runner_env, content="flask==3.0.0\ndjango==4.2.0\n"):
+    (runner_env / "requirements.txt").write_text(content, encoding="utf-8")
+    return runner_env
+
+
+def _pending_dependency(workspace, **overrides):
+    from git import Repo
+
+    pending = {
+        "kind": "dependency",
+        "file_path": "requirements.txt",
+        "patched_content": "flask==3.0.0\ndjango==4.2.14\n",
+        "base_sha": Repo(workspace).head.commit.hexsha,
+        "diff": "--- requirements.txt\n+++ requirements.txt\n",
+        "model_used": "osv/requirements",
+        "package_name": "django",
+        "old_version": "4.2.0",
+        "new_version": "4.2.14",
+        "advisory_ids": ["GHSA-x"],
+        "created_at": "2026-12-15T00:00:00+00:00",
+    }
+    pending.update(overrides)
+    return pending
+
+
+async def test_propose_dependency_fix_stores_deterministic_pending(
+    scan_report, runner_env, monkeypatch
+):
+    from config import settings
+    from services.ai.dependency_upgrade import ResolvedUpgrade
+
+    _requirements_workspace(runner_env)
+    _use_dependency_finding(
+        scan_report,
+        metadata={"package_name": "django", "vulnerable_spec": "<4.2.14"},
+    )
+    monkeypatch.setattr(settings, "auto_fix_requires_approval", True)
+    monkeypatch.setattr(settings, "auto_fix_dry_run", False)
+    monkeypatch.setattr(
+        "services.ai.fix_runner.resolve_fixed_version",
+        AsyncMock(return_value=ResolvedUpgrade("4.2.14", ["GHSA-x"])),
+    )
+
+    result = await propose_fix(scan_report, "VULN_DEP_123")
+
+    assert result.status == "awaiting_approval"
+    assert result.model_used == "osv/requirements"
+    assert "django==4.2.14" in result.diff
+    pending = scan_report.metadata["pending_fixes"]["VULN_DEP_123"]
+    assert pending["kind"] == "dependency"
+    assert pending["package_name"] == "django"
+    assert pending["old_version"] == "4.2.0"
+    assert pending["new_version"] == "4.2.14"
+    assert pending["advisory_ids"] == ["GHSA-x"]
+    assert "django==4.2.14" in pending["patched_content"]
+    assert pending["base_sha"]
+    assert pending["patched_content"].count("django==4.2.14") == 1
+
+
+async def test_propose_dependency_fix_dry_run_stores_nothing(
+    scan_report, runner_env, monkeypatch
+):
+    from config import settings
+    from services.ai.dependency_upgrade import ResolvedUpgrade
+
+    _requirements_workspace(runner_env)
+    _use_dependency_finding(scan_report, metadata={"package_name": "django"})
+    monkeypatch.setattr(settings, "auto_fix_dry_run", True)
+    monkeypatch.setattr(
+        "services.ai.fix_runner.resolve_fixed_version",
+        AsyncMock(return_value=ResolvedUpgrade("4.2.14", ["GHSA-x"])),
+    )
+
+    result = await propose_fix(scan_report, "VULN_DEP_123")
+
+    assert result.status == "dry_run"
+    assert "pending_fixes" not in scan_report.metadata
+
+
+async def test_propose_dependency_fix_rejects_unpinned_requirement(
+    scan_report, runner_env, monkeypatch
+):
+    from config import settings
+
+    _requirements_workspace(runner_env, "django>=4.2\n")
+    _use_dependency_finding(scan_report, metadata={"package_name": "django"})
+    monkeypatch.setattr(settings, "auto_fix_requires_approval", True)
+
+    with pytest.raises(AutoFixError, match="pinned"):
+        await propose_fix(scan_report, "VULN_DEP_123")
+
+
+async def test_propose_dependency_fix_rejects_non_requirements_target(
+    scan_report, runner_env, monkeypatch
+):
+    from config import settings
+
+    _use_dependency_finding(
+        scan_report,
+        file_path="app/run.py",
+        metadata={"package_name": "django"},
+    )
+    monkeypatch.setattr(settings, "auto_fix_requires_approval", True)
+
+    with pytest.raises(AutoFixError, match="requirements.txt"):
+        await propose_fix(scan_report, "VULN_DEP_123")
+
+
+async def test_propose_dependency_fix_rejects_path_traversal(
+    scan_report, runner_env, monkeypatch
+):
+    from config import settings
+
+    _use_dependency_finding(
+        scan_report,
+        file_path="../../requirements.txt",
+        metadata={"package_name": "django"},
+    )
+    monkeypatch.setattr(settings, "auto_fix_requires_approval", True)
+
+    with pytest.raises(AutoFixError, match="inside the cloned repository"):
+        await propose_fix(scan_report, "VULN_DEP_123")
+
+
+async def test_approve_dependency_fix_opens_pr_with_upgrade_metadata(
+    scan_report, runner_env, monkeypatch, outcome_collection
+):
+    from config import settings
+
+    _requirements_workspace(runner_env)
+    _use_dependency_finding(scan_report, metadata={"package_name": "django"})
+    scan_report.id = "scan-oid"
+    scan_report.metadata = {
+        "findings": [
+            {"rule_id": "VULN_DEP_123", "file_path": "requirements.txt"}
+        ],
+        "pending_fixes": {
+            "VULN_DEP_123": _pending_dependency(runner_env)
+        },
+    }
+    monkeypatch.setattr(settings, "auto_fix_dry_run", False)
+    scanner = MagicMock()
+    scanner.scan_repository = AsyncMock(
+        return_value={"total_findings": 0, "detailed_findings": []}
+    )
+    with (
+        patch.object(
+            ScanReport, "get_motor_collection", return_value=outcome_collection
+        ),
+        patch(
+            "services.scanning.scanners.real_scanner.RealSecurityScanner",
+            return_value=scanner,
+        ),
+        patch(
+            "services.ai.fix_runner.auto_fix_service._create_branch_and_commit",
+            return_value="onyx-auto-fix/v",
+        ),
+        patch("services.ai.fix_runner.auto_fix_service._push_branch"),
+        patch(
+            "services.ai.fix_runner.auto_fix_service._create_pr",
+            AsyncMock(return_value=("https://x/pull/7", 7)),
+        ) as pr,
+    ):
+        result = await approve_fix(scan_report, "VULN_DEP_123")
+
+    assert result.status == "verified"
+    assert result.pr_number == 7
+    kwargs = pr.await_args.kwargs
+    assert kwargs["pr_title"] == (
+        f"{settings.auto_fix_pr_title_prefix}Upgrade django to 4.2.14"
+    )
+    body = kwargs["body_extra"]
+    assert "GHSA-x" in body
+    assert "4.2.0" in body and "4.2.14" in body
+    assert "requirements.txt" in body
+    assert "Verification" in body
+    assert "pending_fixes" not in scan_report.metadata

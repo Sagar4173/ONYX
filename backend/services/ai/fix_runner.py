@@ -20,6 +20,13 @@ from bson import ObjectId
 from config import settings
 from models.report import ScanReport, VulnerabilityFinding
 from services.ai.chat_grounding import format_context
+from services.ai.dependency_upgrade import (
+    DependencyUpgradeError,
+    parse_pinned_requirement,
+    render_upgraded_requirement,
+    resolve_fixed_version,
+    validate_dependency_patch,
+)
 from services.ai.fix_agent import FixAgentError, run_fix_agent
 from services.ai.retrieval import retrieve
 from services.scm.auto_fix_service import AutoFixError, auto_fix_service
@@ -229,13 +236,14 @@ async def verify_fix(*, repo_url: str, branch: str, finding: VulnerabilityFindin
 
 
 def verification_markdown(v: Dict[str, Any]) -> str:
+    label = v.get("method") or "re-scan of this branch"
     if v.get("verified") is True:
         head = "✅ Verified — the original finding was not detected on this branch"
     elif v.get("verified") is False:
         head = "⚠️ Not verified — the original finding is still detected after re-scan"
     else:
         head = "❌ Unknown — the re-scan could not run"
-    lines = ["## Verification (re-scan of this branch)", "", f"- {head}"]
+    lines = [f"## Verification ({label})", "", f"- {head}"]
     if "total_findings" in v:
         lines.append(f"- Total findings after fix: {v['total_findings']}")
     if v.get("remaining"):
@@ -373,6 +381,109 @@ async def discard_pending(scan_report: ScanReport, finding_id: str) -> bool:
     return False
 
 
+def _dependency_markdown(dependency: Dict[str, Any]) -> str:
+    advisories = ", ".join(
+        str(item) for item in dependency.get("advisory_ids") or []
+    ) or "none reported"
+    return "\n".join(
+        [
+            "## Dependency Upgrade",
+            "",
+            f"- Package: `{dependency.get('package_name', '')}`",
+            f"- Old version: `{dependency.get('old_version', '')}`",
+            f"- New version: `{dependency.get('new_version', '')}`",
+            f"- Advisories: {advisories}",
+            f"- File: `{dependency.get('file_path', '')}`",
+            "- Gate: deterministic requirements.txt upgrade gate passed",
+        ]
+    )
+
+
+async def _propose_dependency_fix(
+    scan_report: ScanReport,
+    finding: VulnerabilityFinding,
+    info: Dict[str, Any],
+    *,
+    local_path: str,
+    finding_id: str,
+) -> FixRunResult:
+    """Propose a deterministic pinned-version bump for a dependency finding."""
+    root = Path(local_path).resolve()
+    target = (root / finding.file_path).resolve()
+    if root not in target.parents or target.name != "requirements.txt":
+        raise AutoFixError(
+            "Only requirements.txt dependency upgrades inside the cloned "
+            f"repository are supported; finding targets {finding.file_path!r}"
+        )
+    package = str(info.get("package_name") or "").strip()
+    if not package:
+        raise AutoFixError(
+            "Dependency finding is missing a package name — re-run the scan"
+        )
+    try:
+        content = target.read_text(encoding="utf-8")
+    except OSError as exc:
+        raise AutoFixError(
+            f"Could not read {finding.file_path}: {exc}"
+        ) from exc
+
+    try:
+        parsed = parse_pinned_requirement(content, package)
+        resolved = await resolve_fixed_version(package, parsed.version)
+        patched = render_upgraded_requirement(content, parsed, resolved.version)
+    except DependencyUpgradeError as exc:
+        raise AutoFixError(str(exc)) from exc
+
+    gate = validate_dependency_patch(
+        target_path=finding.file_path,
+        finding_file_path=str(info.get("file_path") or finding.file_path),
+        original=content,
+        patched=patched,
+        max_diff_lines=settings.auto_fix_max_diff_lines,
+    )
+    if not gate.passed:
+        detail = "; ".join(
+            f"{failure.gate}: {failure.message}" for failure in gate.failures
+        )
+        raise AutoFixError(f"Dependency upgrade failed the safety gate: {detail}")
+
+    model_used = "osv/requirements"
+    dependency = {
+        "kind": "dependency",
+        "package_name": package,
+        "old_version": parsed.version,
+        "new_version": resolved.version,
+        "advisory_ids": list(resolved.advisory_ids),
+        "file_path": finding.file_path,
+    }
+    common = dict(
+        finding_id=finding_id,
+        file_path=finding.file_path,
+        diff=gate.diff,
+        model_used=model_used,
+    )
+    if settings.auto_fix_dry_run:
+        return FixRunResult(status="dry_run", **common)
+    if settings.auto_fix_requires_approval:
+        from git import Repo
+
+        base_sha = Repo(local_path).head.commit.hexsha
+        await _store_pending(scan_report, finding_id, {
+            **dependency,
+            "patched_content": patched,
+            "base_sha": base_sha,
+            "diff": gate.diff,
+            "model_used": model_used,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        })
+        return FixRunResult(status="awaiting_approval", **common)
+    return await _open_pr(
+        scan_report, finding, local_path=local_path,
+        patched_content=patched, model_used=model_used,
+        dependency=dependency,
+    )
+
+
 async def _open_pr(
     scan_report: ScanReport,
     finding: VulnerabilityFinding,
@@ -380,6 +491,7 @@ async def _open_pr(
     local_path: str,
     patched_content: str,
     model_used: str,
+    dependency: Optional[Dict[str, Any]] = None,
 ) -> FixRunResult:
     target = Path(local_path) / finding.file_path
     target.write_text(patched_content, encoding="utf-8")
@@ -391,10 +503,20 @@ async def _open_pr(
     )
     auto_fix_service._push_branch(local_path, branch_name, token, repo_url)
     verification = await verify_fix(repo_url=repo_url, branch=branch_name, finding=finding)
+    pr_title = None
+    body_extra = verification_markdown(verification)
+    if dependency:
+        pr_title = (
+            f"{settings.auto_fix_pr_title_prefix}"
+            f"Upgrade {dependency['package_name']} to {dependency['new_version']}"
+        )
+        body_extra = (
+            f"{_dependency_markdown(dependency)}\n\n{body_extra}"
+        )
     pr_url, pr_number = await auto_fix_service._create_pr(
         repo_url=repo_url, branch=branch, branch_name=branch_name,
         finding=finding, token=token, scan_report=scan_report,
-        body_extra=verification_markdown(verification),
+        body_extra=body_extra, pr_title=pr_title,
     )
     await _record_fix_outcome(scan_report, finding, pr_url=pr_url, verification=verification)
     return FixRunResult(
@@ -419,6 +541,15 @@ async def propose_fix(scan_report: ScanReport, finding_id: str) -> FixRunResult:
     local_path = None
     try:
         local_path = auto_fix_service._clone_repo(repo_url, branch, token)
+        dependency_info = finding_dependency_info(scan_report, finding)
+        if dependency_info is not None:
+            return await _propose_dependency_fix(
+                scan_report,
+                finding,
+                dependency_info,
+                local_path=local_path,
+                finding_id=finding_id,
+            )
         guidance = await _guidance_for(finding)
         agent_result = await run_fix_agent(
             workspace=Path(local_path), finding=finding, guidance=guidance
@@ -515,6 +646,18 @@ async def approve_fix(scan_report: ScanReport, finding_id: str) -> FixRunResult:
             scan_report, finding, local_path=local_path,
             patched_content=pending["patched_content"],
             model_used=pending.get("model_used", ""),
+            dependency=(
+                {
+                    "kind": "dependency",
+                    "package_name": pending.get("package_name", ""),
+                    "old_version": pending.get("old_version", ""),
+                    "new_version": pending.get("new_version", ""),
+                    "advisory_ids": pending.get("advisory_ids") or [],
+                    "file_path": pending.get("file_path", finding.file_path),
+                }
+                if pending.get("kind") == "dependency"
+                else None
+            ),
         )
         pr_created = True
         remaining = {k: v for k, v in marked.items() if k != finding_id}
