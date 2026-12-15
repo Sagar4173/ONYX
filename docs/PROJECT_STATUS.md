@@ -26,16 +26,16 @@ externally hosted instance.
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.
-- `GET https://onyx.ajuna.website/health` at commit `8df65d4` reported
+- `GET https://onyx.ajuna.website/health` at commit `3a8f2c0` reported
   `healthy`, a connected database, configured AI, and four available scanners:
   Semgrep, Bandit, Safety, and GitLeaks. Shared state is reported as `disabled`,
   matching the single-worker Oracle deployment.
-- The live instance reported commit `8df65d4`, including category-aware
-  repository scans that run only the requested SAST, secrets, and SCA stages,
-  record skipped categories, and offer only implemented scanners in the UI.
-- GitHub Actions run `49491814796` passed all CI jobs at `8df65d4`, and
-  `production` fast-forwarded to the same commit. CodeQL run `49491813664`
-  completed successfully for Python, JavaScript/TypeScript, and Actions.
+- The live instance reported commit `3a8f2c0`, including bounded bulk local
+  fixes (`onyx fix --all`) and deterministic, approval-gated Python
+  dependency-upgrade PRs.
+- GitHub Actions run `49496455044` passed all CI jobs at `3a8f2c0`, and
+  `production` fast-forwarded to the same commit. CodeQL run `49496479397`
+  completed successfully.
 - An authenticated code-scanning query returned zero open alerts after the
   CodeQL scan at `8cc6b26`; open-alert status at later commits requires an
   authenticated re-query before it is claimed here.
@@ -193,7 +193,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `8df65d4`, but this
+- The live deployment was verified read-only at commit `3a8f2c0`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
