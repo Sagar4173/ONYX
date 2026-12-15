@@ -565,6 +565,221 @@ class TestSelectFindings:
             local_fix.select_findings(_scan_result(repo, findings))
 
 
+class TestRunLocalFixBulk:
+    def _patch_scan(self, monkeypatch, repo, findings):
+        monkeypatch.setattr(
+            local_fix,
+            "run_local_scan",
+            lambda **kwargs: _scan_result(repo, findings),
+        )
+
+    def _patch_multi_agent(self, monkeypatch, contents, errors=None):
+        errors = errors or set()
+        calls = []
+
+        async def fake_agent(root, finding):
+            calls.append(finding.file_path)
+            if finding.file_path in errors:
+                raise RuntimeError(f"cannot fix {finding.file_path}")
+            return _agent_result(
+                patched=contents[finding.file_path],
+                file=finding.file_path,
+            )
+
+        monkeypatch.setattr(local_fix, "_run_agent", fake_agent)
+        return calls
+
+    def _two_findings(self, repo):
+        (repo / "b.py").write_text("unsafe_b = 1\n", encoding="utf-8")
+        return [
+            _payload(rule_id="B101", file="a.py", line=1, severity="high"),
+            _payload(rule_id="B102", file="b.py", line=1, severity="critical"),
+        ]
+
+    def test_dry_run_returns_proposals_without_writing(self, repo, monkeypatch):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        self._patch_multi_agent(
+            monkeypatch, {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"}
+        )
+
+        result = local_fix.run_local_fix_bulk(
+            path=repo, apply=False, limit=2
+        )
+
+        assert result.status == "proposed"
+        assert result.exit_code == 0
+        assert len(result.fixes) == 2
+        assert [fix.finding["file"] for fix in result.fixes] == ["b.py", "a.py"]
+        assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
+        assert (repo / "b.py").read_text(encoding="utf-8") == "unsafe_b = 1\n"
+
+    def test_apply_verifies_every_fix(self, repo, monkeypatch):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        self._patch_multi_agent(
+            monkeypatch, {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"}
+        )
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+
+        result = local_fix.run_local_fix_bulk(
+            path=repo, apply=True, limit=2
+        )
+
+        assert result.status == "verified"
+        assert all(fix.status == "verified" for fix in result.fixes)
+        assert (repo / "a.py").read_text(encoding="utf-8") == "safe = 1\n"
+        assert (repo / "b.py").read_text(encoding="utf-8") == "safe_b = 1\n"
+
+    def test_failed_verification_restores_only_that_file(self, repo, monkeypatch):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        self._patch_multi_agent(
+            monkeypatch, {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"}
+        )
+
+        def verify(root, payload):
+            if payload["file"] == "a.py":
+                return False, [_payload(rule_id="B101", file="a.py")]
+            return True, []
+
+        monkeypatch.setattr(local_fix, "_verify_fix", verify)
+
+        result = local_fix.run_local_fix_bulk(
+            path=repo, apply=True, limit=2
+        )
+
+        assert result.status == "partial"
+        assert result.exit_code == 1
+        by_file = {fix.finding["file"]: fix for fix in result.fixes}
+        assert by_file["b.py"].status == "verified"
+        assert by_file["a.py"].status == "failed"
+        assert (repo / "b.py").read_text(encoding="utf-8") == "safe_b = 1\n"
+        assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
+
+    def test_test_failure_restores_all_applied_files(self, repo, monkeypatch):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        self._patch_multi_agent(
+            monkeypatch, {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"}
+        )
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+        monkeypatch.setattr(
+            local_fix,
+            "_run_tests",
+            lambda root, command, timeout: local_fix.TestRunResult(
+                command=command, passed=False, exit_code=1, output="failed"
+            ),
+        )
+
+        result = local_fix.run_local_fix_bulk(
+            path=repo,
+            apply=True,
+            run_tests=True,
+            test_command="pytest -q",
+            limit=2,
+        )
+
+        assert result.status == "failed"
+        assert result.exit_code == 1
+        assert result.tests["passed"] is False
+        assert all(fix.applied is False for fix in result.fixes)
+        assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
+        assert (repo / "b.py").read_text(encoding="utf-8") == "unsafe_b = 1\n"
+
+    def test_agent_failure_is_recorded_and_processing_continues(
+        self, repo, monkeypatch
+    ):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        calls = self._patch_multi_agent(
+            monkeypatch,
+            {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"},
+            errors={"a.py"},
+        )
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+
+        result = local_fix.run_local_fix_bulk(
+            path=repo, apply=True, limit=2
+        )
+
+        assert calls == ["b.py", "a.py"]
+        assert result.status == "partial"
+        by_file = {fix.finding["file"]: fix for fix in result.fixes}
+        assert by_file["b.py"].status == "verified"
+        assert by_file["a.py"].status == "error"
+        assert "cannot fix a.py" in by_file["a.py"].verification_error
+
+    def test_limit_reports_skipped_findings(self, repo, monkeypatch):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        calls = self._patch_multi_agent(
+            monkeypatch, {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"}
+        )
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+
+        result = local_fix.run_local_fix_bulk(
+            path=repo, apply=True, limit=1
+        )
+
+        assert len(result.fixes) == 1
+        assert result.skipped_over_limit == 1
+        assert calls == ["b.py"]
+
+    def test_test_verification_requires_apply(self, repo):
+        with pytest.raises(local_fix.LocalFixError, match="--apply"):
+            local_fix.run_local_fix_bulk(
+                path=repo, run_tests=True, limit=2
+            )
+
+    def test_unsupported_findings_are_reported(self, repo, monkeypatch):
+        findings = [
+            _payload(rule_id="B101", file="a.py", line=1),
+            _payload(rule_id="B102", file="a.py", line=0),
+        ]
+        self._patch_scan(monkeypatch, repo, findings)
+        self._patch_multi_agent(monkeypatch, {"a.py": "safe = 1\n"})
+
+        result = local_fix.run_local_fix_bulk(path=repo, limit=2)
+
+        assert len(result.fixes) == 1
+        assert [f["rule_id"] for f in result.skipped_unsupported] == ["B102"]
+
+    def test_command_dispatches_bulk_json(self, repo, monkeypatch):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        self._patch_multi_agent(
+            monkeypatch, {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"}
+        )
+        args = SimpleNamespace(
+            path=repo,
+            all_findings=True,
+            max_fixes=2,
+            rule_id=None,
+            file=None,
+            line=None,
+            apply=False,
+            base=None,
+            staged=False,
+            run_tests=False,
+            test_command=None,
+            test_timeout=300,
+            json_output=True,
+        )
+
+        exit_code = local_fix.run_fix_command(args)
+
+        assert exit_code == 0
+
+
 def _python_command(code: str) -> str:
     return f'"{sys.executable}" -c "{code}"'
 

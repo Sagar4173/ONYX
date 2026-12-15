@@ -144,6 +144,48 @@ class LocalFixResult:
         }
 
 
+@dataclass
+class BulkLocalFixResult:
+    """Aggregate outcome of a bounded bulk fix run."""
+
+    status: str
+    path: str
+    max_fixes: int
+    fixes: List[LocalFixResult] = field(default_factory=list)
+    skipped_over_limit: int = 0
+    skipped_unsupported: List[Dict[str, Any]] = field(default_factory=list)
+    tests: Optional[Dict[str, Any]] = None
+
+    @property
+    def exit_code(self) -> int:
+        return {
+            "proposed": EXIT_PROPOSED,
+            "verified": EXIT_PROPOSED,
+            "partial": EXIT_FAILED,
+            "failed": EXIT_FAILED,
+            "error": EXIT_ERROR,
+        }.get(self.status, EXIT_ERROR)
+
+    def as_dict(self) -> Dict[str, Any]:
+        return {
+            "status": self.status,
+            "exit_code": self.exit_code,
+            "path": self.path,
+            "max_fixes": self.max_fixes,
+            "fixes": [fix.as_dict() for fix in self.fixes],
+            "skipped_over_limit": self.skipped_over_limit,
+            "skipped_unsupported": [
+                {
+                    "rule_id": finding.get("rule_id"),
+                    "file": finding.get("file"),
+                    "line": finding.get("line"),
+                }
+                for finding in self.skipped_unsupported
+            ],
+            "tests": dict(self.tests) if self.tests else None,
+        }
+
+
 def _normalize_file(root: Path, value: str) -> str:
     normalized = normalize_relative_path(value, root)
     if not normalized:
@@ -715,6 +757,97 @@ def _verify_fix(root: Path, payload: Dict[str, Any]) -> tuple[bool, List[Dict[st
         discard_scan_mirror(outcome.scan_root)
 
 
+def _apply_finding(
+    root: Path,
+    payload: Dict[str, Any],
+    *,
+    apply: bool,
+) -> tuple["LocalFixResult", Optional[bytes]]:
+    """Propose one finding against the current tree and optionally apply it.
+
+    Returns the per-finding result and the original file bytes when the file
+    was written (so callers can restore it). Raises ``LocalFixError`` for
+    setup or agent failures.
+    """
+    finding = _to_vulnerability_finding(payload)
+    target = _resolve_target(root, str(payload.get("file") or ""))
+    try:
+        original = target.read_bytes()
+    except OSError as exc:
+        raise LocalFixError(
+            f"Could not read {payload.get('file')}: {exc}"
+        ) from exc
+
+    try:
+        agent_result = asyncio.run(_run_agent(root, finding))
+    except LocalFixError:
+        raise
+    except Exception as exc:
+        detail = scrub_text(str(exc), limit=500) or type(exc).__name__
+        raise LocalFixError(f"Fix agent failed: {detail}") from exc
+
+    proposal = agent_result.proposal
+    if _normalize_file(root, proposal.file_path) != payload.get("file"):
+        raise LocalFixError(
+            "Fix agent proposed a patch for a different file"
+        )
+
+    result = LocalFixResult(
+        status="proposed",
+        path=str(root),
+        finding=payload,
+        diff=agent_result.gate_report.diff,
+        model_used=f"{agent_result.provider}/{agent_result.model}",
+    )
+    if not apply:
+        return result, None
+
+    try:
+        current = target.read_bytes()
+    except OSError as exc:
+        raise LocalFixError(
+            f"Could not re-read {payload.get('file')}: {exc}"
+        ) from exc
+    if current != original:
+        raise LocalFixError(
+            "The file changed while the fix was being prepared; "
+            "re-run the scan and try again"
+        )
+
+    try:
+        _write_patch(target, proposal.patched_content)
+    except OSError as exc:
+        _restore(target, original)
+        raise LocalFixError(f"Could not write the patched file: {exc}") from exc
+
+    try:
+        verified, remaining = _verify_fix(root, payload)
+    except Exception as exc:
+        _restore(target, original)
+        detail = scrub_text(str(exc), limit=500) or type(exc).__name__
+        result.status = "error"
+        result.applied = False
+        result.verification_error = detail
+        return result, original
+
+    result.remaining = remaining
+    if verified:
+        result.status = "verified"
+        result.applied = True
+        result.verified = True
+        return result, original
+
+    _restore(target, original)
+    result.status = "failed"
+    result.applied = False
+    result.verified = False
+    result.verification_error = (
+        "The original finding is still detected after the patch; "
+        "the file was restored."
+    )
+    return result, original
+
+
 def run_local_fix(
     path: str | Path = ".",
     rule_id: str = "",
@@ -765,109 +898,209 @@ def run_local_fix(
             )
 
     payload = select_finding(scan, rule_id, file_path, line)
-    finding = _to_vulnerability_finding(payload)
-    target = _resolve_target(root, str(payload.get("file") or ""))
-    try:
-        original = target.read_bytes()
-    except OSError as exc:
-        raise LocalFixError(
-            f"Could not read {payload.get('file')}: {exc}"
-        ) from exc
+    result, original = _apply_finding(root, payload, apply=apply)
+    if apply and result.status == "verified" and resolved_test_command:
+        test_outcome = _run_tests(
+            root, resolved_test_command, timeout=test_timeout
+        )
+        result.tests = test_outcome.as_dict()
+        if not test_outcome.passed:
+            _restore(_resolve_target(root, payload["file"]), original or b"")
+            result.status = "failed"
+            result.applied = False
+            result.verified = True
+            if test_outcome.timed_out:
+                result.verification_error = (
+                    f"Tests timed out after {test_timeout:g}s; "
+                    "the file was restored."
+                )
+            elif test_outcome.exit_code is not None:
+                result.verification_error = (
+                    f"Tests failed (exit {test_outcome.exit_code}); "
+                    "the file was restored."
+                )
+            else:
+                result.verification_error = (
+                    "Tests failed: the test command could not be started; "
+                    "the file was restored."
+                )
+            return result
+    return result
+
+
+def run_local_fix_bulk(
+    path: str | Path = ".",
+    rule_id: str = "",
+    file_path: str = "",
+    apply: bool = False,
+    base: Optional[str] = None,
+    staged: bool = False,
+    run_tests: bool = False,
+    test_command: Optional[str] = None,
+    test_timeout: float = _DEFAULT_TEST_TIMEOUT,
+    limit: int = BULK_FIX_DEFAULT_LIMIT,
+) -> BulkLocalFixResult:
+    """Propose or apply a bounded, deterministic batch of validated fixes.
+
+    Each finding is processed sequentially against the current tree. A failed
+    fix restores only its own file; a failed repository test run restores every
+    file changed by this bulk run.
+    """
+    explicit_test_command = (test_command or "").strip()
+    tests_requested = bool(run_tests or explicit_test_command)
+    if tests_requested and not apply:
+        raise LocalFixError("Test verification requires --apply")
+    if tests_requested and test_timeout <= 0:
+        raise LocalFixError("Test timeout must be greater than zero")
+
+    raw_root = Path(path).resolve()
+    if not raw_root.exists():
+        raise LocalFixError(f"Path does not exist: {raw_root}")
+    if not raw_root.is_dir():
+        raise LocalFixError(f"Path is not a directory: {raw_root}")
 
     try:
-        agent_result = asyncio.run(_run_agent(root, finding))
-    except LocalFixError:
-        raise
+        scan = run_local_scan(
+            path=raw_root,
+            base=base,
+            staged=staged,
+            fail_on=(),
+            fail_on_scan_error=False,
+        )
+    except LocalScanError as exc:
+        raise LocalFixError(str(exc)) from exc
     except Exception as exc:
         detail = scrub_text(str(exc), limit=500) or type(exc).__name__
-        raise LocalFixError(f"Fix agent failed: {detail}") from exc
+        raise LocalFixError(f"Local scan failed: {detail}") from exc
 
-    proposal = agent_result.proposal
-    if _normalize_file(root, proposal.file_path) != payload.get("file"):
-        raise LocalFixError(
-            "Fix agent proposed a patch for a different file"
-        )
+    root = Path(scan.root)
+    resolved_test_command: Optional[str] = None
+    if tests_requested:
+        resolved_test_command = explicit_test_command or detect_test_command(root)
+        if not resolved_test_command:
+            raise LocalFixError(
+                "No test command was detected; pass --test-command"
+            )
 
-    result = LocalFixResult(
+    selected, unsupported, skipped_over_limit = select_findings(
+        scan, rule_id, file_path, limit
+    )
+    result = BulkLocalFixResult(
         status="proposed",
         path=str(root),
-        finding=payload,
-        diff=agent_result.gate_report.diff,
-        model_used=f"{agent_result.provider}/{agent_result.model}",
+        max_fixes=limit,
+        skipped_over_limit=skipped_over_limit,
+        skipped_unsupported=unsupported,
     )
-    if not apply:
-        return result
 
-    try:
-        current = target.read_bytes()
-    except OSError as exc:
-        raise LocalFixError(
-            f"Could not re-read {payload.get('file')}: {exc}"
-        ) from exc
-    if current != original:
-        raise LocalFixError(
-            "The file changed while the fix was being prepared; "
-            "re-run the scan and try again"
-        )
-
-    try:
-        _write_patch(target, proposal.patched_content)
-    except OSError as exc:
-        _restore(target, original)
-        raise LocalFixError(f"Could not write the patched file: {exc}") from exc
-
-    try:
-        verified, remaining = _verify_fix(root, payload)
-    except Exception as exc:
-        _restore(target, original)
-        detail = scrub_text(str(exc), limit=500) or type(exc).__name__
-        result.status = "error"
-        result.applied = False
-        result.verification_error = detail
-        return result
-
-    result.remaining = remaining
-    if verified:
-        if resolved_test_command:
-            test_outcome = _run_tests(
-                root, resolved_test_command, timeout=test_timeout
+    backups: Dict[str, bytes] = {}
+    applied_order: List[str] = []
+    for payload in selected:
+        try:
+            fix_result, original = _apply_finding(root, payload, apply=apply)
+        except LocalFixError as exc:
+            result.fixes.append(
+                LocalFixResult(
+                    status="error",
+                    path=str(root),
+                    finding=payload,
+                    verification_error=str(exc),
+                )
             )
-            result.tests = test_outcome.as_dict()
-            if not test_outcome.passed:
-                _restore(target, original)
-                result.status = "failed"
-                result.applied = False
-                result.verified = True
-                if test_outcome.timed_out:
-                    result.verification_error = (
-                        f"Tests timed out after {test_timeout:g}s; "
-                        "the file was restored."
-                    )
-                elif test_outcome.exit_code is not None:
-                    result.verification_error = (
-                        f"Tests failed (exit {test_outcome.exit_code}); "
-                        "the file was restored."
-                    )
-                else:
-                    result.verification_error = (
-                        "Tests failed: the test command could not be started; "
-                        "the file was restored."
-                    )
-                return result
-        result.status = "verified"
-        result.applied = True
-        result.verified = True
-        return result
+            continue
+        result.fixes.append(fix_result)
+        if fix_result.applied and original is not None:
+            backups.setdefault(fix_result.finding["file"], original)
+            applied_order.append(fix_result.finding["file"])
 
-    _restore(target, original)
-    result.status = "failed"
-    result.applied = False
-    result.verified = False
-    result.verification_error = (
-        "The original finding is still detected after the patch; "
-        "the file was restored."
+    if resolved_test_command and applied_order:
+        test_outcome = _run_tests(
+            root, resolved_test_command, timeout=test_timeout
+        )
+        result.tests = test_outcome.as_dict()
+        if not test_outcome.passed:
+            for changed in reversed(applied_order):
+                _restore(
+                    _resolve_target(root, changed), backups[changed]
+                )
+            for fix_result in result.fixes:
+                if fix_result.applied:
+                    fix_result.applied = False
+                    fix_result.verified = True
+                    fix_result.verification_error = (
+                        "Tests failed; bulk fixes were restored."
+                    )
+            result.status = "failed"
+            return result
+
+    verified = sum(
+        1 for fix_result in result.fixes if fix_result.status == "verified"
     )
+    proposed = sum(
+        1 for fix_result in result.fixes if fix_result.status == "proposed"
+    )
+    failed = sum(
+        1
+        for fix_result in result.fixes
+        if fix_result.status in ("failed", "error")
+    )
+    if apply:
+        if failed == 0 and verified == len(result.fixes):
+            result.status = "verified"
+        elif verified == 0:
+            result.status = "failed"
+        else:
+            result.status = "partial"
+    elif failed == 0 and proposed == len(result.fixes):
+        result.status = "proposed"
+    elif proposed == 0:
+        result.status = "failed"
+    else:
+        result.status = "partial"
     return result
+
+
+def print_bulk_result(result: BulkLocalFixResult) -> None:
+    print(f"ONYX local fix (bulk): {result.status.upper()}")
+    print(f"Path: {result.path}")
+    print(
+        f"Processed: {len(result.fixes)} finding(s); "
+        f"max-fixes: {result.max_fixes}"
+    )
+    if result.skipped_over_limit:
+        print(f"Skipped over limit: {result.skipped_over_limit}")
+    if result.skipped_unsupported:
+        print(
+            "Skipped unsupported findings: "
+            + ", ".join(
+                f"{finding.get('rule_id', '?')} "
+                f"{finding.get('file') or '?'}"
+                for finding in result.skipped_unsupported
+            )
+        )
+    for index, fix_result in enumerate(result.fixes, start=1):
+        print()
+        print(f"--- Fix {index} ---")
+        print_result(fix_result)
+    if result.tests:
+        tests = result.tests
+        if tests.get("timed_out"):
+            state = "timed out"
+        elif tests.get("passed"):
+            state = "passed"
+        else:
+            state = "failed"
+        exit_code = tests.get("exit_code")
+        suffix = f" (exit {exit_code})" if exit_code is not None else ""
+        print()
+        print(
+            f"Tests (bulk run): {state}{suffix} - "
+            f"{tests.get('command', '')}"
+        )
+        if not tests.get("passed") and tests.get("output"):
+            print()
+            print("Test output (tail):")
+            print(str(tests["output"]).rstrip())
 
 
 def print_result(result: LocalFixResult) -> None:
@@ -925,39 +1158,74 @@ def print_result(result: LocalFixResult) -> None:
 
 
 def run_fix_command(args: Any) -> int:
+    bulk = bool(getattr(args, "all_findings", False))
     try:
-        result = run_local_fix(
-            path=args.path,
-            rule_id=args.rule_id,
-            file_path=args.file,
-            line=getattr(args, "line", None),
-            apply=bool(getattr(args, "apply", False)),
-            base=getattr(args, "base", None),
-            staged=bool(getattr(args, "staged", False)),
-            run_tests=bool(getattr(args, "run_tests", False)),
-            test_command=getattr(args, "test_command", None),
-            test_timeout=getattr(
-                args, "test_timeout", _DEFAULT_TEST_TIMEOUT
-            ),
-        )
+        if bulk:
+            if getattr(args, "line", None) is not None:
+                raise LocalFixError("--line cannot be combined with --all")
+            result = run_local_fix_bulk(
+                path=args.path,
+                rule_id=getattr(args, "rule_id", None) or "",
+                file_path=getattr(args, "file", None) or "",
+                apply=bool(getattr(args, "apply", False)),
+                base=getattr(args, "base", None),
+                staged=bool(getattr(args, "staged", False)),
+                run_tests=bool(getattr(args, "run_tests", False)),
+                test_command=getattr(args, "test_command", None),
+                test_timeout=getattr(
+                    args, "test_timeout", _DEFAULT_TEST_TIMEOUT
+                ),
+                limit=getattr(
+                    args, "max_fixes", BULK_FIX_DEFAULT_LIMIT
+                ),
+            )
+        else:
+            if not getattr(args, "rule_id", None) or not getattr(
+                args, "file", None
+            ):
+                raise LocalFixError(
+                    "--rule-id and --file are required unless --all is used"
+                )
+            result = run_local_fix(
+                path=args.path,
+                rule_id=args.rule_id,
+                file_path=args.file,
+                line=getattr(args, "line", None),
+                apply=bool(getattr(args, "apply", False)),
+                base=getattr(args, "base", None),
+                staged=bool(getattr(args, "staged", False)),
+                run_tests=bool(getattr(args, "run_tests", False)),
+                test_command=getattr(args, "test_command", None),
+                test_timeout=getattr(
+                    args, "test_timeout", _DEFAULT_TEST_TIMEOUT
+                ),
+            )
     except LocalFixError as exc:
         print(f"ONYX fix error: {exc}", file=sys.stderr)
         return EXIT_ERROR
 
     if getattr(args, "json_output", False):
         print(json.dumps(result.as_dict(), indent=2))
+    elif bulk:
+        print_bulk_result(result)
     else:
         print_result(result)
     return result.exit_code
 
 
 __all__ = [
+    "BULK_FIX_DEFAULT_LIMIT",
+    "BULK_FIX_MAX_LIMIT",
+    "BulkLocalFixResult",
     "LocalFixError",
     "LocalFixResult",
     "TestRunResult",
     "detect_test_command",
+    "print_bulk_result",
     "print_result",
     "run_fix_command",
     "run_local_fix",
+    "run_local_fix_bulk",
     "select_finding",
+    "select_findings",
 ]
