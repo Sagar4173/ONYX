@@ -819,17 +819,27 @@ def _apply_finding(
     try:
         _write_patch(target, proposal.patched_content)
     except OSError as exc:
-        _restore(target, original)
-        raise LocalFixError(f"Could not write the patched file: {exc}") from exc
+        if _restore(target, original):
+            raise LocalFixError(
+                f"Could not write the patched file: {exc}"
+            ) from exc
+        raise LocalFixError(
+            f"Could not write the patched file and could not restore the "
+            f"original: {exc}"
+        ) from exc
 
     try:
         verified, remaining = _verify_fix(root, payload)
     except Exception as exc:
-        _restore(target, original)
+        restored = _restore(target, original)
         detail = scrub_text(str(exc), limit=500) or type(exc).__name__
         result.status = "error"
         result.applied = False
-        result.verification_error = detail
+        result.verification_error = (
+            detail
+            if restored
+            else f"{detail}; the file could not be restored"
+        )
         return result, original
 
     result.remaining = remaining
@@ -839,13 +849,17 @@ def _apply_finding(
         result.verified = True
         return result, original
 
-    _restore(target, original)
+    restored = _restore(target, original)
     result.status = "failed"
     result.applied = False
     result.verified = False
-    result.verification_error = (
-        "The original finding is still detected after the patch; "
+    state = (
         "the file was restored."
+        if restored
+        else "the file could not be restored."
+    )
+    result.verification_error = (
+        "The original finding is still detected after the patch; " + state
     )
     return result, original
 
@@ -907,24 +921,29 @@ def run_local_fix(
         )
         result.tests = test_outcome.as_dict()
         if not test_outcome.passed:
-            _restore(_resolve_target(root, payload["file"]), original or b"")
+            restored = _restore(
+                _resolve_target(root, payload["file"]), original or b""
+            )
             result.status = "failed"
             result.applied = False
             result.verified = True
+            outcome = (
+                "the file was restored."
+                if restored
+                else "the file could not be restored."
+            )
             if test_outcome.timed_out:
                 result.verification_error = (
-                    f"Tests timed out after {test_timeout:g}s; "
-                    "the file was restored."
+                    f"Tests timed out after {test_timeout:g}s; {outcome}"
                 )
             elif test_outcome.exit_code is not None:
                 result.verification_error = (
-                    f"Tests failed (exit {test_outcome.exit_code}); "
-                    "the file was restored."
+                    f"Tests failed (exit {test_outcome.exit_code}); {outcome}"
                 )
             else:
                 result.verification_error = (
                     "Tests failed: the test command could not be started; "
-                    "the file was restored."
+                    + outcome
                 )
             return result
     return result

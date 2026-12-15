@@ -407,6 +407,55 @@ class TestRunLocalFix:
         assert "timed out" in result.verification_error
         assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
 
+    def test_failed_test_restore_is_reported(self, repo, monkeypatch):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+        self._patch_tests(
+            monkeypatch,
+            local_fix.TestRunResult(
+                command="pytest -q", passed=False, exit_code=1, output="1 failed"
+            ),
+        )
+        monkeypatch.setattr(local_fix, "_restore", lambda path, data: False)
+
+        result = local_fix.run_local_fix(
+            path=repo,
+            rule_id="B101",
+            file_path="a.py",
+            apply=True,
+            run_tests=True,
+            test_command="pytest -q",
+        )
+
+        assert result.status == "failed"
+        assert "could not be restored" in result.verification_error
+        assert "was restored" not in result.verification_error
+        assert (repo / "a.py").read_text(encoding="utf-8") == "safe = 1\n"
+
+    def test_verification_error_restore_failure_is_reported(
+        self, repo, monkeypatch
+    ):
+        self._patch_scan(monkeypatch, repo)
+        self._patch_agent(monkeypatch)
+
+        def broken_verify(root, payload):
+            raise local_fix.LocalFixError("scanner unavailable")
+
+        monkeypatch.setattr(local_fix, "_verify_fix", broken_verify)
+        monkeypatch.setattr(local_fix, "_restore", lambda path, data: False)
+
+        result = local_fix.run_local_fix(
+            path=repo, rule_id="B101", file_path="a.py", apply=True
+        )
+
+        assert result.status == "error"
+        assert "scanner unavailable" in result.verification_error
+        assert "could not be restored" in result.verification_error
+        assert (repo / "a.py").read_text(encoding="utf-8") == "safe = 1\n"
+
     def test_test_verification_requires_apply(self, repo):
         with pytest.raises(local_fix.LocalFixError, match="--apply"):
             local_fix.run_local_fix(
