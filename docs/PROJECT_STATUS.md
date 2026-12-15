@@ -35,7 +35,9 @@ externally hosted instance.
   dependency-upgrade PRs.
 - GitHub Actions run `49496455044` passed all CI jobs at `3a8f2c0`, and
   `production` fast-forwarded to the same commit. CodeQL run `49496479397`
-  completed successfully.
+  completed successfully. Documentation-only commits are promoted through the
+  same CI path; `/health` reports the current documentation commit while
+  `3a8f2c0` remains the verified code release.
 - An authenticated code-scanning query returned zero open alerts after the
   CodeQL scan at `8cc6b26`; open-alert status at later commits requires an
   authenticated re-query before it is claimed here.
