@@ -1,19 +1,20 @@
-import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { useCallback, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   ArrowPathIcon,
+  ChartBarIcon,
   ExclamationTriangleIcon,
   EyeIcon,
   ShieldExclamationIcon,
-  CheckCircleIcon,
-  XCircleIcon,
-  ChartBarIcon,
 } from "@heroicons/react/24/outline";
-import { secretHistoryAPI } from "../../services/api";
+
+import { getApiErrorMessage, projectsAPI, secretHistoryAPI } from "../../services/api";
+import SecretResponseModal from "./SecretResponseModal";
+import { RESPONSE_STATUSES, responseStatusMeta } from "./secretResponseHelpers";
 
 const PANEL = "rounded-panel border border-gray-800/80 bg-[#0e1011]";
 
-const statusStyles = {
+const detectionStyles = {
   active: "border-red-500/25 bg-red-500/[0.07] text-red-300",
   resolved: "border-green-500/25 bg-green-500/[0.07] text-green-400",
   dismissed: "border-gray-700 bg-gray-800/40 text-gray-400",
@@ -27,19 +28,31 @@ const severityColors = {
 };
 
 const INPUT_CLASSES =
-  "w-56 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 text-sm text-gray-200 placeholder:text-gray-600 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30";
+  "w-64 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 text-sm text-gray-200 placeholder:text-gray-600 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30";
 
-function StatusBadge({ status }) {
+const LABEL_CLASSES = "mb-1.5 block font-mono text-[9px] uppercase tracking-wider text-gray-500";
+
+function DetectionBadge({ status }) {
+  const label = status ? status.charAt(0).toUpperCase() + status.slice(1) : "Unknown";
   return (
     <span
       className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${
-        statusStyles[status] || statusStyles.dismissed
+        detectionStyles[status] || detectionStyles.dismissed
       }`}
     >
       {status === "active" && <ShieldExclamationIcon className="mr-1 h-3 w-3" />}
-      {status === "resolved" && <CheckCircleIcon className="mr-1 h-3 w-3" />}
-      {status === "dismissed" && <XCircleIcon className="mr-1 h-3 w-3" />}
-      {status}
+      {label}
+    </span>
+  );
+}
+
+function ResponseBadge({ status }) {
+  const meta = responseStatusMeta(status);
+  return (
+    <span
+      className={`inline-flex items-center rounded border px-2 py-0.5 font-mono text-[10px] uppercase tracking-wider ${meta.className}`}
+    >
+      {meta.shortLabel}
     </span>
   );
 }
@@ -63,299 +76,393 @@ function SummaryTile({ label, value, tone }) {
   );
 }
 
-export default function SecretHistoryPanel({ projectName: propProjectName }) {
+function PanelSpinner({ label = "Loading secret history" }) {
+  return (
+    <div className={`${PANEL} flex items-center justify-center py-16`}>
+      <div className="h-6 w-6 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
+      <span className="sr-only">{label}</span>
+    </div>
+  );
+}
+
+function PanelError({ error, fallback }) {
+  return (
+    <div className="flex items-start gap-2 rounded-onyx border border-red-500/25 bg-red-500/[0.06] p-4 text-sm text-red-300">
+      <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" />
+      <span>{getApiErrorMessage(error, fallback)}</span>
+    </div>
+  );
+}
+
+export default function SecretHistoryPanel() {
   const queryClient = useQueryClient();
-  const [inputProject, setInputProject] = useState(propProjectName || "");
-  const [projectName, setProjectName] = useState(propProjectName || "");
-  const [filter, setFilter] = useState("active");
+  const [selectedProjectId, setSelectedProjectId] = useState("");
+  const [responseFilter, setResponseFilter] = useState("all");
+  const [activeOnly, setActiveOnly] = useState(false);
   const [page, setPage] = useState(0);
+  const [selectedRecordId, setSelectedRecordId] = useState(null);
   const pageSize = 20;
 
-  const {
-    data: listData,
-    isLoading: listLoading,
-    error: listError,
-    refetch: refetchList,
-  } = useQuery({
-    queryKey: ["secret-history", projectName, filter, page],
+  const projectsQuery = useQuery({
+    queryKey: ["projects", "secret-history"],
+    queryFn: () => projectsAPI.getProjects({ limit: 100 }),
+    retry: false,
+  });
+  const projects = projectsQuery.data?.projects;
+  const projectOptions = projects || [];
+
+  useEffect(() => {
+    if (selectedProjectId) return;
+    const firstProject = projects?.[0];
+    if (firstProject?.id) setSelectedProjectId(String(firstProject.id));
+  }, [projects, selectedProjectId]);
+
+  const listQuery = useQuery({
+    queryKey: ["secret-history", selectedProjectId, responseFilter, activeOnly, page],
     queryFn: () =>
-      secretHistoryAPI.list(projectName, {
+      secretHistoryAPI.list(selectedProjectId, {
         limit: pageSize,
         offset: page * pageSize,
-        status: filter !== "all" ? filter : undefined,
+        status: activeOnly ? "active" : undefined,
+        responseStatus: responseFilter === "all" ? undefined : responseFilter,
       }),
-    enabled: !!projectName,
+    enabled: Boolean(selectedProjectId),
+    retry: false,
   });
 
-  const { data: summaryData, isLoading: summaryLoading } = useQuery({
-    queryKey: ["secret-history-summary", projectName],
-    queryFn: () => secretHistoryAPI.summary(projectName),
-    enabled: !!projectName,
+  const summaryQuery = useQuery({
+    queryKey: ["secret-history-summary", selectedProjectId],
+    queryFn: () => secretHistoryAPI.summary(selectedProjectId),
+    enabled: Boolean(selectedProjectId),
+    retry: false,
   });
 
-  const { data: trendsData } = useQuery({
-    queryKey: ["secret-history-trends", projectName],
-    queryFn: () => secretHistoryAPI.trends(projectName, 14),
-    enabled: !!projectName,
+  const trendsQuery = useQuery({
+    queryKey: ["secret-history-trends", selectedProjectId],
+    queryFn: () => secretHistoryAPI.trends(selectedProjectId, 14),
+    enabled: Boolean(selectedProjectId),
+    retry: false,
+  });
+
+  const detailQuery = useQuery({
+    queryKey: ["secret-history-record", selectedProjectId, selectedRecordId],
+    queryFn: () => secretHistoryAPI.getRecord(selectedRecordId),
+    enabled: Boolean(selectedRecordId),
+    retry: false,
   });
 
   const updateMutation = useMutation({
-    mutationFn: ({ recordId, status }) => secretHistoryAPI.updateStatus(recordId, status),
+    mutationFn: ({ recordId, payload }) => secretHistoryAPI.updateResponse(recordId, payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["secret-history"] });
       queryClient.invalidateQueries({ queryKey: ["secret-history-summary"] });
+      queryClient.invalidateQueries({ queryKey: ["secret-history-trends"] });
+      queryClient.invalidateQueries({
+        queryKey: ["secret-history-record", selectedProjectId, selectedRecordId],
+      });
     },
   });
 
-  const records = listData?.records || [];
-  const total = listData?.total || 0;
+  const closeModal = useCallback(() => {
+    setSelectedRecordId(null);
+    updateMutation.reset();
+  }, [updateMutation]);
+
+  const records = listQuery.data?.records || [];
+  const total = listQuery.data?.total || 0;
   const totalPages = Math.ceil(total / pageSize);
+  const summary = summaryQuery.data;
+  const responseCounts = summary?.responses || {};
 
-  const filters = ["all", "active", "resolved", "dismissed"];
+  const handleProjectChange = (event) => {
+    setSelectedProjectId(event.target.value);
+    setPage(0);
+  };
 
-  if (!projectName) {
-    return (
-      <div className={`${PANEL} flex flex-col items-center justify-center px-6 py-16 text-center`}>
-        <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-onyx border border-brass-500/20 bg-brass-500/[0.05]">
-          <EyeIcon className="h-7 w-7 text-brass-300" />
-        </div>
-        <h2 className="font-display text-2xl text-white">Secret History</h2>
-        <p className="mt-1 text-sm text-gray-500">
-          Enter a project name to view its secret scanning history
-        </p>
-        <div className="mt-5 flex gap-2">
-          <input
-            type="text"
-            value={inputProject}
-            onChange={(e) => setInputProject(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && setProjectName(inputProject)}
-            placeholder="Project name..."
-            className={INPUT_CLASSES}
-          />
-          <button
-            onClick={() => setProjectName(inputProject)}
-            disabled={!inputProject.trim()}
-            className="rounded-onyx bg-brass-400 px-4 py-2 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-300 disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0b0c0d]"
-          >
-            Load
-          </button>
-        </div>
-      </div>
-    );
-  }
+  const handleResponseFilter = (value) => {
+    setResponseFilter(value);
+    setPage(0);
+  };
+
+  const handleActiveOnly = (event) => {
+    setActiveOnly(event.target.checked);
+    setPage(0);
+  };
 
   return (
     <div className="space-y-6">
-      {/* Summary Cards */}
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-4">
-        {summaryLoading ? (
-          <div className={`${PANEL} col-span-full flex items-center justify-center p-8`}>
-            <div className="h-6 w-6 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
-          </div>
-        ) : (
-          <>
-            <SummaryTile label="Total" value={summaryData?.total || 0} tone="text-white" />
-            <SummaryTile label="Active" value={summaryData?.active || 0} tone="text-red-300" />
-            <SummaryTile
-              label="Resolved"
-              value={summaryData?.resolved || 0}
-              tone="text-green-400"
-            />
-            <SummaryTile
-              label="Dismissed"
-              value={summaryData?.dismissed || 0}
-              tone="text-gray-400"
-            />
-          </>
+      <div className={`${PANEL} flex flex-wrap items-end gap-4 p-4`}>
+        <div>
+          <label htmlFor="secret-history-project" className={LABEL_CLASSES}>
+            Project
+          </label>
+          <select
+            id="secret-history-project"
+            value={selectedProjectId}
+            onChange={handleProjectChange}
+            disabled={projectsQuery.isLoading || projectOptions.length === 0}
+            className={INPUT_CLASSES}
+          >
+            {projectOptions.length === 0 && <option value="">No projects</option>}
+            {projectOptions.map((project) => (
+              <option key={project.id} value={String(project.id)}>
+                {project.name}
+              </option>
+            ))}
+          </select>
+        </div>
+        <p className="max-w-md text-xs leading-relaxed text-gray-500">
+          Detection state is updated automatically by scans. Response state is the human decision,
+          evidence, and timeline for each secret.
+        </p>
+        {selectedProjectId && (
+          <button
+            type="button"
+            onClick={() => {
+              listQuery.refetch();
+              summaryQuery.refetch();
+              trendsQuery.refetch();
+            }}
+            aria-label="Refresh secret history"
+            className="ml-auto rounded-onyx border border-gray-800 bg-[#0b0c0d] p-2 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+          >
+            <ArrowPathIcon className="h-4 w-4" />
+          </button>
         )}
       </div>
 
-      {/* Trends Chart */}
-      {trendsData?.trends?.length > 0 && (
-        <div className={`${PANEL} p-5`}>
-          <div className="mb-4 flex items-center gap-2">
-            <ChartBarIcon className="h-4 w-4 text-brass-300" />
-            <h3 className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
-              Secret Trends (Last 14 Days)
-            </h3>
-          </div>
-          <div className="flex items-end gap-1" style={{ height: "80px" }}>
-            {trendsData.trends.map((point, i) => {
-              const maxActive = Math.max(...trendsData.trends.map((t) => t.total_active), 1);
-              const heightPct = (point.total_active / maxActive) * 100;
+      {projectsQuery.isLoading ? (
+        <PanelSpinner label="Loading projects" />
+      ) : projectsQuery.error ? (
+        <PanelError error={projectsQuery.error} fallback="Failed to load projects" />
+      ) : projectOptions.length === 0 ? (
+        <div
+          className={`${PANEL} flex flex-col items-center justify-center px-6 py-16 text-center`}
+        >
+          <EyeIcon className="h-12 w-12 text-gray-600" />
+          <h2 className="mt-3 font-display text-xl text-white">No projects available</h2>
+          <p className="mt-1 text-sm text-gray-500">
+            Create a project and run a scan to start collecting secret history.
+          </p>
+        </div>
+      ) : !selectedProjectId ? null : (
+        <>
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+            {RESPONSE_STATUSES.map((status) => {
+              const meta = responseStatusMeta(status);
               return (
-                <div
-                  key={i}
-                  className="group relative flex flex-1 flex-col items-center"
-                  title={`${point.date}: ${point.total_active} active`}
-                >
-                  <div
-                    className="w-full rounded-t bg-red-500/60 transition-colors group-hover:bg-red-400"
-                    style={{ height: `${Math.max(heightPct, 2)}%` }}
-                  />
-                </div>
+                <SummaryTile
+                  key={status}
+                  label={meta.label}
+                  value={responseCounts[status] || 0}
+                  tone={meta.tone}
+                />
               );
             })}
           </div>
-        </div>
-      )}
 
-      {/* Filter Tabs */}
-      <div className="flex flex-wrap items-center gap-2">
-        {filters.map((f) => (
-          <button
-            key={f}
-            onClick={() => {
-              setFilter(f);
-              setPage(0);
-            }}
-            className={`rounded-onyx border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
-              filter === f
-                ? "border-brass-500/35 bg-brass-500/10 text-brass-200"
-                : "border-gray-800 bg-[#0b0c0d] text-gray-500 hover:border-gray-700 hover:text-gray-300"
-            }`}
+          <div
+            className={`${PANEL} flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3 font-mono text-[10px] uppercase tracking-wider text-gray-500`}
           >
-            {f.charAt(0).toUpperCase() + f.slice(1)}
-          </button>
-        ))}
-        <button
-          onClick={() => refetchList()}
-          aria-label="Refresh secret history"
-          className="ml-auto rounded-onyx border border-gray-800 bg-[#0b0c0d] p-1.5 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-        >
-          <ArrowPathIcon className="h-4 w-4" />
-        </button>
-      </div>
-
-      {/* Secret Records */}
-      {listLoading ? (
-        <div className={`${PANEL} flex items-center justify-center py-16`}>
-          <div className="h-6 w-6 animate-spin rounded-full border border-gray-800 border-t-brass-400" />
-        </div>
-      ) : listError ? (
-        <div className="flex items-start gap-2 rounded-onyx border border-red-500/25 bg-red-500/[0.06] p-4 text-sm text-red-300">
-          <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 shrink-0" />
-          <span>Failed to load secret history: {listError.message}</span>
-        </div>
-      ) : records.length === 0 ? (
-        <div className={`${PANEL} flex flex-col items-center justify-center py-12 text-center`}>
-          <EyeIcon className="h-12 w-12 text-gray-600" />
-          <p className="mt-3 text-sm text-gray-400">No secrets found</p>
-          <p className="text-xs text-gray-600">Secrets detected during scans will appear here</p>
-        </div>
-      ) : (
-        <>
-          <div className={`${PANEL} overflow-hidden`}>
-            <div className="overflow-x-auto">
-              <table className="min-w-full">
-                <thead>
-                  <tr className="border-b border-gray-800/80 bg-[#0b0c0d]">
-                    {["Type", "File", "Line", "Status", "Seen", "Last Seen", "Action"].map(
-                      (label) => (
-                        <th
-                          key={label}
-                          className={`px-4 py-3 font-mono text-[9px] font-normal uppercase tracking-wider text-gray-500 ${
-                            label === "Action" ? "text-right" : "text-left"
-                          }`}
-                        >
-                          {label}
-                        </th>
-                      )
-                    )}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-800/60">
-                  {records.map((rec) => (
-                    <tr key={rec.id} className="transition-colors hover:bg-white/[0.02]">
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <SeverityIcon severity={rec.severity} />
-                          <span className="text-sm font-medium text-white">{rec.secret_type}</span>
-                        </div>
-                      </td>
-                      <td className="max-w-[200px] truncate px-4 py-3 font-mono text-[11px] text-gray-400">
-                        <span title={rec.file_path}>{rec.file_path}</span>
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-gray-500">
-                        {rec.line_number}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3">
-                        <StatusBadge status={rec.status} />
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-gray-500">
-                        {rec.appearance_count}x
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-gray-500">
-                        {new Date(rec.last_seen_at).toLocaleDateString()}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        {rec.status === "active" && (
-                          <div className="flex justify-end gap-1">
-                            <button
-                              onClick={() =>
-                                updateMutation.mutate({ recordId: rec.id, status: "resolved" })
-                              }
-                              className="rounded border border-transparent p-1 text-green-400 transition-colors hover:border-green-500/25 hover:bg-green-500/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                              title="Mark resolved"
-                            >
-                              <CheckCircleIcon className="h-4 w-4" />
-                            </button>
-                            <button
-                              onClick={() =>
-                                updateMutation.mutate({ recordId: rec.id, status: "dismissed" })
-                              }
-                              className="rounded border border-transparent p-1 text-gray-500 transition-colors hover:border-gray-700 hover:bg-white/[0.04] hover:text-gray-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                              title="Dismiss"
-                            >
-                              <XCircleIcon className="h-4 w-4" />
-                            </button>
-                          </div>
-                        )}
-                        {rec.status === "resolved" && (
-                          <button
-                            onClick={() =>
-                              updateMutation.mutate({ recordId: rec.id, status: "active" })
-                            }
-                            className="rounded border border-transparent p-1 text-red-300 transition-colors hover:border-red-500/25 hover:bg-red-500/[0.07] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                            title="Reopen"
-                          >
-                            <ShieldExclamationIcon className="h-4 w-4" />
-                          </button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <span>
+              Detections total: <span className="text-gray-200">{summary?.total || 0}</span>
+            </span>
+            <span>
+              Active: <span className="text-red-300">{summary?.active || 0}</span>
+            </span>
+            <span>
+              Resolved: <span className="text-green-400">{summary?.resolved || 0}</span>
+            </span>
+            <span>
+              Legacy dismissed: <span className="text-gray-300">{summary?.dismissed || 0}</span>
+            </span>
           </div>
 
-          {/* Pagination */}
-          {totalPages > 1 && (
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
-                Showing {page * pageSize + 1}-{Math.min((page + 1) * pageSize, total)} of {total}
-              </span>
-              <div className="flex gap-1.5">
-                <button
-                  onClick={() => setPage(Math.max(0, page - 1))}
-                  disabled={page === 0}
-                  className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1 text-sm text-gray-400 transition-colors hover:border-gray-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                >
-                  Previous
-                </button>
-                <button
-                  onClick={() => setPage(Math.min(totalPages - 1, page + 1))}
-                  disabled={page >= totalPages - 1}
-                  className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1 text-sm text-gray-400 transition-colors hover:border-gray-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                >
-                  Next
-                </button>
+          {trendsQuery.data?.trends?.length > 0 && (
+            <div className={`${PANEL} p-5`}>
+              <div className="mb-4 flex items-center gap-2">
+                <ChartBarIcon className="h-4 w-4 text-brass-300" />
+                <h3 className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                  Secret Trends (Last 14 Days)
+                </h3>
+              </div>
+              <div className="flex items-end gap-1" style={{ height: "80px" }}>
+                {trendsQuery.data.trends.map((point, index) => {
+                  const maxActive = Math.max(
+                    ...trendsQuery.data.trends.map((item) => item.total_active),
+                    1
+                  );
+                  const heightPct = (point.total_active / maxActive) * 100;
+                  return (
+                    <div
+                      key={`${point.date}-${index}`}
+                      className="group relative flex flex-1 flex-col items-center"
+                      title={`${point.date}: ${point.total_active} active`}
+                    >
+                      <div
+                        className="w-full rounded-t bg-red-500/60 transition-colors group-hover:bg-red-400"
+                        style={{ height: `${Math.max(heightPct, 2)}%` }}
+                      />
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {["all", ...RESPONSE_STATUSES].map((value) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => handleResponseFilter(value)}
+                className={`rounded-onyx border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
+                  responseFilter === value
+                    ? "border-brass-500/35 bg-brass-500/10 text-brass-200"
+                    : "border-gray-800 bg-[#0b0c0d] text-gray-500 hover:border-gray-700 hover:text-gray-300"
+                }`}
+              >
+                {value === "all" ? "All responses" : responseStatusMeta(value).shortLabel}
+              </button>
+            ))}
+            <label className="ml-auto flex cursor-pointer items-center gap-2 font-mono text-[10px] uppercase tracking-wider text-gray-500">
+              <input
+                type="checkbox"
+                checked={activeOnly}
+                onChange={handleActiveOnly}
+                className="h-3.5 w-3.5 rounded border-gray-700 bg-[#0b0c0d] text-brass-400 focus:ring-brass-400/40"
+              />
+              Active detections only
+            </label>
+          </div>
+
+          {listQuery.isLoading ? (
+            <PanelSpinner />
+          ) : listQuery.error ? (
+            <PanelError error={listQuery.error} fallback="Failed to load secret history" />
+          ) : records.length === 0 ? (
+            <div className={`${PANEL} flex flex-col items-center justify-center py-12 text-center`}>
+              <EyeIcon className="h-12 w-12 text-gray-600" />
+              <p className="mt-3 text-sm text-gray-400">No secrets match this view</p>
+              <p className="text-xs text-gray-600">
+                Change the response filter or run a scan to detect secrets.
+              </p>
+            </div>
+          ) : (
+            <>
+              <div className={`${PANEL} overflow-hidden`}>
+                <div className="overflow-x-auto">
+                  <table className="min-w-full">
+                    <thead>
+                      <tr className="border-b border-gray-800/80 bg-[#0b0c0d]">
+                        {[
+                          "Type",
+                          "File",
+                          "Line",
+                          "Detection",
+                          "Response",
+                          "Seen",
+                          "Last Seen",
+                          "Action",
+                        ].map((label) => (
+                          <th
+                            key={label}
+                            className={`px-4 py-3 font-mono text-[9px] font-normal uppercase tracking-wider text-gray-500 ${
+                              label === "Action" ? "text-right" : "text-left"
+                            }`}
+                          >
+                            {label}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-gray-800/60">
+                      {records.map((record) => (
+                        <tr key={record.id} className="transition-colors hover:bg-white/[0.02]">
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <div className="flex items-center gap-2">
+                              <SeverityIcon severity={record.severity} />
+                              <span className="text-sm font-medium text-white">
+                                {record.secret_type}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="max-w-[200px] truncate px-4 py-3 font-mono text-[11px] text-gray-400">
+                            <span title={record.file_path}>{record.file_path}</span>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-gray-500">
+                            {record.line_number}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <DetectionBadge status={record.status} />
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3">
+                            <ResponseBadge status={record.response_status} />
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-gray-500">
+                            {record.appearance_count}x
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 font-mono text-[11px] text-gray-500">
+                            {new Date(record.last_seen_at).toLocaleDateString()}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-right">
+                            <button
+                              type="button"
+                              onClick={() => setSelectedRecordId(record.id)}
+                              aria-label={`Review ${record.secret_type} in ${record.file_path}`}
+                              className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1 text-xs text-gray-300 transition-colors hover:border-brass-500/30 hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                            >
+                              Review
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {totalPages > 1 && (
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[10px] uppercase tracking-wider text-gray-500">
+                    Showing {page * pageSize + 1}-{Math.min((page + 1) * pageSize, total)} of{" "}
+                    {total}
+                  </span>
+                  <div className="flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPage(Math.max(0, page - 1))}
+                      disabled={page === 0}
+                      className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1 text-sm text-gray-400 transition-colors hover:border-gray-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                    >
+                      Previous
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPage(Math.min(totalPages - 1, page + 1))}
+                      disabled={page >= totalPages - 1}
+                      className="rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1 text-sm text-gray-400 transition-colors hover:border-gray-700 hover:text-white disabled:cursor-not-allowed disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
         </>
       )}
+
+      <SecretResponseModal
+        isOpen={Boolean(selectedRecordId)}
+        onClose={closeModal}
+        detail={detailQuery.data}
+        isLoading={detailQuery.isLoading}
+        error={detailQuery.error || updateMutation.error}
+        canRespond={detailQuery.data?.can_respond || false}
+        onSubmit={(payload) => updateMutation.mutate({ recordId: selectedRecordId, payload })}
+        isPending={updateMutation.isPending}
+      />
     </div>
   );
 }

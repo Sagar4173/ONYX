@@ -34,6 +34,7 @@ from services.scanning.cancellation import (
     mark_scan_cancelled,
 )
 from services.scanning.scanners import get_security_scanner
+from services.scanning.secrets.secret_history_service import SecretHistoryService
 from services.service_registry import ServiceRegistry
 from utils.error_handling import get_safe_error_detail
 from utils.rate_limit import limiter
@@ -382,11 +383,19 @@ async def submit_scan(
 
 
 def _finding_metadata(finding_data: dict) -> dict:
-    """Preserve dependency fields the API and auto-fix need."""
+    """Preserve fields the API, auto-fix, and secret history need."""
     metadata = {}
-    for key in ("package_name", "vulnerable_spec", "cve_id"):
+    for key in (
+        "package_name",
+        "vulnerable_spec",
+        "cve_id",
+        "hashed_secret",
+        "secret_type",
+        "is_secret",
+        "is_verified",
+    ):
         value = finding_data.get(key)
-        if value:
+        if value is not None and value != "":
             metadata[key] = value
     return metadata
 
@@ -596,6 +605,7 @@ async def process_real_scan(
                 "metadata.unsupported_scan_types": scan_metadata.get(
                     'unsupported_scan_types', []
                 ),
+                "metadata.failed_stages": scan_metadata.get('failed_stages', []),
                 "metadata.tools_used": scan_metadata.get('tools_used', []),
                 "metadata.scanned_files": scan_metadata.get('scanned_files', {}),
                 "metadata.real_scan": True
@@ -707,6 +717,20 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             logger.info(f"Scan {scan_id} was cancelled before completion")
             return "cancelled"
+
+        if "secrets" in (scan_metadata.get("scan_types") or []):
+            try:
+                completed_report = await ScanReport.find_one(
+                    ScanReport.scan_id == scan_id
+                )
+                if completed_report is not None:
+                    await SecretHistoryService().update_from_scan(completed_report)
+            except Exception as secret_history_error:
+                logger.warning(
+                    "Could not update secret history for scan %s: %s",
+                    scan_id,
+                    scrub_text(str(secret_history_error), limit=500),
+                )
 
         if not settings.use_mock_scanners:
             schedule_post_scan_ai(scan_id)

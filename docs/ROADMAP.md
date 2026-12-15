@@ -79,6 +79,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Per-user Jira integration: encrypted tokens, SSRF-safe HTTPS/public-host
   validation with validated-IP pinning, connection testing, and atomic
   idempotent finding-to-issue links created only on explicit user action
+- Project-isolated secret response workflow: automatic detection state separate
+  from human decision state, curated revoke-first rotation guidance, bounded
+  evidence, per-record timelines, revision-guarded writes, and audit events
 - Security remediation: junction/symlink-confined rule testing, root-safe scan
   cleanup, type-only MongoDB error logging, and linear credential scrubbing;
   CodeQL reports zero open alerts
@@ -121,9 +124,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ## Next
 
-| Work | Notes |
-|---|---|
-| Secret response workflow | Verify leaked secrets, guide revoke/rotate, and record evidence instead of only alerting |
+No additional feature work is queued beyond the Now priorities.
 
 ---
 

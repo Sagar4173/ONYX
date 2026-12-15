@@ -278,6 +278,7 @@ class TestMockScanPipeline:
                 new_callable=AsyncMock,
             ) as enrich,
             patch.object(scan_operations, "schedule_post_scan_ai") as post_scan_ai,
+            patch.object(scan_operations, "SecretHistoryService") as secret_history_cls,
             patch.object(
                 scan_operations.ServiceRegistry,
                 "get_threat_intelligence",
@@ -294,6 +295,7 @@ class TestMockScanPipeline:
             compliance_cls.return_value.analyze_scan_for_compliance = AsyncMock(
                 return_value=None
             )
+            secret_history_cls.return_value.update_from_scan = AsyncMock()
             await scan_operations.process_real_scan(
                 "scan-mock-1", scan_request, git_metadata
             )
@@ -311,6 +313,7 @@ class TestMockScanPipeline:
         assert ws.notify_scan_completed.await_args.kwargs["user_id"] == "user-1"
         enrich.assert_not_awaited()
         post_scan_ai.assert_not_called()
+        secret_history_cls.return_value.update_from_scan.assert_awaited_once_with(report)
 
     async def test_cancelled_scan_does_not_run_scanner(self):
         from routes.webhook import scan_operations

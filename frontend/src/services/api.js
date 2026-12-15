@@ -1461,10 +1461,15 @@ export const labelsAPI = {
 };
 
 export const secretHistoryAPI = {
-  list: async (projectName, { limit = 50, offset = 0, status } = {}) => {
+  list: async (projectId, { limit = 50, offset = 0, status, responseStatus } = {}) => {
     try {
-      const params = { project_name: projectName, limit, offset };
-      if (status) params.status = status;
+      const params = cleanParams({
+        project_id: projectId,
+        limit,
+        offset,
+        status,
+        response_status: responseStatus,
+      });
       const response = await api.get("/secret-history", { params });
       return response.data;
     } catch (error) {
@@ -1473,10 +1478,10 @@ export const secretHistoryAPI = {
     }
   },
 
-  trends: async (projectName, limit = 30) => {
+  trends: async (projectId, limit = 30) => {
     try {
       const response = await api.get("/secret-history/trends", {
-        params: { project_name: projectName, limit },
+        params: { project_id: projectId, limit },
       });
       return response.data;
     } catch (error) {
@@ -1485,10 +1490,10 @@ export const secretHistoryAPI = {
     }
   },
 
-  summary: async (projectName) => {
+  summary: async (projectId) => {
     try {
       const response = await api.get("/secret-history/summary", {
-        params: { project_name: projectName },
+        params: { project_id: projectId },
       });
       return response.data;
     } catch (error) {
@@ -1497,14 +1502,22 @@ export const secretHistoryAPI = {
     }
   },
 
-  updateStatus: async (recordId, status) => {
+  getRecord: async (recordId) => {
     try {
-      const response = await api.patch(`/secret-history/${recordId}`, null, {
-        params: { status },
-      });
+      const response = await api.get(`/secret-history/${recordId}`);
       return response.data;
     } catch (error) {
-      console.error("Error updating secret status:", error);
+      console.error("Error getting secret record:", error);
+      throw error;
+    }
+  },
+
+  updateResponse: async (recordId, payload) => {
+    try {
+      const response = await api.patch(`/secret-history/${recordId}/response`, payload);
+      return response.data;
+    } catch (error) {
+      console.error("Error updating secret response:", error);
       throw error;
     }
   },

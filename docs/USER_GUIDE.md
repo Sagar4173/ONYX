@@ -142,14 +142,36 @@ settings card also removes your stored issue links.
 
 ### Secret history
 
-Secret History tracks detected secrets across scans:
+Secret History tracks detected secrets per project:
 
-- filter by project, status, and time
-- view active, resolved, and dismissed secrets
-- mark items resolved or dismissed
-- review discovery/resolution trends
+- detection state (`active`, `resolved`, `dismissed`), updated automatically by
+  scans
+- response state (`Needs review`, `Confirmed real`, `Rotated / revoked`,
+  `False positive`, `Accepted risk`), recorded by a human
+- where and how often each secret was seen, plus discovery and resolution trends
 
-Rotate any exposed credential even after the finding is marked resolved.
+Select a project, then open a finding with **Review**. The detail view shows
+curated, revoke-first rotation guidance for the provider and the response
+timeline. Guidance is static; ONYX does not test whether the credential is
+still live.
+
+Admins, security managers, and the project owner can record a response. Other
+project members can view the history and timeline. A response can include:
+
+- an evidence note describing what was verified and where the credential was
+  revoked (never paste the secret value itself)
+- an optional HTTPS reference to a provider audit or rotation record; ONYX
+  never fetches it
+- the person or team responsible for follow-up
+
+A note is required when you mark a secret rotated, false positive, or accepted
+risk. Repeating the current state requires new evidence. Every change appends a
+timeline event, and updates are written to the audit log.
+
+Rotating a credential does not remove the detected string from the repository.
+If scans still find it, remove it from source and history or mark the response
+appropriately. Rotate any exposed credential even if an earlier scan marked the
+finding resolved.
 
 ---
 

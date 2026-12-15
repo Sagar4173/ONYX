@@ -11,10 +11,10 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1899 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 467 passing |
-| OpenAPI paths | 186 |
-| OpenAPI operations | 214 |
+| Backend tests | 1974 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
+| Frontend tests | 482 passing |
+| OpenAPI paths | 187 |
+| OpenAPI operations | 215 |
 | Scanner integrations | 14 |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
@@ -137,7 +137,12 @@ here:
 - Multi-section scan reports and PDF download
 - Severity, trend, branch comparison, and remediation analytics
 - SBOM generation in SPDX and CycloneDX
-- Secret history, status updates, summaries, and trends
+- Project-isolated secret history: automatic detection state, summaries, and
+  trends; separate human response states (`needs_review`, `confirmed`,
+  `rotated`, `false_positive`, `accepted_risk`) with curated revoke-first
+  rotation guidance, bounded evidence note/reference/owner, per-record
+  timelines, revision-guarded updates, and `SECRET_RESPONSE_UPDATED` audit
+  events; manual detection-status edits are retired
 - Per-user Jira issue integration: encrypted API tokens, strict HTTPS/public-host
   validation with redirects disabled and validated-IP pinning, bounded DNS,
   connection testing with verification metadata, and atomic idempotent
@@ -185,7 +190,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1899 backend and 467 frontend tests, plus public and authenticated E2E flows
+- 1974 backend and 482 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -257,6 +262,13 @@ here:
   GitLeaks, and detect-secrets for full coverage.
 - DNS is validated before clone but not pinned for the later git resolution;
   use network egress restrictions for strong SSRF isolation.
+- Secret response guidance is static. ONYX records human evidence and never
+  validates, rotates, or revokes a credential.
+- Secret records and trend points created before project scoping are claimed
+  only when their scan ids resolve unambiguously to one project. Ambiguous or
+  report-less legacy records stay hidden, and legacy trend points without a
+  project id are excluded, so trend history restarts at the first scan after
+  the release.
 
 ---
 

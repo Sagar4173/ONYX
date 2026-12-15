@@ -45,6 +45,7 @@ class RealSecurityScanner:
         )
         self.findings = []
         self.scan_metadata = {}
+        self.failed_stages: List[str] = []
     
     async def scan_repository(
         self,
@@ -81,6 +82,7 @@ class RealSecurityScanner:
         
         try:
             # Clone repository
+            self.failed_stages = []
             repo_path = await self._clone_repository(repository_url, branch)
             
             # Perform the requested scan stages
@@ -137,6 +139,7 @@ class RealSecurityScanner:
                     'scan_types': selected_types,
                     'requested_scan_types': requested_types or selected_types,
                     'unsupported_scan_types': unsupported_types,
+                    'failed_stages': list(self.failed_stages),
                     'tools_used': tools_used,
                     'scanned_files': self._count_files(repo_path),
                     'scan_completed': True
@@ -295,6 +298,10 @@ class RealSecurityScanner:
         
         return findings
     
+    def _mark_stage_failed(self, stage: str) -> None:
+        if stage not in self.failed_stages:
+            self.failed_stages.append(stage)
+
     async def _run_secrets_scan(self, repo_path: str) -> List[Dict[str, Any]]:
         """Run secrets detection using detect-secrets"""
         findings = []
@@ -310,6 +317,7 @@ class RealSecurityScanner:
             
             if secrets_check.returncode != 0:
                 logger.warning("⚠️ detect-secrets not installed. Install with: pip install detect-secrets")
+                self._mark_stage_failed("secrets")
                 return findings
             
             # Run detect-secrets scan (in thread to avoid blocking event loop)
@@ -324,35 +332,64 @@ class RealSecurityScanner:
                 text=True,
                 cwd=repo_path
             )
-            
-            if result.stdout:
+
+            if result.returncode != 0:
+                logger.warning(
+                    "detect-secrets scan exited with status %s",
+                    result.returncode,
+                )
+                if not result.stdout:
+                    self._mark_stage_failed("secrets")
+                    return findings
+
+            if not result.stdout:
+                logger.warning("detect-secrets scan produced no output")
+                self._mark_stage_failed("secrets")
+                return findings
+
+            try:
                 secrets_data = json.loads(result.stdout)
-                
-                for file_path, secrets in secrets_data.get('results', {}).items():
-                    for secret in secrets:
-                        finding = {
-                            'title': f"Secret Detected: {secret.get('type', 'Unknown')}",
-                            'severity': 'high',  # Secrets are generally high severity
-                            'scanner': 'detect-secrets',
-                            'description': f"Potential {secret.get('type', 'secret')} detected in source code",
-                            'file_path': self._get_relative_path(file_path, repo_path),
-                            'line_number': secret.get('line_number', 0),
-                            'rule_id': f"SECRET_{secret.get('type', 'UNKNOWN').upper()}",
-                            'confidence': 'HIGH',
-                            'owasp_category': 'A02:2021 - Cryptographic Failures'
-                        }
-                        findings.append(finding)
+            except json.JSONDecodeError as e:
+                logger.warning(f"⚠️ Failed to parse secrets scan output: {e}")
+                self._mark_stage_failed("secrets")
+                return findings
+
+            for file_path, secrets in secrets_data.get('results', {}).items():
+                for secret in secrets:
+                    finding = {
+                        'title': f"Secret Detected: {secret.get('type', 'Unknown')}",
+                        'severity': 'high',  # Secrets are generally high severity
+                        'scanner': 'detect-secrets',
+                        'description': f"Potential {secret.get('type', 'secret')} detected in source code",
+                        'file_path': self._get_relative_path(file_path, repo_path),
+                        'line_number': secret.get('line_number', 0),
+                        'rule_id': f"SECRET_{secret.get('type', 'UNKNOWN').upper()}",
+                        'confidence': 'HIGH',
+                        'owasp_category': 'A02:2021 - Cryptographic Failures',
+                        # Stable per-secret identity and readable type. The
+                        # hash is produced by detect-secrets; the raw value
+                        # never leaves the scanner.
+                        'secret_type': secret.get('type', 'Unknown'),
+                        'hashed_secret': secret.get('hashed_secret', ''),
+                        'is_secret': secret.get('is_secret'),
+                        'is_verified': secret.get('is_verified'),
+                    }
+                    findings.append(finding)
                         
             logger.info(f"🔍 Secrets scan found {len(findings)} potential secrets")
             
         except subprocess.CalledProcessError as e:
             logger.warning(f"⚠️ Secrets scan failed: {e}")
+            self._mark_stage_failed("secrets")
         except json.JSONDecodeError as e:
             logger.warning(f"⚠️ Failed to parse secrets scan output: {e}")
+            self._mark_stage_failed("secrets")
         except FileNotFoundError:
             logger.warning("⚠️ detect-secrets command not found. Install with: pip install detect-secrets")
+            self._mark_stage_failed("secrets")
         except Exception as e:
             logger.error(f"❌ Secrets scan error: {e}")
+            self._mark_stage_failed("secrets")
         
         return findings
     

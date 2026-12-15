@@ -119,7 +119,7 @@ backend/
 ├── cli/                    # CLI clients (`gate`, `scan`, `fix`, `hooks`, `mcp`)
 ├── knowledge/              # RAG corpus and ingestion instructions
 ├── data/                   # SQLite knowledge DB and runtime artifacts
-├── tests/                  # Pytest suite (1899 verified tests)
+├── tests/                  # Pytest suite (1974 verified tests)
 └── Dockerfile
 ```
 
@@ -207,6 +207,37 @@ prompt logging. It also audits MCP manifests for shell execution, unpinned
 packages, plaintext HTTP transports, inline secrets, auto-approval, and broad
 filesystem roots. Normal project scans and the orchestrator's SAST set include
 it; the CI gate keeps its fixed four-scanner profile.
+
+### Secret history and response
+
+Secret detections and human responses are separate documents:
+
+- `SecretRecord` is the per-project detection identity (hashed fingerprint,
+  type, rule, file, line, severity, appearance count, automatic status).
+  Completed repository scans that run the secrets stage upsert it; a scan whose
+  secrets stage fails leaves detection state unchanged. The manual
+  detection-status endpoint was removed.
+- `SecretResponse` holds the accountable decision: response state, latest
+  evidence note/reference/owner, revision, and an embedded timeline capped at
+  100 events. Re-detection appends a system event but never changes the response
+  state.
+- `SecretTrendPoint` stores per-project daily totals. Legacy points without a
+  `project_id` are excluded, so trend history restarts at the first scan after
+  the project-scoping release.
+
+Every read and write is project-scoped. Project members can read; admins,
+security managers with access, and the project owner can change the response.
+Missing or inaccessible projects and records return `404`. Legacy records are
+claimed only when their scan ids resolve unambiguously to the requested
+project.
+
+Response guidance is a curated static playbook per provider with revoke-first
+steps and official documentation links. ONYX never validates, rotates, or
+revokes the credential. Notes are normalized and reject control characters and
+obvious credential values; reference URLs must be `http`/`https` without
+embedded credentials and are never fetched server-side. Updates are
+revision-guarded, append a timeline event, and write a
+`SECRET_RESPONSE_UPDATED` audit event without the note or URL contents.
 
 ---
 
@@ -338,9 +369,10 @@ auto-fix actions require approval before code changes or SCM submissions.
 ## Data and Persistence
 
 MongoDB stores users, sessions, projects, reports, findings, schedules, audit
-records, webhook events, compliance data, gate runs (`gate_runs`), per-user Jira
-connections with encrypted tokens (`jira_connections`), Jira issue links
-(`jira_issue_links`), and settings.
+records, webhook events, compliance data, gate runs (`gate_runs`), secret
+detections, responses, and trend points (`secret_history`, `secret_responses`,
+`secret_trends`), per-user Jira connections with encrypted tokens
+(`jira_connections`), Jira issue links (`jira_issue_links`), and settings.
 Beanie provides schema models and indexes.
 
 The knowledge corpus is stored in `backend/data/knowledge.db` (SQLite with

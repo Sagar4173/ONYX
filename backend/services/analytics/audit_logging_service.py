@@ -56,6 +56,7 @@ class AuditEventType(str, Enum):
     SECURITY_RULE_CREATED = "security_rule_created"
     SECURITY_RULE_UPDATED = "security_rule_updated"
     SECURITY_RULE_DELETED = "security_rule_deleted"
+    SECRET_RESPONSE_UPDATED = "secret_response_updated"
     
     # Configuration Events
     CONFIG_UPDATED = "config_updated"

@@ -10,9 +10,9 @@ authoritative in the generated OpenAPI document.
 - Local API base: `http://localhost:8000`
 - Same-origin Docker API base: `/api`
 
-Last generated from the application schema: **2026-12-13**
+Last generated from the application schema: **2026-12-15**
 
-- Schema size: **186 paths / 214 operations**
+- Schema size: **187 paths / 215 operations**
 - Source of truth: `app.openapi()`; `/docs` and `/openapi.json` render it live.
 
 ---
@@ -425,12 +425,48 @@ GET    /api/schedules/{schedule_id}/history
 
 ### Secret history (`/api/secret-history`)
 
+All routes require authentication. List, summary, trends, and response updates
+are scoped to an accessible project; missing or inaccessible projects and
+records return `404`.
+
 ```text
-GET    /api/secret-history
-GET    /api/secret-history/summary
-GET    /api/secret-history/trends
-PATCH  /api/secret-history/{record_id}
+GET    /api/secret-history?project_id=...
+GET    /api/secret-history/summary?project_id=...
+GET    /api/secret-history/trends?project_id=...
+GET    /api/secret-history/{record_id}
+PATCH  /api/secret-history/{record_id}/response
 ```
+
+Detection state (`active`, `resolved`, `dismissed`) is maintained by scans and
+cannot be edited manually; the former `PATCH /api/secret-history/{record_id}`
+endpoint is removed. A separate `SecretResponse` document records the human
+decision, evidence, and timeline.
+
+`PATCH /api/secret-history/{record_id}/response` accepts:
+
+```json
+{
+  "status": "confirmed | rotated | false_positive | accepted_risk | needs_review",
+  "note": "What was verified and where it was revoked (max 2000 chars)",
+  "reference": "https://provider.example/audit/123 (optional, max 2048)",
+  "owner": "Platform team (optional, max 200)"
+}
+```
+
+Allowed transitions:
+
+- `needs_review` → `confirmed`, `false_positive`, `accepted_risk`
+- `confirmed` → `rotated`, `false_positive`, `accepted_risk`, `needs_review`
+- `rotated`, `false_positive`, `accepted_risk` → `needs_review`
+- repeating the current state is allowed only with new evidence
+
+A note of at least five characters is required for `rotated`, `false_positive`,
+and `accepted_risk`. Notes reject control characters and obvious credential
+values. References must be absolute `http`/`https` URLs without embedded
+credentials and are never fetched server-side. Writes require an admin,
+security manager, or the project owner; project members can read. Each update
+is revision-guarded, appends a timeline event, and writes a
+`SECRET_RESPONSE_UPDATED` audit event without the note or URL contents.
 
 ### Scanners and analytics
 

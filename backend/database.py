@@ -12,13 +12,46 @@ from beanie import init_beanie
 from motor.motor_asyncio import AsyncIOMotorClient
 from pymongo.errors import ServerSelectionTimeoutError
 
+from models.gate import GateRun
+from models.github_app import (
+    GitHubGateConfig,
+    GitHubInstallation,
+    GitHubWebhookDelivery,
+)
+from models.integration import JiraConnection, JiraIssueLink
 from models.project import Project
 
 # Import all models
-from models.report import ScannerHealth
+from models.report import ScannerHealth, ScanReport, WebhookEvent
+from models.schedule import ScanSchedule
+from models.secret_history import SecretRecord, SecretResponse, SecretTrendPoint
 from models.user import APIToken, SsoNonce, User, UserSession
 
 logger = logging.getLogger(__name__)
+
+# Single source of truth for Beanie document registration. Keeping this at
+# module scope lets a regression test guard against silently unregistered
+# collections.
+DOCUMENT_MODELS = (
+    ScanReport,
+    WebhookEvent,
+    ScannerHealth,
+    User,
+    UserSession,
+    APIToken,
+    Project,
+    ScanSchedule,
+    SsoNonce,
+    GateRun,
+    GitHubInstallation,
+    GitHubGateConfig,
+    GitHubWebhookDelivery,
+    JiraConnection,
+    JiraIssueLink,
+    SecretRecord,
+    SecretResponse,
+    SecretTrendPoint,
+)
 
 # Track whether Beanie ODM has been initialized
 beanie_initialized = False
@@ -437,21 +470,10 @@ async def init_database():
             logger.warning("Database not connected - skipping Beanie initialization")
             return manager_connected
         
-        # Import document models
-        from models.gate import GateRun
-        from models.github_app import (
-            GitHubGateConfig,
-            GitHubInstallation,
-            GitHubWebhookDelivery,
-        )
-        from models.integration import JiraConnection, JiraIssueLink
-        from models.report import ScanReport, WebhookEvent
-        from models.schedule import ScanSchedule
-        
         # Initialize Beanie using the existing db_manager connection (no duplicate client)
         await init_beanie(
             database=db_manager.db,
-            document_models=[ScanReport, WebhookEvent, ScannerHealth, User, UserSession, APIToken, Project, ScanSchedule, SsoNonce, GateRun, GitHubInstallation, GitHubGateConfig, GitHubWebhookDelivery, JiraConnection, JiraIssueLink]
+            document_models=list(DOCUMENT_MODELS),
         )
         
         # TTL index: auto-expire consumed/abandoned SSO nonces 10 minutes after issuance
