@@ -7,11 +7,15 @@ version. Unsupported requirement forms fail closed.
 from __future__ import annotations
 
 import asyncio
+import difflib
+import posixpath
 import re
 from dataclasses import dataclass, field
 from typing import Awaitable, Callable, Dict, List, Optional, Tuple
 
 from packaging.version import InvalidVersion, Version
+
+from services.ai.fix_gates import GateFailure, GateReport, _secret_failures
 
 
 class DependencyUpgradeError(Exception):
@@ -202,4 +206,129 @@ async def resolve_fixed_version(
     return ResolvedUpgrade(
         version=str(min(candidates)),
         advisory_ids=sorted(set(advisory_ids)),
+    )
+
+
+def validate_dependency_patch(
+    *,
+    target_path: str,
+    finding_file_path: str,
+    original: str,
+    patched: str,
+    max_diff_lines: int,
+) -> GateReport:
+    """Validate a one-line pinned-version bump before it is stored."""
+    failures: List[GateFailure] = []
+    target_norm = posixpath.normpath(target_path.replace("\\", "/"))
+    finding_norm = posixpath.normpath(
+        finding_file_path.replace("\\", "/")
+    )
+    if target_norm != finding_norm:
+        failures.append(
+            GateFailure(
+                "allowlist",
+                f"patch targets {target_path!r}; finding is at "
+                f"{finding_file_path!r}",
+            )
+        )
+    if posixpath.basename(target_norm) != "requirements.txt":
+        failures.append(
+            GateFailure(
+                "manifest",
+                "only requirements.txt dependency upgrades are supported",
+            )
+        )
+
+    diff_list = list(
+        difflib.unified_diff(
+            original.splitlines(),
+            patched.splitlines(),
+            fromfile=target_path,
+            tofile=target_path,
+            lineterm="",
+        )
+    )
+    added: List[str] = []
+    removed: List[str] = []
+    in_hunk = False
+    for line in diff_list:
+        if not in_hunk:
+            if line.startswith("@@"):
+                in_hunk = True
+            continue
+        if line.startswith("+"):
+            added.append(line[1:])
+        elif line.startswith("-"):
+            removed.append(line[1:])
+
+    if len(added) != 1 or len(removed) != 1:
+        failures.append(
+            GateFailure(
+                "single_line",
+                f"expected exactly one changed line, got "
+                f"{len(added)} addition(s) and {len(removed)} removal(s)",
+            )
+        )
+    if len(added) + len(removed) > max_diff_lines:
+        failures.append(
+            GateFailure(
+                "diff_size",
+                f"{len(added) + len(removed)} changed lines exceeds cap of "
+                f"{max_diff_lines}",
+            )
+        )
+
+    if len(added) == 1 and len(removed) == 1:
+        old_match = _SIMPLE_REQUIREMENT.match(removed[0].strip())
+        new_match = _SIMPLE_REQUIREMENT.match(added[0].strip())
+        if not old_match or not new_match:
+            failures.append(
+                GateFailure(
+                    "requirement",
+                    "both the old and new lines must be simple pinned "
+                    "requirements",
+                )
+            )
+        else:
+            if old_match.group("name") != new_match.group("name"):
+                failures.append(
+                    GateFailure(
+                        "package", "the package name must not change"
+                    )
+                )
+            if (old_match.group("extras") or "") != (
+                new_match.group("extras") or ""
+            ):
+                failures.append(
+                    GateFailure("extras", "extras must not change")
+                )
+            try:
+                old_version = Version(old_match.group("version"))
+                new_version = Version(new_match.group("version"))
+            except InvalidVersion:
+                failures.append(
+                    GateFailure(
+                        "version", "versions must be valid PEP 440 versions"
+                    )
+                )
+            else:
+                if new_version <= old_version:
+                    failures.append(
+                        GateFailure(
+                            "version",
+                            f"new version {new_version} must be greater than "
+                            f"{old_version}",
+                        )
+                    )
+
+    failures.extend(_secret_failures(added, target_path))
+    diff_text = "\n".join(diff_list)
+    if diff_text and not diff_text.endswith("\n"):
+        diff_text += "\n"
+    return GateReport(
+        passed=not failures,
+        failures=failures,
+        diff=diff_text,
+        added_lines=len(added),
+        removed_lines=len(removed),
     )

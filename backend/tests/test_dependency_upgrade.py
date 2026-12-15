@@ -7,6 +7,7 @@ from services.ai.dependency_upgrade import (
     parse_pinned_requirement,
     render_upgraded_requirement,
     resolve_fixed_version,
+    validate_dependency_patch,
 )
 
 
@@ -141,3 +142,77 @@ class TestResolveFixedVersion:
 
         with pytest.raises(DependencyUpgradeError, match="OSV lookup failed"):
             await resolve_fixed_version("django", "4.2.0", lookup=lookup)
+
+class TestValidateDependencyPatch:
+    def test_accepts_a_single_package_bump(self):
+        report = validate_dependency_patch(
+            target_path="requirements.txt",
+            finding_file_path="requirements.txt",
+            original="flask==3.0.0\ndjango==4.2.0\n",
+            patched="flask==3.0.0\ndjango==4.2.14\n",
+            max_diff_lines=5,
+        )
+
+        assert report.passed
+        assert report.added_lines == 1
+        assert report.removed_lines == 1
+        assert "django==4.2.14" in report.diff
+
+    @pytest.mark.parametrize(
+        "patched",
+        [
+            "flask==3.0.0\ndjango==4.2.0\nrequests==2.32.0\n",
+            "flask==3.0.0\ndjango==4.1.0\n",
+            "flask==3.0.0\ndjango>=4.2.14\n",
+            "flask==3.0.0\nDjango==4.2.14\n",
+            "flask==3.0.0\ndjango[brotli]==4.2.14\n",
+            "flask==3.0.0\ndjango[argon2]==4.2.14 ; python_version<'3.12'\n",
+        ],
+    )
+    def test_rejects_invalid_bumps(self, patched):
+        report = validate_dependency_patch(
+            target_path="requirements.txt",
+            finding_file_path="requirements.txt",
+            original="flask==3.0.0\ndjango[argon2]==4.2.0\n",
+            patched=patched,
+            max_diff_lines=5,
+        )
+
+        assert not report.passed
+        assert report.failures
+
+    def test_rejects_a_non_requirements_target(self):
+        report = validate_dependency_patch(
+            target_path="setup.py",
+            finding_file_path="setup.py",
+            original="django==4.2.0\n",
+            patched="django==4.2.14\n",
+            max_diff_lines=5,
+        )
+
+        assert not report.passed
+        assert any(f.gate == "manifest" for f in report.failures)
+
+    def test_rejects_a_path_mismatch(self):
+        report = validate_dependency_patch(
+            target_path="requirements.txt",
+            finding_file_path="app/requirements.txt",
+            original="django==4.2.0\n",
+            patched="django==4.2.14\n",
+            max_diff_lines=5,
+        )
+
+        assert not report.passed
+        assert any(f.gate == "allowlist" for f in report.failures)
+
+    def test_rejects_a_diff_above_the_cap(self):
+        report = validate_dependency_patch(
+            target_path="requirements.txt",
+            finding_file_path="requirements.txt",
+            original="django==4.2.0\n",
+            patched="django==4.2.14\n",
+            max_diff_lines=1,
+        )
+
+        assert not report.passed
+        assert any(f.gate == "diff_size" for f in report.failures)
