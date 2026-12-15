@@ -26,18 +26,20 @@ externally hosted instance.
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.
-- `GET https://onyx.ajuna.website/health` at commit `77c032b` reported
-  `healthy`, a connected database, configured AI, and four available scanners:
-  Semgrep, Bandit, Safety, and GitLeaks. Shared state is reported as `disabled`,
-  matching the single-worker Oracle deployment.
-- The live instance reported commit `77c032b`, including bounded bulk local
-  fixes (`onyx fix --all`) and deterministic, approval-gated Python
-  dependency-upgrade PRs.
-- GitHub Actions run `49501807693` passed all CI jobs at `77c032b`, and
-  `production` fast-forwarded to the same commit. CodeQL run `49501806968`
+- `GET https://onyx.ajuna.website/health` at commit `7aed5b2` reported
+  `healthy`, a connected database with 152 ms latency, configured AI, no
+  warnings, and four available scanners: Semgrep, Bandit, Safety, and GitLeaks.
+  Shared state is reported as `disabled`, matching the single-worker Oracle
+  deployment.
+- The live instance reported commit `7aed5b2`, including the project-isolated
+  secret response workflow: automatic detection state, human confirmation
+  states, revoke-first rotation guidance, bounded evidence, per-record
+  timelines, and audit events.
+- GitHub Actions run `49576622535` passed all CI jobs at `7aed5b2`, and
+  `production` fast-forwarded to the same commit. CodeQL run `49576619758`
   completed successfully. Documentation-only commits are promoted through the
   same CI path; `/health` reports the current documentation commit while
-  `77c032b` remains the verified code release.
+  `7aed5b2` remains the verified code release.
 - An authenticated code-scanning query returned zero open alerts after the
   CodeQL scan at `8cc6b26`; open-alert status at later commits requires an
   authenticated re-query before it is claimed here.
@@ -200,7 +202,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `77c032b`, but this
+- The live deployment was verified read-only at commit `7aed5b2`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the

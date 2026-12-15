@@ -1,10 +1,10 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-15
-- **Last verified release:** `77c032b`, deployed to `master` and `production`;
-  1899 backend tests passing, 9 skipped locally on Windows; 467 frontend tests;
-  186 OpenAPI paths / 214 operations; CI green and `/health` verified healthy
-  at `77c032b`.
+- **Last verified release:** `7aed5b2`, deployed to `master` and `production`;
+  1974 backend tests passing, 9 skipped locally on Windows; 482 frontend tests;
+  187 OpenAPI paths / 215 operations; CI green and `/health` verified healthy
+  at `7aed5b2`.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -87,7 +87,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   CodeQL reports zero open alerts
 - Project scan configuration no longer exposes an unenforced fail-on-critical
   toggle; the fixed gate policy remains the only pass/fail control
-- Verified live Oracle deployment at `77c032b`: healthy API, Atlas connected,
+- Verified live Oracle deployment at `7aed5b2`: healthy API, Atlas connected,
   four scanner binaries active, and shared state disabled
 
 ---
@@ -96,7 +96,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Priority | Why |
 |---|---|---|
-| Verify the Oracle primary stack | Critical | Live `/health` is healthy at `77c032b`; backup, restore, rollback, and live GitHub App checks remain unverified |
+| Verify the Oracle primary stack | Critical | Live `/health` is healthy at `7aed5b2`; backup, restore, rollback, and live GitHub App checks remain unverified |
 | Rehearse Oracle backup, restore, and rollback | Critical | Destructive recovery paths need a live host and Atlas drill |
 | Copy encrypted backups off-instance | High | The Oracle volume is the only local copy; retention and scratch restore are unverified |
 | Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
@@ -163,6 +163,6 @@ No additional feature work is queued beyond the Now priorities.
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | High | Read-only DNS, TLS, health, and DB checks pass at `77c032b`; App callbacks and recovery remain unverified |
+| Hosted instance verification | High | Read-only DNS, TLS, health, and DB checks pass at `7aed5b2`; App callbacks and recovery remain unverified |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |
