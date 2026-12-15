@@ -140,12 +140,68 @@ def _entry_matches_finding(entry: Dict[str, Any], finding: VulnerabilityFinding)
     rule_ids on different files are disambiguated.
     """
     ident = entry.get("id") or entry.get("rule_id")
-    if ident != finding.id:
+    if ident != finding.id and ident != finding.rule_id:
         return False
     entry_path = entry.get("file_path")
     if entry_path and finding.file_path:
         return _path_matches(entry_path, finding.file_path)
     return True
+
+
+def finding_dependency_info(
+    scan_report: ScanReport, finding: VulnerabilityFinding
+) -> Optional[Dict[str, Any]]:
+    """Return dependency details when a finding comes from an SCA scan.
+
+    Detection accepts the synthetic dependency rule prefix, preserved finding
+    metadata, or the raw Safety entry. Returns ``None`` for code findings.
+    """
+    rule_id = str(getattr(finding, "rule_id", "") or "")
+    metadata = (
+        scan_report.metadata
+        if isinstance(getattr(scan_report, "metadata", None), dict)
+        else {}
+    )
+    entries = metadata.get("findings")
+    raw: Optional[Dict[str, Any]] = None
+    if isinstance(entries, list):
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            ident = entry.get("id") or entry.get("rule_id")
+            if ident not in (finding.id, rule_id):
+                continue
+            entry_path = entry.get("file_path")
+            if entry_path and finding.file_path and not _path_matches(
+                entry_path, finding.file_path
+            ):
+                continue
+            raw = entry
+            break
+
+    info: Dict[str, Any] = {}
+    sources = (
+        getattr(finding, "metadata", None) or {},
+        raw or {},
+    )
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        for key in ("package_name", "vulnerable_spec", "cve_id", "file_path"):
+            if not info.get(key) and source.get(key):
+                info[key] = source[key]
+
+    is_dependency = (
+        rule_id.upper().startswith("VULN_DEP_")
+        or bool(info.get("package_name"))
+        or (raw or {}).get("scanner") == "Safety-SCA"
+    )
+    if not is_dependency:
+        return None
+    info.setdefault("rule_id", rule_id)
+    if not info.get("file_path"):
+        info["file_path"] = finding.file_path or ""
+    return info
 
 
 async def verify_fix(*, repo_url: str, branch: str, finding: VulnerabilityFinding) -> Dict[str, Any]:

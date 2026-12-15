@@ -31,6 +31,7 @@ from services.ai.fix_runner import (
     _store_pending,
     approve_fix,
     discard_pending,
+    finding_dependency_info,
     get_fix_state,
     propose_fix,
 )
@@ -950,6 +951,76 @@ def test_verification_markdown_covers_all_states():
     assert "Not verified" in verification_markdown({"verified": False, "total_findings": 2, "remaining": ["f1"]})
     assert "Unknown" in verification_markdown({"verified": None, "error": "x"})
 
+
+def _dependency_finding(**overrides):
+    payload = dict(
+        id="VULN_DEP_123",
+        scanner=ScannerType.SAFETY,
+        rule_id="VULN_DEP_123",
+        title="Vulnerable Dependency: django",
+        description="advisory",
+        severity=SeverityLevel.HIGH,
+        file_path="requirements.txt",
+    )
+    payload.update(overrides)
+    return VulnerabilityFinding(**payload)
+
+
+def test_finding_dependency_info_uses_finding_metadata(scan_report):
+    finding = _dependency_finding(
+        metadata={"package_name": "django", "vulnerable_spec": "<4.2.14"}
+    )
+
+    info = finding_dependency_info(scan_report, finding)
+
+    assert info == {
+        "package_name": "django",
+        "vulnerable_spec": "<4.2.14",
+        "rule_id": "VULN_DEP_123",
+        "file_path": "requirements.txt",
+    }
+
+
+def test_finding_dependency_info_reads_raw_scanner_entry(scan_report):
+    finding = _dependency_finding(metadata={})
+    scan_report.metadata = {
+        "findings": [
+            {
+                "rule_id": "VULN_DEP_123",
+                "file_path": "requirements.txt",
+                "package_name": "django",
+                "vulnerable_spec": "<4.2.14",
+                "cve_id": "CVE-2024-1",
+            }
+        ]
+    }
+
+    info = finding_dependency_info(scan_report, finding)
+
+    assert info["package_name"] == "django"
+    assert info["cve_id"] == "CVE-2024-1"
+
+
+def test_finding_dependency_info_ignores_code_findings(scan_report, finding):
+    assert finding_dependency_info(scan_report, finding) is None
+
+
+def test_finding_dependency_info_requires_matching_path(scan_report):
+    finding = _dependency_finding(file_path="requirements.txt")
+    scan_report.metadata = {
+        "findings": [
+            {
+                "rule_id": "VULN_DEP_123",
+                "file_path": "other/deps.txt",
+                "package_name": "django",
+            }
+        ]
+    }
+
+    info = finding_dependency_info(scan_report, finding)
+
+    assert "package_name" not in info
+    assert info["rule_id"] == "VULN_DEP_123"
 
 async def test_open_pr_records_verification_and_status(
     scan_report, runner_env, monkeypatch, outcome_collection

@@ -381,6 +381,16 @@ async def submit_scan(
         )
 
 
+def _finding_metadata(finding_data: dict) -> dict:
+    """Preserve dependency fields the API and auto-fix need."""
+    metadata = {}
+    for key in ("package_name", "vulnerable_spec", "cve_id"):
+        value = finding_data.get(key)
+        if value:
+            metadata[key] = value
+    return metadata
+
+
 async def process_real_scan(
     scan_id: str,
     scan_request: ScanRequest,
@@ -538,7 +548,7 @@ async def process_real_scan(
                     code_snippet=finding_data.get('code_snippet', ''),
                     owasp_category=finding_data.get('owasp_category', 'Security'),
                     references=[],
-                    metadata={}
+                    metadata=_finding_metadata(finding_data)
                 )
                 finding_objects.append(finding_obj)
 

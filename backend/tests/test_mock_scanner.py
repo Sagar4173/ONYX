@@ -540,3 +540,23 @@ class TestMockScanPipeline:
         assert updates[-1]["$set"]["error_message"] == "Scan cancelled by user"
         scanner.scan_repository.assert_not_awaited()
         ws.notify_scan_started.assert_not_awaited()
+
+
+def test_finding_metadata_preserves_dependency_fields():
+    from routes.webhook.scan_operations import _finding_metadata
+
+    metadata = _finding_metadata(
+        {
+            "rule_id": "VULN_DEP_1",
+            "package_name": "django",
+            "vulnerable_spec": "<4.2.14",
+            "cve_id": "CVE-2024-1",
+        }
+    )
+
+    assert metadata == {
+        "package_name": "django",
+        "vulnerable_spec": "<4.2.14",
+        "cve_id": "CVE-2024-1",
+    }
+    assert _finding_metadata({"rule_id": "B101"}) == {}
