@@ -485,10 +485,9 @@ def build_parser() -> argparse.ArgumentParser:
         help="Propose and optionally apply a fix for one local finding",
     )
     fix.add_argument("--path", default=".", metavar="PATH")
-    fix.add_argument("--rule-id", required=True, metavar="RULE")
+    fix.add_argument("--rule-id", metavar="RULE")
     fix.add_argument(
         "--file",
-        required=True,
         metavar="PATH",
         help="Finding file relative to the scan root",
     )
@@ -497,6 +496,19 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=None,
         help="Finding line when the rule matches more than once",
+    )
+    fix.add_argument(
+        "--all",
+        action="store_true",
+        dest="all_findings",
+        help="Fix up to --max-fixes findings from the local scan",
+    )
+    fix.add_argument(
+        "--max-fixes",
+        type=int,
+        default=5,
+        metavar="N",
+        help="Maximum findings to fix with --all (default: 5, hard cap: 10)",
     )
     fix.add_argument(
         "--apply",

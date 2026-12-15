@@ -35,6 +35,10 @@ EXIT_PROPOSED = 0
 EXIT_FAILED = 1
 EXIT_ERROR = 2
 
+BULK_FIX_DEFAULT_LIMIT = 5
+BULK_FIX_MAX_LIMIT = 10
+_SEVERITY_RANK = {"critical": 0, "high": 1, "medium": 2, "low": 3, "info": 4}
+
 _MAX_FIX_BYTES = 1_000_000
 _MAX_TEST_OUTPUT = 4000
 _DEFAULT_TEST_TIMEOUT = 300
@@ -233,6 +237,60 @@ def select_finding(
             f"(available: {', '.join(str(value) for value in available)})"
         )
     return candidates[0]
+
+
+def select_findings(
+    result: LocalScanResult,
+    rule_id: str = "",
+    file_path: str = "",
+    limit: int = BULK_FIX_DEFAULT_LIMIT,
+):
+    """Pick a bounded, deterministic batch of findings for bulk fixing.
+
+    Returns ``(selected, skipped_unsupported, skipped_over_limit)``. Findings
+    without a usable file or line are reported separately and do not consume
+    the limit.
+    """
+    if limit < 1 or limit > BULK_FIX_MAX_LIMIT:
+        raise LocalFixError(
+            f"--max-fixes must be between 1 and {BULK_FIX_MAX_LIMIT}"
+        )
+    root = Path(result.root)
+    rule = (rule_id or "").strip()
+    file_filter = _normalize_file(root, file_path) if file_path else None
+
+    candidates: List[Dict[str, Any]] = []
+    unsupported: List[Dict[str, Any]] = []
+    for finding in result.findings:
+        if rule and finding.get("rule_id") != rule:
+            continue
+        raw_file = str(finding.get("file") or "")
+        if file_filter and (
+            not raw_file or _normalize_file(root, raw_file) != file_filter
+        ):
+            continue
+        if not raw_file or int(finding.get("line") or 0) <= 0:
+            unsupported.append(dict(finding))
+            continue
+        entry = dict(finding)
+        entry["file"] = _normalize_file(root, raw_file)
+        candidates.append(entry)
+
+    candidates.sort(
+        key=lambda finding: (
+            _SEVERITY_RANK.get(
+                str(finding.get("severity") or "").strip().lower(), 5
+            ),
+            str(finding.get("file") or ""),
+            int(finding.get("line") or 0),
+            str(finding.get("rule_id") or ""),
+        )
+    )
+    if not candidates:
+        raise LocalFixError("No findings matched the requested filters")
+    selected = candidates[:limit]
+    skipped_over_limit = max(0, len(candidates) - limit)
+    return selected, unsupported, skipped_over_limit
 
 
 def _to_vulnerability_finding(payload: Dict[str, Any]):

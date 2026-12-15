@@ -486,6 +486,85 @@ class TestRunLocalFix:
         assert result.status == "verified"
 
 
+class TestSelectFindings:
+    def test_orders_by_severity_then_location(self, repo):
+        findings = [
+            _payload(rule_id="B1", file="b.py", line=2, severity="low"),
+            _payload(rule_id="B2", file="a.py", line=3, severity="critical"),
+            _payload(rule_id="B3", file="a.py", line=1, severity="high"),
+            _payload(rule_id="B4", file="a.py", line=1, severity="critical"),
+        ]
+
+        selected, unsupported, over = local_fix.select_findings(
+            _scan_result(repo, findings), limit=3
+        )
+
+        assert [f["rule_id"] for f in selected] == ["B4", "B2", "B3"]
+        assert unsupported == []
+        assert over == 1
+
+    def test_default_limit_is_five(self, repo):
+        findings = [
+            _payload(rule_id=f"B{index}", line=index + 1)
+            for index in range(8)
+        ]
+
+        selected, _, over = local_fix.select_findings(
+            _scan_result(repo, findings)
+        )
+
+        assert len(selected) == 5
+        assert over == 3
+
+    def test_filters_by_rule_and_file(self, repo):
+        findings = [
+            _payload(rule_id="B1", file="a.py", line=1),
+            _payload(rule_id="B1", file="b.py", line=1),
+            _payload(rule_id="B2", file="a.py", line=2),
+        ]
+
+        selected, _, _ = local_fix.select_findings(
+            _scan_result(repo, findings), rule_id="B1", file_path="a.py"
+        )
+
+        assert [f["rule_id"] for f in selected] == ["B1"]
+        assert selected[0]["file"] == "a.py"
+
+    def test_skips_findings_without_a_file_or_line(self, repo):
+        findings = [
+            _payload(rule_id="B1", file="", line=1),
+            _payload(rule_id="B2", file="a.py", line=0),
+            _payload(rule_id="B3", file="a.py", line=2),
+        ]
+
+        selected, unsupported, over = local_fix.select_findings(
+            _scan_result(repo, findings)
+        )
+
+        assert [f["rule_id"] for f in selected] == ["B3"]
+        assert [f["rule_id"] for f in unsupported] == ["B1", "B2"]
+        assert over == 0
+
+    @pytest.mark.parametrize("limit", [0, -1, 11])
+    def test_rejects_invalid_limits(self, repo, limit):
+        with pytest.raises(local_fix.LocalFixError, match="max-fixes"):
+            local_fix.select_findings(_scan_result(repo), limit=limit)
+
+    def test_requires_a_finding_after_filtering(self, repo):
+        findings = [_payload(rule_id="B1", file="a.py", line=1)]
+
+        with pytest.raises(local_fix.LocalFixError, match="No findings"):
+            local_fix.select_findings(
+                _scan_result(repo, findings), rule_id="B9"
+            )
+
+    def test_rejects_paths_outside_the_root(self, repo):
+        findings = [_payload(rule_id="B1", file="../outside.py", line=1)]
+
+        with pytest.raises(local_fix.LocalFixError, match="inside"):
+            local_fix.select_findings(_scan_result(repo, findings))
+
+
 def _python_command(code: str) -> str:
     return f'"{sys.executable}" -c "{code}"'
 
