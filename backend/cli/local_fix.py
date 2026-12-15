@@ -420,14 +420,16 @@ def _write_patch(path: Path, content: str) -> None:
     _write_atomic_bytes(path, content.encode("utf-8"))
 
 
-def _restore(path: Path, original: bytes) -> None:
+def _restore(path: Path, original: bytes) -> bool:
     try:
         _write_atomic_bytes(path, original)
+        return True
     except OSError as exc:
         print(
             f"ONYX fix warning: could not restore {path}: {exc}",
             file=sys.stderr,
         )
+        return False
 
 
 def _test_environment() -> Dict[str, str]:
@@ -1019,17 +1021,26 @@ def run_local_fix_bulk(
         )
         result.tests = test_outcome.as_dict()
         if not test_outcome.passed:
+            unrestored: List[str] = []
             for changed in reversed(applied_order):
-                _restore(
+                if not _restore(
                     _resolve_target(root, changed), backups[changed]
-                )
+                ):
+                    unrestored.append(changed)
             for fix_result in result.fixes:
                 if fix_result.applied:
                     fix_result.applied = False
+                    fix_result.status = "failed"
                     fix_result.verified = True
-                    fix_result.verification_error = (
-                        "Tests failed; bulk fixes were restored."
-                    )
+                    if fix_result.finding["file"] in unrestored:
+                        fix_result.verification_error = (
+                            "Tests failed; the file could not be restored: "
+                            f"{fix_result.finding['file']}"
+                        )
+                    else:
+                        fix_result.verification_error = (
+                            "Tests failed; bulk fixes were restored."
+                        )
             result.status = "failed"
             return result
 

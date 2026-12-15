@@ -688,8 +688,51 @@ class TestRunLocalFixBulk:
         assert result.exit_code == 1
         assert result.tests["passed"] is False
         assert all(fix.applied is False for fix in result.fixes)
+        assert all(fix.status == "failed" for fix in result.fixes)
         assert (repo / "a.py").read_text(encoding="utf-8") == "unsafe = 1\n"
         assert (repo / "b.py").read_text(encoding="utf-8") == "unsafe_b = 1\n"
+
+    def test_restore_failure_is_reported(self, repo, monkeypatch):
+        findings = self._two_findings(repo)
+        self._patch_scan(monkeypatch, repo, findings)
+        self._patch_multi_agent(
+            monkeypatch, {"a.py": "safe = 1\n", "b.py": "safe_b = 1\n"}
+        )
+        monkeypatch.setattr(
+            local_fix, "_verify_fix", lambda root, payload: (True, [])
+        )
+        monkeypatch.setattr(
+            local_fix,
+            "_run_tests",
+            lambda root, command, timeout: local_fix.TestRunResult(
+                command=command, passed=False, exit_code=1, output="failed"
+            ),
+        )
+        monkeypatch.setattr(
+            local_fix,
+            "_restore",
+            lambda path, data: path.name != "a.py",
+        )
+
+        result = local_fix.run_local_fix_bulk(
+            path=repo,
+            apply=True,
+            run_tests=True,
+            test_command="pytest -q",
+            limit=2,
+        )
+
+        assert result.status == "failed"
+        by_file = {fix.finding["file"]: fix for fix in result.fixes}
+        assert "could not be restored: a.py" in (
+            by_file["a.py"].verification_error
+        )
+        assert "could not be restored" not in (
+            by_file["b.py"].verification_error
+        )
+        assert by_file["b.py"].verification_error == (
+            "Tests failed; bulk fixes were restored."
+        )
 
     def test_agent_failure_is_recorded_and_processing_continues(
         self, repo, monkeypatch
