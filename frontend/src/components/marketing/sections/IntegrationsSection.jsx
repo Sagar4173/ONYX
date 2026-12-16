@@ -2,29 +2,30 @@ import { motion } from "framer-motion";
 
 const integrations = [
   {
-    name: "GitHub",
+    name: "Repository URL",
+    monogram: "GIT",
+    category: "Scan source",
+    desc: "Add a Git repository URL, branch, and optional access token for private repositories. There is no OAuth repository picker to configure.",
+  },
+  {
+    name: "GitHub App",
     monogram: "GH",
-    category: "Git platform",
-    desc: "Connect public or private repos through the GitHub API with OAuth.",
+    category: "PR gate",
+    desc: "The App receives pull-request webhooks, resolves base and head server-side, and posts gate-v1 check runs. The flow is implemented but has not been live-verified in this deployment.",
   },
   {
-    name: "GitLab",
-    monogram: "GL",
-    category: "Git platform",
-    desc: "Integrate with GitLab.com or a self-hosted instance with full repo access.",
-  },
-  {
-    name: "Bitbucket",
-    monogram: "BB",
-    category: "Git platform",
-    desc: "Support for Bitbucket Cloud repositories across team and personal accounts.",
+    name: "Webhooks and CI",
+    monogram: "CI",
+    category: "Automation",
+    desc: "Incoming GitHub, GitLab, and Bitbucket webhook payloads can trigger scans. GitHub Actions, the CLI, and the stdio MCP server cover pipeline and local runs.",
   },
 ];
 
 const capabilities = [
-  { name: "Webhooks", desc: "CI/CD triggers" },
-  { name: "REST API", desc: "Custom integration" },
-  { name: "Email alerts", desc: "Notifications" },
+  { name: "SARIF 2.1.0", desc: "Gate output" },
+  { name: "REST API", desc: "Scoped tokens" },
+  { name: "Slack / Teams", desc: "Notifications" },
+  { name: "Jira", desc: "User-initiated" },
 ];
 
 const IntegrationsSection = ({ id }) => (
@@ -43,8 +44,8 @@ const IntegrationsSection = ({ id }) => (
           Connect the repositories you already use.
         </h2>
         <p className="mt-4 text-sm leading-relaxed text-gray-400">
-          Read-only access by default. Connect a repository and the first scan begins without a
-          migration project.
+          Point ONYX at a repository URL, run a scan, and wire the same gate profile into your CI.
+          No migration project or OAuth connection is required.
         </p>
       </div>
 

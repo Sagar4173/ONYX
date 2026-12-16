@@ -1,6 +1,6 @@
 /**
  * About Page - ONYX Security Platform
- * Company information and mission
+ * Product scope, architecture, and honest limits
  */
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
@@ -17,7 +17,7 @@ import {
   BoltIcon,
 } from "@heroicons/react/24/outline";
 import { OnyxLogo, OnyxLockup } from "../common";
-import { scanners } from "./landingPageData";
+import { complianceFrameworks, scanners } from "./landingPageData";
 
 const AboutPage = () => {
   const navigate = useNavigate();
@@ -25,60 +25,70 @@ const AboutPage = () => {
   const values = [
     {
       icon: ShieldCheckIcon,
-      title: "Security First",
+      title: "Evidence first",
       description:
-        "We believe security should be accessible to every development team, not just enterprises with massive budgets.",
+        "Findings keep scanner, rule, location, and remediation context so a decision can be reviewed later.",
     },
     {
       icon: LightBulbIcon,
-      title: "Innovation",
+      title: "Honest limits",
       description:
-        "We leverage cutting-edge AI and machine learning to detect vulnerabilities that traditional tools miss.",
+        "Automated scanning is one part of a security program. We report what each scanner actually checked and never claim certification or automatic secret rotation.",
     },
     {
       icon: UserGroupIcon,
-      title: "Developer Experience",
+      title: "Developer workflow",
       description:
-        "Security tools should enhance productivity, not hinder it. We design for developers, by developers.",
+        "Changed-files-only PR checks, local fixes behind an explicit --apply, and a stdio MCP server for coding agents.",
     },
     {
       icon: HeartIcon,
       title: "Transparency",
       description:
-        "We're open about how we work, what we detect, and how we protect your data. No black boxes.",
+        "Source, documentation, and known limitations are public. AI features use the provider chain you configure, including local Ollama.",
     },
   ];
 
   const stats = [
-    { value: "AI", label: "Dual AI Providers", icon: CpuChipIcon },
-    { value: String(scanners.length), label: "Security Scanners", icon: ShieldCheckIcon },
-    { value: "9", label: "Compliance Frameworks", icon: BoltIcon },
-    { value: "256-bit", label: "Encryption Standard", icon: LockClosedIcon },
+    { value: String(scanners.length), label: "Scanner integrations", icon: ShieldCheckIcon },
+    {
+      value: String(complianceFrameworks.length),
+      label: "Framework mappings",
+      icon: BoltIcon,
+    },
+    { value: "5", label: "AI providers, optional", icon: CpuChipIcon },
+    { value: "Fernet", label: "Jira token encryption", icon: LockClosedIcon },
   ];
 
-  const timeline = [
+  const architecture = [
     {
-      year: "2024",
-      title: "The Beginning",
+      year: "API",
+      title: "Application stack",
       description:
-        "ONYX was founded with a mission to democratize application security for modern development teams.",
+        "React and Tailwind frontend, FastAPI backend on Python 3.13, MongoDB Atlas through the Beanie ODM.",
     },
     {
-      year: "2024",
-      title: "Platform Launch",
-      description: `Released our AI-powered security scanning platform; it now supports ${scanners.length} security scanners and 9 compliance frameworks.`,
+      year: "AI",
+      title: "Optional AI, with fallback",
+      description:
+        "Default order is Gemini, Groq, OpenRouter, then local Ollama; OpenAI remains available as an explicit or legacy fallback. AI App Security checks are deterministic and do not call an LLM.",
     },
     {
-      year: "2025",
-      title: "Enterprise Ready",
-      description:
-        "Launched enterprise features including advanced compliance mapping, webhook integrations, and role-based access control.",
+      year: "SCAN",
+      title: "One finding model",
+      description: `${scanners.length} scanner integrations share one finding schema. Scanners that need external binaries run when those binaries are installed; /health reports what is available.`,
     },
     {
-      year: "Future",
-      title: "Continuous Innovation",
+      year: "GATE",
+      title: "Pull-request gate",
       description:
-        "Expanding AI capabilities, adding new scanners, and improving platform performance with Redis caching and Elasticsearch indexing.",
+        "gate-v1 scans changed files only, fails on new critical or high findings, and emits SARIF 2.1.0. The CLI and stdio MCP server cover local workflows.",
+    },
+    {
+      year: "RESP",
+      title: "Secret response",
+      description:
+        "Secret detections move through five human response states with evidence and audit events. ONYX never validates, rotates, or revokes a credential.",
     },
   ];
 
@@ -121,7 +131,7 @@ const AboutPage = () => {
             transition={{ duration: 0.5, delay: 0.15, ease: "easeOut" }}
             className="font-display text-4xl md:text-6xl leading-[1.05] tracking-tight mb-6"
           >
-            Building the Future of <span className="text-brass-300">Application Security</span>
+            Application security that <span className="text-brass-300">shows its work.</span>
           </motion.h1>
 
           <motion.p
@@ -130,8 +140,9 @@ const AboutPage = () => {
             transition={{ duration: 0.5, delay: 0.3, ease: "easeOut" }}
             className="text-xl text-gray-400 max-w-2xl mx-auto leading-relaxed"
           >
-            We're on a mission to make world-class security accessible to every development team,
-            empowering developers to build secure software without slowing down.
+            ONYX scans repositories, gates pull requests, and keeps a reviewable evidence trail. It
+            runs hosted or self-hosted, with optional AI assistance and a local model option when
+            you need one.
           </motion.p>
         </div>
       </section>
@@ -143,28 +154,31 @@ const AboutPage = () => {
             <div>
               <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-6">Our Mission</h2>
               <p className="text-gray-400 text-lg leading-relaxed mb-6">
-                Security vulnerabilities cost businesses billions of dollars annually and erode user
-                trust. Yet, most security tools are either too complex, too expensive, or too slow
-                for modern development workflows.
+                Security work fails when findings are noisy, disconnected from the code, or
+                impossible to prove later. ONYX brings scanners, pull-request checks, and
+                remediation guidance into one consistent finding model so teams can act on the
+                signal and keep the record.
               </p>
               <p className="text-gray-400 text-lg leading-relaxed mb-6">
-                ONYX was built to change that. We combine the power of AI with proven security
-                scanning technologies to deliver fast, accurate, and actionable security insights
-                directly in your development pipeline.
+                The stack is a React and Tailwind frontend, a FastAPI backend on Python 3.13,
+                MongoDB Atlas through Beanie, and local retrieval with SQLite FTS5 and sqlite-vec.
+                AI help comes from a configurable provider chain with graceful fallback; scanners
+                that need external binaries run when those binaries are installed. Compliance output
+                is mapping and reporting, not certification.
               </p>
               <div className="flex flex-wrap gap-4">
                 <Link
                   to="/register"
                   className="px-6 py-3 rounded-onyx bg-brass-400 text-gray-950 font-semibold hover:bg-brass-300 transition-colors flex items-center gap-2"
                 >
-                  Start Free Trial
+                  Create account
                   <ArrowRightIcon className="w-4 h-4" />
                 </Link>
                 <Link
-                  to="/"
+                  to="/documentation"
                   className="px-6 py-3 rounded-onyx border border-gray-800 bg-[#0b0c0d] text-gray-300 hover:text-white hover:border-gray-700 transition-colors"
                 >
-                  Learn More
+                  Read the docs
                 </Link>
               </div>
             </div>
@@ -210,7 +224,7 @@ const AboutPage = () => {
           >
             <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-4">Our Values</h2>
             <p className="text-gray-400 text-lg max-w-2xl mx-auto">
-              The principles that guide everything we do
+              The principles that guide the product
             </p>
           </motion.div>
 
@@ -241,7 +255,7 @@ const AboutPage = () => {
         </div>
       </section>
 
-      {/* Timeline Section */}
+      {/* Architecture Section */}
       <section className="py-20">
         <div className="max-w-4xl mx-auto px-6">
           <motion.div
@@ -251,8 +265,10 @@ const AboutPage = () => {
             transition={{ duration: 0.5, ease: "easeOut" }}
             className="text-center mb-12"
           >
-            <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-4">Our Journey</h2>
-            <p className="text-gray-400 text-lg">Building security tools for the modern era</p>
+            <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-4">
+              How ONYX is built
+            </h2>
+            <p className="text-gray-400 text-lg">Architecture and scope, without the mythology</p>
           </motion.div>
 
           <div className="relative">
@@ -260,16 +276,16 @@ const AboutPage = () => {
             <div className="absolute left-8 top-0 bottom-0 w-px bg-gray-800 hidden md:block" />
 
             <div className="space-y-8">
-              {timeline.map((item, i) => (
+              {architecture.map((item, i) => (
                 <motion.div
-                  key={i}
+                  key={item.year}
                   initial={{ opacity: 0, x: -20 }}
                   whileInView={{ opacity: 1, x: 0 }}
                   viewport={{ once: true }}
                   transition={{ duration: 0.4, delay: i * 0.15, ease: "easeOut" }}
                   className="flex gap-6 md:gap-8"
                 >
-                  {/* Year bubble */}
+                  {/* Label bubble */}
                   <div className="flex-shrink-0 w-16 h-16 rounded-onyx border border-brass-500/25 bg-brass-500/10 flex items-center justify-center text-brass-300 font-mono text-xs uppercase tracking-eyebrow">
                     {item.year}
                   </div>
@@ -297,25 +313,25 @@ const AboutPage = () => {
         <div className="max-w-4xl mx-auto px-6 text-center relative">
           <OnyxLogo className="w-16 h-16 mx-auto mb-6" />
           <h2 className="font-display text-3xl md:text-4xl tracking-tight mb-4">
-            Ready to Secure Your Code?
+            Ready to put ONYX to work?
           </h2>
           <p className="text-xl text-gray-400 mb-8 max-w-2xl mx-auto">
-            Join developers who trust ONYX to protect their applications. Start your free trial
-            today — no credit card required.
+            Create an account on the public deployment, or run the same stack yourself with Docker.
+            There are no paid plans or trials.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <Link
               to="/register"
               className="px-8 py-4 rounded-onyx bg-brass-400 text-gray-950 font-bold hover:bg-brass-300 transition-colors flex items-center gap-2"
             >
-              Get Started Free
+              Create account
               <ArrowRightIcon className="w-5 h-5" />
             </Link>
             <Link
-              to="/login"
+              to="/documentation"
               className="px-8 py-4 rounded-onyx border border-gray-800 bg-[#0b0c0d] text-gray-300 hover:text-white hover:border-gray-700 transition-colors"
             >
-              Sign In
+              Read the docs
             </Link>
           </div>
         </div>

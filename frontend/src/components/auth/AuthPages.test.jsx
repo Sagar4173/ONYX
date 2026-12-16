@@ -60,8 +60,8 @@ describe("AuthRoutingHandler public routes", () => {
   it.each([
     ["/", /before they start/i],
     ["/contact", /talk to the team/i],
-    ["/docs", /ONYX Documentation/i],
-    ["/about", /world-class security accessible/i],
+    ["/documentation", /ONYX Documentation/i],
+    ["/about", /shows its work/i],
     ["/privacy", /Privacy Policy/i],
     ["/terms", /Terms of Service/i],
     ["/legal", /Data Protection Policy/i],

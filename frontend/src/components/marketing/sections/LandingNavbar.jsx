@@ -6,8 +6,9 @@ import { OnyxLockup } from "../../common";
 const navLinks = [
   { name: "Features", id: "features" },
   { name: "Scanners", id: "scanners" },
-  { name: "Pricing", id: "pricing" },
+  { name: "Integrations", id: "integrations" },
   { name: "Why ONYX", id: "why-onyx" },
+  { name: "Deployment", id: "deployment" },
 ];
 
 const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) => {
@@ -55,7 +56,7 @@ const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) =>
               onClick={() => navigate("/register")}
               className="group inline-flex items-center gap-2 rounded-onyx bg-white px-4 py-2 text-[13px] font-semibold text-gray-950 transition-colors hover:bg-brass-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
             >
-              Start free trial
+              Create account
               <ArrowRightIcon
                 className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
                 aria-hidden="true"
@@ -125,7 +126,7 @@ const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) =>
                     }}
                     className="flex-1 rounded-onyx bg-white py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-100"
                   >
-                    Start free
+                    Create account
                   </button>
                 </div>
               </div>

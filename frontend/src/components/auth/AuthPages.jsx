@@ -164,6 +164,7 @@ export const AuthRoutingHandler = ({
     "/terms",
     "/about",
     "/docs",
+    "/documentation",
     "/privacy",
     "/contact",
     "/status",
@@ -210,7 +211,7 @@ export const AuthRoutingHandler = ({
               <TermsOfService />
             ) : location.pathname === "/about" ? (
               <AboutPage />
-            ) : location.pathname === "/docs" ? (
+            ) : location.pathname === "/documentation" || location.pathname === "/docs" ? (
               <DocumentationPage />
             ) : location.pathname === "/privacy" ? (
               <PrivacyPolicy />

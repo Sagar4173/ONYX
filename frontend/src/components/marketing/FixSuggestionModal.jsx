@@ -47,7 +47,7 @@ const FixSuggestionModal = ({ type, onClose }) => {
                     )}
                   </div>
                   <div>
-                    <p className="eyebrow mb-2 text-gray-500">Finding detail</p>
+                    <p className="eyebrow mb-2 text-gray-500">Example finding</p>
                     <h3 className="font-display text-2xl leading-tight tracking-tight text-white">
                       {suggestion.title}
                     </h3>
@@ -111,7 +111,7 @@ const FixSuggestionModal = ({ type, onClose }) => {
                 }}
                 className="rounded-onyx bg-brass-500 px-4 py-2 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400"
               >
-                Start free
+                Create account
               </button>
             </div>
           </motion.div>

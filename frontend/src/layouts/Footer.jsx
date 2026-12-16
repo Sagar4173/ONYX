@@ -8,7 +8,7 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   const footerLinks = [
-    { name: "Documentation", href: "/docs" },
+    { name: "Documentation", href: "/documentation" },
     { name: "Support", href: "mailto:support@ajuna.website" },
   ];
 

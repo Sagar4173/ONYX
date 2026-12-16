@@ -67,7 +67,7 @@ function AppContent() {
     "/legal",
     "/terms",
     "/about",
-    "/docs",
+    "/documentation",
     "/contact",
     "/status",
   ];

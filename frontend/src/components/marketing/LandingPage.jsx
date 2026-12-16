@@ -1,7 +1,7 @@
 import { motion } from "framer-motion";
 import { useState, useEffect, useRef, useCallback } from "react";
 import FixSuggestionModal from "./FixSuggestionModal";
-import { securityMetrics, scanners } from "./landingPageData";
+import { features, platformHighlights, scanners, securityMetrics } from "./landingPageData";
 import LandingNavbar from "./sections/LandingNavbar";
 import HeroSection from "./sections/HeroSection";
 import ComplianceSection from "./sections/ComplianceSection";
@@ -9,11 +9,11 @@ import FeaturesSection from "./sections/FeaturesSection";
 import ScannersSection from "./sections/ScannersSection";
 import IntegrationsSection from "./sections/IntegrationsSection";
 import WhyOnyxSection from "./sections/WhyOnyxSection";
-import PricingSection from "./sections/PricingSection";
+import DeploymentSection from "./sections/DeploymentSection";
 import CTASection from "./sections/CTASection";
 import LandingFooter from "./sections/LandingFooter";
 
-const DEFAULT_COUNTERS = { scans: 0, vulnerabilities: 0, developers: 0, uptime: null };
+const DEFAULT_COUNTERS = { scans: 0, vulnerabilities: 0, users: 0, uptime: null };
 
 const LandingPage = () => {
   const [activeFeature, setActiveFeature] = useState(0);
@@ -48,10 +48,10 @@ const LandingPage = () => {
         const data = await res.json();
         if (!cancelled) {
           setCounters({
-            scans: data.total_scans || 0,
-            vulnerabilities: data.total_vulnerabilities || 0,
-            developers: data.total_developers || 0,
-            uptime: data.uptime != null ? data.uptime : null,
+            scans: data.total_scans ?? 0,
+            vulnerabilities: data.total_vulnerabilities ?? 0,
+            users: data.total_users ?? 0,
+            uptime: data.uptime_percentage != null ? data.uptime_percentage : null,
           });
         }
       } catch {
@@ -66,14 +66,14 @@ const LandingPage = () => {
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setActiveFeature((prev) => (prev + 1) % 6);
+      setActiveFeature((prev) => (prev + 1) % features.length);
     }, 5000);
     return () => clearInterval(timer);
   }, []);
 
   useEffect(() => {
     const timer = setInterval(() => {
-      setCurrentTestimonial((prev) => (prev + 1) % 3);
+      setCurrentTestimonial((prev) => (prev + 1) % platformHighlights.length);
     }, 6000);
     return () => clearInterval(timer);
   }, []);
@@ -112,27 +112,35 @@ const LandingPage = () => {
           <div className="mb-14 max-w-2xl">
             <p className="eyebrow mb-4 text-brass-400/90">Quick setup</p>
             <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
-              Secure in minutes.
+              From repository to evidence.
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-gray-400 md:text-base">
-              Connect a repository and the first evidence-backed scan begins without a lengthy
-              onboarding project.
+              Point ONYX at a repository, run a scan or enable a PR gate, and keep the evidence
+              trail attached to each finding.
             </p>
           </div>
 
           <div className="grid gap-px overflow-hidden rounded-panel border border-gray-800/80 bg-gray-800/60 md:grid-cols-4">
             {[
-              { step: "01", title: "Connect", desc: "Link a repository with read-only access." },
+              {
+                step: "01",
+                title: "Connect",
+                desc: "Add a repository URL, branch, and optional access token for private repos.",
+              },
               {
                 step: "02",
                 title: "Scan",
-                desc: `${scanners.length} scanners and dual AI review inspect the code.`,
+                desc: `${scanners.length} scanner integrations and optional AI-assisted analysis inspect the code.`,
               },
-              { step: "03", title: "Fix", desc: "Get a precise location and remediation path." },
+              {
+                step: "03",
+                title: "Fix",
+                desc: "Review located findings; apply validated local fixes with onyx fix --apply.",
+              },
               {
                 step: "04",
-                title: "Protect",
-                desc: "Keep monitoring, evidence, and history in one place.",
+                title: "Prove",
+                desc: "Keep secret responses, audit events, reports, and PR gate results in one place.",
               },
             ].map((item) => (
               <div key={item.title} className="bg-[#0f1112] p-6">
@@ -164,7 +172,7 @@ const LandingPage = () => {
         setCurrentTestimonial={setCurrentTestimonial}
       />
 
-      <PricingSection id="pricing" />
+      <DeploymentSection id="deployment" />
 
       <CTASection id="contact" />
 

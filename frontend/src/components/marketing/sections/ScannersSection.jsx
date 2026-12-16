@@ -49,7 +49,9 @@ const ScannersSection = ({ activeTab, setActiveTab }) => {
             </h2>
             <p className="mt-4 text-sm leading-relaxed text-gray-400">
               Open-source tools run behind a single finding model, so coverage does not mean a
-              dashboard per tool.
+              dashboard per tool. Several scanners depend on binaries installed on the host;{" "}
+              <code className="font-mono text-gray-300">/health</code> reports which are available,
+              so a deployment may run fewer than the full inventory.
             </p>
           </div>
           <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-gray-600">

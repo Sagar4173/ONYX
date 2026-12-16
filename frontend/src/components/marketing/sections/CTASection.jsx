@@ -32,8 +32,8 @@ const CTASection = ({ id }) => {
             Know what is exposed before someone else does.
           </h2>
           <p className="mx-auto mt-4 max-w-xl text-sm leading-relaxed text-gray-400">
-            Connect a repository, run the first scan, and keep an evidence trail from day one. No
-            credit card required.
+            Point ONYX at a repository, run a scan, or wire gate-v1 into CI. Registration is open,
+            with no paid plans or trials.
           </p>
 
           <div className="mt-9 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -41,22 +41,22 @@ const CTASection = ({ id }) => {
               onClick={() => navigate("/register")}
               className="group inline-flex items-center justify-center gap-2 rounded-onyx bg-brass-500 px-6 py-3 text-sm font-medium text-gray-950 transition-colors hover:bg-brass-400"
             >
-              Start free
+              Create account
               <ArrowRightIcon className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </button>
             <button
-              onClick={() => navigate("/login")}
+              onClick={() => navigate("/documentation")}
               className="inline-flex items-center justify-center rounded-onyx border border-gray-700 px-6 py-3 text-sm font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white"
             >
-              Sign in
+              Read the docs
             </button>
           </div>
 
           <div className="mt-10 flex flex-wrap items-center justify-center gap-x-7 gap-y-3 border-t border-gray-800/80 pt-7">
             {[
-              { icon: LockClosedIcon, label: "Encrypted in transit" },
-              { icon: ClockIcon, label: "First scan in minutes" },
-              { icon: CheckCircleIcon, label: "No credit card" },
+              { icon: LockClosedIcon, label: "Scoped API tokens" },
+              { icon: ClockIcon, label: "Changed-files-only gate" },
+              { icon: CheckCircleIcon, label: "Self-hosted option" },
             ].map(({ icon: Icon, label }) => (
               <div key={label} className="flex items-center gap-2">
                 <Icon className="h-3.5 w-3.5 text-brass-500" />

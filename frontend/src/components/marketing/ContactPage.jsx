@@ -146,7 +146,7 @@ const ContactPage = () => {
             </h1>
             <p className="mt-4 max-w-md text-sm leading-relaxed text-gray-400">
               Questions about a scan, a finding in your report, or running ONYX on your own
-              infrastructure. Send a message and we will answer within one business day.
+              infrastructure. Send a message and we will get back to you as soon as we can.
             </p>
 
             <ul className="mt-8 space-y-4 border-t border-gray-800/70 pt-8">
@@ -192,8 +192,7 @@ const ContactPage = () => {
                   Message received
                 </h2>
                 <p className="mt-3 max-w-sm text-[13px] leading-relaxed text-gray-400">
-                  Thanks — your message is on its way. We reply within one business day, to the
-                  address you provided.
+                  Thanks — your message is on its way. We will reply to the address you provided.
                 </p>
                 <div className="mt-7 flex flex-wrap gap-3">
                   <button

@@ -216,7 +216,7 @@ export const FEATURE_COLORS = {
 // Social/External Links
 export const LINKS = {
   github: "https://github.com/Sagar4173/ONYX",
-  documentation: "/docs",
+  documentation: "/documentation",
   support: "/support",
 };
 

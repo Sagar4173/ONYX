@@ -8,21 +8,21 @@ const socialLinks = [{ name: "GitHub", href: "https://github.com/Sagar4173/ONYX"
 const footerLinks = {
   Product: [
     { name: "Features", href: "/#features" },
-    { name: "Pricing", href: "/#pricing" },
+    { name: "Scanners", href: "/#scanners" },
     { name: "Integrations", href: "/#integrations" },
-    { name: "Documentation", href: "/docs" },
+    { name: "Deployment", href: "/#deployment" },
   ],
   Resources: [
-    { name: "Documentation", href: "/docs" },
-    { name: "API Reference", href: "/docs" },
+    { name: "Documentation", href: "/documentation" },
     { name: "Status", href: "/status" },
-    { name: "Community", href: "https://github.com/Sagar4173/ONYX" },
+    { name: "Source", href: "https://github.com/Sagar4173/ONYX" },
     { name: "Support", href: "/contact" },
   ],
   Company: [
     { name: "About", href: "/about" },
     { name: "Terms", href: "/terms" },
     { name: "Privacy", href: "/privacy" },
+    { name: "Data Policy", href: "/legal" },
     { name: "Contact", href: "/contact" },
   ],
 };
@@ -71,8 +71,8 @@ const LandingFooter = () => {
               <OnyxLockup size={36} tagline={false} />
             </Link>
             <p className="mb-6 max-w-xs text-[13px] leading-relaxed text-gray-500">
-              Security intelligence for teams who need evidence, not noise. {scanners.length}{" "}
-              specialized scanners, one consistent record.
+              Repository scanning, PR gate checks, and secret response evidence in one place.{" "}
+              {scanners.length} scanner integrations behind one finding model.
             </p>
             <div className="flex flex-wrap gap-x-5 gap-y-2">
               {socialLinks.map((link) => (
@@ -144,7 +144,7 @@ const LandingFooter = () => {
               Privacy
             </Link>
             <Link
-              to="/docs"
+              to="/documentation"
               className="text-[11px] text-gray-600 transition-colors hover:text-gray-300"
             >
               Docs

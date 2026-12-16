@@ -11,17 +11,22 @@ import { ResetPasswordForm } from "./ResetPasswordForm";
 import { RegistrationSuccess } from "./RegistrationSuccess";
 import { ForgotPasswordSuccess } from "./ForgotPasswordSuccess";
 
-const DEFAULT_STATS = { uptime: "99.9%", scansDaily: "—", organizations: "—" };
+const DEFAULT_STATS = { uptime: "—", scans: "—", users: "—" };
 
 const fetchPublicStats = async () => {
   try {
     const res = await fetch("/api/stats/public");
     if (!res.ok) throw new Error("Failed");
     const data = await res.json();
+    const uptime = Number(data.uptime_percentage);
     return {
-      uptime: data.uptime != null ? `${data.uptime}%` : "99.9%",
-      scansDaily: data.total_scans ? `${(data.total_scans / 30).toFixed(0)}K+` : "—",
-      organizations: data.total_developers ? `${(data.total_developers / 10).toFixed(0)}+` : "—",
+      uptime: Number.isFinite(uptime) ? `${uptime.toFixed(1)}%` : "—",
+      scans: Number.isFinite(Number(data.total_scans))
+        ? Number(data.total_scans).toLocaleString()
+        : "—",
+      users: Number.isFinite(Number(data.total_users))
+        ? Number(data.total_users).toLocaleString()
+        : "—",
     };
   } catch {
     return DEFAULT_STATS;
@@ -46,8 +51,8 @@ const getBrandingContent = (view) => {
             description: "Scores and findings refresh as your scanners report in.",
           },
           {
-            title: "Continuous protection",
-            description: "Monitoring continues even while you are away.",
+            title: "Evidence retained",
+            description: "Secret responses, audit events, and reports stay reviewable.",
           },
         ],
       };
@@ -68,7 +73,7 @@ const getBrandingContent = (view) => {
           },
           {
             title: "Built for review",
-            description: "Export the record your auditors and customers expect.",
+            description: "Export reports and compliance mapping summaries for your own review.",
           },
         ],
       };
@@ -102,7 +107,7 @@ const getBrandingContent = (view) => {
         features: [
           {
             title: "Scan",
-            description: "Fourteen specialized scanners, one consistent record.",
+            description: "14 scanner integrations, one consistent record.",
           },
           {
             title: "Investigate",
@@ -295,8 +300,8 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
           <div className="relative flex items-center gap-8 border-t border-gray-800/80 pt-6">
             {[
               [stats.uptime, "Uptime"],
-              [stats.scansDaily, "Scans daily"],
-              [stats.organizations, "Organizations"],
+              [stats.scans, "Scans completed"],
+              [stats.users, "Registered users"],
             ].map(([value, label]) => (
               <div key={label}>
                 <p className="data-num text-lg text-gray-100">{value}</p>
@@ -338,7 +343,7 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
 
               <p className="mt-5 flex items-center justify-center gap-2 text-center font-mono text-[9px] uppercase tracking-eyebrow text-gray-600">
                 <ShieldCheckIcon className="h-3.5 w-3.5 text-brass-500" aria-hidden="true" />
-                Encrypted session · Least-privilege access
+                Encrypted session · Role-based access
               </p>
             </div>
           </div>

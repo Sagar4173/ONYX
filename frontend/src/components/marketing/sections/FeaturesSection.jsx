@@ -15,7 +15,7 @@ const LiveCodeDemo = ({ setShowFixModal }) => (
     <div className="flex items-center justify-between border-b border-gray-800/80 px-5 py-3">
       <div className="flex items-center gap-3">
         <span className="font-mono text-[9px] uppercase tracking-[0.14em] text-gray-600">
-          Finding trace
+          Example finding trace
         </span>
         <span className="font-mono text-[11px] text-gray-400">auth_controller.py</span>
       </div>
@@ -67,7 +67,6 @@ const LiveCodeDemo = ({ setShowFixModal }) => (
           <span className="text-[11px] font-medium uppercase tracking-[0.08em] text-gray-300">
             Detections
           </span>
-          <span className="ml-auto font-mono text-[9px] tracking-[0.1em] text-gray-600">0.8s</span>
         </div>
 
         <div className="space-y-3">
@@ -133,8 +132,8 @@ const FeaturesSection = ({ id, activeFeature, setActiveFeature, setShowFixModal 
             One stack, from first signal to closure.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-gray-400 md:text-base">
-            {scanners.length} scanners and dual AI review produce located findings, an evidence
-            trail, and a remediation path your team can actually execute.
+            {scanners.length} scanner integrations and optional AI-assisted analysis produce located
+            findings, an evidence trail, and a remediation path your team can execute.
           </p>
         </motion.div>
 
@@ -195,7 +194,7 @@ const FeaturesSection = ({ id, activeFeature, setActiveFeature, setShowFixModal 
                 {active.stats}
               </span>
               <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-500">
-                Performance metric
+                At a glance
               </span>
             </div>
 
@@ -212,7 +211,7 @@ const FeaturesSection = ({ id, activeFeature, setActiveFeature, setShowFixModal 
               onClick={() => navigate("/register")}
               className="flex w-full items-center justify-center gap-2 rounded-onyx bg-brass-500 px-4 py-2.5 text-[13px] font-medium text-gray-950 transition-colors hover:bg-brass-400"
             >
-              Get started
+              Create account
               <ArrowRightIcon className="h-3.5 w-3.5" />
             </button>
           </div>

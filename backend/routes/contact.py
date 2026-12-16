@@ -35,7 +35,7 @@ TOPICS = {
 # interpolated into the notification email.
 _CONTROL_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 
-THANKS_MESSAGE = "Thanks — your message is on its way. We reply within one business day."
+THANKS_MESSAGE = "Thanks — your message is on its way. We will reply to the address you provided."
 
 
 class ContactMessage(BaseModel):

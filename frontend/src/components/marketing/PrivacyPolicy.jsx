@@ -1,6 +1,6 @@
 /**
  * Privacy Policy Page - ONYX Security Platform
- * Professional privacy policy with real content
+ * Describes the actual data handling of the public deployment
  */
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
@@ -18,33 +18,31 @@ import { OnyxLockup } from "../common";
 
 const PrivacyPolicy = () => {
   const navigate = useNavigate();
-  const lastUpdated = "December 26, 2025";
+  const lastUpdated = "December 17, 2026";
 
   const sections = [
     {
       id: "introduction",
       title: "Introduction",
       icon: DocumentTextIcon,
-      content: `ONYX Security Intelligence ("ONYX," "we," "us," or "our") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our security scanning platform and related services.
+      content: `ONYX Security Intelligence ("ONYX," "we," "us," or "our") operates the public ONYX deployment at onyx.ajuna.website and maintains the publicly available platform that can also be self-hosted. This Privacy Policy explains what the platform processes, how it is used, and the choices available to you.
 
-By accessing or using ONYX, you agree to this Privacy Policy. If you do not agree with the terms of this Privacy Policy, please do not access the platform.`,
+By accessing or using ONYX, you acknowledge this Privacy Policy. If you do not agree, do not use the platform.`,
     },
     {
       id: "data-collection",
       title: "Information We Collect",
       icon: ServerIcon,
-      content: `We collect information that you provide directly to us:
+      content: `We process information you provide or that is created when you use the platform:
 
-• **Account Information**: Email address, name, company name, and password when you register
-• **Repository Data**: Source code, repository URLs, and configuration files you choose to scan
-• **Scan Results**: Vulnerability findings, security scores, and remediation data
-• **Usage Data**: How you interact with our platform, features used, and preferences
-• **Communication Data**: Messages, feedback, and support requests
-
-We automatically collect:
-• **Device Information**: Browser type, operating system, IP address
-• **Log Data**: Access times, pages viewed, referring URLs
-• **Analytics**: Aggregated usage patterns and performance metrics`,
+• **Account Information**: Name, email address, and a bcrypt password hash. Optional TOTP secrets for two-factor authentication and Google SSO identifiers when you enable those sign-in methods.
+• **Repository Data**: Repository URLs, branch names, scan and exclude paths, and optional access tokens for private repositories. Repositories are cloned to temporary working directories for scanning.
+• **Scan Results**: Findings, severities, file paths, line context, code snippets attached to findings, risk and security scores, remediation suggestions, reports, SBOMs, and compliance mapping output.
+• **Secret Response Records**: Human-entered status, evidence notes, references, and ownership for detected secrets. ONYX does not submit, validate, rotate, or revoke credentials.
+• **API Tokens and Sessions**: API tokens are stored as a SHA-256 hash with a visible prefix, scopes, optional expiration, and optional IP allowlist. Sessions are stored so you can review and revoke them.
+• **Notification and Integration Settings**: Email and in-app notification preferences. Deployment operators configure Slack and Teams webhook URLs through environment variables. If you initiate a Jira connection, the site configuration, email, and an encrypted Jira API token are stored for your account.
+• **Audit and Usage Data**: Hash-verifiable audit events, scan metadata, IP addresses, browser information, and request logs used for security and operations.
+• **Contact Form**: The public contact form delivers your name, email address, topic, and message to the support inbox by email. The application does not store the message content.`,
     },
     {
       id: "data-use",
@@ -52,89 +50,94 @@ We automatically collect:
       icon: EyeSlashIcon,
       content: `We use your information to:
 
-• **Provide Services**: Perform security scans, generate reports, and deliver findings
-• **Improve Platform**: Enhance scanning accuracy, develop new features, and optimize performance
-• **Communication**: Send security alerts, product updates, and respond to inquiries
-• **Security**: Detect, prevent, and address technical issues and abuse
-• **Compliance**: Meet legal obligations and enforce our terms of service
-• **Analytics**: Understand usage patterns to improve user experience
+• **Provide the Service**: Clone and scan repositories, run the PR gate, generate findings and reports, and maintain secret response records.
+• **Authentication and Security**: Verify accounts, enforce role-based access, manage sessions and API tokens, detect abuse, and keep audit records.
+• **AI-Assisted Guidance**: When an AI provider is configured, send finding metadata and short code excerpts to that provider to produce analysis or remediation guidance.
+• **Notifications and Integrations**: Deliver alerts by email, Slack, Teams, or WebSocket, and create Jira issues only when a user explicitly requests it.
+• **Operations and Improvement**: Monitor reliability, debug failures, and measure aggregate usage.
 
-We never sell your personal data to third parties.`,
+We do not sell personal data.`,
+    },
+    {
+      id: "ai-processing",
+      title: "AI Processing and Recipients",
+      icon: ShieldCheckIcon,
+      content: `AI features are optional and only run when a provider is configured. An auto-configured chain defaults to Gemini, Groq, OpenRouter, and Ollama in order; OpenAI remains available as an explicit or legacy fallback.
+
+• **Analysis requests** include finding metadata such as scanner, rule ID, title, description (capped at 500 characters), severity, file path, and CWE/CVE/OWASP references for up to 50 findings, plus project context, severity counts, and a scanner summary.
+• **Remediation requests** include title, description (capped at 500 characters), file path, CWE/CVE references, knowledge guidance (up to 3 chunks of 400 characters each), and a code snippet capped at 300 characters.
+• **Local option**: Ollama can run locally on infrastructure you control. Other providers receive these payloads from the deployment and process them under their own terms.
+• **Deterministic checks**: AI App Security checks and risk/security scores are computed in code and do not call an LLM.
+
+Because finding metadata and short code excerpts are sent to the configured provider or providers, do not assume source code is never shared with a third party. Self-hosted deployments choose their own provider configuration.`,
     },
     {
       id: "data-security",
       title: "Data Security",
       icon: LockClosedIcon,
-      content: `We implement industry-standard security measures:
+      content: `We apply safeguards in the application and deployment:
 
-• **Encryption**: All data encrypted in transit (TLS 1.3) and at rest (AES-256)
-• **Access Control**: Role-based access with multi-factor authentication
-• **Infrastructure**: SOC 2 Type II certified data centers
-• **Monitoring**: 24/7 security monitoring and intrusion detection
-• **Auditing**: Regular security audits and penetration testing
-• **Incident Response**: Documented incident response procedures
+• **Passwords and sign-in**: Passwords are hashed with bcrypt. TOTP two-factor authentication and Google SSO with optional domain allowlists are available.
+• **Access control**: Role-based access separates Admin, Security Manager, Developer, and Viewer capabilities. API tokens are hashed, scoped, and can be restricted by IP address or CIDR range.
+• **Credential storage**: Stored Jira API tokens use Fernet field encryption derived from SECRET_KEY. Keep SECRET_KEY private and manage it through your own incident process.
+• **Transport**: The public deployment serves HTTPS through a reverse proxy with HSTS, X-Frame-Options, X-Content-Type-Options, Referrer-Policy, and Permissions-Policy headers.
+• **Audit integrity**: Audit events can be hash-verified to help detect modification.
+• **Observability**: Sentry and Prometheus integrations are optional and active only when configured. Redis is an optional shared-state backend.
 
-Your source code is processed in isolated, ephemeral environments and is not stored permanently after scanning unless you explicitly enable scan history.`,
+No system is perfectly secure. ONYX is not SOC 2 certified, does not claim a formal penetration test, and does not provide 24/7 intrusion monitoring.`,
     },
     {
       id: "data-retention",
       title: "Data Retention",
       icon: ServerIcon,
-      content: `We retain your data as follows:
+      content: `Default retention windows in the platform include:
 
-• **Account Data**: Retained while your account is active, deleted within 30 days of account deletion
-• **Scan Results**: Retained for 90 days by default, configurable in your settings
-• **Audit Logs**: Retained for 1 year for security and compliance purposes
-• **Source Code**: Processed ephemerally, not permanently stored unless configured
-• **Analytics Data**: Aggregated data retained for product improvement
+• **Scan results**: 365 days
+• **Archived reports**: 730 days
+• **Compliance reports**: 2,555 days
+• **Audit logs**: 2,555 days
+• **User sessions**: 90 days
+• **Notifications**: 180 days
+• **Temporary files**: 7 days
 
-You can request data deletion at any time through your account settings or by contacting support.`,
+Enterprise retention-policy endpoints let administrators define or adjust policies in supported deployments; confirm the scheduled cleanup behavior for your installation. Repositories are cloned into temporary working directories for scanning, while findings, reports, and audit records are stored in MongoDB. Backups, if configured by the operator, may retain data until their retention period expires.
+
+There is no self-service account deletion screen. An administrator can delete a user with DELETE /api/admin/users/{user_id}. You can also request deletion or export by contacting privacy@ajuna.website.`,
     },
     {
       id: "data-sharing",
-      title: "Information Sharing",
+      title: "Information Sharing and Infrastructure",
       icon: UserGroupIcon,
-      content: `We may share your information with:
+      content: `ONYX does not sell personal data. Information is shared only as needed to run the service:
 
-• **Service Providers**: Cloud infrastructure, payment processors, and analytics services under strict data protection agreements
-• **Legal Requirements**: When required by law, court order, or governmental authority
-• **Business Transfers**: In connection with a merger, acquisition, or sale of assets
-• **With Your Consent**: When you explicitly authorize sharing
-
-We do NOT:
-• Sell your personal information
-• Share your source code with third parties
-• Use your code to train AI models without consent
-• Provide access to unauthorized parties`,
+• **Infrastructure**: The public deployment uses Oracle Cloud as its primary host with EC2 and Jenkins fallback assets, MongoDB Atlas for the database, and Cloudflare for DNS, CDN, and edge security.
+• **AI Providers**: When configured, Gemini, Groq, OpenRouter, Ollama, or legacy OpenAI receive the payloads described above.
+• **Notifications**: Email delivery and WebSocket connections deliver alerts; deployment operators may configure Slack or Teams webhooks.
+• **Jira**: If you explicitly create a Jira issue, issue content and the configured site credentials are sent to your Jira instance. ONYX validates the Jira URL to reduce SSRF risk.
+• **Contact Form**: Contact messages are delivered to the support inbox by email.
+• **Legal**: We may disclose information when required by law, valid legal process, or to protect the rights, safety, and security of the service and its users.
+• **Business changes**: Information may transfer as part of a merger, acquisition, or asset sale.`,
     },
     {
       id: "your-rights",
-      title: "Your Rights",
+      title: "Your Choices and Rights",
       icon: ShieldCheckIcon,
-      content: `Depending on your location, you may have the following rights:
+      content: `Depending on your jurisdiction, you may have rights to access, correct, delete, export, or object to processing of your personal data, and to withdraw consent where processing relies on it.
 
-• **Access**: Request a copy of your personal data
-• **Correction**: Update or correct inaccurate information
-• **Deletion**: Request deletion of your personal data
-• **Portability**: Export your data in a machine-readable format
-• **Objection**: Object to certain processing activities
-• **Restriction**: Request limitation of processing
-• **Withdrawal**: Withdraw consent where processing is based on consent
+• **Account and session controls**: Review active sessions, revoke sessions, manage TOTP 2FA, and sign out of all sessions.
+• **API tokens**: Create and revoke scoped API tokens through the API.
+• **Notifications**: Update email and in-app notification preferences.
+• **Requests**: Contact privacy@ajuna.website for access, correction, export, or deletion requests. Administrators can delete accounts; we may need to verify your identity before acting.
 
-To exercise these rights, contact us at privacy@ajuna.website or through your account settings.`,
+We handle requests as required by applicable law. This policy does not claim certification under GDPR, CCPA, or any other privacy framework.`,
     },
     {
       id: "international",
-      title: "International Transfers",
+      title: "International Processing",
       icon: GlobeAltIcon,
-      content: `ONYX operates globally and may transfer your data to countries other than your country of residence. We ensure appropriate safeguards are in place:
+      content: `The public deployment and its providers may process data in countries other than your own, including the locations of Oracle Cloud, MongoDB Atlas, Cloudflare, and any AI or notification providers you configure. ONYX does not offer a contractual data-residency guarantee.
 
-• **Standard Contractual Clauses**: EU-approved data transfer mechanisms
-• **Privacy Shield**: Compliance with applicable frameworks
-• **Data Processing Agreements**: Binding agreements with all processors
-• **Adequacy Decisions**: Transfers to countries with adequate protection
-
-We comply with GDPR, CCPA, and other applicable privacy regulations.`,
+Where required, the operator of a deployment is responsible for putting appropriate transfer safeguards in place. Self-hosted deployments control their own infrastructure and provider choices.`,
     },
   ];
 
@@ -254,7 +257,7 @@ We comply with GDPR, CCPA, and other applicable privacy regulations.`,
           >
             <h3 className="font-display text-xl tracking-tight mb-2">Questions About Privacy?</h3>
             <p className="text-gray-400 mb-6">
-              Contact our Data Protection Officer for any privacy-related inquiries.
+              Contact our privacy team for any privacy-related inquiries.
             </p>
             <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
               <a

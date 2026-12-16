@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { ArrowRightIcon, ArrowDownIcon } from "@heroicons/react/24/outline";
 import { AnimatedCounter } from "../../../components/ui/StyleComponents";
 import TypeWriter from "../TypeWriter";
-import { scanners } from "../landingPageData";
+import { complianceFrameworks, scanners } from "../landingPageData";
 
 const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, heroWords }) => {
   const navigate = useNavigate();
@@ -47,9 +47,9 @@ const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, hero
           className="mt-10 grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-end"
         >
           <p className="max-w-2xl text-base leading-relaxed text-gray-400 sm:text-lg">
-            ONYX scans, analyzes, and explains your codebase with {scanners.length} specialized
-            scanners and dual AI review — so every finding reaches your team with the evidence to
-            act on it.
+            ONYX scans, triages, and explains your codebase with {scanners.length} scanner
+            integrations, a changed-files-only PR gate, and optional AI-assisted analysis — so every
+            finding reaches your team with the evidence to act on it.
           </p>
 
           <div className="flex flex-col gap-3 sm:flex-row lg:justify-end">
@@ -57,7 +57,7 @@ const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, hero
               onClick={() => navigate("/register")}
               className="group inline-flex items-center justify-center gap-2.5 rounded-onyx bg-white px-6 py-3 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
             >
-              Start free trial
+              Create account
               <ArrowRightIcon
                 className="h-4 w-4 transition-transform group-hover:translate-x-0.5"
                 aria-hidden="true"
@@ -78,15 +78,17 @@ const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, hero
           transition={{ duration: 0.5, delay: 0.32 }}
           className="mt-16 grid grid-cols-2 gap-px overflow-hidden rounded-panel border border-gray-800/80 bg-gray-800/60 sm:grid-cols-4"
         >
-          {securityMetrics.map((stat, index) => {
-            const value = counters[Object.keys(counters)[index]];
+          {securityMetrics.map((stat) => {
+            const value = counters[stat.key];
+            const hasValue = value !== null && value !== undefined && value > 0;
             return (
               <div key={stat.label} className="bg-[#0f1112] p-5 sm:p-6">
                 <p className="font-display text-3xl leading-none tracking-tight text-white sm:text-4xl">
-                  {value > 0 ? (
+                  {hasValue ? (
                     <AnimatedCounter
                       value={value}
-                      suffix={stat.label.includes("Uptime") ? "%" : "+"}
+                      suffix={stat.key === "uptime" ? "%" : ""}
+                      decimals={stat.key === "uptime" ? 1 : 0}
                       duration={1800}
                     />
                   ) : (
@@ -107,11 +109,11 @@ const HeroSection = ({ counters, scrollToSection, heroRef, securityMetrics, hero
           transition={{ duration: 0.5, delay: 0.5 }}
           className="mt-10 flex flex-wrap items-center gap-x-7 gap-y-3 font-mono text-[10px] uppercase tracking-[0.12em] text-gray-600"
         >
-          <span>{scanners.length} scanners</span>
+          <span>{scanners.length} scanner integrations</span>
           <span className="h-3 w-px bg-gray-800" aria-hidden="true" />
-          <span>9 compliance frameworks</span>
+          <span>{complianceFrameworks.length} framework mappings</span>
           <span className="h-3 w-px bg-gray-800" aria-hidden="true" />
-          <span>Dual AI analysis</span>
+          <span>AI provider failover</span>
         </motion.div>
       </div>
 

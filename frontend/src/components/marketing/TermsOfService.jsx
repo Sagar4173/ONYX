@@ -1,6 +1,6 @@
 /**
  * Terms of Service Page - ONYX Security Platform
- * Professional terms with real content
+ * Terms for the hosted platform and self-hosted deployments
  */
 import { motion } from "framer-motion";
 import { Link, useNavigate } from "react-router-dom";
@@ -18,47 +18,48 @@ import { OnyxLockup } from "../common";
 
 const TermsOfService = () => {
   const navigate = useNavigate();
-  const lastUpdated = "December 26, 2025";
-  const effectiveDate = "December 26, 2025";
+  const lastUpdated = "December 17, 2026";
+  const effectiveDate = "December 17, 2026";
 
   const sections = [
     {
       id: "acceptance",
       title: "Acceptance of Terms",
       icon: CheckCircleIcon,
-      content: `By accessing or using ONYX Security Intelligence platform ("Service"), you agree to be bound by these Terms of Service ("Terms"). If you are using the Service on behalf of an organization, you represent that you have the authority to bind that organization to these Terms.
+      content: `By accessing or using the ONYX Security Intelligence platform ("Service"), you agree to these Terms of Service ("Terms"). If you use the Service on behalf of an organization, you represent that you have the authority to bind that organization.
 
-If you do not agree to these Terms, you may not access or use the Service. We reserve the right to modify these Terms at any time, and such modifications will be effective immediately upon posting.`,
+If you do not agree to these Terms, do not access or use the Service. We may update these Terms by posting a revised version with a new effective date; continued use after posting means you accept the updated Terms.`,
     },
     {
       id: "description",
       title: "Description of Service",
       icon: ShieldCheckIcon,
-      content: `ONYX provides an AI-powered security scanning and vulnerability detection platform that includes:
+      content: `ONYX provides a security scanning and evidence platform. Depending on configuration and installed scanner binaries, it includes:
 
-• **Static Application Security Testing (SAST)**: Automated code analysis for security vulnerabilities
-• **Secret Detection**: Identification of exposed credentials and sensitive data
-• **Container Security**: Vulnerability scanning for Docker images and containers
-• **Infrastructure as Code (IaC) Analysis**: Security checks for Terraform, CloudFormation, and Kubernetes
-• **Compliance Reporting**: Automated compliance assessments (SOC2, HIPAA, GDPR, etc.)
-• **Remediation Guidance**: AI-powered fix suggestions and security recommendations
+• **Security scanning**: SAST, secret detection, SCA, container, DAST, and IaC checks across 14 scanner integrations. Some scanners require external binaries on the host; /health reports what is available.
+• **PR security gate**: gate-v1 checks changed files only, fails on new critical or high findings, and can emit SARIF 2.1.0. It runs from any CI caller, GitHub Actions, or the GitHub App.
+• **Reports and SBOMs**: Scan reports in JSON, PDF, and CSV, and SBOM export in SPDX or CycloneDX.
+• **AI-assisted guidance**: Optional analysis and remediation text from a configurable provider chain (default: Gemini, Groq, OpenRouter, and local Ollama; legacy OpenAI can also be configured). AI App Security checks are deterministic and do not call an LLM.
+• **Local workflow**: A CLI and stdio MCP server for local scans, validated fixes, hooks, and agent integration. Test execution is CLI-only.
+• **Secret response workflow**: Project-scoped human response records for detected secrets. The Service does not validate, rotate, or revoke credentials.
+• **Compliance mapping**: Findings are mapped to controls from 10 frameworks and exported as reports. These mappings are not a certification and are not a substitute for an audit.
+• **Integrations**: User-initiated Jira issue creation with SSRF-validated site URLs, and notifications by email, Slack, Teams, or WebSocket.
 
-The Service is provided "as is" and we continuously improve and update features.`,
+The Service is provided "as is" and features may change.`,
     },
     {
       id: "accounts",
       title: "User Accounts",
       icon: DocumentTextIcon,
-      content: `**Registration**: You must provide accurate and complete information when creating an account. You are responsible for maintaining the confidentiality of your credentials.
+      content: `**Registration**: Provide accurate information and verify your email address. You are responsible for maintaining the confidentiality of your credentials.
 
-**Account Security**: You must immediately notify us of any unauthorized access or security breach. You are responsible for all activities that occur under your account.
+**Account Security**: Notify us promptly of any unauthorized access. You are responsible for activity that occurs under your account. TOTP two-factor authentication, Google SSO, session controls, and scoped API tokens are available.
 
-**Account Types**:
-• **Free Tier**: Limited scans per month, basic features
-• **Professional**: Unlimited scans, advanced features, priority support
-• **Enterprise**: Custom limits, dedicated support, SLA guarantees
+**Account Types and Roles**: There are no paid plans, trials, or billing tiers. Role-based access includes Admin, Security Manager, Developer, and Viewer.
 
-**Eligibility**: You must be at least 18 years old and have the legal capacity to enter into these Terms.`,
+**Deletion**: There is no self-service account deletion screen. Administrators can delete user accounts, and you may contact support@ajuna.website to request deletion.
+
+**Eligibility**: You must have the legal capacity to enter into these Terms and be at least 18 years old, or the age of majority in your jurisdiction.`,
     },
     {
       id: "acceptable-use",
@@ -66,61 +67,51 @@ The Service is provided "as is" and we continuously improve and update features.
       icon: ScaleIcon,
       content: `You agree NOT to use the Service to:
 
-• **Illegal Activities**: Scan repositories you don't own or have authorization to test
-• **Malicious Purposes**: Develop malware, exploit vulnerabilities, or conduct attacks
-• **Abuse**: Overwhelm our systems with excessive requests or denial-of-service attempts
-• **Unauthorized Access**: Attempt to access other users' accounts or data
-• **Reverse Engineering**: Decompile, reverse engineer, or extract source code
-• **Reselling**: Resell, sublicense, or redistribute the Service without authorization
-• **Harmful Content**: Upload malicious code intended to damage our systems
+• **Scan Without Authorization**: Scan repositories or test targets you do not own or have permission to test. DAST scanners must only be pointed at allowlisted targets you are authorized to test.
+• **Malicious Activity**: Develop malware, exploit vulnerabilities, launch attacks, or conduct denial-of-service activity.
+• **Abuse**: Overwhelm systems, evade rate limits, or bypass authentication or authorization.
+• **Unauthorized Access**: Access other users' accounts, projects, tokens, or data.
+• **Interference**: Reverse engineer, decompile, or extract source code except as permitted by applicable law or the repository's license.
+• **Resale or Service Abuse**: Resell or sublicense access to the hosted Service without authorization.
+• **Illegal or Harmful Content**: Upload code or content intended to damage systems or violate law.
 
-Violation of these terms may result in immediate termination of your account.`,
+Violations may result in suspension or termination of access.`,
     },
     {
       id: "intellectual-property",
       title: "Intellectual Property",
       icon: DocumentTextIcon,
-      content: `**Our Property**: ONYX, its logos, features, and functionality are owned by ONYX Security Intelligence and protected by intellectual property laws. You may not copy, modify, or create derivative works without permission.
+      content: `**Our Property**: ONYX, its logos, and the platform's original features and documentation are owned by ONYX Security Intelligence and protected by applicable law.
 
-**Your Content**: You retain all rights to your source code and data. By using our Service, you grant us a limited license to process your code solely for the purpose of providing security scanning services.
+**Your Content**: You retain rights to your source code and data. You grant the deployment operator a limited license to process your code and data solely to provide the Service, including sending finding metadata and short code excerpts to configured AI providers as described in the Privacy Policy.
 
-**Feedback**: If you provide suggestions or feedback, you grant us the right to use such feedback without compensation.
+**Feedback**: You grant a right to use feedback you provide without obligation, provided it does not contain confidential information.
 
-**No Training**: We do not use your proprietary code to train AI models without explicit consent.`,
+**Model Training**: ONYX does not run its own model-training pipeline on your code. Configured AI providers process prompts under their own terms; review those terms before enabling them.`,
     },
     {
-      id: "payment",
-      title: "Payment Terms",
+      id: "fees",
+      title: "Fees",
       icon: CurrencyDollarIcon,
-      content: `**Pricing**: Current pricing is available on our website. Prices are subject to change with 30 days notice.
+      content: `**No Paid Plans**: The hosted deployment currently has no paid plans, trials, checkout, or billing, and ONYX does not charge fees for the Service.
 
-**Billing**: 
-• Monthly plans are billed in advance
-• Annual plans receive discounted rates
-• Enterprise agreements may have custom terms
+**Self-Hosted Costs**: If you self-host ONYX, you are responsible for your own infrastructure, database, provider, and network costs, and for complying with the licenses of the components you deploy.
 
-**Taxes**: Prices do not include applicable taxes, which will be added at checkout.
-
-**Refunds**: 
-• Monthly plans: No refunds for partial months
-• Annual plans: Pro-rated refunds within first 30 days
-• Enterprise: As specified in your agreement
-
-**Payment Failure**: We may suspend access if payment fails after reasonable attempts to collect.`,
+**Future Offerings**: Any future paid offering would be stated separately and would not apply retroactively.`,
     },
     {
       id: "data-handling",
       title: "Data Handling",
       icon: ShieldCheckIcon,
-      content: `**Processing**: Your code is processed in isolated, ephemeral environments. We do not store your source code permanently unless you enable scan history.
+      content: `**Processing**: Repository content is cloned into temporary working directories for scanning. Findings, reports, audit events, and secret response records are stored in the deployment's MongoDB database.
 
-**Security**: We implement industry-standard security measures including encryption, access controls, and monitoring.
+**Third-Party Processing**: When AI or integration features are configured, finding metadata and short code excerpts, or integration content, may be sent to the providers described in the Privacy Policy. Data is not guaranteed to remain on ONYX infrastructure.
 
-**Privacy**: Data handling is governed by our Privacy Policy, which is incorporated into these Terms.
+**Retention**: Default retention windows and configurable retention policies are described in the Data Protection Policy. Deletion is performed by administrators or through retention policies.
 
-**Data Location**: Data may be processed in various geographic locations. Enterprise customers can specify data residency requirements.
+**Location**: ONYX does not offer a contractual data-residency guarantee. Self-hosted deployments control their own locations.
 
-**Retention**: Scan results are retained according to your plan settings. You can delete your data at any time.`,
+**Privacy**: Data handling is governed by our Privacy Policy and Data Protection Policy, which are incorporated into these Terms.`,
     },
     {
       id: "disclaimers",
@@ -130,61 +121,51 @@ Violation of these terms may result in immediate termination of your account.`,
 
 **No Guarantee**: We do not guarantee that:
 • The Service will detect all vulnerabilities
+• Every scanner will be available (optional binaries may be missing)
+• AI-generated content will be accurate
+• Compliance mappings will satisfy any audit or certification
 • The Service will be uninterrupted or error-free
-• Scan results will be completely accurate
 • The Service will meet your specific requirements
 
-**Security Limitations**: Automated security scanning is one component of a comprehensive security program. You remain responsible for your overall security posture.
+**Security Limitations**: Automated scanning is one component of a security program. You remain responsible for your security posture, for evaluating findings, and for verifying fixes and credentials.
 
-**Third-Party Tools**: We integrate with third-party scanners. We are not responsible for issues arising from these tools.`,
+**Third-Party Tools and Providers**: Scanner binaries, AI providers, Jira, Slack, Teams, and other third-party components are governed by their own terms. We are not responsible for their availability or output.`,
     },
     {
       id: "liability",
       title: "Limitation of Liability",
       icon: ScaleIcon,
-      content: `**Maximum Liability**: To the fullest extent permitted by law, our total liability for any claims arising from these Terms or the Service is limited to the amount you paid us in the 12 months preceding the claim.
+      content: `**No-Fee Basis**: Because the hosted Service is offered without charge, and to the fullest extent permitted by law, ONYX and the operators of a self-hosted deployment are not liable for indirect, incidental, special, consequential, or exemplary damages, or for loss of profits, data, goodwill, or business opportunities arising from use of or inability to use the Service.
 
-**Exclusions**: We are not liable for:
-• Indirect, incidental, special, or consequential damages
-• Loss of profits, data, or business opportunities
-• Damages from security breaches of your systems
-• Issues arising from your failure to address reported vulnerabilities
+**Scope**: This includes damages from vulnerabilities that were not detected or not remediated, from reliance on AI-generated guidance, from credential or secret exposure, or from third-party providers.
 
-**Exceptions**: These limitations do not apply where prohibited by law or in cases of gross negligence or willful misconduct.`,
+**Exceptions**: Nothing in these Terms limits liability that cannot be limited or excluded under applicable law.`,
     },
     {
       id: "termination",
       title: "Termination",
       icon: XCircleIcon,
-      content: `**By You**: You may terminate your account at any time through account settings or by contacting support.
+      content: `**By You**: You may stop using the Service at any time and request account deletion through support. There is no self-service deletion screen.
 
-**By Us**: We may suspend or terminate your account if you:
-• Violate these Terms
-• Fail to pay fees when due
-• Engage in fraudulent or illegal activity
-• Abuse the Service or our staff
+**By Us**: The deployment operator may suspend or terminate access if you violate these Terms, create risk or legal exposure, or abuse the Service.
 
-**Effect of Termination**: Upon termination:
-• Access to the Service will be revoked
-• Your data will be deleted within 30 days (unless legally required to retain)
-• You remain liable for any outstanding fees
-• Provisions that should survive will continue in effect`,
+**Effect of Termination**: Access is revoked and data is handled according to the retention and deletion provisions in the Privacy Policy and Data Protection Policy, unless retention is required by law. Provisions that by their nature should survive termination continue to apply.`,
     },
     {
       id: "general",
       title: "General Provisions",
       icon: DocumentTextIcon,
-      content: `**Governing Law**: These Terms are governed by the laws of Delaware, USA, without regard to conflict of law principles.
+      content: `**Updates**: We may update these Terms by posting a revised version with a new effective date.
 
-**Dispute Resolution**: Any disputes will be resolved through binding arbitration in accordance with AAA rules, except for injunctive relief.
+**Entire Agreement**: These Terms, together with the Privacy Policy and Data Protection Policy, constitute the entire agreement regarding the hosted Service.
 
-**Entire Agreement**: These Terms, together with the Privacy Policy, constitute the entire agreement between you and ONYX.
+**Severability**: If any provision is found unenforceable, the remaining provisions continue in effect.
 
-**Severability**: If any provision is found unenforceable, the remaining provisions will continue in effect.
+**No Waiver**: Failure to enforce a provision is not a waiver of that provision.
 
-**Assignment**: You may not assign these Terms without our consent. We may assign our rights and obligations to affiliates or successors.
+**Assignment**: You may not assign these Terms without consent. The operator may assign them in connection with a merger, acquisition, or reorganization.
 
-**Contact**: For questions about these Terms, contact legal@ajuna.website`,
+**Contact**: For questions about these Terms, contact legal@ajuna.website.`,
     },
   ];
 
@@ -242,7 +223,7 @@ Violation of these terms may result in immediate termination of your account.`,
               <div>
                 <h3 className="font-semibold text-amber-400 mb-2">Important Notice</h3>
                 <p className="text-gray-400 text-sm">
-                  Please read these Terms carefully before using ONYX. By using our Service, you
+                  Please read these Terms carefully before using ONYX. By using the Service, you
                   acknowledge that you have read, understood, and agree to be bound by these Terms.
                   If you do not agree, please do not use the Service.
                 </p>
@@ -361,7 +342,7 @@ Violation of these terms may result in immediate termination of your account.`,
             <Link to="/terms" className="text-brass-300">
               Terms of Service
             </Link>
-            <Link to="/legal" className="text-gray-500 hover:text-gray-300 transition-colors">
+            <Link to="/privacy" className="text-gray-500 hover:text-gray-300 transition-colors">
               Privacy Policy
             </Link>
           </div>

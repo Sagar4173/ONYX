@@ -1,6 +1,6 @@
 /**
  * Documentation Page - ONYX Security Platform
- * Interactive API documentation and user guides
+ * Setup guides and the current API surface
  */
 import { motion, AnimatePresence } from "framer-motion";
 import { useState } from "react";
@@ -34,59 +34,60 @@ const DocumentationPage = () => {
       title: "Getting Started",
       icon: RocketLaunchIcon,
       items: [
-        { title: "Quick Start Guide", desc: "Get up and running in 5 minutes" },
-        { title: "Account Setup", desc: "Configure your account and team" },
-        { title: "First Scan", desc: "Run your first security scan" },
-        { title: "Understanding Results", desc: "Interpret scan findings" },
+        { title: "Quick Start", desc: "Account, API token, first scan" },
+        { title: "Account Security", desc: "Sessions, TOTP 2FA, Google SSO" },
+        { title: "First Scan", desc: "Repository URL and scanner options" },
+        { title: "Reading Findings", desc: "Severity, rule, location, evidence" },
       ],
     },
     {
       title: "Security Scanners",
       icon: ShieldCheckIcon,
       items: [
-        { title: "SAST Scanning", desc: "Static application security testing" },
-        { title: "Secret Detection", desc: "Find exposed credentials" },
-        { title: "Container Security", desc: "Docker and container scanning" },
-        { title: "IaC Analysis", desc: "Infrastructure as Code security" },
+        { title: "SAST", desc: "Semgrep, Bandit, CodeQL, AI App Security" },
+        { title: "Secrets", desc: "GitLeaks, Detect Secrets, SOPS" },
+        { title: "Dependencies and Containers", desc: "Safety, Dependency Governance, Trivy" },
+        { title: "DAST and IaC", desc: "OWASP ZAP, Nuclei, Checkov, Lynis" },
+        { title: "Availability", desc: "Optional binaries; /health reports what runs" },
       ],
     },
     {
-      title: "Integrations",
+      title: "Workflow and Automation",
       icon: PuzzlePieceIcon,
       items: [
-        { title: "GitHub Integration", desc: "Connect your GitHub repos" },
-        { title: "GitLab Integration", desc: "Connect your GitLab projects" },
-        { title: "CI/CD Pipelines", desc: "Integrate with your workflow" },
-        { title: "Webhooks", desc: "Real-time notifications" },
+        { title: "PR Gate", desc: "gate-v1 changed-files policy" },
+        { title: "GitHub Actions and App", desc: "Check runs and SARIF output" },
+        { title: "CLI and MCP", desc: "Local scan, fix, hooks, and agents" },
+        { title: "Secret Response", desc: "Project-scoped human evidence workflow" },
       ],
     },
     {
       title: "API Reference",
       icon: CodeBracketIcon,
       items: [
-        { title: "Authentication", desc: "Bearer access tokens" },
-        { title: "Projects API", desc: "Manage projects" },
-        { title: "Scans API", desc: "Trigger and manage scans" },
-        { title: "Reports API", desc: "Generate reports" },
+        { title: "Authentication", desc: "JWT sessions and scoped API tokens" },
+        { title: "Projects API", desc: "Repository configuration" },
+        { title: "Scans API", desc: "Trigger and inspect scans" },
+        { title: "Reports API", desc: "Findings, downloads, and SBOM" },
       ],
     },
   ];
 
   const codeExamples = {
     curl: `curl -X POST "https://onyx.ajuna.website/api/advanced-scanning/scan/comprehensive" \\
-  -H "Authorization: Bearer YOUR_ACCESS_TOKEN" \\
+  -H "Authorization: Bearer YOUR_API_TOKEN" \\
   -H "Content-Type: application/json" \\
   -d '{
     "repository_url": "https://github.com/your-org/your-repo"
   }'`,
     python: `import requests
 
-ACCESS_TOKEN = "your_access_token"
+API_TOKEN = "your_api_token"
 BASE_URL = "https://onyx.ajuna.website/api"
 
 response = requests.post(
     f"{BASE_URL}/advanced-scanning/scan/comprehensive",
-    headers={"Authorization": f"Bearer {ACCESS_TOKEN}"},
+    headers={"Authorization": f"Bearer {API_TOKEN}"},
     json={
         "repository_url": "https://github.com/your-org/your-repo"
     }
@@ -99,7 +100,7 @@ print(f"Scan started: {scan['scan_id']}")`,
   {
     method: 'POST',
     headers: {
-      'Authorization': 'Bearer YOUR_ACCESS_TOKEN',
+      'Authorization': 'Bearer YOUR_API_TOKEN',
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -125,8 +126,8 @@ console.log('Scan started:', scan.scan_id);`,
       path: "/advanced-scanning/scan/{scan_id}/findings",
       desc: "List the findings for a scan",
     },
-    { method: "GET", path: "/projects", desc: "List all projects" },
-    { method: "POST", path: "/projects", desc: "Create a new project" },
+    { method: "GET", path: "/projects/", desc: "List all projects" },
+    { method: "POST", path: "/projects/", desc: "Create a project with a repository URL" },
     {
       method: "GET",
       path: "/reports/{report_id}",
@@ -134,8 +135,46 @@ console.log('Scan started:', scan.scan_id);`,
     },
     {
       method: "GET",
-      path: "/reports/{report_id}/download",
-      desc: "Download a report (PDF, HTML, or JSON)",
+      path: "/reports/{report_id}/download?format=json|pdf|csv",
+      desc: "Download a report (JSON, PDF, or CSV)",
+    },
+    {
+      method: "POST",
+      path: "/ci/gate",
+      desc: "Create a gate-v1 pull-request run",
+    },
+    {
+      method: "GET",
+      path: "/ci/gate/{gate_id}/sarif",
+      desc: "Download SARIF 2.1.0 for a gate run",
+    },
+    {
+      method: "PATCH",
+      path: "/secret-history/{record_id}/response",
+      desc: "Record a human secret response",
+    },
+  ];
+
+  const automation = [
+    {
+      title: "PR gate",
+      description:
+        "gate-v1 scans changed files only, fails on new critical or high findings, and exports SARIF 2.1.0. Use POST /api/ci/gate from any CI, the GitHub Actions workflow, or the GitHub App check run.",
+    },
+    {
+      title: "Local CLI",
+      description:
+        "python -m cli.onyx gate|scan|fix|hooks|mcp. onyx fix prints a diff by default; --apply writes, re-scans, and restores the original bytes if verification fails. Test runs stay CLI-only via --run-tests or --test-command.",
+    },
+    {
+      title: "MCP server",
+      description:
+        "The stdio MCP server exposes local scan and fix tools plus project, report, and gate API tools. Test execution is intentionally not exposed over MCP.",
+    },
+    {
+      title: "Secret response",
+      description:
+        "Secret detections are project-scoped and move through five human response states with evidence notes and audit events. ONYX never validates, rotates, or revokes a credential.",
     },
   ];
 
@@ -143,6 +182,7 @@ console.log('Scan started:', scan.scan_id);`,
     GET: "text-green-300 bg-green-500/10 border border-green-500/20",
     POST: "text-brass-300 bg-brass-500/10 border border-brass-500/20",
     PUT: "text-orange-300 bg-orange-500/10 border border-orange-500/20",
+    PATCH: "text-orange-300 bg-orange-500/10 border border-orange-500/20",
     DELETE: "text-red-300 bg-red-500/10 border border-red-500/20",
   };
 
@@ -189,8 +229,9 @@ console.log('Scan started:', scan.scan_id);`,
                 ONYX Documentation
               </h1>
               <p className="text-gray-400 max-w-xl">
-                Everything you need to integrate ONYX into your security workflow. Explore guides,
-                API references, and best practices.
+                Setup and API guides for scanning, PR gates, the CLI and MCP server, and the secret
+                response workflow. The endpoint summary below covers common operations; where a
+                deployment enables API docs, its generated OpenAPI schema is authoritative.
               </p>
             </div>
             <div className="flex gap-3">
@@ -198,7 +239,7 @@ console.log('Scan started:', scan.scan_id);`,
                 to="/register"
                 className="px-5 py-2.5 rounded-onyx bg-brass-400 text-gray-950 font-medium hover:bg-brass-300 transition-colors"
               >
-                Get API Key
+                Create account
               </Link>
               <a
                 href="https://github.com/Sagar4173/ONYX"
@@ -237,16 +278,14 @@ console.log('Scan started:', scan.scan_id);`,
                   hidden: { opacity: 0, y: 15 },
                   visible: { opacity: 1, y: 0 },
                 }}
-                className="p-6 rounded-panel bg-[#0e1011] border border-gray-800/80 hover:border-gray-700/70 transition-colors group cursor-pointer"
+                className="p-6 rounded-panel bg-[#0e1011] border border-gray-800/80"
               >
-                <cat.icon className="w-8 h-8 text-brass-300 mb-4 group-hover:scale-110 transition-transform" />
+                <cat.icon className="w-8 h-8 text-brass-300 mb-4" />
                 <h3 className="font-display text-lg tracking-tight mb-3">{cat.title}</h3>
                 <ul className="space-y-2">
                   {cat.items.map((item, j) => (
                     <li key={j} className="text-sm">
-                      <span className="text-gray-300 hover:text-white cursor-pointer">
-                        {item.title}
-                      </span>
+                      <span className="text-gray-300">{item.title}</span>
                       <span className="text-gray-600 ml-1">— {item.desc}</span>
                     </li>
                   ))}
@@ -287,13 +326,13 @@ console.log('Scan started:', scan.scan_id);`,
               </div>
               <h3 className="font-display text-lg tracking-tight mb-2">Create Account</h3>
               <p className="text-gray-400 text-sm mb-3">
-                Sign up for a free account to get your API key.
+                Register and verify your email address to get a session.
               </p>
               <Link
                 to="/register"
                 className="text-brass-300 text-sm hover:underline flex items-center gap-1"
               >
-                Sign Up <ArrowRightIcon className="w-3 h-3" />
+                Create account <ArrowRightIcon className="w-3 h-3" />
               </Link>
             </motion.div>
 
@@ -307,12 +346,13 @@ console.log('Scan started:', scan.scan_id);`,
               <div className="w-10 h-10 rounded-onyx border border-bronze-500/25 bg-bronze-500/10 flex items-center justify-center text-bronze-200 font-mono text-sm mb-4">
                 2
               </div>
-              <h3 className="font-display text-lg tracking-tight mb-2">Get API Key</h3>
+              <h3 className="font-display text-lg tracking-tight mb-2">Create API Token</h3>
               <p className="text-gray-400 text-sm mb-3">
-                Generate an API key from your dashboard settings.
+                Token management is API-only; there is no dashboard API Keys screen. Create a scoped
+                token with a JWT session.
               </p>
               <span className="text-bronze-200 text-sm flex items-center gap-1">
-                <KeyIcon className="w-3 h-3" /> Settings → API Keys
+                <KeyIcon className="w-3 h-3" /> POST /api/auth/api-tokens
               </span>
             </motion.div>
 
@@ -328,13 +368,26 @@ console.log('Scan started:', scan.scan_id);`,
               </div>
               <h3 className="font-display text-lg tracking-tight mb-2">Start Scanning</h3>
               <p className="text-gray-400 text-sm mb-3">
-                Use the API or dashboard to scan your repositories.
+                Call the scan API, run the CLI, or wire the gate into CI.
               </p>
               <span className="text-green-300 text-sm flex items-center gap-1">
-                <CheckIcon className="w-3 h-3" /> Ready to go!
+                <CheckIcon className="w-3 h-3" /> POST /api/advanced-scanning/scan/comprehensive
               </span>
             </motion.div>
           </motion.div>
+
+          <p className="mt-4 text-gray-500 text-sm">
+            Token scopes: <code className="text-gray-400">read:scans</code>,{" "}
+            <code className="text-gray-400">write:scans</code>,{" "}
+            <code className="text-gray-400">read:reports</code>,{" "}
+            <code className="text-gray-400">write:reports</code>,{" "}
+            <code className="text-gray-400">read:projects</code>,{" "}
+            <code className="text-gray-400">write:projects</code>,{" "}
+            <code className="text-gray-400">read:gate</code>,{" "}
+            <code className="text-gray-400">write:gate</code>, and{" "}
+            <code className="text-gray-400">read:analytics</code>. Tokens are stored as a SHA-256
+            hash and can be restricted to an IP allowlist.
+          </p>
         </div>
       </motion.section>
 
@@ -444,7 +497,7 @@ console.log('Scan started:', scan.scan_id);`,
                       hidden: { opacity: 0, x: -10 },
                       visible: { opacity: 1, x: 0 },
                     }}
-                    className="border-b border-gray-800/40 last:border-0 hover:bg-white/[0.015] transition-colors cursor-pointer"
+                    className="border-b border-gray-800/40 last:border-0 hover:bg-white/[0.015] transition-colors"
                   >
                     <td className="py-3 px-4">
                       <span
@@ -466,8 +519,34 @@ console.log('Scan started:', scan.scan_id);`,
           </div>
 
           <p className="mt-4 text-gray-500 text-sm">
-            Base URL: <code className="text-gray-400">https://onyx.ajuna.website/api</code>
+            Base URL: <code className="text-gray-400">https://onyx.ajuna.website/api</code>. The
+            generated OpenAPI schema is served at{" "}
+            <code className="text-gray-400">/openapi.json</code> when docs are enabled by the
+            deployment operator; the public deployment disables them.
           </p>
+        </div>
+      </motion.section>
+
+      {/* Automation */}
+      <motion.section
+        initial={{ opacity: 0, y: 20 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.4, delay: 0.45 }}
+        className="py-12 border-b border-gray-800/60"
+      >
+        <div className="max-w-6xl mx-auto px-6">
+          <h2 className="font-display text-2xl tracking-tight mb-6">Automation and Local Use</h2>
+          <div className="grid md:grid-cols-2 gap-4">
+            {automation.map((item) => (
+              <div
+                key={item.title}
+                className="rounded-panel bg-[#0e1011] border border-gray-800/80 p-6"
+              >
+                <h3 className="font-display text-lg tracking-tight mb-2">{item.title}</h3>
+                <p className="text-gray-400 text-sm leading-relaxed">{item.description}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </motion.section>
 
@@ -481,7 +560,7 @@ console.log('Scan started:', scan.scan_id);`,
         <div className="max-w-4xl mx-auto px-6 text-center">
           <h2 className="font-display text-2xl tracking-tight mb-4">Need Help?</h2>
           <p className="text-gray-400 mb-6">
-            Can't find what you're looking for? Our team is here to help.
+            Can't find what you're looking for? Send a message or open an issue.
           </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
             <a
@@ -514,7 +593,7 @@ console.log('Scan started:', scan.scan_id);`,
             © {new Date().getFullYear()} ONYX Security Intelligence
           </p>
           <div className="flex items-center gap-6 text-sm">
-            <Link to="/docs" className="text-brass-300">
+            <Link to="/documentation" className="text-brass-300">
               Documentation
             </Link>
             <Link to="/terms" className="text-gray-500 hover:text-gray-300 transition-colors">
