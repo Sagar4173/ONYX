@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-15
+- **Last verified:** 2026-12-17
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
   backup, restore, and rollback drills remain unverified by this document.
@@ -12,7 +12,8 @@
 | Metric | Current value |
 |---|---|
 | Backend tests | 1974 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 482 passing |
+| Frontend tests | 485 passing |
+| License | MIT (`LICENSE`, Copyright 2025 Sagar Wavhal) |
 | OpenAPI paths | 187 |
 | OpenAPI operations | 215 |
 | Scanner integrations | 14 |
@@ -21,30 +22,35 @@
 Metrics describe the repository at the verified commit, not a promise about any
 externally hosted instance.
 
-### Live deployment checks (read-only, 2026-12-15)
+### Live deployment checks (read-only)
 
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.
-- `GET https://onyx.ajuna.website/health` at commit `7aed5b2` reported
-  `healthy`, a connected database with 152 ms latency, configured AI, no
-  warnings, and four available scanners: Semgrep, Bandit, Safety, and GitLeaks.
-  Shared state is reported as `disabled`, matching the single-worker Oracle
-  deployment.
-- The live instance reported commit `7aed5b2`, including the project-isolated
-  secret response workflow: automatic detection state, human confirmation
-  states, revoke-first rotation guidance, bounded evidence, per-record
-  timelines, and audit events.
-- GitHub Actions run `49576622535` passed all CI jobs at `7aed5b2`, and
-  `production` fast-forwarded to the same commit. CodeQL run `49576619758`
-  completed successfully. Documentation-only commits are promoted through the
-  same CI path; `/health` reports the current documentation commit while
-  `7aed5b2` remains the verified code release.
-- An authenticated code-scanning query returned zero open alerts after the
-  CodeQL scan at `8cc6b26`; open-alert status at later commits requires an
-  authenticated re-query before it is claimed here.
-- Host-level backup, restore, and rollback drills and the live GitHub App flow
-  remain unverified.
+- Public routes `/`, `/about`, `/documentation`, `/privacy`, `/terms`, `/legal`,
+  `/contact`, and `/status` returned `200`; `/docs` returned `404` because the
+  production deployment sets `ENABLE_DOCS=false`.
+- `GET https://onyx.ajuna.website/health` at commit `8e31871` reported healthy,
+  a connected database, configured AI, no warnings, and four available
+  scanners: Bandit, Semgrep, Safety, and GitLeaks. Shared state is reported as
+  `disabled`, matching the single-worker Oracle deployment.
+- GitHub Actions run `49889921523` passed all CI jobs at `8e31871`, and
+  `production` fast-forwarded to that commit. CI run `49894541534` verified
+  `ec22008` (the restored honest free Pricing section) through backend,
+  frontend, E2E, compose, and deploy-asset jobs; its Docker Build job failed on
+  a Docker Hub token `401` while pulling `node:22-alpine`, so promotion was
+  retried with the license and status documentation commit.
+- Local verification at `ec22008`: frontend lint clean, 70 test files / 485
+  tests passed, production build succeeded; backend 1974 passed, 9 skipped.
+- An authenticated code-scanning query returned zero open alerts on `master`
+  after CodeQL run `49889920763` at `8e31871`; open-alert status at later
+  commits requires a new authenticated query.
+- The live public page serves the Pricing section with Hosted, Self-hosted, and
+  Source options at `$0`, with no paid plans, trials, billing, or invented SLA
+  claims.
+- Host-level backup, restore, and rollback drills, the live GitHub App flow,
+  live Atlas/SCM integration, and authenticated live UI checks remain
+  unverified from this workspace.
 
 ### External verification evidence
 
@@ -192,7 +198,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1974 backend and 482 frontend tests, plus public and authenticated E2E flows
+- 1974 backend and 485 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -202,7 +208,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `7aed5b2`, but this
+- The live deployment was verified read-only at commit `ec22008`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the

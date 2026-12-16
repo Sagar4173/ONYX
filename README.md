@@ -282,4 +282,4 @@ Do not open a public issue for an undisclosed vulnerability.
 
 ## License
 
-MIT License
+MIT License — see [LICENSE](LICENSE).
