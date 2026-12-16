@@ -58,7 +58,7 @@ the deployment should run one worker.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite 5, Tailwind CSS, TanStack Query, React Router |
+| Frontend | React 18, Vite 6, Tailwind CSS, TanStack Query, React Router |
 | Backend | FastAPI, Python 3.13, Pydantic v2, Beanie |
 | Database | MongoDB Atlas (MongoDB 7+) |
 | Authentication | JWT (PyJWT), bcrypt, TOTP, Google ID tokens |

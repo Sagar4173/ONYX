@@ -74,7 +74,7 @@ it is not required in production.
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite 5, Tailwind CSS, TanStack Query |
+| Frontend | React 18, Vite 6, Tailwind CSS, TanStack Query |
 | Backend | FastAPI, Python 3.13, Pydantic |
 | Database | MongoDB 7+ with Beanie |
 | AI | Google Gemini, Groq, OpenRouter, OpenAI, Ollama |

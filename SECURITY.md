@@ -188,20 +188,25 @@ npm audit --omit=dev
 python -m pip_audit -r backend/requirements.txt
 ```
 
-Status as of 2026-12-08:
+Status as of 2026-12-17:
 
-- Frontend production dependencies report no known vulnerabilities
-  (`npm audit --omit=dev`). Dev-only build tooling still reports advisories;
-  those packages are not shipped in the nginx image, but keep them updated.
+- Frontend production and development dependencies report no known
+  vulnerabilities (`npm audit` and `npm audit --omit=dev`). The dev toolchain
+  was upgraded to Vite 6.4.6, Vitest 5.1.2, Storybook 11.0.7, and ESLint 9
+  with flat config; dev-only packages are not shipped in the nginx image.
 - The backend database stack was moved to Beanie 1.30 / Motor 3.7 /
   PyMongo 4.18.3+ to clear the PyMongo 4.8 advisories. `python-jose` was removed
   because it was unused and its algorithm-confusion guard remains bypassable in
   3.5.0; JWT handling uses PyJWT.
-- `pip-audit` still reports `filelock` 3.x advisories because Safety 3.8.1
-  requires `filelock<4.0`. Those advisories require a local attacker able to
-  plant symlinks or hardlinks beside the lock files; the backend image runs as a
-  single non-root user, and Safety is used only as a CLI scanner. Do not force
-  `filelock` 4.x under Safety; revisit when Safety raises its cap.
+- `pip-audit -r backend/requirements.txt` still reports 40 `filelock` 3.x
+  advisories because Safety 3.8.1 requires `filelock<4.0,>=3.16.1`. Safety's
+  latest release and `main` branch keep that cap, and no fixed 3.x exists. The
+  single high advisory (GHSA-v4x8-3wr5-3wq8) affects `ReadWriteLock`, which
+  Safety does not use; Safety only imports `FileLock` for its cache file. All
+  advisories require a local attacker able to plant symlinks or hardlinks beside
+  lock files, while the backend image runs as a single non-root user that owns
+  `/app`, and Safety is used only as a CLI scanner. Do not force `filelock` 4.x
+  under Safety; revisit when Safety raises its cap.
 
 ### Static analysis
 

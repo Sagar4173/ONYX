@@ -238,6 +238,13 @@ here:
   without a restart.
 - Optional scanner binaries must be installed on the host or added to the
   backend image.
+- `pip-audit -r backend/requirements.txt` still reports 40 `filelock` 3.x
+  advisories because Safety 3.8.1 caps `filelock<4.0`; its latest release and
+  `main` branch still carry that cap and no fixed 3.x exists. Safety only uses
+  `FileLock` (not the high-severity `ReadWriteLock` path), every advisory needs a
+  local attacker beside the lock file, and the backend runs as a single non-root
+  user; the accepted risk is recorded in `SECURITY.md` and should be revisited
+  when Safety raises the cap.
 - Compose starts Ollama only with the `local-ai` profile; pull a model before
   relying on local inference.
 - ML databases/models live under the backend data volume on both deployments;
@@ -290,7 +297,7 @@ here:
 
 | Layer | Technology |
 |---|---|
-| Frontend | React 18, Vite 5, Tailwind CSS 3, TanStack Query 5 |
+| Frontend | React 18, Vite 6, Tailwind CSS 3, TanStack Query 5 |
 | Backend | FastAPI, Python 3.13, Pydantic v2 |
 | Database | MongoDB Atlas (MongoDB 7+), Beanie |
 | Authentication | PyJWT, bcrypt, TOTP, Google Identity Services |
