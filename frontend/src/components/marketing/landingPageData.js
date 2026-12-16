@@ -204,11 +204,11 @@ export const scanners = [
   },
 ];
 
-export const deploymentOptions = [
+export const pricingPlans = [
   {
     name: "Hosted",
-    price: "Open",
-    period: "registration",
+    price: "$0",
+    period: "no billing",
     description:
       "Use the public deployment at onyx.ajuna.website. There are no paid plans, trials, or billing.",
     cta: "Create account",
@@ -224,10 +224,10 @@ export const deploymentOptions = [
   },
   {
     name: "Self-hosted",
-    price: "Docker",
-    period: "deploy",
+    price: "$0",
+    period: "software",
     description:
-      "Run the same stack on your own infrastructure with Docker Compose, MongoDB 7+, and an optional Ollama model.",
+      "Run the same stack on your own infrastructure with Docker Compose, MongoDB 7+, and an optional Ollama model. You pay only your own infrastructure and provider costs.",
     cta: "Read the docs",
     action: "docs",
     popular: false,
@@ -241,7 +241,7 @@ export const deploymentOptions = [
   },
   {
     name: "Source",
-    price: "Git",
+    price: "$0",
     period: "repository",
     description: "Inspect, run, and extend the platform from the public repository.",
     cta: "View on GitHub",

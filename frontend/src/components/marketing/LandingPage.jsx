@@ -9,7 +9,7 @@ import FeaturesSection from "./sections/FeaturesSection";
 import ScannersSection from "./sections/ScannersSection";
 import IntegrationsSection from "./sections/IntegrationsSection";
 import WhyOnyxSection from "./sections/WhyOnyxSection";
-import DeploymentSection from "./sections/DeploymentSection";
+import PricingSection from "./sections/PricingSection";
 import CTASection from "./sections/CTASection";
 import LandingFooter from "./sections/LandingFooter";
 
@@ -172,7 +172,7 @@ const LandingPage = () => {
         setCurrentTestimonial={setCurrentTestimonial}
       />
 
-      <DeploymentSection id="deployment" />
+      <PricingSection id="pricing" />
 
       <CTASection id="contact" />
 

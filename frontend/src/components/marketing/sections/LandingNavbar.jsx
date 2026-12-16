@@ -8,7 +8,7 @@ const navLinks = [
   { name: "Scanners", id: "scanners" },
   { name: "Integrations", id: "integrations" },
   { name: "Why ONYX", id: "why-onyx" },
-  { name: "Deployment", id: "deployment" },
+  { name: "Pricing", id: "pricing" },
 ];
 
 const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) => {

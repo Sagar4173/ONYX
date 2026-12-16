@@ -1,3 +1,102 @@
-// Pricing was removed in favour of honest deployment options (no paid plans).
-// This module remains as a compatibility alias for any stale import.
-export { default } from "./DeploymentSection";
+import { motion } from "framer-motion";
+import { useNavigate } from "react-router-dom";
+import { CheckCircleIcon } from "@heroicons/react/24/outline";
+import { pricingPlans } from "../landingPageData";
+
+const PricingSection = ({ id }) => {
+  const navigate = useNavigate();
+
+  const handleAction = (action) => {
+    if (action === "register") {
+      navigate("/register");
+      return;
+    }
+    if (action === "docs") {
+      navigate("/documentation");
+      return;
+    }
+    if (action === "github") {
+      window.open("https://github.com/Sagar4173/ONYX", "_blank", "noopener,noreferrer");
+    }
+  };
+
+  return (
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      whileInView={{ opacity: 1, y: 0 }}
+      viewport={{ once: true, margin: "-60px" }}
+      transition={{ duration: 0.4 }}
+      id={id || "pricing"}
+      className="border-b border-gray-800/80 py-24"
+    >
+      <div className="mx-auto max-w-7xl px-6">
+        <div className="mb-12 max-w-2xl">
+          <p className="eyebrow mb-4 text-brass-400/90">Pricing</p>
+          <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
+            Free to use. No paid tiers.
+          </h2>
+          <p className="mt-4 text-sm leading-relaxed text-gray-400">
+            ONYX has no paid plans, trials, checkout, or billing. The hosted instance is free to
+            use, and self-hosting costs only your own infrastructure and provider usage.
+          </p>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-3">
+          {pricingPlans.map((plan) => (
+            <div
+              key={plan.name}
+              className={`relative flex flex-col rounded-panel border p-6 ${
+                plan.popular
+                  ? "border-brass-500/40 bg-brass-500/[0.04]"
+                  : "border-gray-800/80 bg-[#0e1011]"
+              }`}
+            >
+              {plan.popular && (
+                <span className="absolute -top-2.5 left-6 rounded-full border border-brass-500/40 bg-[#0b0c0d] px-2.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-brass-300">
+                  Public instance
+                </span>
+              )}
+
+              <div className="mb-7 border-b border-gray-800/80 pb-6">
+                <div className="mb-4 flex items-baseline justify-between">
+                  <h3 className="text-sm font-medium text-gray-200">{plan.name}</h3>
+                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-600">
+                    {plan.period}
+                  </span>
+                </div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-display text-5xl leading-none tracking-tight text-white">
+                    {plan.price}
+                  </span>
+                </div>
+                <p className="mt-3 text-xs leading-relaxed text-gray-500">{plan.description}</p>
+              </div>
+
+              <ul className="mb-8 flex-1 space-y-2.5">
+                {plan.features.map((feature) => (
+                  <li key={feature} className="flex items-start gap-2.5">
+                    <CheckCircleIcon className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-brass-500" />
+                    <span className="text-xs leading-relaxed text-gray-400">{feature}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <button
+                onClick={() => handleAction(plan.action)}
+                className={`w-full rounded-onyx px-4 py-2.5 text-[13px] font-medium transition-colors ${
+                  plan.popular
+                    ? "bg-brass-500 text-gray-950 hover:bg-brass-400"
+                    : "border border-gray-700 text-gray-300 hover:border-gray-600 hover:text-white"
+                }`}
+              >
+                {plan.cta}
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </motion.section>
+  );
+};
+
+export default PricingSection;

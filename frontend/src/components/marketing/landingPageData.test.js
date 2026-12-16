@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   complianceFrameworks,
-  deploymentOptions,
   features,
   platformHighlights,
+  pricingPlans,
   scanners,
   securityMetrics,
 } from "./landingPageData";
@@ -44,14 +44,12 @@ describe("landing page scanner inventory", () => {
 });
 
 describe("landing page public data", () => {
-  it("offers deployment options instead of paid pricing tiers", () => {
-    expect(deploymentOptions.map((option) => option.name)).toEqual([
-      "Hosted",
-      "Self-hosted",
-      "Source",
-    ]);
-    expect(deploymentOptions.every((option) => option.action && option.features.length > 0)).toBe(
-      true
+  it("offers honest free pricing tiers with no paid plans or trials", () => {
+    expect(pricingPlans.map((plan) => plan.name)).toEqual(["Hosted", "Self-hosted", "Source"]);
+    expect(pricingPlans.every((plan) => plan.price === "$0")).toBe(true);
+    expect(pricingPlans.every((plan) => plan.action && plan.features.length > 0)).toBe(true);
+    expect(JSON.stringify(pricingPlans)).not.toMatch(
+      /\$29|Start Free Trial|Contact Sales|SLA guarantee/i
     );
   });
 

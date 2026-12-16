@@ -10,7 +10,7 @@ const footerLinks = {
     { name: "Features", href: "/#features" },
     { name: "Scanners", href: "/#scanners" },
     { name: "Integrations", href: "/#integrations" },
-    { name: "Deployment", href: "/#deployment" },
+    { name: "Pricing", href: "/#pricing" },
   ],
   Resources: [
     { name: "Documentation", href: "/documentation" },
