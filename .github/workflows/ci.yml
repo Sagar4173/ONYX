@@ -351,8 +351,10 @@ jobs:
 
       - name: Pre-pull service images from registry mirror
         run: |
-          docker pull mirror.gcr.io/library/mongo:7
-          docker tag mirror.gcr.io/library/mongo:7 mongo:7
+          for image in mongo:7 redis:7-alpine; do
+            docker pull "mirror.gcr.io/library/$image"
+            docker tag "mirror.gcr.io/library/$image" "$image"
+          done
 
       - name: Set up Docker Buildx
         id: builder
