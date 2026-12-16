@@ -30,24 +30,30 @@ externally hosted instance.
 - Public routes `/`, `/about`, `/documentation`, `/privacy`, `/terms`, `/legal`,
   `/contact`, and `/status` returned `200`; `/docs` returned `404` because the
   production deployment sets `ENABLE_DOCS=false`.
-- `GET https://onyx.ajuna.website/health` at commit `8e31871` reported healthy,
+- `GET https://onyx.ajuna.website/health` at commit `2cbf6fe` reported healthy,
   a connected database, configured AI, no warnings, and four available
   scanners: Bandit, Semgrep, Safety, and GitLeaks. Shared state is reported as
   `disabled`, matching the single-worker Oracle deployment.
-- GitHub Actions run `49889921523` passed all CI jobs at `8e31871`, and
-  `production` fast-forwarded to that commit. CI run `49894541534` verified
-  `ec22008` (the restored honest free Pricing section) through backend,
-  frontend, E2E, compose, and deploy-asset jobs; its Docker Build job failed on
-  a Docker Hub token `401` while pulling `node:22-alpine`, so promotion was
-  retried with the license and status documentation commit.
+- GitHub Actions run `49889921523` passed all CI jobs at `8e31871`. CI run
+  `49894541534` verified `ec22008` (the restored honest free Pricing section)
+  through backend, frontend, E2E, compose, and deploy-asset jobs, but its Docker
+  Build job failed on a Docker Hub token `401`; subsequent runs hit Docker Hub
+  pull throttling from GitHub-hosted runners. The CI workflow now pulls service
+  images and BuildKit base images through `mirror.gcr.io` while production
+  Dockerfiles and deployment assets remain unchanged. CI run `49900562643`
+  passed all jobs at `2cbf6fe`, and `production` fast-forwarded to that commit;
+  CodeQL run `49900561720` also completed successfully. Documentation-only
+  commits are promoted through the same CI path, so `/health` reports the
+  current documentation commit while `2cbf6fe` remains the verified code
+  release.
 - Local verification at `ec22008`: frontend lint clean, 70 test files / 485
   tests passed, production build succeeded; backend 1974 passed, 9 skipped.
 - An authenticated code-scanning query returned zero open alerts on `master`
   after CodeQL run `49889920763` at `8e31871`; open-alert status at later
   commits requires a new authenticated query.
 - The live public page serves the Pricing section with Hosted, Self-hosted, and
-  Source options at `$0`, with no paid plans, trials, billing, or invented SLA
-  claims.
+  Source options at `$0` (verified in the served JavaScript chunk), with no paid
+  plans, trials, billing, or invented SLA claims.
 - Host-level backup, restore, and rollback drills, the live GitHub App flow,
   live Atlas/SCM integration, and authenticated live UI checks remain
   unverified from this workspace.
@@ -208,7 +214,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `ec22008`, but this
+- The live deployment was verified read-only at commit `2cbf6fe`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
