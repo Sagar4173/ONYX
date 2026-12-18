@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-17
+- **Last verified:** 2026-12-18
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
   backup, restore, and rollback drills remain unverified by this document.
@@ -11,8 +11,8 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1974 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 485 passing |
+| Backend tests | 1992 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
+| Frontend tests | 492 passing |
 | License | MIT (`LICENSE`, Copyright 2025 Sagar Wavhal) |
 | OpenAPI paths | 187 |
 | OpenAPI operations | 215 |
@@ -30,7 +30,7 @@ externally hosted instance.
 - Public routes `/`, `/about`, `/documentation`, `/privacy`, `/terms`, `/legal`,
   `/contact`, and `/status` returned `200`; `/docs` returned `404` because the
   production deployment sets `ENABLE_DOCS=false`.
-- `GET https://onyx.ajuna.website/health` at commit `2cbf6fe` reported healthy,
+- `GET https://onyx.ajuna.website/health` at commit `66ccfba` reported healthy,
   a connected database, configured AI, no warnings, and four available
   scanners: Bandit, Semgrep, Safety, and GitLeaks. Shared state is reported as
   `disabled`, matching the single-worker Oracle deployment.
@@ -45,12 +45,25 @@ externally hosted instance.
   CodeQL run `49900561720` also completed successfully. Documentation-only
   commits are promoted through the same CI path, so `/health` reports the
   current documentation commit while `2cbf6fe` remains the verified code
-  release.
+  release. CI run `49912314628` passed all seven jobs at `9d59d8d` (frontend
+  toolchain upgrade and audit documentation) and promoted it to `production`.
+  CI run `50284599914` passed all seven jobs at `66ccfba` and promoted that
+  release; `/health` reports `66ccfba`.
 - Local verification at `ec22008`: frontend lint clean, 70 test files / 485
   tests passed, production build succeeded; backend 1974 passed, 9 skipped.
+- Dependency verification at `9d59d8d`: `npm audit` and
+  `npm audit --omit=dev` report 0 vulnerabilities; frontend lint has 0 errors,
+  70 test files / 485 tests pass, and production and Storybook builds succeed
+  under Vite 6.4.6, Vitest 5.1.2, Storybook 11.0.7, and ESLint 9 flat config;
+  backend 1974 passed, 9 skipped. `pip-audit -r backend/requirements.txt`
+  reports only the 40 accepted-risk `filelock` 3.x advisories documented above.
+- Verification at `66ccfba`: frontend lint has 0 errors and 492 tests pass;
+  backend 1992 passed, 9 skipped locally.
 - An authenticated code-scanning query returned zero open alerts on `master`
   after CodeQL run `49889920763` at `8e31871`; open-alert status at later
-  commits requires a new authenticated query.
+  commits and GitHub Dependabot alert counts require a new authenticated query
+  (not yet approved). Local audits at these commits report zero frontend
+  vulnerabilities and only the accepted-risk backend `filelock` advisories.
 - The live public page serves the Pricing section with Hosted, Self-hosted, and
   Source options at `$0` (verified in the served JavaScript chunk), with no paid
   plans, trials, billing, or invented SLA claims.
@@ -204,7 +217,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1974 backend and 485 frontend tests, plus public and authenticated E2E flows
+- 1992 backend and 492 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -214,7 +227,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `2cbf6fe`, but this
+- The live deployment was verified read-only at commit `66ccfba`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
