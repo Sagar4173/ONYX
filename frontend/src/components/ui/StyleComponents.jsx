@@ -416,6 +416,11 @@ const FOCUSABLE_MODAL =
 export const Modal = ({ isOpen, onClose, title, children, footer, size = "md" }) => {
   const titleId = React.useId();
   const containerRef = React.useRef(null);
+  const onCloseRef = React.useRef(onClose);
+
+  React.useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   React.useEffect(() => {
     if (!isOpen) return;
@@ -428,7 +433,7 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = "md" })
     initial?.focus();
     const handleKey = (e) => {
       if (e.key === "Escape") {
-        onClose();
+        onCloseRef.current?.();
         return;
       }
       if (e.key !== "Tab") return;
@@ -449,7 +454,7 @@ export const Modal = ({ isOpen, onClose, title, children, footer, size = "md" })
       document.removeEventListener("keydown", handleKey);
       prevFocus?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen]);
 
   const sizeClasses = {
     sm: "max-w-sm",

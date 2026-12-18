@@ -95,4 +95,23 @@ describe("Modal", () => {
     expect(titleId).toBeTruthy();
     expect(document.getElementById(titleId)).toHaveTextContent("Accessible");
   });
+
+  it("keeps focus on an input when the parent re-renders with a new onClose", () => {
+    const { rerender } = render(
+      <Modal isOpen={true} onClose={() => {}} title="Delete Project">
+        <input aria-label="Confirmation" />
+      </Modal>
+    );
+    const input = screen.getByLabelText("Confirmation");
+    input.focus();
+    expect(input).toHaveFocus();
+
+    rerender(
+      <Modal isOpen={true} onClose={() => {}} title="Delete Project">
+        <input aria-label="Confirmation" />
+      </Modal>
+    );
+
+    expect(input).toHaveFocus();
+  });
 });
