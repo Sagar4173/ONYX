@@ -12,7 +12,7 @@
 | Metric | Current value |
 |---|---|
 | Backend tests | 1992 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 492 passing |
+| Frontend tests | 501 passing |
 | License | MIT (`LICENSE`, Copyright 2025 Sagar Wavhal) |
 | OpenAPI paths | 187 |
 | OpenAPI operations | 215 |
@@ -49,6 +49,12 @@ externally hosted instance.
   toolchain upgrade and audit documentation) and promoted it to `production`.
   CI run `50284599914` passed all seven jobs at `66ccfba` and promoted that
   release; `/health` reports `66ccfba`.
+- CI run `50285912615` passed all jobs at `1de08bd` (dependency audit and
+  release verification documentation) and promoted it to `production`. CI run
+  `50299233136` passed all seven jobs at `43a191a` (report PDF pagination fix)
+  and promoted it; `GET https://onyx.ajuna.website/health` at `43a191a`
+  reported healthy, a connected database, configured AI, four active scanners
+  (Bandit, Semgrep, Safety, GitLeaks), and no issues or warnings.
 - Local verification at `ec22008`: frontend lint clean, 70 test files / 485
   tests passed, production build succeeded; backend 1974 passed, 9 skipped.
 - Dependency verification at `9d59d8d`: `npm audit` and
@@ -59,6 +65,15 @@ externally hosted instance.
   reports only the 40 accepted-risk `filelock` 3.x advisories documented above.
 - Verification at `66ccfba`: frontend lint has 0 errors and 492 tests pass;
   backend 1992 passed, 9 skipped locally.
+- PDF export verification at `43a191a`: `html2pdf.js` was replaced with
+  direct `html2canvas` + `jsPDF` per-page capture and A4 flow pagination so a
+  long report is never rasterised into one oversized bitmap. Frontend lint has
+  0 errors, formatting passes, 73 test files / 501 tests pass, the production
+  build succeeds, and `npm audit --omit=dev` reports 0 vulnerabilities.
+  Browser probes generated a 2-finding report (10 pages), an 80-finding report
+  (50 pages), an oversized single-finding report (19 pages), and a long-line
+  code report (30 pages); PDF inspection found zero blank page images, and the
+  long-line code report had no overflowing pages.
 - An authenticated code-scanning query returned zero open alerts on `master`
   after CodeQL run `49889920763` at `8e31871`; open-alert status at later
   commits and GitHub Dependabot alert counts require a new authenticated query
@@ -161,7 +176,8 @@ here:
 
 ### Reporting and compliance
 
-- Multi-section scan reports and PDF download
+- Multi-section scan reports and PDF download, with A4 flow pagination and
+  per-page rasterisation so long findings reports export without blank pages
 - Severity, trend, branch comparison, and remediation analytics
 - SBOM generation in SPDX and CycloneDX
 - Project-isolated secret history: automatic detection state, summaries, and
@@ -217,7 +233,7 @@ here:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 1992 backend and 492 frontend tests, plus public and authenticated E2E flows
+- 1992 backend and 501 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -227,7 +243,7 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `66ccfba`, but this
+- The live deployment was verified read-only at commit `43a191a`, but this
   workspace does not have host-level access to run Oracle backup, restore, or
   rollback drills. DNS and TLS are configured only after the tunnel is running.
 - Oracle assets are shell-checked and CI-validated. Docker image builds, the
