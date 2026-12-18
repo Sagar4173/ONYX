@@ -14,12 +14,7 @@ import RepositoryBranchField from "./RepositoryBranchField";
 
 const REPO_URL = "https://github.com/lirantal/daloradius";
 
-function Harness({
-  initialBranch = "main",
-  url = REPO_URL,
-  accessToken = "",
-  projectId,
-}) {
+function Harness({ initialBranch = "main", url = REPO_URL, accessToken = "", projectId }) {
   const [branch, setBranch] = useState(initialBranch);
   return (
     <RepositoryBranchField
@@ -48,9 +43,7 @@ describe("RepositoryBranchField", () => {
 
     const select = await screen.findByRole("combobox", { name: /branch/i });
     await waitFor(() => expect(select).toHaveValue("master"));
-    expect(
-      screen.getByRole("option", { name: "master (default)" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("option", { name: "master (default)" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "develop" })).toBeInTheDocument();
     expect(screen.getByRole("option", { name: "feature/x" })).toBeInTheDocument();
     expect(projectsAPI.getRepositoryBranches).toHaveBeenCalledWith({
@@ -116,13 +109,7 @@ describe("RepositoryBranchField", () => {
       branches: ["main"],
     });
 
-    render(
-      <Harness
-        initialBranch="main"
-        accessToken="ghp_typedtoken"
-        projectId="project-1"
-      />
-    );
+    render(<Harness initialBranch="main" accessToken="ghp_typedtoken" projectId="project-1" />);
 
     await waitFor(() =>
       expect(projectsAPI.getRepositoryBranches).toHaveBeenCalledWith({
