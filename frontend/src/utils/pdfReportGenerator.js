@@ -643,7 +643,7 @@ const PDF_CSS = `
     color: ${THEME.muted};
     margin-top: 2px;
   }
-  .finding-group {
+  .finding-group-head {
     margin-top: 26px;
   }
   .group-head {
@@ -978,7 +978,7 @@ const buildCover = ({
   const branch = report?.git_metadata?.branch || "main";
 
   return `
-    <section class="pdf-cover html2pdf__page-break">
+    <section class="pdf-cover">
       <div class="cover-rule"></div>
       <table style="width:100%; border-collapse:collapse;">
         <tr>
@@ -1071,7 +1071,7 @@ const buildToc = ({ projectName, reportId, totalFindings, securityScore }) => {
   ];
 
   return `
-    <section class="pdf-page pdf-toc html2pdf__page-break">
+    <section class="pdf-page pdf-toc">
       <div class="mono brass">ONYX / Report</div>
       <h2 class="toc-title">Contents</h2>
       <p class="section-intro" style="margin-top:10px;">A structured record of the security assessment, prepared for review and remediation planning.</p>
@@ -1143,7 +1143,7 @@ const buildSummary = ({
         </div>`;
 
   return `
-    <section class="pdf-section html2pdf__page-break">
+    <section class="pdf-section">
       ${sectionHeader(
         "01",
         "Overview",
@@ -1259,14 +1259,13 @@ const buildFindings = ({ findings, totalFindings }) => {
       .map(({ key, findings: groupFindings }) => {
         const tone = SEVERITY[key];
         return `
-          <div class="finding-group">
-            <table class="group-head" style="border-color:${tone.color};">
-              <tr>
-                <td class="group-title" style="color:${tone.color};">${tone.label}</td>
-                <td class="group-count">${groupFindings.length} ${groupFindings.length === 1 ? "finding" : "findings"}</td>
-              </tr>
-            </table>
-            ${groupFindings
+          <table class="group-head finding-group-head" style="border-color:${tone.color};">
+            <tr>
+              <td class="group-title" style="color:${tone.color};">${tone.label}</td>
+              <td class="group-count">${groupFindings.length} ${groupFindings.length === 1 ? "finding" : "findings"}</td>
+            </tr>
+          </table>
+          ${groupFindings
               .map((finding, index) => {
                 const title = safe(
                   finding?.title || finding?.message || finding?.rule_id,
@@ -1331,14 +1330,13 @@ const buildFindings = ({ findings, totalFindings }) => {
                 `;
               })
               .join("")}
-          </div>
         `;
       })
       .join("");
   }
 
   return `
-    <section class="pdf-section html2pdf__page-break">
+    <section class="pdf-section">
       ${sectionHeader(
         "02",
         "Findings",
@@ -1407,7 +1405,7 @@ const buildCompliance = ({ findings }) => {
   });
 
   return `
-    <section class="pdf-section html2pdf__page-break">
+    <section class="pdf-section">
       ${sectionHeader(
         "03",
         "Compliance",
@@ -1464,7 +1462,7 @@ const buildRemediation = ({ severity, findingsBySeverity }) => {
     .join("");
 
   return `
-    <section class="pdf-section html2pdf__page-break">
+    <section class="pdf-section">
       ${sectionHeader(
         "04",
         "Remediation",
@@ -1508,7 +1506,7 @@ const buildAiAnalysis = ({
 
   if (!available) {
     return `
-      <section class="pdf-section html2pdf__page-break">
+      <section class="pdf-section">
         ${sectionHeader(
           "05",
           "Intelligence",
@@ -1724,7 +1722,7 @@ const buildAiAnalysis = ({
   }
 
   return `
-    <section class="pdf-section html2pdf__page-break">
+    <section class="pdf-section">
       ${sectionHeader(
         "05",
         "Intelligence",

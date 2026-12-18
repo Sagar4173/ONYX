@@ -44,6 +44,9 @@ describe("generateViewPDF", () => {
 
     const [content, options] = generatePDF.mock.calls[0];
     expect(content.innerHTML).toContain("#8a6423");
+    expect(content.innerHTML).toContain('class="group-head finding-group-head"');
+    expect(content.innerHTML).not.toContain("html2pdf__page-break");
+    expect(content.innerHTML).not.toContain('class="finding-group"');
     expect(options.filename).toContain("ONYX-QA");
     expect(options.format).toBe("a4");
     expect(options.margin).toBe(0);
