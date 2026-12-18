@@ -569,6 +569,7 @@ const ProjectDetails = () => {
             onToggleScanner={toggleScanner}
             onSubmit={handleUpdateProject}
             isPending={updateProjectMutation.isPending}
+            projectId={projectId}
           />
           <DeleteProjectModal
             isOpen={showDeleteModal}

@@ -3,6 +3,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from git import GitCommandError
 
 from services.scanning.scanners.real_scanner import RealSecurityScanner
 from utils.scan_selection import (
@@ -41,6 +42,59 @@ async def test_failed_clone_removes_temp_dir(tmp_path):
         with pytest.raises(RuntimeError):
             await scanner._clone_repository("https://github.com/owner/repo.git", "main")
 
+    assert list(tmp_path.iterdir()) == []
+
+
+async def test_clone_retries_with_detected_default_branch(tmp_path):
+    scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+    missing_branch = GitCommandError(
+        "git clone",
+        128,
+        stderr="fatal: Remote branch main not found in upstream origin",
+    )
+
+    with (
+        patch(
+            "services.scanning.scanners.real_scanner.Repo.clone_from",
+            side_effect=[missing_branch, None],
+        ) as clone,
+        patch(
+            "services.scanning.scanners.real_scanner.list_remote_branches",
+            return_value={"default_branch": "master", "branches": ["master"]},
+        ) as lookup,
+    ):
+        clone_path = await scanner._clone_repository(
+            "https://github.com/lirantal/daloradius", "main"
+        )
+
+    assert Path(clone_path).parent == tmp_path
+    assert Path(clone_path).is_dir()
+    lookup.assert_called_once_with("https://github.com/lirantal/daloradius")
+    assert clone.call_args_list[1].kwargs["branch"] == "master"
+    assert clone.call_args_list[1].kwargs["depth"] == 1
+
+
+async def test_clone_does_not_fallback_for_other_git_errors(tmp_path):
+    scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+    auth_error = GitCommandError(
+        "git clone",
+        128,
+        stderr="fatal: Authentication failed for repository",
+    )
+
+    with (
+        patch(
+            "services.scanning.scanners.real_scanner.Repo.clone_from",
+            side_effect=auth_error,
+        ),
+        patch(
+            "services.scanning.scanners.real_scanner.list_remote_branches"
+        ) as lookup,
+    ):
+        with pytest.raises(GitCommandError):
+            await scanner._clone_repository("https://github.com/owner/repo.git", "main")
+
+    lookup.assert_not_called()
     assert list(tmp_path.iterdir()) == []
 
 

@@ -498,6 +498,17 @@ export const projectsAPI = {
     }
   },
 
+  // List remote branches and detect the default branch for a repository URL
+  getRepositoryBranches: async (payload) => {
+    try {
+      const response = await api.post("/projects/repository/branches", payload);
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching repository branches:", error);
+      throw error;
+    }
+  },
+
   // Create new project
   createProject: async (projectData) => {
     try {

@@ -15,6 +15,7 @@ from typing import Any, Dict, List, Optional
 
 from git import Repo
 
+from utils.repo_branches import list_remote_branches
 from utils.repo_clone import validate_repo_url
 from utils.scan_selection import resolve_repository_scan_types
 from utils.scrub import scrub_text
@@ -156,6 +157,15 @@ class RealSecurityScanner:
             # Cleanup
             await self._cleanup(repo_path if 'repo_path' in locals() else None)
     
+    @staticmethod
+    def _is_missing_branch_error(error: Exception) -> bool:
+        """Return True when clone failed because the requested branch is absent."""
+        message = str(error).lower()
+        return (
+            "could not find remote ref" in message
+            or ("remote branch" in message and "not found" in message)
+        )
+
     def _clone_repository_sync(self, repository_url: str, branch: str, clone_path: str) -> str:
         """Synchronous clone operation to run in thread pool"""
         try:
@@ -164,6 +174,41 @@ class RealSecurityScanner:
             logger.info("✅ Repository cloned successfully")
             return clone_path
         except Exception as e:
+            if self._is_missing_branch_error(e):
+                try:
+                    detected = list_remote_branches(repository_url)
+                except Exception as lookup_error:
+                    logger.warning(
+                        "Could not detect default branch after clone failure: %s",
+                        scrub_text(str(lookup_error), limit=300),
+                    )
+                else:
+                    default_branch = detected.get("default_branch")
+                    if default_branch and default_branch != branch:
+                        logger.warning(
+                            "Configured branch %s not found; retrying with default branch %s",
+                            scrub_text(branch, limit=100),
+                            scrub_text(default_branch, limit=100),
+                        )
+                        shutil.rmtree(clone_path, ignore_errors=True)
+                        os.makedirs(clone_path, exist_ok=True)
+                        try:
+                            Repo.clone_from(
+                                repository_url,
+                                clone_path,
+                                branch=default_branch,
+                                depth=1,
+                            )
+                            logger.info(
+                                "✅ Repository cloned successfully using default branch"
+                            )
+                            return clone_path
+                        except Exception as retry_error:
+                            logger.error(
+                                "Failed to clone repository using default branch: %s",
+                                scrub_text(str(retry_error), limit=500),
+                            )
+                            raise
             logger.error(
                 "Failed to clone repository: %s", scrub_text(str(e), limit=500)
             )

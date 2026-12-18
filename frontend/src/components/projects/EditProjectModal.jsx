@@ -11,6 +11,7 @@ import {
   EyeIcon,
 } from "@heroicons/react/24/outline";
 import { Button, Modal } from "../ui/StyleComponents";
+import RepositoryBranchField from "./RepositoryBranchField";
 
 const SCANNER_OPTIONS = [
   { value: "sast", label: "SAST", description: "Static Application Security Testing" },
@@ -93,6 +94,7 @@ const EditProjectModal = ({
   onToggleScanner,
   onSubmit,
   isPending,
+  projectId,
 }) => {
   const [activeTab, setActiveTab] = useState("basic");
 
@@ -191,18 +193,20 @@ const EditProjectModal = ({
                 />
               </div>
               <div>
-                <label className={labelClasses}>Default branch</label>
-                <input
-                  type="text"
-                  value={editForm.repository.branch}
-                  onChange={(e) =>
+                <RepositoryBranchField
+                  label="Default branch"
+                  url={editForm.repository.url}
+                  branch={editForm.repository.branch}
+                  onBranchChange={(branch) =>
                     setEditForm((prev) => ({
                       ...prev,
-                      repository: { ...prev.repository, branch: e.target.value },
+                      repository: { ...prev.repository, branch },
                     }))
                   }
-                  placeholder="main"
+                  accessToken={editForm.repository.access_token}
+                  projectId={projectId}
                   className={inputClasses}
+                  labelClassName={labelClasses}
                 />
               </div>
             </div>

@@ -5,6 +5,7 @@ import { XMarkIcon, PlusIcon } from "@heroicons/react/24/outline";
 import { toast } from "react-hot-toast";
 import { Modal, Button } from "../ui/StyleComponents";
 import { projectsAPI } from "../../services/api";
+import RepositoryBranchField from "./RepositoryBranchField";
 import {
   PROJECT_DEFAULT_SCANNERS,
   PROJECT_SCANNER_OPTIONS as scanners,
@@ -249,14 +250,20 @@ const ProjectForm = ({ isOpen, onClose, project, onSuccess }) => {
                 />
               </div>
               <div>
-                <label className={labelClasses}>Branch</label>
-                <input
-                  type="text"
-                  value={state.repository.branch}
-                  onChange={(e) =>
-                    dispatch({ type: "SET_REPO_FIELD", field: "branch", value: e.target.value })
+                <RepositoryBranchField
+                  url={state.repository.url}
+                  branch={state.repository.branch}
+                  onBranchChange={(branch) =>
+                    dispatch({
+                      type: "SET_REPO_FIELD",
+                      field: "branch",
+                      value: branch,
+                    })
                   }
+                  accessToken={state.repository.access_token}
+                  projectId={project?.id}
                   className={inputClasses}
+                  labelClassName={labelClasses}
                 />
               </div>
               <div>
