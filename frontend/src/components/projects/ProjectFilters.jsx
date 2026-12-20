@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { useState, useEffect } from "react";
 import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { getCategoryLabel } from "../../utils/projectCategory";
 
 const statusOptions = [
   { value: "", label: "All Statuses" },
@@ -49,7 +50,10 @@ const ProjectFilters = ({
   const activeFilters = [];
   if (filters.status) activeFilters.push({ key: "status", label: `Status: ${filters.status}` });
   if (filters.category)
-    activeFilters.push({ key: "category", label: `Category: ${filters.category}` });
+    activeFilters.push({
+      key: "category",
+      label: `Category: ${getCategoryLabel({ category: filters.category })}`,
+    });
   if (filters.priority)
     activeFilters.push({ key: "priority", label: `Priority: ${filters.priority}` });
 

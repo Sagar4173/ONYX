@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   ShieldCheckIcon,
@@ -11,7 +11,7 @@ import {
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 import { projectsAPI, reportsAPI } from "../../services/api";
-import { normalizeProjectScanners, PROJECT_DEFAULT_SCANNERS } from "../../utils/scanTypes";
+import { normalizeProjectScanners } from "../../utils/scanTypes";
 import { PageContainer, PageHeader } from "../../layouts";
 import ProjectSidebar from "./ProjectSidebar";
 import ParticleBackground from "./ParticleBackground";
@@ -21,7 +21,6 @@ import MetricsDashboard from "./MetricsDashboard";
 import OverviewTab from "./OverviewTab";
 import ScanHistoryTab from "./ScanHistoryTab";
 import SettingsTab from "./SettingsTab";
-import EditProjectModal from "./EditProjectModal";
 import DeleteProjectModal from "./DeleteProjectModal";
 
 const TABS = [
@@ -34,24 +33,10 @@ const ProjectDetails = () => {
   const { projectId } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState("overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const activeTab = TABS.some((tab) => tab.key === requestedTab) ? requestedTab : "overview";
   const [showDeleteModal, setShowDeleteModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
-  const [editForm, setEditForm] = useState({
-    name: "",
-    description: "",
-    priority: "medium",
-    status: "active",
-    category: "other",
-    repository: { url: "", branch: "main", access_token: "" },
-    scan_config: {
-      enabled_scanners: [...PROJECT_DEFAULT_SCANNERS],
-      auto_scan_on_push: false,
-      scan_timeout_minutes: 60,
-    },
-    tags: [],
-  });
-  const [tagInput, setTagInput] = useState("");
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [activeScan, setActiveScan] = useState(null);
   const [scanProgress, setScanProgress] = useState(0);
@@ -223,16 +208,6 @@ const ProjectDetails = () => {
     onError: (error) => toast.error(error.message || "Failed to stop scan"),
   });
 
-  const updateProjectMutation = useMutation({
-    mutationFn: (updateData) => projectsAPI.updateProject(projectId, updateData),
-    onSuccess: () => {
-      toast.success("Project updated successfully!");
-      queryClient.invalidateQueries({ queryKey: ["project", projectId] });
-      setShowEditModal(false);
-    },
-    onError: (error) => toast.error(error.message || "Failed to update project"),
-  });
-
   const deleteProjectMutation = useMutation({
     mutationFn: () => projectsAPI.deleteProject(projectId),
     onSuccess: () => {
@@ -265,54 +240,11 @@ const ProjectDetails = () => {
     setDeleteConfirmText("");
   };
 
-  const openEditModal = () => {
-    if (!project) return;
-    setEditForm({
-      name: project.name || "",
-      description: project.description || "",
-      priority: project.priority || "medium",
-      status: project.status || "active",
-      category: project.category || "other",
-      repository: {
-        url: project.repository?.url || "",
-        branch: project.repository?.branch || "main",
-        access_token: project.repository?.access_token || "",
-      },
-      scan_config: {
-        enabled_scanners: normalizeProjectScanners(project.scan_config?.enabled_scanners),
-        auto_scan_on_push: project.scan_config?.auto_scan_on_push || false,
-        scan_timeout_minutes: project.scan_config?.scan_timeout_minutes || 60,
-      },
-      tags: project.tags || [],
-    });
-    setTagInput("");
-    setShowEditModal(true);
-  };
-
-  const handleUpdateProject = (e) => {
-    e.preventDefault();
-    updateProjectMutation.mutate(editForm);
-  };
-
-  const addTag = () => {
-    if (tagInput.trim() && !editForm.tags.includes(tagInput.trim())) {
-      setEditForm((prev) => ({ ...prev, tags: [...prev.tags, tagInput.trim()] }));
-      setTagInput("");
-    }
-  };
-  const removeTag = (tagToRemove) => {
-    setEditForm((prev) => ({ ...prev, tags: prev.tags.filter((tag) => tag !== tagToRemove) }));
-  };
-  const toggleScanner = (scanner) => {
-    setEditForm((prev) => ({
-      ...prev,
-      scan_config: {
-        ...prev.scan_config,
-        enabled_scanners: prev.scan_config.enabled_scanners.includes(scanner)
-          ? prev.scan_config.enabled_scanners.filter((s) => s !== scanner)
-          : [...prev.scan_config.enabled_scanners, scanner],
-      },
-    }));
+  const handleTabChange = (tabKey) => {
+    const next = new URLSearchParams(searchParams);
+    if (tabKey === "overview") next.delete("tab");
+    else next.set("tab", tabKey);
+    setSearchParams(next, { replace: true });
   };
 
   if (projectLoading) {
@@ -510,7 +442,7 @@ const ProjectDetails = () => {
                   vulnCounts={vulnCounts}
                   securityScore={securityScore}
                   isScanActive={isScanActive}
-                  onEdit={openEditModal}
+                  onEdit={() => handleTabChange("settings")}
                   onDelete={() => setShowDeleteModal(true)}
                 />
 
@@ -520,7 +452,7 @@ const ProjectDetails = () => {
                       {TABS.map((tab) => (
                         <button
                           key={tab.key}
-                          onClick={() => setActiveTab(tab.key)}
+                          onClick={() => handleTabChange(tab.key)}
                           className={`flex items-center gap-2 whitespace-nowrap px-5 py-3.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass-400/40 ${
                             activeTab === tab.key
                               ? "border-b-2 border-brass-400 text-brass-300"
@@ -557,20 +489,6 @@ const ProjectDetails = () => {
             </motion.div>
           </motion.div>
 
-          <EditProjectModal
-            isOpen={showEditModal}
-            onClose={() => setShowEditModal(false)}
-            editForm={editForm}
-            setEditForm={setEditForm}
-            tagInput={tagInput}
-            setTagInput={setTagInput}
-            onAddTag={addTag}
-            onRemoveTag={removeTag}
-            onToggleScanner={toggleScanner}
-            onSubmit={handleUpdateProject}
-            isPending={updateProjectMutation.isPending}
-            projectId={projectId}
-          />
           <DeleteProjectModal
             isOpen={showDeleteModal}
             onClose={() => {

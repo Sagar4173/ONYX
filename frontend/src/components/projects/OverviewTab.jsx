@@ -1,6 +1,7 @@
 import { motion } from "framer-motion";
 import { GlobeAltIcon } from "@heroicons/react/24/outline";
 import { getPriorityColor, getStatusColor } from "./projectHelpers";
+import { getCategoryLabel } from "../../utils/projectCategory";
 import SecurityRadar from "./SecurityRadar";
 import VulnerabilityMatrix from "./VulnerabilityMatrix";
 import ActivityTimeline from "./ActivityTimeline";
@@ -87,9 +88,7 @@ const OverviewTab = ({ project, vulnCounts, events = [] }) => {
               <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
                 Category
               </dt>
-              <dd className="text-sm capitalize text-gray-300">
-                {(project.category || "other").replace(/_/g, " ")}
-              </dd>
+              <dd className="text-sm capitalize text-gray-300">{getCategoryLabel(project)}</dd>
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">

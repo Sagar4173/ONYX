@@ -3,6 +3,7 @@ import { PencilIcon, TrashIcon, GlobeAltIcon } from "@heroicons/react/24/outline
 import { getPriorityColor, getStatusColor } from "./projectHelpers";
 import SecurityScoreGlobe from "./SecurityScoreGlobe";
 import { normalizeProjectScanners } from "../../utils/scanTypes";
+import { getCategoryLabel } from "../../utils/projectCategory";
 
 const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEdit, onDelete }) => {
   const scanners = normalizeProjectScanners(project.scan_config?.enabled_scanners);
@@ -55,7 +56,7 @@ const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEd
           </span>
           {project.category && (
             <span className="rounded-full border border-gray-800 bg-[#0b0c0d] px-2.5 py-1 font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
-              {project.category.replace(/_/g, " ")}
+              {getCategoryLabel(project)}
             </span>
           )}
         </div>

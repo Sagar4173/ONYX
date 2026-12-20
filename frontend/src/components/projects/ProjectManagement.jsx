@@ -11,7 +11,6 @@ import { UsersIcon } from "@heroicons/react/24/outline";
 import ProjectStatsBar from "./ProjectStatsBar";
 import ProjectFilters from "./ProjectFilters";
 import ProjectGrid from "./ProjectGrid";
-import ProjectForm from "./ProjectForm";
 import ProjectDeleteDialog from "./ProjectDeleteDialog";
 
 const ProjectManagement = () => {
@@ -32,8 +31,6 @@ const ProjectManagement = () => {
   const [selectedIds, setSelectedIds] = useState(new Set());
 
   // Modal state
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [editingProject, setEditingProject] = useState(null);
   const [deletingProject, setDeletingProject] = useState(null);
 
   // Data
@@ -101,7 +98,7 @@ const ProjectManagement = () => {
   const handleView = useCallback(
     (project) => {
       if (project?.action === "create") {
-        setShowCreateModal(true);
+        navigate("/projects/new");
         return;
       }
       if (project?.id) navigate(`/project/${project.id}`);
@@ -109,8 +106,12 @@ const ProjectManagement = () => {
     [navigate]
   );
 
-  const handleCreate = () => setShowCreateModal(true);
-  const handleEdit = (project) => setEditingProject(project);
+  const handleEdit = useCallback(
+    (project) => {
+      if (project?.id) navigate(`/project/${project.id}?tab=settings`);
+    },
+    [navigate]
+  );
   const handleDelete = (project) => setDeletingProject(project);
 
   const handleFilterChange = (next) => {
@@ -148,7 +149,7 @@ const ProjectManagement = () => {
           <Button
             variant="primary"
             leftIcon={<PlusIcon className="w-5 h-5" />}
-            onClick={handleCreate}
+            onClick={() => navigate("/projects/new")}
           >
             New Project
           </Button>
@@ -216,24 +217,6 @@ const ProjectManagement = () => {
           />
         </motion.div>
       </motion.div>
-
-      <ProjectForm
-        isOpen={showCreateModal}
-        onClose={() => setShowCreateModal(false)}
-        project={null}
-        onSuccess={() => {
-          setShowCreateModal(false);
-        }}
-      />
-
-      {editingProject && (
-        <ProjectForm
-          isOpen={!!editingProject}
-          onClose={() => setEditingProject(null)}
-          project={editingProject}
-          onSuccess={() => setEditingProject(null)}
-        />
-      )}
 
       <ProjectDeleteDialog
         project={deletingProject}
