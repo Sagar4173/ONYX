@@ -365,6 +365,93 @@ Do not use `vite preview` as a production server.
 
 ---
 
+## GitHub OAuth App Connection (Optional)
+
+The New Project page can optionally let users connect a GitHub account to
+browse accessible repositories and inspect private repositories. This is a
+separate OAuth App integration (`/api/integrations/github`); it does not change
+the GitHub App PR gate (`GITHUB_APP_*`).
+
+### Create and configure the OAuth App
+
+1. In GitHub, open **Settings -> Developer settings -> OAuth Apps -> New OAuth
+   App** (or create an organization-owned app).
+2. Set the homepage URL to the public ONYX origin (for example
+   `https://onyx.example.com`).
+3. Set the authorization callback URL to the exact public backend callback:
+   `https://<your-domain>/api/integrations/github/callback`.
+4. Register the application and generate a client secret.
+5. Configure the backend environment (for Oracle, `deploy/oracle/backend.env`;
+   for the systemd deployment, `backend/.env`):
+
+```dotenv
+GITHUB_OAUTH_CLIENT_ID=<github-client-id>
+GITHUB_OAUTH_CLIENT_SECRET=<github-client-secret>
+GITHUB_OAUTH_REDIRECT_URI=https://<your-domain>/api/integrations/github/callback
+```
+
+Restart the backend after changing environment values. The redirect URI must
+be an absolute URL and production requires HTTPS; it must exactly match the
+callback registered in GitHub. All three values are required. Missing or
+partial configuration leaves the feature disabled (`configured: false`), and
+the UI hides GitHub connect controls while manual repository URL/token entry
+continues to work. Never commit the client secret.
+
+### Scopes, privacy, and usage
+
+ONYX requests `repo`, `read:user`, and `offline_access`. The `repo` scope grants
+broad read/write access at GitHub even though ONYX only uses the connection to
+read repositories for inspection, branch discovery, and repository scans; it
+never uses the connection for push, PR, gate, or auto-fix write operations.
+Users who need narrower access can use a fine-grained personal access token
+with read access to repository contents and metadata instead. OAuth access and
+refresh tokens are encrypted at rest with the existing `SECRET_KEY` and are
+never returned to the browser. Keep `SECRET_KEY` stable across restarts: if it
+changes, stored project tokens and GitHub connections cannot be decrypted and
+users must re-enter tokens or reconnect.
+
+On the Settings API tab, users can disconnect the connection. ONYX deletes its
+local tokens and attempts remote GitHub grant revocation with a bounded
+timeout. If remote revocation does not succeed, the UI tells the user to revoke
+ONYX manually in GitHub settings. Projects bound to the connection stay
+configured and require reconnection or a project access token.
+
+### Encrypt legacy project tokens after deploy
+
+Run the idempotent migration only after deploying the release that contains the
+shared credential resolver, with the same `SECRET_KEY` and database access:
+
+For the standalone backend virtualenv:
+
+```bash
+cd backend
+source .venv/bin/activate
+python scripts/encrypt_project_tokens.py --dry-run
+python scripts/encrypt_project_tokens.py --apply
+```
+
+For the Oracle Compose backend, run the migration inside the backend container
+from the repository checkout:
+
+```bash
+docker compose -f deploy/oracle/compose.yaml exec backend \
+  python scripts/encrypt_project_tokens.py --dry-run
+docker compose -f deploy/oracle/compose.yaml exec backend \
+  python scripts/encrypt_project_tokens.py --apply
+```
+
+`--dry-run` reports aggregate counts (`Would encrypt tokens`,
+`Already encrypted tokens`, `Projects without token`). `--apply` encrypts
+legacy plaintext project tokens with `enc:v1:` and sets
+`repository.credential_source` to `token`, reporting counts and concurrent
+update conflicts without ever printing token values or ciphertext. Legacy
+plaintext values remain readable through the resolver until migrated. Take a
+database backup before applying, inspect the dry-run counts, and re-run
+`--apply` if conflicts are reported. Do not copy, log, or paste token values
+into tickets or artifacts.
+
+---
+
 ## TLS and Firewall
 
 The Oracle deployment terminates TLS at Cloudflare and needs no inbound ports

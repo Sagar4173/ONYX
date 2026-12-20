@@ -258,6 +258,8 @@ GET    /api/projects/
 POST   /api/projects/
 GET    /api/projects/templates
 GET    /api/projects/templates/categories
+POST   /api/projects/repository/inspect
+POST   /api/projects/repository/branches
 GET    /api/projects/analytics/overview
 GET    /api/projects/{project_id}
 PUT    /api/projects/{project_id}
@@ -266,6 +268,54 @@ GET    /api/projects/{project_id}/stats
 POST   /api/projects/{project_id}/team
 DELETE /api/projects/{project_id}/team/{member_user_id}
 ```
+
+Project create and update accept the existing metadata fields plus
+`repository` (`url`, `branch`, and optional credential fields), `custom_category`,
+and write-only credential controls:
+
+- `access_token`: new project token, encrypted at rest with `enc:v1:`; rejected
+  when combined with `use_github_connection`.
+- `use_github_connection`: bind the project owner's active GitHub connection;
+  only the project owner may bind it, GitHub OAuth must be configured, and the
+  URL must be canonical `github.com`.
+- `clear_credential`: remove saved token or connection binding; cannot be
+  combined with `access_token` or `use_github_connection`.
+
+Only one credential change may be sent per request. Changing `repository.url`
+clears the stored credential unless the same update supplies a valid replacement
+token or connection binding. Responses never contain `access_token` or token
+ciphertext; `repository.credential_source` is `none | token | github_connection`
+and `repository.has_saved_token` is a boolean. `custom_category` (max 50
+characters, no control characters) is returned for all projects and is only
+meaningful when `category` is `other`; selecting a built-in category clears it.
+
+`POST /api/projects/repository/inspect` (authenticated, 20/minute) accepts
+`{"repository_url": "...", "access_token": null, "project_id": null}`.
+`access_token` is optional, write-only, and never returned or logged.
+`project_id` is optional for edit-mode inspection, requires project settings
+permission, and reuses the saved project credential only when the URL is
+unchanged. Embedded-credential URLs return `422` before network or git access;
+invalid or blocked URLs return `400` with a safe message. The endpoint returns
+`200` with one of:
+
+- `{"status": "ready", "provider": "github" | "git", "visibility": "public" |
+  "private", "credential_used": "none" | "explicit_token" | "saved_token" |
+  "github_connection", "default_branch": "main" | null, "branches": [...],
+  "branches_truncated": false, "repository": {...} | null,
+  "category_suggestion": {...} | null}`. An empty repository returns `ready`
+  with `branches: []`, `default_branch: null`, and `branches_truncated: false`.
+  `credential_used` describes the accepted credential source; no token material
+  is present.
+- `{"status": "credential_required", "reason": "authentication_required" |
+  "access_denied" | "github_reconnect_required", "provider": "github" | "git"}`
+  when credentials are needed or rejected. An anonymous GitHub 404 is reported
+  as generic private-or-unavailable rather than confirmed private.
+- `{"status": "unreachable", "reason": "timeout" | "network" | "rate_limited" |
+  "provider_unavailable"}` for safe retryable failures.
+
+`POST /api/projects/repository/branches` remains available (authenticated,
+30/minute) and uses the same credential resolver; its response includes
+`default_branch`, `branches`, and `branches_truncated` for the 2,000-branch cap.
 
 ### Reports and findings (`/api/reports`)
 
@@ -358,6 +408,73 @@ return `503` when `GITHUB_APP_ENABLED=false`; the webhook also returns `503`
 when the App credentials or webhook secret are missing. See
 [CI Security Gate](CI_GATE.md) for App setup, permissions, branch protection,
 fork behavior, and recovery.
+
+### GitHub OAuth integration (`/api/integrations/github`)
+
+```text
+GET    /api/integrations/github/status
+POST   /api/integrations/github/connect
+GET    /api/integrations/github/callback
+GET    /api/integrations/github/repositories
+POST   /api/integrations/github/disconnect
+```
+
+This optional integration is separate from the GitHub App gate (`GITHUB_APP_*`).
+It is configured only when `GITHUB_OAUTH_CLIENT_ID`,
+`GITHUB_OAUTH_CLIENT_SECRET`, and `GITHUB_OAUTH_REDIRECT_URI` are all non-empty
+and valid; production requires an absolute HTTPS redirect URI matching the
+registered callback. Missing or partial configuration keeps status
+`configured: false`; connect, repository listing, and disconnect return a safe
+`503`, while the UI hides connect controls and manual URL/token entry continues
+to work. `GITHUB_OAUTH_CLIENT_SECRET` and all tokens are server-only. Outbound
+calls use fixed GitHub hosts, disabled redirects, bounded timeouts, and scrubbed
+logs.
+
+- `GET /api/integrations/github/status` (authenticated, 60/minute) returns
+  `{"configured": bool, "state": "disconnected" | "connected" |
+  "needs_reauthorization", "connection": null | {"login", "avatar_url",
+  "connected_at", "scopes"}, "dependent_projects": [{"id", "name"}]}`.
+  `dependent_projects` lists the caller's projects bound to this connection.
+- `POST /api/integrations/github/connect` (authenticated, 10/minute) accepts
+  optional `{"return_to": "/projects/new"}` and returns `{"authorize_url": ...}`.
+  `return_to` defaults to `/projects/new` and must be one of `/projects/new`,
+  `/settings?tab=api`, or `/project/{safeId}?tab=settings`; absolute,
+  protocol-relative, backslash, and fragment values are rejected. The authorize
+  URL uses a 256-bit hashed single-use state, PKCE S256, the configured redirect
+  URI, and `scope=repo read:user offline_access`.
+- `GET /api/integrations/github/callback` (no bearer authentication by design,
+  30/minute) atomically consumes the unexpired single-use state and redirects
+  to the stored relative return path with `github=connected` or
+  `github=error&code=<allowlisted_code>` (`access_denied`, `state_invalid`,
+  `exchange_failed`, `insufficient_scope`, `unavailable`). The code is exchanged
+  server-side, the GitHub `/user` identity is verified, the `repo` scope is
+  required, and encrypted access/refresh tokens are stored. No raw provider
+  error, code, state, or token is returned or logged.
+- `GET /api/integrations/github/repositories?page=1` (authenticated, 30/minute)
+  requires an active connection and returns `{"items": [...], "page": 1,
+  "has_more": bool}` with 50 repositories per page. Items contain `id`,
+  `full_name`, `html_url`, `description`, `private`, `default_branch`,
+  `language`, `archived`, and `updated_at`; no token fields. A GitHub `401`
+  triggers one refresh attempt; persistent authentication failure marks the
+  connection `needs_reauthorization` and returns `409` with a safe
+  reconnect-required message. Rate limiting returns `429`; unconfigured or
+  unavailable upstream returns `503`; validation failures return `422`.
+- `POST /api/integrations/github/disconnect` (authenticated, 5/minute) accepts
+  `{"confirm": false}`. Unconfirmed disconnects return `409` with
+  `{"detail": "Projects depend on this GitHub connection.", "code":
+  "dependent_projects", "dependent_projects": [...]}` when projects are bound.
+  With `confirm: true`, ONYX attempts remote GitHub grant revocation within a
+  bounded timeout, deletes local tokens and connection material regardless, and
+  returns `{"disconnected": true, "remote_revoked": bool}`. `false` tells the
+  user to revoke ONYX manually in GitHub settings. Dependent projects remain
+  configured and require reconnect or a project token.
+
+Access tokens are refreshed proactively within two minutes of expiry or once
+after a GitHub `401`, using an atomic refresh lease/version so concurrent
+requests do not rotate the same refresh token twice. Refresh failure clears
+token material and marks `needs_reauthorization` without crashing project
+surfaces. OAuth tokens are only used for read operations against canonical
+`github.com` and never for push, gate, or auto-fix write paths.
 
 ### Jira issue integration (`/api/integrations/jira`)
 
