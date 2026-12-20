@@ -946,6 +946,29 @@ async def test_verify_fix_scanner_error_returns_unknown(finding):
     assert "REDACTED" in v["error"]  # token scrubbed
 
 
+async def test_verify_fix_forwards_write_access_token(finding):
+    scanner = MagicMock()
+    scanner.scan_repository = AsyncMock(
+        return_value={"total_findings": 0, "detailed_findings": []}
+    )
+    with patch(
+        "services.scanning.scanners.real_scanner.RealSecurityScanner",
+        return_value=scanner,
+    ):
+        v = await verify_fix(
+            repo_url="https://github.com/o/r",
+            branch="onyx-auto-fix/b",
+            finding=finding,
+            token="ghp_rescan",
+        )
+    assert v["verified"] is True
+    scanner.scan_repository.assert_awaited_once_with(
+        "https://github.com/o/r",
+        branch="onyx-auto-fix/b",
+        access_token="ghp_rescan",
+    )
+
+
 def test_verification_markdown_covers_all_states():
     assert "Verified" in verification_markdown({"verified": True, "total_findings": 0})
     assert "Not verified" in verification_markdown({"verified": False, "total_findings": 2, "remaining": ["f1"]})
@@ -1053,6 +1076,7 @@ async def test_open_pr_records_verification_and_status(
         result = await propose_fix(scan_report, "finding-001")
     assert result.status == "verified"
     assert result.verification["verified"] is True
+    assert scanner.scan_repository.await_args.kwargs["access_token"] == "tok"
     assert "Verification" in pr.await_args.kwargs["body_extra"]
     entry = scan_report.metadata["findings"][0]
     assert entry["fix_status"] == "verified"

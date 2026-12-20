@@ -11,7 +11,11 @@ from bson import ObjectId
 from config import settings
 from models.project import Project
 from models.report import ScanReport, VulnerabilityFinding
-from utils.repo_clone import validate_repo_url
+from services.infrastructure.repository_credentials import (
+    RepositoryCredentialError,
+    resolve_project_write_credential,
+)
+from utils.repo_clone import GitRepoCloner, RepoCloneError, validate_repo_url
 from utils.scrub import scrub_text
 from utils.url_redaction import strip_url_credentials
 
@@ -65,32 +69,41 @@ class AutoFixService:
             )
             return None
 
-        return project.repository.access_token or None
+        try:
+            resolved = await resolve_project_write_credential(project)
+        except RepositoryCredentialError as exc:
+            raise AutoFixError(str(exc)) from None
+        return resolved.token or None
 
     def _clone_repo(self, repo_url: str, branch: str, token: Optional[str]) -> str:
         from git import Repo
         from git.exc import GitCommandError
 
         validate_repo_url(repo_url)
-
-        clone_url = repo_url
-        if token:
-            parsed = urlparse(repo_url)
-            if parsed.scheme.lower() in ("http", "https"):
-                clone_url = f"https://{token}@{parsed.netloc}{parsed.path}"
-
         local_path = tempfile.mkdtemp(prefix="onyx-autofix-")
         try:
-            Repo.clone_from(clone_url, local_path, branch=branch, depth=1)
+            clone_env = GitRepoCloner._clone_environment(
+                repo_url, token, follow_redirects=False
+            )
+            Repo.clone_from(
+                repo_url,
+                local_path,
+                branch=branch,
+                depth=1,
+                env=clone_env,
+            )
             return local_path
-        except GitCommandError as e:
+        except (GitCommandError, RepoCloneError) as e:
             if os.path.exists(local_path):
                 import shutil
+
                 shutil.rmtree(local_path, ignore_errors=True)
-            logger.warning("Git clone failed: %s", scrub_text(e, limit=500))
+            logger.warning("Git clone failed: %s", scrub_text(str(e), limit=500))
+            if isinstance(e, RepoCloneError):
+                raise AutoFixError(str(e)) from None
             raise AutoFixError(
                 "Git clone failed - check repository access and try again"
-            )
+            ) from None
 
     def _create_branch_and_commit(
         self,
@@ -133,19 +146,20 @@ class AutoFixService:
         repo = Repo(local_path)
         origin = repo.remote(name="origin")
 
-        push_url = repo_url
-        if token:
-            parsed = urlparse(repo_url)
-            if parsed.scheme.lower() in ("http", "https"):
-                push_url = f"https://{token}@{parsed.netloc}{parsed.path}"
-
         try:
-            origin.push(refspec=f"{branch_name}:{branch_name}", push_url=push_url)
-        except GitCommandError as e:
-            logger.warning("Git push failed: %s", scrub_text(e, limit=500))
+            push_env = GitRepoCloner._clone_environment(
+                repo_url, token, follow_redirects=False
+            )
+            origin.push(
+                refspec=f"{branch_name}:{branch_name}",
+                push_url=repo_url,
+                env=push_env,
+            )
+        except (GitCommandError, RepoCloneError) as e:
+            logger.warning("Git push failed: %s", scrub_text(str(e), limit=500))
             raise AutoFixError(
                 "Git push failed - check repository access and try again"
-            )
+            ) from None
 
     async def _create_pr(
         self,

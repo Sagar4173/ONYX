@@ -27,6 +27,9 @@ from services.gate.policy import compute_policy_hash, evaluate_policy
 from services.gate.scanner import run_gate_scan
 from services.github_app.client import GitHubAppError, github_app_client
 from services.infrastructure.project_service import ProjectService
+from services.infrastructure.repository_credentials import (
+    resolve_project_write_credential,
+)
 from utils.datetime_utils import ensure_utc, utc_now
 from utils.repo_clone import GitRepoCloner, RepoCloneError, validate_repo_url
 from utils.scrub import scrub_text
@@ -828,11 +831,10 @@ async def execute_gate_run(
                 project = await Project.get(run.project_id)
             except Exception:
                 project = None
-            token = (
-                project.repository.access_token
-                if project is not None
-                else None
-            )
+            token = None
+            if project is not None:
+                resolved = await resolve_project_write_credential(project)
+                token = resolved.token
 
         base_url = run.repository_url
         head_url = run.head_repository_url or base_url

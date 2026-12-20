@@ -1,9 +1,12 @@
+import base64
 import logging
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from git.exc import GitCommandError
 
+from models.project import CredentialSource
 from models.report import (
     GitMetadata,
     ScannerType,
@@ -144,10 +147,13 @@ def _mock_httpx_client(status_code, text, json_data=None):
 class TestResolveToken:
     @staticmethod
     def _project(url, token):
-        project = MagicMock()
-        project.repository.url = url
-        project.repository.access_token = token
-        return project
+        return SimpleNamespace(
+            repository=SimpleNamespace(
+                url=url,
+                access_token=token,
+                credential_source=CredentialSource.TOKEN,
+            )
+        )
 
     async def test_personal_report_never_uses_global_token(self, service, scan_report):
         scan_report.project_id = None
@@ -344,12 +350,23 @@ class TestCredentialHygiene:
             )
 
         assert result == local_path
-        clone.assert_called_once_with(
-            "https://ghp_token@github.com/owner/repo.git",
-            local_path,
-            branch="main",
-            depth=1,
+        args, kwargs = clone.call_args
+        assert args == ("https://github.com/owner/repo.git", local_path)
+        assert kwargs["branch"] == "main"
+        assert kwargs["depth"] == 1
+        env = kwargs["env"]
+        assert env["GIT_TERMINAL_PROMPT"] == "0"
+        assert env["GIT_CONFIG_COUNT"] == "3"
+        assert env["GIT_CONFIG_KEY_0"] == "http.followRedirects"
+        assert env["GIT_CONFIG_VALUE_0"] == "false"
+        encoded = base64.b64encode(b"ghp_token:").decode()
+        assert env["GIT_CONFIG_KEY_1"] == (
+            "http.https://github.com/.extraHeader"
         )
+        assert env["GIT_CONFIG_VALUE_1"] == f"Authorization: Basic {encoded}"
+        assert env["GIT_CONFIG_KEY_2"] == "credential.helper"
+        assert env["GIT_CONFIG_VALUE_2"] == ""
+        assert "ghp_token" not in repr(clone.call_args)
 
     @pytest.mark.parametrize(
         "url",
@@ -370,32 +387,59 @@ class TestCredentialHygiene:
         ):
             service._clone_repo(url, "main", "ghp_token")
 
-        clone.assert_called_once_with(
-            url, local_path, branch="main", depth=1
-        )
+        args, kwargs = clone.call_args
+        assert args == (url, local_path)
+        assert kwargs["branch"] == "main"
+        assert kwargs["depth"] == 1
+        assert kwargs["env"] == {
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.followRedirects",
+            "GIT_CONFIG_VALUE_0": "false",
+        }
+        assert "ghp_token" not in repr(clone.call_args)
 
     def test_push_injects_token_only_for_https(self, service):
         repo = MagicMock()
-        repo.remote.return_value.push = MagicMock()
         with patch("git.Repo", return_value=repo):
             service._push_branch(
-                "tmp", "branch", "ghp_token", "https://github.com/owner/repo.git"
+                "tmp",
+                "branch",
+                "ghp_token",
+                "https://github.com/owner/repo.git",
             )
-        repo.remote.return_value.push.assert_called_once_with(
-            refspec="branch:branch",
-            push_url="https://ghp_token@github.com/owner/repo.git",
-        )
+        push = repo.remote.return_value.push
+        kwargs = push.call_args.kwargs
+        assert kwargs["refspec"] == "branch:branch"
+        assert kwargs["push_url"] == "https://github.com/owner/repo.git"
+        env = kwargs["env"]
+        assert env["GIT_TERMINAL_PROMPT"] == "0"
+        assert env["GIT_CONFIG_COUNT"] == "3"
+        assert env["GIT_CONFIG_KEY_0"] == "http.followRedirects"
+        assert env["GIT_CONFIG_VALUE_0"] == "false"
+        encoded = base64.b64encode(b"ghp_token:").decode()
+        assert env["GIT_CONFIG_VALUE_1"] == f"Authorization: Basic {encoded}"
+        assert "ghp_token" not in repr(push.call_args)
 
         repo = MagicMock()
-        repo.remote.return_value.push = MagicMock()
         with patch("git.Repo", return_value=repo):
             service._push_branch(
-                "tmp", "branch", "ghp_token", "ssh://git@github.com/owner/repo.git"
+                "tmp",
+                "branch",
+                "ghp_token",
+                "ssh://git@github.com/owner/repo.git",
             )
-        repo.remote.return_value.push.assert_called_once_with(
-            refspec="branch:branch",
-            push_url="ssh://git@github.com/owner/repo.git",
-        )
+        push = repo.remote.return_value.push
+        kwargs = push.call_args.kwargs
+        assert kwargs["refspec"] == "branch:branch"
+        assert kwargs["push_url"] == "ssh://git@github.com/owner/repo.git"
+        assert kwargs["env"] == {
+            "GIT_TERMINAL_PROMPT": "0",
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "http.followRedirects",
+            "GIT_CONFIG_VALUE_0": "false",
+        }
+        assert "ghp_token" not in repr(push.call_args)
 
 
 class TestBitbucketPullRequest:

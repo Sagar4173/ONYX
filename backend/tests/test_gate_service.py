@@ -6,9 +6,14 @@ from pymongo.errors import DuplicateKeyError
 
 from models.base import Severity
 from models.gate import GateDecision, GatePolicy, GateRequest, GateRun, GateStatus
+from models.project import CredentialSource
 from services.gate import service
 from services.gate.matching import ComparisonResult
 from services.gate.scanner import GateScanOutcome
+from services.infrastructure.repository_credentials import (
+    INVALID_STORED_TOKEN_MESSAGE,
+    WRITE_READ_ONLY_MESSAGE,
+)
 from services.scanning.base.models import Finding
 from utils.repo_clone import RepoCloneError
 
@@ -27,10 +32,15 @@ def _request(**overrides):
     return GateRequest(**values)
 
 
-def _project(project_id="project-1", token="ghp_secret"):
+def _project(project_id="project-1", token="ghp_secret", source="token"):
     project = MagicMock()
     project.id = project_id
+    project.repository.url = "https://github.com/acme/app.git"
     project.repository.access_token = token
+    project.repository.credential_source = CredentialSource(source)
+    project.repository.effective_credential_source = lambda: CredentialSource(
+        source
+    )
     return project
 
 
@@ -542,12 +552,14 @@ class TestGetRunForUser:
 
 
 class TestExecuteGateRun:
-    def _patch_execution(self, monkeypatch, run, cloner, scans):
+    def _patch_execution(self, monkeypatch, run, cloner, scans, project=None):
         monkeypatch.setattr(
             service.GateRun, "find_one", AsyncMock(return_value=run)
         )
         monkeypatch.setattr(
-            service.Project, "get", AsyncMock(return_value=_project())
+            service.Project,
+            "get",
+            AsyncMock(return_value=project or _project()),
         )
         monkeypatch.setattr(service, "GitRepoCloner", lambda: cloner)
         monkeypatch.setattr(
@@ -690,6 +702,51 @@ class TestExecuteGateRun:
         assert run.decision == GateDecision.ERROR
         assert "clone failed" in run.error_message
         assert cloner.cleaned == []
+
+    async def test_connection_backed_project_rejected_before_clone(
+        self, monkeypatch, saved_runs
+    ):
+        run = _run()
+        cloner = FakeCloner()
+        self._patch_execution(
+            monkeypatch,
+            run,
+            cloner,
+            [_outcome(), _outcome()],
+            project=_project(source="github_connection", token=None),
+        )
+
+        await service.execute_gate_run("gate-1")
+
+        assert run.status == GateStatus.ERROR
+        assert run.decision == GateDecision.ERROR
+        assert run.error_message == WRITE_READ_ONLY_MESSAGE
+        assert cloner.calls == []
+        assert service.run_gate_scan.await_count == 0
+        assert saved_runs[-1] is run
+
+    async def test_undecryptable_project_token_rejected_before_clone(
+        self, monkeypatch, saved_runs
+    ):
+        run = _run()
+        cloner = FakeCloner()
+        ciphertext = "enc:v1:not-a-valid-fernet-token"
+        self._patch_execution(
+            monkeypatch,
+            run,
+            cloner,
+            [_outcome(), _outcome()],
+            project=_project(source="token", token=ciphertext),
+        )
+
+        await service.execute_gate_run("gate-1")
+
+        assert run.status == GateStatus.ERROR
+        assert run.decision == GateDecision.ERROR
+        assert run.error_message == INVALID_STORED_TOKEN_MESSAGE
+        assert "not-a-valid-fernet-token" not in run.error_message
+        assert cloner.calls == []
+        assert service.run_gate_scan.await_count == 0
 
     async def test_scanner_error_fails_closed_by_default(
         self, monkeypatch, saved_runs

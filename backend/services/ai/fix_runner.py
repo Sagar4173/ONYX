@@ -211,14 +211,23 @@ def finding_dependency_info(
     return info
 
 
-async def verify_fix(*, repo_url: str, branch: str, finding: VulnerabilityFinding) -> Dict[str, Any]:
+async def verify_fix(
+    *,
+    repo_url: str,
+    branch: str,
+    finding: VulnerabilityFinding,
+    token: Optional[str] = None,
+) -> Dict[str, Any]:
     """Re-scan the fix branch; the agent never grades its own work (spec 4.3.3)."""
     from services.ai.gateway import _scrub
     from services.scanning.scanners.real_scanner import RealSecurityScanner
 
     scanner = RealSecurityScanner()
     try:
-        result = await scanner.scan_repository(repo_url, branch=branch)
+        scan_kwargs: Dict[str, Any] = {"branch": branch}
+        if token:
+            scan_kwargs["access_token"] = token
+        result = await scanner.scan_repository(repo_url, **scan_kwargs)
     except Exception as e:
         return {"verified": None, "error": _scrub(e, 200)}
     remaining = [
@@ -502,7 +511,12 @@ async def _open_pr(
         local_path=local_path, file_path=finding.file_path, finding=finding, branch=branch
     )
     auto_fix_service._push_branch(local_path, branch_name, token, repo_url)
-    verification = await verify_fix(repo_url=repo_url, branch=branch_name, finding=finding)
+    verification = await verify_fix(
+        repo_url=repo_url,
+        branch=branch_name,
+        finding=finding,
+        token=token,
+    )
     pr_title = None
     body_extra = verification_markdown(verification)
     if dependency:
