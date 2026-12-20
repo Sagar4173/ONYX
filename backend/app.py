@@ -63,6 +63,7 @@ from routes.enterprise_security import router as enterprise_security_router
 from routes.github_app import router as github_app_router
 from routes.finding_labels import router as finding_labels_router
 from routes.integrations import router as integrations_router
+from routes.integrations_github import router as integrations_github_router
 from routes.ml import router as ml_router
 from routes.projects import router as projects_router
 from routes.reports import router as reports_router
@@ -301,6 +302,7 @@ app.include_router(stats_router, prefix="/api")
 app.include_router(triage_router, prefix="/api")
 app.include_router(schedules_router, prefix="/api")
 app.include_router(integrations_router, prefix="/api")
+app.include_router(integrations_github_router, prefix="/api")
 app.include_router(secret_history_router, prefix="/api")
 app.include_router(ml_router, prefix="/api")
 
