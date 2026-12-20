@@ -9,6 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 from models.user import User
 from routes.dependencies import get_current_user
 from services.infrastructure.project_service import ProjectService
+from services.infrastructure.repository_credentials import (
+    RECONNECT_REQUIRED_MESSAGE,
+    RepositoryCredentialError,
+    resolve_project_read_credential,
+)
 from utils.rate_limit import limiter
 from utils.repo_branches import list_remote_branches
 from utils.repo_clone import RepoCloneError
@@ -42,6 +47,7 @@ class RepositoryBranchesRequest(BaseModel):
 class RepositoryBranchesResponse(BaseModel):
     default_branch: Optional[str]
     branches: List[str]
+    branches_truncated: bool = False
 
 
 async def _resolve_access_token(
@@ -66,7 +72,10 @@ async def _resolve_access_token(
     repository = project.repository
     if (repository.url or "").strip() != payload.repository_url:
         return None
-    return repository.access_token or None
+    resolved = await resolve_project_read_credential(project)
+    if resolved.issue:
+        raise RepositoryCredentialError(RECONNECT_REQUIRED_MESSAGE)
+    return resolved.token
 
 
 @router.post("/repository/branches", response_model=RepositoryBranchesResponse)
@@ -76,9 +85,15 @@ async def get_repository_branches(
     payload: RepositoryBranchesRequest,
     current_user: User = Depends(get_current_user),
 ):
-    token = await _resolve_access_token(payload, current_user)
     try:
-        return await asyncio.to_thread(
+        token = await _resolve_access_token(payload, current_user)
+    except RepositoryCredentialError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from None
+    try:
+        result = await asyncio.to_thread(
             list_remote_branches, payload.repository_url, token
         )
     except RepoCloneError as exc:
@@ -95,3 +110,8 @@ async def get_repository_branches(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Repository branch lookup failed. Please try again later.",
         ) from None
+    return RepositoryBranchesResponse(
+        default_branch=result.get("default_branch"),
+        branches=list(result.get("branches") or []),
+        branches_truncated=bool(result.get("branches_truncated", False)),
+    )

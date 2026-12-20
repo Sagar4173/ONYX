@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app import app
 from routes.dependencies import get_current_user
+from services.infrastructure.repository_credentials import ResolvedCredential
 from utils.repo_branches import list_remote_branches, parse_ls_remote_branches
 from utils.repo_clone import RepoCloneError
 
@@ -174,7 +175,7 @@ class TestRepositoryBranchesEndpoint:
             )
 
         assert response.status_code == 200
-        assert response.json() == result
+        assert response.json() == {**result, "branches_truncated": False}
         lookup.assert_called_once_with("https://github.com/lirantal/daloradius", None)
 
     @pytest.mark.parametrize(
@@ -308,3 +309,110 @@ class TestRepositoryBranchesEndpoint:
         lookup.assert_called_once_with(
             "https://github.com/owner/private", "ghp_typedtoken"
         )
+
+    def test_uses_connection_token_from_shared_resolver(self):
+        client, user = _client()
+        url = "https://github.com/owner/private"
+        project = SimpleNamespace(
+            owner_id=str(user.id),
+            team_members=[],
+            repository=SimpleNamespace(url=url),
+        )
+        resolved = ResolvedCredential(token="connection-token", source="github_connection")
+        with (
+            patch(
+                "routes.projects.branches.project_service.get_project_by_id",
+                new=AsyncMock(return_value=project),
+            ),
+            patch(
+                "routes.projects.branches.project_service.user_has_permission",
+                new=AsyncMock(return_value=True),
+            ),
+            patch(
+                "routes.projects.branches.resolve_project_read_credential",
+                new=AsyncMock(return_value=resolved),
+            ) as resolver,
+            patch(
+                "routes.projects.branches.list_remote_branches",
+                return_value={"default_branch": "main", "branches": ["main"]},
+            ) as lookup,
+        ):
+            response = client.post(
+                "/api/projects/repository/branches",
+                json={"repository_url": url, "project_id": "project-1"},
+            )
+
+        assert response.status_code == 200
+        assert response.json() == {
+            "default_branch": "main",
+            "branches": ["main"],
+            "branches_truncated": False,
+        }
+        lookup.assert_called_once_with(url, "connection-token")
+        resolver.assert_awaited_once_with(project)
+
+    def test_reports_reconnect_required_for_unusable_connection(self):
+        client, user = _client()
+        url = "https://github.com/owner/private"
+        project = SimpleNamespace(
+            owner_id=str(user.id),
+            team_members=[],
+            repository=SimpleNamespace(url=url),
+        )
+        resolved = ResolvedCredential(
+            token=None,
+            source="github_connection",
+            issue="github_reconnect_required",
+        )
+        with (
+            patch(
+                "routes.projects.branches.project_service.get_project_by_id",
+                new=AsyncMock(return_value=project),
+            ),
+            patch(
+                "routes.projects.branches.project_service.user_has_permission",
+                new=AsyncMock(return_value=True),
+            ),
+            patch(
+                "routes.projects.branches.resolve_project_read_credential",
+                new=AsyncMock(return_value=resolved),
+            ),
+            patch("routes.projects.branches.list_remote_branches") as lookup,
+        ):
+            response = client.post(
+                "/api/projects/repository/branches",
+                json={"repository_url": url, "project_id": "project-1"},
+            )
+
+        assert response.status_code == 400
+        assert "Reconnect GitHub or add a project access token" in response.json()["detail"]
+        lookup.assert_not_called()
+
+    def test_undecryptable_saved_token_returns_actionable_400(self):
+        client, user = _client()
+        url = "https://github.com/owner/private"
+        project = SimpleNamespace(
+            owner_id=str(user.id),
+            team_members=[],
+            repository=SimpleNamespace(url=url, access_token="enc:v1:broken-ciphertext"),
+        )
+        with (
+            patch(
+                "routes.projects.branches.project_service.get_project_by_id",
+                new=AsyncMock(return_value=project),
+            ),
+            patch(
+                "routes.projects.branches.project_service.user_has_permission",
+                new=AsyncMock(return_value=True),
+            ),
+            patch("routes.projects.branches.list_remote_branches") as lookup,
+        ):
+            response = client.post(
+                "/api/projects/repository/branches",
+                json={"repository_url": url, "project_id": "project-1"},
+            )
+
+        assert response.status_code == 400
+        assert "Update the project token" in response.json()["detail"]
+        assert "broken-ciphertext" not in response.text
+        lookup.assert_not_called()
