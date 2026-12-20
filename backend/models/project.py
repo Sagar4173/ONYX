@@ -3,10 +3,11 @@ Project Management Models for ONYX Platform
 Handles project creation, management, and organization
 """
 from datetime import datetime, timezone
+from enum import Enum
 from typing import Any, Dict, List, Optional
 
 from beanie import Document
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from pymongo import IndexModel
 
 from utils.scan_selection import (
@@ -19,13 +20,49 @@ from utils.url_redaction import has_embedded_credentials, strip_url_credentials
 from .base import ProjectCategory, ProjectPriority, ProjectStatus
 
 
+class CredentialSource(str, Enum):
+    """How a project repository credential is obtained."""
+
+    NONE = "none"
+    TOKEN = "token"
+    GITHUB_CONNECTION = "github_connection"
+
+
+def clean_custom_category(value: Optional[str]) -> Optional[str]:
+    """Trim and collapse whitespace; reject empty, overlong, or control values."""
+    if value is None:
+        return None
+    if any(ord(char) < 32 or ord(char) == 127 for char in value):
+        raise ValueError(
+            "Custom category must be 1-50 characters without control characters"
+        )
+    cleaned = " ".join(value.split())
+    if not cleaned or len(cleaned) > 50:
+        raise ValueError(
+            "Custom category must be 1-50 characters without control characters"
+        )
+    return cleaned
+
+
 class RepositoryConfig(BaseModel):
     """Repository configuration for project"""
     url: str = Field(..., description="Repository URL")
     branch: str = Field(default="main", description="Default branch to scan")
     access_token: Optional[str] = Field(default=None, description="Access token for private repos")
+    credential_source: CredentialSource = CredentialSource.NONE
     scan_paths: List[str] = Field(default_factory=lambda: ["/"], description="Paths to scan")
     exclude_paths: List[str] = Field(default_factory=list, description="Paths to exclude")
+
+    def effective_credential_source(self) -> CredentialSource:
+        if self.credential_source != CredentialSource.NONE:
+            return self.credential_source
+        return CredentialSource.TOKEN if self.access_token else CredentialSource.NONE
+
+    def has_saved_token(self) -> bool:
+        return (
+            self.effective_credential_source() == CredentialSource.TOKEN
+            and bool(self.access_token)
+        )
     
     class Config:
         json_schema_extra = {
@@ -105,6 +142,7 @@ class Project(Document):
     name: str = Field(..., description="Project name")
     description: Optional[str] = Field(default=None, description="Project description")
     category: ProjectCategory = Field(default=ProjectCategory.OTHER, description="Project category")
+    custom_category: Optional[str] = Field(default=None, description="Custom category when category is other")
     priority: ProjectPriority = Field(default=ProjectPriority.MEDIUM, description="Project priority")
     status: ProjectStatus = Field(default=ProjectStatus.ACTIVE, description="Project status")
     
@@ -210,6 +248,12 @@ class Project(Document):
             "name": self.name,
             "description": self.description,
             "category": self.category,
+            "custom_category": getattr(self, "custom_category", None),
+            "credential_source": getattr(
+                self.repository,
+                "effective_credential_source",
+                lambda: CredentialSource.NONE,
+            )().value,
             "priority": self.priority,
             "status": self.status,
             "repository_url": strip_url_credentials(self.repository.url),
@@ -225,6 +269,24 @@ class Project(Document):
             "created_at": self.created_at,
             "updated_at": self.updated_at
         }
+
+    def to_response_dict(self) -> Dict[str, Any]:
+        """Serialize without ever exposing stored credential material."""
+        data = self.model_dump()
+        source = self.repository.effective_credential_source()
+        data["id"] = str(self.id)
+        data["custom_category"] = getattr(self, "custom_category", None)
+        data["repository"] = {
+            "url": self.repository.url,
+            "branch": self.repository.branch,
+            "credential_source": source,
+            "has_saved_token": (
+                source == CredentialSource.TOKEN and bool(self.repository.access_token)
+            ),
+            "scan_paths": list(self.repository.scan_paths),
+            "exclude_paths": list(self.repository.exclude_paths),
+        }
+        return data
 
 
 def _validated_scan_configuration(
@@ -254,6 +316,9 @@ class ProjectCreateRequest(BaseModel):
     repository: RepositoryConfig = Field(..., description="Repository configuration")
     scan_config: Optional[ScanConfiguration] = Field(default=None, description="Scan configuration")
     tags: List[str] = Field(default_factory=list, description="Project tags")
+    custom_category: Optional[str] = Field(default=None, description="Custom category when category is other")
+    access_token: Optional[str] = Field(default=None, max_length=1024)
+    use_github_connection: bool = False
 
     @field_validator("repository")
     @classmethod
@@ -264,12 +329,26 @@ class ProjectCreateRequest(BaseModel):
             )
         return value
 
+    @field_validator("custom_category")
+    @classmethod
+    def _clean_custom_category(cls, value: Optional[str]) -> Optional[str]:
+        return clean_custom_category(value)
+
     @field_validator("scan_config")
     @classmethod
     def _validate_scan_config(
         cls, value: Optional[ScanConfiguration]
     ) -> Optional[ScanConfiguration]:
         return _validated_scan_configuration(value)
+
+    @model_validator(mode="after")
+    def _validate_credential_choice(self) -> "ProjectCreateRequest":
+        body_token = self.repository.access_token or None
+        if self.access_token and body_token:
+            raise ValueError("Choose either a project access token or a GitHub connection")
+        if self.use_github_connection and (self.access_token or body_token):
+            raise ValueError("Choose either a project access token or a GitHub connection")
+        return self
 
     class Config:
         json_schema_extra = {
@@ -298,6 +377,10 @@ class ProjectUpdateRequest(BaseModel):
     repository: Optional[RepositoryConfig] = Field(default=None)
     scan_config: Optional[ScanConfiguration] = Field(default=None)
     tags: Optional[List[str]] = Field(default=None)
+    custom_category: Optional[str] = Field(default=None, description="Custom category when category is other")
+    access_token: Optional[str] = Field(default=None, max_length=1024)
+    use_github_connection: bool = False
+    clear_credential: bool = False
 
     @field_validator("repository")
     @classmethod
@@ -310,12 +393,33 @@ class ProjectUpdateRequest(BaseModel):
             )
         return value
 
+    @field_validator("custom_category")
+    @classmethod
+    def _clean_custom_category(cls, value: Optional[str]) -> Optional[str]:
+        return clean_custom_category(value)
+
     @field_validator("scan_config")
     @classmethod
     def _validate_scan_config(
         cls, value: Optional[ScanConfiguration]
     ) -> Optional[ScanConfiguration]:
         return _validated_scan_configuration(value)
+
+    @model_validator(mode="after")
+    def _validate_credential_choice(self) -> "ProjectUpdateRequest":
+        body_token = (
+            self.repository.access_token
+            if self.repository is not None and "access_token" in self.repository.model_fields_set
+            else None
+        )
+        if self.access_token and body_token:
+            raise ValueError("Choose either a project access token or a GitHub connection")
+        token = self.access_token or body_token
+        if self.use_github_connection and token:
+            raise ValueError("Choose either a project access token or a GitHub connection")
+        if self.clear_credential and (self.use_github_connection or token):
+            raise ValueError("Choose one credential change per request")
+        return self
 
 
 class TeamMemberRequest(BaseModel):
@@ -338,6 +442,8 @@ class RepositoryConfigResponse(BaseModel):
     """Repository configuration for API responses (excludes sensitive fields)"""
     url: str
     branch: str
+    credential_source: CredentialSource = CredentialSource.NONE
+    has_saved_token: bool = False
     scan_paths: List[str]
     exclude_paths: List[str]
 
@@ -363,6 +469,7 @@ class ProjectResponse(BaseModel):
     name: str
     description: Optional[str]
     category: ProjectCategory
+    custom_category: Optional[str] = None
     priority: ProjectPriority
     status: ProjectStatus
     repository: RepositoryConfigResponse
