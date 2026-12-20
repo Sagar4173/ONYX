@@ -1,0 +1,1061 @@
+import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import toast from "react-hot-toast";
+import { ArrowPathIcon } from "@heroicons/react/24/outline";
+import { Button } from "../ui/StyleComponents";
+import { getApiErrorMessage, projectsAPI } from "../../services/api";
+import { PROJECT_SCANNER_OPTIONS } from "../../utils/scanTypes";
+import {
+  BUILT_IN_CATEGORIES,
+  CUSTOM_CATEGORY_SELECT_VALUE,
+  categoryLabelForValue,
+  getCustomCategorySuggestions,
+  validateCustomCategory,
+} from "../../utils/projectCategory";
+import { getGitHubAccessLabel } from "../../utils/githubIntegration";
+import { useGitHubIntegration } from "../../hooks/useGitHubIntegration";
+import { useRepositoryInspection } from "../../hooks/useRepositoryInspection";
+import RepositoryBranchCombobox from "./RepositoryBranchCombobox";
+import GitHubRepositoryPicker from "./GitHubRepositoryPicker";
+import {
+  MISSING_REQUIREMENTS,
+  URL_CHANGE_CREDENTIAL_WARNING,
+  buildProjectPayload,
+  createSetupState,
+  getEditCategorySuggestion,
+  getSetupMissingRequirements,
+  getSummaryAccessLabel,
+  getSummaryCategoryLabel,
+  getSummaryRepositoryName,
+  isCanonicalGitHubUrl,
+  repositoryUrlFromGitHubItem,
+  setupFormReducer,
+} from "./projectSetupHelpers";
+
+const INPUT_CLASS =
+  "w-full rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3.5 py-2.5 text-sm text-white placeholder:text-gray-600 focus:border-brass-400/50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/30 aria-[invalid=true]:border-red-500/60";
+const LABEL_CLASS = "mb-1.5 block font-mono text-[10px] uppercase tracking-eyebrow text-gray-500";
+const HELP_CLASS = "mt-1 text-xs leading-relaxed text-gray-500";
+const SECTION_CLASS = "rounded-panel border border-gray-800/80 bg-[#0e1011] p-5 sm:p-6";
+const GITHUB_TOKEN_HELP =
+  "For GitHub, use a fine-grained token with read access to repository contents and metadata, or a classic token with repo access.";
+const CREDENTIAL_REQUIRED_COPY =
+  "This repository is private or unavailable. Enter an access token to check access.";
+const RECONNECT_REQUIRED_COPY =
+  "GitHub must be reconnected or a project access token supplied to access this repository.";
+
+const OPTION_CLASS = "cursor-pointer [&>option]:bg-[#0e1011] [&>option]:text-gray-200";
+
+function credentialRequiredMessage(reason) {
+  if (reason === "github_reconnect_required") return RECONNECT_REQUIRED_COPY;
+  return CREDENTIAL_REQUIRED_COPY;
+}
+
+function unreachableMessage(state) {
+  switch (state?.reason) {
+    case "timeout":
+      return "Repository check timed out. Try again.";
+    case "network":
+      return "Could not reach the repository host. Check the URL and try again.";
+    case "rate_limited":
+      return "GitHub rate limit reached. Wait a moment and try again.";
+    case "provider_unavailable":
+      return "The repository host is unavailable right now. Try again.";
+    default:
+      return state?.error || "Repository could not be reached. Check the URL and try again.";
+  }
+}
+
+const ProjectSetupForm = ({ mode = "create", project = null, onSaved = null }) => {
+  const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const [state, dispatch] = useReducer(setupFormReducer, project, createSetupState);
+  const [showAdvanced, setShowAdvanced] = useState(false);
+  const [tagInput, setTagInput] = useState("");
+  const [formError, setFormError] = useState(null);
+  const [tokenFieldError, setTokenFieldError] = useState(null);
+  const [tokenCheckPending, setTokenCheckPending] = useState(false);
+  const [showErrors, setShowErrors] = useState(false);
+  const [touched, setTouched] = useState({});
+  const [customCategoryTouched, setCustomCategoryTouched] = useState(false);
+  const lastAppliedInspectionRef = useRef(null);
+  const categorySelectRef = useRef(null);
+
+  const integration = useGitHubIntegration();
+  const inspection = useRepositoryInspection({
+    repositoryUrl: state.repository.url,
+    projectId: mode === "edit" ? project?.id || null : null,
+  });
+  const githubState = integration?.state || "unconfigured";
+  const returnTo =
+    mode === "edit" && project?.id ? `/project/${project.id}?tab=settings` : "/projects/new";
+
+  const { data: existingProjects } = useQuery({
+    queryKey: ["projects", "categorySuggestions"],
+    queryFn: () =>
+      projectsAPI
+        .getProjects({ limit: 100 })
+        .then(
+          (res) =>
+            res?.projects ||
+            res?.data?.projects ||
+            (Array.isArray(res?.data) ? res.data : null) ||
+            (Array.isArray(res) ? res : [])
+        ),
+    retry: false,
+    staleTime: 60000,
+  });
+
+  const customCategorySuggestions = useMemo(
+    () => getCustomCategorySuggestions(existingProjects || []),
+    [existingProjects]
+  );
+
+  useEffect(() => {
+    if (inspection.state.status !== "ready") {
+      lastAppliedInspectionRef.current = null;
+      return;
+    }
+    if (lastAppliedInspectionRef.current === inspection.state) return;
+    lastAppliedInspectionRef.current = inspection.state;
+    dispatch({ type: "APPLY_INSPECTION", inspection: inspection.state, mode });
+  }, [inspection.state, mode]);
+
+  const missing = getSetupMissingRequirements(state, {
+    mode,
+    project,
+    inspectionState: inspection.state,
+    githubState,
+  });
+  const originalUrl = (project?.repository?.url || project?.repository_url || "").trim();
+  const urlChanged = mode === "edit" && state.repository.url.trim() !== originalUrl;
+  const action = state.credential_action || "keep";
+  const inspectionResult = inspection.state.result;
+  const inspectionRepository = inspectionResult?.repository || null;
+  const isGithubRepo =
+    inspection.state.provider === "github" || isCanonicalGitHubUrl(state.repository.url);
+  const githubCanUseConnection =
+    githubState === "connected" && isCanonicalGitHubUrl(state.repository.url);
+  const showTokenField =
+    inspection.state.status === "credential_required" ||
+    (mode === "edit" && action === "replace_token" && !state.token_verified);
+  const showSavedCredential = mode === "edit" && !urlChanged && state.has_saved_token;
+  const showConnectionCredential =
+    mode === "edit" &&
+    !urlChanged &&
+    !state.has_saved_token &&
+    state.credential_source === "github_connection";
+  const credentialError = tokenFieldError || inspection.state.tokenError;
+  const customValidation = state.custom_category_active
+    ? validateCustomCategory(state.custom_category)
+    : { value: null, error: null };
+  const showCustomError = (customCategoryTouched || showErrors) && Boolean(customValidation.error);
+
+  const editSuggestion =
+    mode === "edit" && inspection.state.status === "ready"
+      ? getEditCategorySuggestion(state, inspection.state.result?.category_suggestion)
+      : null;
+  const editSuggestionLabel = editSuggestion
+    ? categoryLabelForValue(editSuggestion.category, editSuggestion.custom_category)
+    : "";
+
+  const mutation = useMutation({
+    mutationFn: (payload) =>
+      mode === "edit"
+        ? projectsAPI.updateProject(project.id, payload)
+        : projectsAPI.createProject(payload),
+    onSuccess: (saved) => {
+      setFormError(null);
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["project"] });
+      queryClient.invalidateQueries({ queryKey: ["projectAnalytics"] });
+      queryClient.invalidateQueries({ queryKey: ["projectTemplates"] });
+      if (mode === "edit") {
+        toast.success("Project updated successfully!");
+        dispatch({ type: "MARK_SAVED", project: saved || {} });
+        if (saved && project?.id) {
+          queryClient.setQueryData(["project", project.id], (current) =>
+            current ? { ...current, ...saved } : saved
+          );
+        }
+        onSaved?.(saved);
+        return;
+      }
+      toast.success("Project created successfully!");
+      const savedId = saved?.id || saved?._id || saved?.project?.id;
+      onSaved?.(saved);
+      if (savedId) navigate(`/project/${savedId}`);
+    },
+    onError: (error) => {
+      const message = getApiErrorMessage(error, "Could not save project.");
+      setFormError(message);
+      toast.error(message);
+    },
+  });
+
+  const handleSelectRepository = (repository) => {
+    const url = repositoryUrlFromGitHubItem(repository);
+    if (!url) return;
+    dispatch({ type: "SET_REPOSITORY_URL", value: url });
+  };
+
+  const handleCheckToken = async () => {
+    const token = state.repository.access_token.trim();
+    if (!token) {
+      setTokenFieldError(MISSING_REQUIREMENTS.TOKEN_REQUIRED);
+      return;
+    }
+    setTokenFieldError(null);
+    dispatch({ type: "BEGIN_TOKEN_CHECK", edit: mode === "edit" });
+    setTokenCheckPending(true);
+    try {
+      const result = await inspection.checkWithToken(token);
+      if (result?.status === "ready" && result.credential_used === "explicit_token") {
+        dispatch({ type: "TOKEN_VERIFIED" });
+      }
+    } finally {
+      setTokenCheckPending(false);
+    }
+  };
+
+  const addTag = () => {
+    const tag = tagInput.trim();
+    if (!tag) return;
+    dispatch({ type: "ADD_TAG", tag });
+    setTagInput("");
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    setShowErrors(true);
+    if (missing.length > 0) return;
+    const payload = buildProjectPayload(state, {
+      mode,
+      project,
+      inspectionState: inspection.state,
+    });
+    mutation.mutate(payload);
+  };
+
+  const nameMissing = missing.includes(MISSING_REQUIREMENTS.NAME);
+  const nameInvalid = nameMissing && Boolean(touched.name || showErrors);
+  const urlMissing = missing.includes(MISSING_REQUIREMENTS.REPO_URL);
+  const urlInvalid = urlMissing && Boolean(touched.repositoryUrl || showErrors);
+  const timeoutMissing = missing.includes(MISSING_REQUIREMENTS.TIMEOUT);
+
+  return (
+    <form
+      noValidate
+      onSubmit={handleSubmit}
+      className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]"
+    >
+      <div className="min-w-0 space-y-6">
+        <section className={SECTION_CLASS} aria-labelledby="source-heading">
+          <p className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-400">01</p>
+          <h2 id="source-heading" className="mt-1 font-display text-2xl text-white">
+            Source
+          </h2>
+          <p className="mt-1 text-sm leading-relaxed text-gray-500">
+            Choose a connected GitHub repository or enter a repository URL to check access.
+          </p>
+
+          <div className="mt-5 space-y-3">
+            <h3 className="text-sm font-medium text-white">Connected GitHub repository</h3>
+            <GitHubRepositoryPicker
+              integration={integration}
+              onSelect={handleSelectRepository}
+              returnTo={returnTo}
+            />
+          </div>
+
+          <div className="mt-5 border-t border-gray-800/80 pt-5">
+            <label htmlFor="repository-url" className={LABEL_CLASS}>
+              Repository URL
+            </label>
+            <input
+              id="repository-url"
+              type="url"
+              value={state.repository.url}
+              onChange={(event) =>
+                dispatch({ type: "SET_REPOSITORY_URL", value: event.target.value })
+              }
+              onBlur={() => setTouched((prev) => ({ ...prev, repositoryUrl: true }))}
+              placeholder="https://github.com/org/repo"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={urlInvalid ? "true" : undefined}
+              aria-describedby={urlInvalid ? "repository-url-error" : undefined}
+              className={INPUT_CLASS}
+            />
+            {urlInvalid && (
+              <p id="repository-url-error" className="mt-1 text-xs text-red-400">
+                {MISSING_REQUIREMENTS.REPO_URL}
+              </p>
+            )}
+          </div>
+
+          {mode === "edit" && urlChanged && (
+            <p
+              role="status"
+              className="mt-4 rounded-onyx border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-3 text-sm leading-relaxed text-amber-200"
+            >
+              {URL_CHANGE_CREDENTIAL_WARNING}
+            </p>
+          )}
+
+          {showSavedCredential && (
+            <div className="mt-4 space-y-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3.5">
+              <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                Repository credential
+              </p>
+              {action === "keep" && (
+                <p role="status" className="text-sm text-gray-200">
+                  Token saved. ONYX never shows a saved token; it is encrypted on the server.
+                </p>
+              )}
+              {action === "replace_token" && !state.token_verified && (
+                <p role="status" className="text-sm text-gray-200">
+                  Enter a new token below, then check access before saving.
+                </p>
+              )}
+              {action === "replace_token" && state.token_verified && (
+                <p role="status" className="text-sm text-gray-200">
+                  New token checked. It will replace the saved token when you save.
+                </p>
+              )}
+              {action === "remove_token" && (
+                <p role="status" className="text-sm text-amber-200">
+                  The saved token will be removed when you save.
+                </p>
+              )}
+              {action === "use_connection" && (
+                <p role="status" className="text-sm text-gray-200">
+                  This project will use your GitHub connection instead of the saved token when you
+                  save.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant={action === "keep" ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-pressed={action === "keep"}
+                  onClick={() => dispatch({ type: "SET_CREDENTIAL_ACTION", action: "keep" })}
+                >
+                  Keep saved token
+                </Button>
+                <Button
+                  type="button"
+                  variant={action === "replace_token" ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-pressed={action === "replace_token"}
+                  onClick={() =>
+                    dispatch({ type: "SET_CREDENTIAL_ACTION", action: "replace_token" })
+                  }
+                >
+                  Replace token
+                </Button>
+                <Button
+                  type="button"
+                  variant={action === "remove_token" ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-pressed={action === "remove_token"}
+                  onClick={() =>
+                    dispatch({ type: "SET_CREDENTIAL_ACTION", action: "remove_token" })
+                  }
+                >
+                  Remove
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {showConnectionCredential && (
+            <div className="mt-4 space-y-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3.5">
+              <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                Repository credential
+              </p>
+              {action === "keep" && (
+                <p role="status" className="text-sm text-gray-200">
+                  Using your GitHub connection. ONYX uses it only to read this repository.
+                </p>
+              )}
+              {action === "remove_token" && (
+                <p role="status" className="text-sm text-amber-200">
+                  The GitHub connection credential will be removed from this project when you save.
+                </p>
+              )}
+              {action === "use_connection" && (
+                <p role="status" className="text-sm text-gray-200">
+                  This project will use your GitHub connection when you save.
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {action !== "keep" && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => dispatch({ type: "SET_CREDENTIAL_ACTION", action: "keep" })}
+                  >
+                    Keep connection
+                  </Button>
+                )}
+                <Button
+                  type="button"
+                  variant={action === "remove_token" ? "secondary" : "ghost"}
+                  size="sm"
+                  aria-pressed={action === "remove_token"}
+                  onClick={() =>
+                    dispatch({ type: "SET_CREDENTIAL_ACTION", action: "remove_token" })
+                  }
+                >
+                  Remove credential
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {mode === "edit" &&
+            action === "replace_token" &&
+            state.token_verified &&
+            !showSavedCredential && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-onyx border border-brass-500/25 bg-brass-500/[0.05] p-3.5">
+                <p role="status" className="text-sm text-brass-200">
+                  New token checked. It will be used when you save.
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    dispatch({ type: "SET_CREDENTIAL_ACTION", action: "replace_token" })
+                  }
+                >
+                  Change token
+                </Button>
+              </div>
+            )}
+
+          {mode === "edit" &&
+            action === "use_connection" &&
+            !showSavedCredential &&
+            !showConnectionCredential && (
+              <div className="mt-4 flex flex-wrap items-center gap-2 rounded-onyx border border-brass-500/25 bg-brass-500/[0.05] p-3.5">
+                <p role="status" className="text-sm text-brass-200">
+                  This project will use your GitHub connection when you save.
+                </p>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => dispatch({ type: "SET_CREDENTIAL_ACTION", action: "keep" })}
+                >
+                  Cancel
+                </Button>
+              </div>
+            )}
+
+          {mode === "edit" &&
+            githubCanUseConnection &&
+            action !== "use_connection" &&
+            state.credential_source !== "github_connection" && (
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  leftIcon={<ArrowPathIcon className="h-4 w-4" />}
+                  onClick={() =>
+                    dispatch({ type: "SET_CREDENTIAL_ACTION", action: "use_connection" })
+                  }
+                >
+                  Use GitHub connection
+                </Button>
+              </div>
+            )}
+
+          <div aria-live="polite" className="mt-4 space-y-3">
+            {inspection.state.status === "checking" && (
+              <p
+                role="status"
+                className="font-mono text-xs uppercase tracking-eyebrow text-brass-300"
+              >
+                Checking repository access...
+              </p>
+            )}
+
+            {inspection.state.status === "ready" && inspectionResult && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`rounded-full border px-2.5 py-1 font-mono text-[10px] uppercase tracking-eyebrow ${
+                      inspectionResult.visibility === "private"
+                        ? "border-amber-500/25 bg-amber-500/[0.07] text-amber-300"
+                        : "border-green-500/25 bg-green-500/[0.06] text-green-300"
+                    }`}
+                  >
+                    {inspectionResult.visibility === "private"
+                      ? "Private"
+                      : inspectionResult.provider === "github"
+                        ? "Public"
+                        : "Publicly accessible"}
+                  </span>
+                  {inspectionResult.credential_used !== "none" && (
+                    <span className="text-xs text-gray-400">
+                      {getGitHubAccessLabel(inspectionResult)}
+                    </span>
+                  )}
+                </div>
+
+                {inspectionRepository && (
+                  <div className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3.5">
+                    <p className="text-sm font-medium text-white">
+                      {inspectionRepository.full_name || inspectionRepository.name}
+                    </p>
+                    {inspectionRepository.description && (
+                      <p className="mt-1 text-xs leading-relaxed text-gray-400">
+                        {inspectionRepository.description}
+                      </p>
+                    )}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-gray-500">
+                      {inspectionRepository.language && (
+                        <span className="font-mono">{inspectionRepository.language}</span>
+                      )}
+                      {Array.isArray(inspectionRepository.topics) &&
+                        inspectionRepository.topics.map((topic) => (
+                          <span
+                            key={topic}
+                            className="rounded-full border border-gray-800 px-2 py-0.5 font-mono text-[10px] text-gray-400"
+                          >
+                            {topic}
+                          </span>
+                        ))}
+                    </div>
+                  </div>
+                )}
+
+                <RepositoryBranchCombobox
+                  id="project-branch"
+                  branches={inspectionResult.branches || []}
+                  value={state.repository.branch}
+                  onChange={(branch) => dispatch({ type: "SET_BRANCH", value: branch })}
+                  defaultBranch={inspectionResult.default_branch}
+                  truncated={Boolean(inspectionResult.branches_truncated)}
+                />
+              </div>
+            )}
+
+            {inspection.state.status === "credential_required" && (
+              <p
+                role="alert"
+                className="rounded-onyx border border-amber-500/25 bg-amber-500/[0.06] px-3.5 py-3 text-sm leading-relaxed text-amber-200"
+              >
+                {credentialRequiredMessage(inspection.state.reason)}
+              </p>
+            )}
+
+            {inspection.state.status === "unreachable" && (
+              <div className="space-y-2">
+                <p role="alert" className="text-sm leading-relaxed text-red-300">
+                  {unreachableMessage(inspection.state)}
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => inspection.retry()}
+                >
+                  Retry
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {showTokenField && (
+            <div className="mt-4 space-y-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3.5">
+              <label htmlFor="project-access-token" className={LABEL_CLASS}>
+                Project access token
+              </label>
+              <input
+                id="project-access-token"
+                type="password"
+                value={state.repository.access_token}
+                onChange={(event) => {
+                  setTokenFieldError(null);
+                  dispatch({ type: "SET_TOKEN", value: event.target.value });
+                }}
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={credentialError ? "true" : undefined}
+                aria-describedby={
+                  credentialError
+                    ? "project-access-token-error project-access-token-help"
+                    : "project-access-token-help"
+                }
+                className={INPUT_CLASS}
+              />
+              <p id="project-access-token-help" className={HELP_CLASS}>
+                {isGithubRepo
+                  ? GITHUB_TOKEN_HELP
+                  : "Enter an access token that can read this repository. ONYX encrypts saved tokens."}
+              </p>
+              {credentialError && (
+                <p id="project-access-token-error" role="alert" className="text-xs text-red-300">
+                  {credentialError}
+                </p>
+              )}
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                isLoading={tokenCheckPending}
+                onClick={handleCheckToken}
+              >
+                Check access
+              </Button>
+            </div>
+          )}
+        </section>
+
+        <section className={SECTION_CLASS} aria-labelledby="details-heading">
+          <p className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-400">02</p>
+          <h2 id="details-heading" className="mt-1 font-display text-2xl text-white">
+            Project details
+          </h2>
+          <p className="mt-1 text-sm leading-relaxed text-gray-500">
+            Name the project and choose how it is categorized and prioritized.
+          </p>
+
+          <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="sm:col-span-2">
+              <label htmlFor="project-name" className={LABEL_CLASS}>
+                Project name
+              </label>
+              <input
+                id="project-name"
+                type="text"
+                value={state.name}
+                onChange={(event) =>
+                  dispatch({ type: "SET_FIELD", field: "name", value: event.target.value })
+                }
+                onBlur={() => setTouched((prev) => ({ ...prev, name: true }))}
+                placeholder="Repository name"
+                autoComplete="off"
+                aria-invalid={nameInvalid ? "true" : undefined}
+                aria-describedby={nameInvalid ? "project-name-error" : undefined}
+                className={INPUT_CLASS}
+              />
+              {nameInvalid && (
+                <p id="project-name-error" className="mt-1 text-xs text-red-400">
+                  {MISSING_REQUIREMENTS.NAME}
+                </p>
+              )}
+            </div>
+
+            <div className="sm:col-span-2">
+              <label htmlFor="project-description" className={LABEL_CLASS}>
+                Description
+              </label>
+              <textarea
+                id="project-description"
+                rows={3}
+                value={state.description}
+                onChange={(event) =>
+                  dispatch({ type: "SET_FIELD", field: "description", value: event.target.value })
+                }
+                placeholder="What does this repository do?"
+                className={`${INPUT_CLASS} resize-y`}
+              />
+            </div>
+
+            <div>
+              <label htmlFor="project-category" className={LABEL_CLASS}>
+                Category
+              </label>
+              <select
+                ref={categorySelectRef}
+                id="project-category"
+                value={state.custom_category_active ? CUSTOM_CATEGORY_SELECT_VALUE : state.category}
+                onChange={(event) =>
+                  dispatch({
+                    type: "SET_CATEGORY",
+                    category: event.target.value,
+                    custom_category: state.custom_category,
+                  })
+                }
+                aria-invalid={state.category === "other" && showCustomError ? "true" : undefined}
+                aria-describedby={
+                  state.category === "other" && showCustomError
+                    ? "custom-category-error"
+                    : undefined
+                }
+                className={`${INPUT_CLASS} ${OPTION_CLASS}`}
+              >
+                <option value="" disabled>
+                  Select a category
+                </option>
+                {BUILT_IN_CATEGORIES.map((category) => (
+                  <option key={category.value} value={category.value}>
+                    {category.label}
+                  </option>
+                ))}
+                <option value={CUSTOM_CATEGORY_SELECT_VALUE}>Custom category...</option>
+              </select>
+              {mode === "create" && state.suggestion_reason && (
+                <p
+                  role="status"
+                  className="mt-2 flex flex-wrap items-center gap-2 text-xs leading-relaxed text-brass-300"
+                >
+                  <span>{state.suggestion_reason}</span>
+                  <button
+                    type="button"
+                    onClick={() => categorySelectRef.current?.focus()}
+                    className="rounded text-xs font-medium text-white underline decoration-brass-400/50 underline-offset-2 hover:decoration-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                  >
+                    Change
+                  </button>
+                </p>
+              )}
+              {mode === "edit" && editSuggestion && (
+                <div className="mt-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3">
+                  <p className="text-xs leading-relaxed text-gray-400">
+                    Suggested: <span className="text-gray-200">{editSuggestionLabel}</span>
+                    {editSuggestion.reason ? ` — ${editSuggestion.reason}` : ""}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      dispatch({ type: "APPLY_SUGGESTION", suggestion: editSuggestion })
+                    }
+                    className="mt-2 rounded text-xs font-medium text-brass-300 underline decoration-brass-400/50 underline-offset-2 hover:text-brass-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                  >
+                    Use suggestion
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label htmlFor="project-priority" className={LABEL_CLASS}>
+                Priority
+              </label>
+              <select
+                id="project-priority"
+                value={state.priority}
+                onChange={(event) =>
+                  dispatch({ type: "SET_FIELD", field: "priority", value: event.target.value })
+                }
+                className={`${INPUT_CLASS} ${OPTION_CLASS}`}
+              >
+                <option value="low">Low</option>
+                <option value="medium">Medium</option>
+                <option value="high">High</option>
+                <option value="critical">Critical</option>
+              </select>
+            </div>
+
+            {mode === "edit" && (
+              <div>
+                <label htmlFor="project-status" className={LABEL_CLASS}>
+                  Status
+                </label>
+                <select
+                  id="project-status"
+                  value={state.status}
+                  onChange={(event) =>
+                    dispatch({ type: "SET_FIELD", field: "status", value: event.target.value })
+                  }
+                  className={`${INPUT_CLASS} ${OPTION_CLASS}`}
+                >
+                  <option value="active">Active</option>
+                  <option value="inactive">Inactive</option>
+                  <option value="archived">Archived</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {state.custom_category_active && (
+            <div className="mt-4">
+              <label htmlFor="custom-category" className={LABEL_CLASS}>
+                Custom category
+              </label>
+              <input
+                id="custom-category"
+                type="text"
+                value={state.custom_category}
+                onChange={(event) =>
+                  dispatch({ type: "SET_CUSTOM_CATEGORY", value: event.target.value })
+                }
+                onBlur={() => setCustomCategoryTouched(true)}
+                maxLength={80}
+                list="custom-category-suggestions"
+                autoComplete="off"
+                aria-invalid={showCustomError ? "true" : undefined}
+                aria-describedby={showCustomError ? "custom-category-error" : undefined}
+                className={INPUT_CLASS}
+              />
+              <datalist id="custom-category-suggestions">
+                {customCategorySuggestions.map((value) => (
+                  <option key={value} value={value} />
+                ))}
+              </datalist>
+              <p className={HELP_CLASS}>
+                Trimmed to 1-50 characters. ONYX collapses repeated whitespace.
+              </p>
+              {showCustomError && (
+                <p id="custom-category-error" role="alert" className="mt-1 text-xs text-red-300">
+                  {customValidation.error}
+                </p>
+              )}
+            </div>
+          )}
+
+          <div className="mt-4">
+            <label htmlFor="project-tag-input" className={LABEL_CLASS}>
+              Tags
+            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="project-tag-input"
+                type="text"
+                value={tagInput}
+                onChange={(event) => setTagInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addTag();
+                  }
+                }}
+                placeholder="Add a tag"
+                autoComplete="off"
+                className={`${INPUT_CLASS} max-w-[260px]`}
+              />
+              <Button type="button" variant="secondary" size="sm" onClick={addTag}>
+                Add tag
+              </Button>
+            </div>
+            {state.tags.length > 0 && (
+              <ul className="mt-3 flex flex-wrap gap-2" aria-label="Project tags">
+                {state.tags.map((tag) => (
+                  <li
+                    key={tag}
+                    className="inline-flex items-center gap-1.5 rounded-full border border-gray-800 bg-[#0b0c0d] px-2.5 py-1 text-xs text-gray-300"
+                  >
+                    {tag}
+                    <button
+                      type="button"
+                      aria-label={`Remove tag ${tag}`}
+                      onClick={() => dispatch({ type: "REMOVE_TAG", tag })}
+                      className="rounded-full text-gray-500 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                    >
+                      x
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+
+        <section className={SECTION_CLASS} aria-labelledby="scanning-heading">
+          <p className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-400">03</p>
+          <h2 id="scanning-heading" className="mt-1 font-display text-2xl text-white">
+            Scanning
+          </h2>
+          <p className="mt-1 text-sm leading-relaxed text-gray-500">
+            All three repository scanners are enabled by default. Toggle them to match your needs.
+          </p>
+
+          <fieldset className="mt-5">
+            <legend className="sr-only">Repository scanners</legend>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {PROJECT_SCANNER_OPTIONS.map((scanner) => {
+                const checked = state.scan_config.enabled_scanners.includes(scanner.value);
+                return (
+                  <label
+                    key={scanner.value}
+                    htmlFor={`scanner-${scanner.value}`}
+                    className={`flex cursor-pointer items-start gap-2.5 rounded-onyx border p-3.5 transition-colors ${
+                      checked
+                        ? "border-brass-500/40 bg-brass-500/[0.05]"
+                        : "border-gray-800 bg-[#0b0c0d]"
+                    }`}
+                  >
+                    <input
+                      id={`scanner-${scanner.value}`}
+                      type="checkbox"
+                      checked={checked}
+                      aria-label={scanner.label}
+                      onChange={() => dispatch({ type: "TOGGLE_SCANNER", scanner: scanner.value })}
+                      className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] text-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-white">{scanner.label}</span>
+                      <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">
+                        {scanner.description}
+                      </span>
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </fieldset>
+
+          <div className="mt-5 border-t border-gray-800/80 pt-4">
+            <button
+              type="button"
+              onClick={() => setShowAdvanced((value) => !value)}
+              aria-expanded={showAdvanced}
+              aria-controls="scanning-advanced"
+              className="inline-flex items-center gap-2 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-1.5 text-xs font-medium text-gray-300 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+            >
+              Advanced
+              <span aria-hidden="true">{showAdvanced ? "-" : "+"}</span>
+            </button>
+
+            {showAdvanced && (
+              <div id="scanning-advanced" className="mt-4 space-y-4">
+                <label htmlFor="auto-scan-on-push" className="flex items-start gap-2.5">
+                  <input
+                    id="auto-scan-on-push"
+                    type="checkbox"
+                    checked={state.scan_config.auto_scan_on_push}
+                    aria-label="Auto-scan on push"
+                    onChange={(event) =>
+                      dispatch({
+                        type: "SET_SCAN_FIELD",
+                        field: "auto_scan_on_push",
+                        value: event.target.checked,
+                      })
+                    }
+                    className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] text-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                  />
+                  <span>
+                    <span className="block text-sm text-white">Auto-scan on push</span>
+                    <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">
+                      Starts a scan when ONYX receives a repository push webhook.
+                    </span>
+                  </span>
+                </label>
+
+                <div>
+                  <label htmlFor="scan-timeout-minutes" className={LABEL_CLASS}>
+                    Scan timeout (minutes)
+                  </label>
+                  <input
+                    id="scan-timeout-minutes"
+                    type="number"
+                    min={5}
+                    max={180}
+                    value={state.scan_config.scan_timeout_minutes}
+                    onChange={(event) =>
+                      dispatch({
+                        type: "SET_SCAN_FIELD",
+                        field: "scan_timeout_minutes",
+                        value: event.target.value === "" ? "" : Number(event.target.value),
+                      })
+                    }
+                    aria-invalid={timeoutMissing ? "true" : undefined}
+                    aria-describedby={
+                      timeoutMissing ? "scan-timeout-error scan-timeout-help" : "scan-timeout-help"
+                    }
+                    className={`${INPUT_CLASS} max-w-[180px]`}
+                  />
+                  <p id="scan-timeout-help" className={HELP_CLASS}>
+                    Allowed range: 5-180 minutes. Default is 60 minutes.
+                  </p>
+                  {timeoutMissing && (
+                    <p id="scan-timeout-error" className="mt-1 text-xs text-red-400">
+                      {MISSING_REQUIREMENTS.TIMEOUT}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </section>
+      </div>
+
+      <aside
+        aria-label="Setup Summary"
+        className="space-y-4 rounded-panel border border-gray-800/80 bg-[#0e1011] p-5 xl:sticky xl:top-6"
+      >
+        <h2 className="font-display text-xl text-white">Setup Summary</h2>
+        <dl className="space-y-2 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <dt className="text-gray-500">Repository</dt>
+            <dd className="min-w-0 text-right text-gray-200">
+              {getSummaryRepositoryName(inspection.state)}
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="text-gray-500">Access</dt>
+            <dd className="text-gray-200">
+              {getSummaryAccessLabel({
+                url: state.repository.url,
+                inspectionState: inspection.state,
+              })}
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="text-gray-500">Branch</dt>
+            <dd className="break-all text-right text-gray-200">
+              {state.repository.branch || "Not selected"}
+            </dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="text-gray-500">Category</dt>
+            <dd className="text-right text-gray-200">{getSummaryCategoryLabel(state)}</dd>
+          </div>
+          <div className="flex items-start justify-between gap-3">
+            <dt className="text-gray-500">Scanners</dt>
+            <dd className="text-gray-200">
+              {state.scan_config.enabled_scanners.length} of {PROJECT_SCANNER_OPTIONS.length}{" "}
+              enabled
+            </dd>
+          </div>
+        </dl>
+
+        <div id="setup-missing-requirements" role="status" aria-live="polite">
+          {missing.length > 0 && (
+            <div className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3">
+              <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                Missing requirements
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-gray-300">
+                {missing.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+
+        {formError && (
+          <p
+            role="alert"
+            className="rounded-onyx border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs leading-relaxed text-red-300"
+          >
+            {formError}
+          </p>
+        )}
+
+        <Button
+          type="submit"
+          variant="primary"
+          className="w-full"
+          disabled={missing.length > 0}
+          isLoading={mutation.isPending}
+          aria-describedby={missing.length > 0 ? "setup-missing-requirements" : undefined}
+        >
+          {mode === "edit" ? "Save changes" : "Create project"}
+        </Button>
+      </aside>
+    </form>
+  );
+};
+
+export default ProjectSetupForm;

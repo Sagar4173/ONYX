@@ -30,6 +30,7 @@ const NotFound = lazy(() => import("../pages/NotFound"));
 const AdminDashboard = lazy(() => import("../pages/AdminDashboard"));
 const MLDashboard = lazy(() => import("../pages/MLDashboard"));
 const ProjectManagement = lazy(() => import("../components/projects/ProjectManagement"));
+const NewProject = lazy(() => import("../pages/NewProject"));
 const ProjectDetails = lazy(() => import("../components/projects/ProjectDetails"));
 const ReportDetails = lazy(() => import("../components/reports/ReportDetails"));
 const AdvancedCompliance = lazy(() => import("../components/compliance/AdvancedCompliance"));
@@ -274,6 +275,14 @@ export const MainLayout = () => {
                   element={
                     <ErrorBoundary>
                       <ProjectManagement />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/projects/new"
+                  element={
+                    <ErrorBoundary>
+                      <NewProject />
                     </ErrorBoundary>
                   }
                 />
