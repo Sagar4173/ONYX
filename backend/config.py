@@ -3,6 +3,7 @@ Configuration settings for ONYX Security Intelligence Platform
 """
 import logging
 from typing import Optional
+from urllib.parse import urlparse
 
 from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings
@@ -245,6 +246,30 @@ class Settings(BaseSettings):
     gate_recovery_interval_seconds: int = Field(
         default=300, env="GATE_RECOVERY_INTERVAL_SECONDS"
     )
+
+    # Optional GitHub OAuth App connection (separate from GitHub App gate)
+    github_oauth_client_id: str = Field(default="", env="GITHUB_OAUTH_CLIENT_ID")
+    github_oauth_client_secret: str = Field(default="", env="GITHUB_OAUTH_CLIENT_SECRET")
+    github_oauth_redirect_uri: str = Field(default="", env="GITHUB_OAUTH_REDIRECT_URI")
+
+    @property
+    def github_oauth_configured(self) -> bool:
+        client_id = self.github_oauth_client_id.strip()
+        client_secret = self.github_oauth_client_secret.strip()
+        redirect_uri = self.github_oauth_redirect_uri.strip()
+        if not (client_id and client_secret and redirect_uri):
+            return False
+        try:
+            parsed = urlparse(redirect_uri)
+        except ValueError:
+            return False
+        if parsed.scheme not in ("http", "https") or not parsed.hostname:
+            return False
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            return False
+        if self.environment.lower() == "production" and parsed.scheme != "https":
+            return False
+        return True
 
     @field_validator("github_api_url")
     @classmethod

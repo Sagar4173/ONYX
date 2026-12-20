@@ -18,6 +18,7 @@ from models.github_app import (
     GitHubInstallation,
     GitHubWebhookDelivery,
 )
+from models.github_oauth import GitHubConnection, GitHubOAuthState
 from models.integration import JiraConnection, JiraIssueLink
 from models.project import Project
 
@@ -46,6 +47,8 @@ DOCUMENT_MODELS = (
     GitHubInstallation,
     GitHubGateConfig,
     GitHubWebhookDelivery,
+    GitHubConnection,
+    GitHubOAuthState,
     JiraConnection,
     JiraIssueLink,
     SecretRecord,
