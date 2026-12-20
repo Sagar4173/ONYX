@@ -10,7 +10,9 @@ from beanie.operators import And, In, Or, RegEx
 from bson import ObjectId
 from fastapi import HTTPException, status
 
+from config import settings
 from models.project import (
+    CredentialSource,
     Project,
     ProjectCategory,
     ProjectCreateRequest,
@@ -19,11 +21,52 @@ from models.project import (
     ProjectUpdateRequest,
     ScanConfiguration,
     TeamMemberRequest,
+    clean_custom_category,
 )
 from models.report import ScanReport, WebhookEvent
 from models.user import User
+from services.infrastructure.repository_credentials import is_canonical_github_url
+from services.integrations.github_oauth_service import get_github_oauth_service
+from utils.secret_storage import SecretStorageError, encrypt_secret, is_encrypted_secret
 
 logger = logging.getLogger(__name__)
+
+
+def _encrypt_token_or_400(token: str) -> str:
+    try:
+        encrypted = encrypt_secret(token)
+    except SecretStorageError:
+        encrypted = None
+    if not encrypted:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Project token could not be stored securely. Try again.",
+        )
+    return encrypted
+
+
+async def _ensure_connection_binding_allowed(url: str, owner_id: str) -> None:
+    if not settings.github_oauth_configured:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="GitHub connection is not configured on this server.",
+        )
+    if not is_canonical_github_url(url):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=(
+                "GitHub connection can only be used with "
+                "https://github.com/owner/repo repositories."
+            ),
+        )
+    oauth = get_github_oauth_service()
+    if not await oauth.has_active_connection(owner_id):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="The project owner does not have an active GitHub connection.",
+        )
+
+
 class ProjectService:
     """Service for managing projects"""
     
@@ -37,33 +80,50 @@ class ProjectService:
         }
     
     async def create_project(self, project_data: ProjectCreateRequest, owner_id: str) -> Project:
-        """Create a new project"""
-        # Check if project name already exists for this owner
+        """Create a new project with encrypted credentials and validated category."""
         existing = await Project.find_one(
             And(Project.name == project_data.name, Project.owner_id == owner_id)
         )
         if existing:
             raise HTTPException(
                 status_code=status.HTTP_409_CONFLICT,
-                detail=f"Project '{project_data.name}' already exists"
+                detail=f"Project '{project_data.name}' already exists",
             )
-        
-        # Create scan configuration if not provided
+
         scan_config = project_data.scan_config or ScanConfiguration()
-        
-        # Create project
+        repository = project_data.repository.model_copy(deep=True)
+        repository.scan_paths = list(repository.scan_paths)
+        repository.exclude_paths = list(repository.exclude_paths)
+        repository.access_token = None
+        repository.credential_source = CredentialSource.NONE
+
+        token = project_data.access_token or project_data.repository.access_token or None
+        if project_data.use_github_connection:
+            await _ensure_connection_binding_allowed(repository.url, owner_id)
+            repository.credential_source = CredentialSource.GITHUB_CONNECTION
+        elif token:
+            repository.access_token = _encrypt_token_or_400(token)
+            repository.credential_source = CredentialSource.TOKEN
+
+        custom_category = (
+            clean_custom_category(project_data.custom_category)
+            if project_data.category == ProjectCategory.OTHER
+            else None
+        )
+
         project = Project(
             name=project_data.name,
             description=project_data.description,
             category=project_data.category,
+            custom_category=custom_category,
             priority=project_data.priority,
-            repository=project_data.repository,
+            repository=repository,
             scan_config=scan_config,
             owner_id=owner_id,
             tags=project_data.tags,
-            created_by=owner_id
+            created_by=owner_id,
         )
-        
+
         await project.save()
         return project
     
@@ -150,34 +210,124 @@ class ProjectService:
         return projects, total
     
     async def update_project(
-        self, 
-        project_id: str, 
-        update_data: ProjectUpdateRequest, 
-        user_id: str
+        self,
+        project_id: str,
+        update_data: ProjectUpdateRequest,
+        user_id: str,
     ) -> Project:
-        """Update project with permission check"""
+        """Update project with permission, credential, and hidden-field rules."""
         project = await self.get_project_by_id(project_id, user_id)
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
-                detail="Project not found"
+                detail="Project not found",
             )
-        
-        # Check if user has permission to edit
         if not await self.user_has_permission(project, user_id, "manage_settings"):
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
-                detail="You don't have permission to edit this project"
+                detail="You don't have permission to edit this project",
             )
-        
-        # Update fields
-        update_dict = update_data.model_dump(exclude_unset=True)
-        for field, value in update_dict.items():
-            setattr(project, field, value)
-        
+
+        fields_set = update_data.model_fields_set
+        incoming_repo = (
+            update_data.repository
+            if "repository" in fields_set and update_data.repository is not None
+            else None
+        )
+        current_repo = project.repository
+
+        updated_repo = current_repo.model_copy(deep=True)
+        updated_repo.scan_paths = list(current_repo.scan_paths)
+        updated_repo.exclude_paths = list(current_repo.exclude_paths)
+        if incoming_repo is not None:
+            if "url" in incoming_repo.model_fields_set:
+                updated_repo.url = incoming_repo.url
+            if "branch" in incoming_repo.model_fields_set:
+                updated_repo.branch = incoming_repo.branch
+            if "scan_paths" in incoming_repo.model_fields_set:
+                updated_repo.scan_paths = list(incoming_repo.scan_paths)
+            if "exclude_paths" in incoming_repo.model_fields_set:
+                updated_repo.exclude_paths = list(incoming_repo.exclude_paths)
+
+        old_url = (current_repo.url or "").strip()
+        new_url = (updated_repo.url or "").strip()
+        url_changed = old_url != new_url
+        current_source = current_repo.effective_credential_source()
+
+        explicit_token = update_data.access_token or None
+        if (
+            explicit_token is None
+            and incoming_repo is not None
+            and "access_token" in incoming_repo.model_fields_set
+        ):
+            explicit_token = incoming_repo.access_token or None
+
+        if (
+            update_data.clear_credential
+            and current_source == CredentialSource.GITHUB_CONNECTION
+            and project.owner_id != user_id
+        ):
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Only the project owner can remove a GitHub connection from this project.",
+            )
+        if update_data.use_github_connection:
+            if project.owner_id != user_id:
+                raise HTTPException(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    detail="Only the project owner can bind a GitHub connection.",
+                )
+            await _ensure_connection_binding_allowed(new_url, project.owner_id)
+
+        excluded = {
+            "repository",
+            "scan_config",
+            "category",
+            "custom_category",
+            "access_token",
+            "use_github_connection",
+            "clear_credential",
+        }
+        for field in fields_set - excluded:
+            setattr(project, field, getattr(update_data, field))
+
+        previous_category = project.category
+        if "category" in fields_set and update_data.category is not None:
+            project.category = update_data.category
+        if project.category != ProjectCategory.OTHER:
+            project.custom_category = None
+        elif "custom_category" in fields_set:
+            project.custom_category = clean_custom_category(update_data.custom_category)
+        elif previous_category != ProjectCategory.OTHER:
+            project.custom_category = None
+
+        if url_changed or update_data.clear_credential:
+            updated_repo.access_token = None
+            updated_repo.credential_source = CredentialSource.NONE
+        if update_data.use_github_connection:
+            updated_repo.access_token = None
+            updated_repo.credential_source = CredentialSource.GITHUB_CONNECTION
+        elif explicit_token:
+            updated_repo.access_token = _encrypt_token_or_400(explicit_token)
+            updated_repo.credential_source = CredentialSource.TOKEN
+        elif not (url_changed or update_data.clear_credential):
+            stored = updated_repo.access_token
+            if stored:
+                if not is_encrypted_secret(stored):
+                    stored = _encrypt_token_or_400(stored)
+                updated_repo.access_token = stored
+                updated_repo.credential_source = CredentialSource.TOKEN
+
+        project.repository = updated_repo
+
+        if "scan_config" in fields_set and update_data.scan_config is not None:
+            merged_scan = project.scan_config.model_copy(deep=True)
+            for field in update_data.scan_config.model_fields_set:
+                setattr(merged_scan, field, getattr(update_data.scan_config, field))
+            project.scan_config = merged_scan
+
         project.updated_at = datetime.now(timezone.utc)
         project.updated_by = user_id
-        
         await project.save()
         return project
     
