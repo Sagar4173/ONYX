@@ -24,10 +24,11 @@ LS_REMOTE_OUTPUT = (
 
 class TestParseLsRemoteBranches:
     def test_detects_default_branch_and_puts_it_first(self):
-        default_branch, branches = parse_ls_remote_branches(LS_REMOTE_OUTPUT)
+        default_branch, branches, truncated = parse_ls_remote_branches(LS_REMOTE_OUTPUT)
 
         assert default_branch == "master"
         assert branches == ["master", "develop", "feature/x", "main"]
+        assert truncated is False
 
     def test_deduplicates_branch_refs_and_ignores_non_branch_refs(self):
         output = (
@@ -39,18 +40,40 @@ class TestParseLsRemoteBranches:
             "sha\trefs/tags/v1\n"
         )
 
-        default_branch, branches = parse_ls_remote_branches(output)
+        default_branch, branches, truncated = parse_ls_remote_branches(output)
 
         assert default_branch == "main"
         assert branches == ["main", "a"]
+        assert truncated is False
 
     def test_returns_none_when_symref_is_missing(self):
-        default_branch, branches = parse_ls_remote_branches(
+        default_branch, branches, truncated = parse_ls_remote_branches(
             "sha\trefs/heads/main\nsha\trefs/heads/dev\n"
         )
 
         assert default_branch is None
         assert branches == ["dev", "main"]
+        assert truncated is False
+
+    def test_marks_truncated_when_branch_count_exceeds_cap(self):
+        lines = ["ref: refs/heads/main\tHEAD", "sha\trefs/heads/main"]
+        lines += [f"{i:040x}\trefs/heads/b{i:04d}" for i in range(2000)]
+        default_branch, branches, truncated = parse_ls_remote_branches("\n".join(lines))
+
+        assert default_branch == "main"
+        assert len(branches) == 2000
+        assert branches[0] == "main"
+        assert branches[-1] == "b1998"
+        assert truncated is True
+
+    def test_not_truncated_at_exact_cap(self):
+        lines = ["ref: refs/heads/main\tHEAD", "sha\trefs/heads/main"]
+        lines += [f"{i:040x}\trefs/heads/b{i:04d}" for i in range(1999)]
+        default_branch, branches, truncated = parse_ls_remote_branches("\n".join(lines))
+
+        assert default_branch == "main"
+        assert len(branches) == 2000
+        assert truncated is False
 
 
 class TestListRemoteBranches:
@@ -78,6 +101,7 @@ class TestListRemoteBranches:
         assert result == {
             "default_branch": "master",
             "branches": ["master", "develop", "feature/x", "main"],
+            "branches_truncated": False,
         }
 
     def test_rejects_non_public_or_local_urls_before_running_git(self):
@@ -131,6 +155,30 @@ class TestListRemoteBranches:
         assert "access denied" in message.lower() or "not found" in message.lower()
         assert "ghp_secret" not in message
         assert "Authentication failed" not in message
+
+    def test_empty_repository_returns_empty_branch_list(self):
+        completed = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="", stderr=""
+        )
+        with patch("utils.repo_branches.subprocess.run", return_value=completed):
+            result = list_remote_branches("https://github.com/owner/empty")
+        assert result == {
+            "default_branch": None,
+            "branches": [],
+            "branches_truncated": False,
+        }
+
+    def test_reports_truncation_from_git_output(self):
+        lines = ["ref: refs/heads/main\tHEAD", "sha\trefs/heads/main"]
+        lines += [f"{i:040x}\trefs/heads/b{i:04d}" for i in range(2000)]
+        completed = subprocess.CompletedProcess(
+            args=[], returncode=0, stdout="\n".join(lines), stderr=""
+        )
+        with patch("utils.repo_branches.subprocess.run", return_value=completed):
+            result = list_remote_branches("https://github.com/owner/large")
+        assert result["branches_truncated"] is True
+        assert result["branches"][0] == "main"
+        assert len(result["branches"]) == 2000
 
 
 @pytest.fixture(autouse=True)
@@ -416,3 +464,37 @@ class TestRepositoryBranchesEndpoint:
         assert "Update the project token" in response.json()["detail"]
         assert "broken-ciphertext" not in response.text
         lookup.assert_not_called()
+
+    def test_returns_branches_truncated_flag(self):
+        client, _user = _client()
+        result = {
+            "default_branch": "main",
+            "branches": ["main"],
+            "branches_truncated": True,
+        }
+        with patch(
+            "routes.projects.branches.list_remote_branches", return_value=result
+        ):
+            response = client.post(
+                "/api/projects/repository/branches",
+                json={"repository_url": "https://github.com/owner/large"},
+            )
+        assert response.status_code == 200
+        assert response.json() == result
+
+    def test_empty_repository_returns_ok_with_no_branches(self):
+        client, _user = _client()
+        with patch(
+            "routes.projects.branches.list_remote_branches",
+            return_value={"default_branch": None, "branches": []},
+        ):
+            response = client.post(
+                "/api/projects/repository/branches",
+                json={"repository_url": "https://github.com/owner/empty"},
+            )
+        assert response.status_code == 200
+        assert response.json() == {
+            "default_branch": None,
+            "branches": [],
+            "branches_truncated": False,
+        }

@@ -10,7 +10,7 @@ from utils.scrub import scrub_text
 
 logger = logging.getLogger(__name__)
 
-_MAX_BRANCHES = 500
+_MAX_BRANCHES = 2000
 _MAX_LOOKUP_TIMEOUT_SECONDS = 30
 _LOOKUP_ERROR = (
     "Repository not found or access denied. Check the repository URL and access token."
@@ -27,11 +27,14 @@ def _sanitize_branch_name(value: str) -> Optional[str]:
     return branch
 
 
-def parse_ls_remote_branches(output: str) -> Tuple[Optional[str], List[str]]:
-    """Parse ``git ls-remote --symref`` output into (default_branch, branches).
+def parse_ls_remote_branches(
+    output: str,
+) -> Tuple[Optional[str], List[str], bool]:
+    """Parse ``git ls-remote --symref`` output into a branch tuple.
 
-    The default branch is returned first, followed by remaining branch names in
-    sorted order so the selector order is stable across lookups.
+    Returns ``(default_branch, branches, truncated)``. The default branch is
+    returned first, followed by remaining branch names in sorted order so the
+    selector order is stable across lookups.
     """
     default_branch: Optional[str] = None
     branch_names = set()
@@ -70,17 +73,18 @@ def parse_ls_remote_branches(output: str) -> Tuple[Optional[str], List[str]]:
     else:
         ordered = sorted(branch_names)
 
-    return default_branch, ordered[:_MAX_BRANCHES]
+    truncated = len(ordered) > _MAX_BRANCHES
+    return default_branch, ordered[:_MAX_BRANCHES], truncated
 
 
 def list_remote_branches(
     repo_url: str, token: Optional[str] = None
 ) -> Dict[str, object]:
-    """Return ``{default_branch, branches}`` for a remote repository URL.
+    """Return ``{default_branch, branches, branches_truncated}`` for a remote URL.
 
     Uses the same URL validation and credential-isolation rules as cloning.
-    Errors are sanitized so credentials and raw git diagnostics never reach the
-    client.
+    Empty repositories return no branches instead of raising. Errors are
+    sanitized so credentials and raw git diagnostics never reach the client.
     """
     url = (repo_url or "").strip()
     validate_repo_url(url)
@@ -130,11 +134,12 @@ def list_remote_branches(
         )
         raise RepoCloneError(_LOOKUP_ERROR)
 
-    default_branch, branches = parse_ls_remote_branches(completed.stdout or "")
-    if not branches:
-        raise RepoCloneError("Repository has no branches")
+    default_branch, branches, branches_truncated = parse_ls_remote_branches(
+        completed.stdout or ""
+    )
 
     return {
-        "default_branch": default_branch or branches[0],
+        "default_branch": default_branch or (branches[0] if branches else None),
         "branches": branches,
+        "branches_truncated": branches_truncated,
     }
