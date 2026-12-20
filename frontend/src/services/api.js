@@ -509,6 +509,17 @@ export const projectsAPI = {
     }
   },
 
+  // Inspect a repository URL (SSRF-safe, server-side credential resolution)
+  inspectRepository: async (payload) => {
+    try {
+      const response = await api.post("/projects/repository/inspect", payload);
+      return response.data;
+    } catch (error) {
+      console.error("Error inspecting repository:", error);
+      throw error;
+    }
+  },
+
   // Create new project
   createProject: async (projectData) => {
     try {
@@ -584,6 +595,56 @@ export const projectsAPI = {
       return response.data;
     } catch (error) {
       console.error("Error fetching project analytics:", error);
+      throw error;
+    }
+  },
+};
+
+/**
+ * Read-only GitHub OAuth connection API
+ */
+export const githubIntegrationAPI = {
+  getStatus: async () => {
+    try {
+      const response = await api.get("/integrations/github/status");
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching GitHub connection status:", error);
+      throw error;
+    }
+  },
+
+  connect: async (returnTo) => {
+    try {
+      const payload = returnTo ? { return_to: returnTo } : {};
+      const response = await api.post("/integrations/github/connect", payload);
+      return response.data;
+    } catch (error) {
+      console.error("Error starting GitHub connection:", error);
+      throw error;
+    }
+  },
+
+  getRepositories: async (page = 1) => {
+    try {
+      const response = await api.get("/integrations/github/repositories", {
+        params: { page },
+      });
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching GitHub repositories:", error);
+      throw error;
+    }
+  },
+
+  disconnect: async (confirm = false) => {
+    try {
+      const response = await api.post("/integrations/github/disconnect", {
+        confirm: Boolean(confirm),
+      });
+      return response.data;
+    } catch (error) {
+      console.error("Error disconnecting GitHub:", error);
       throw error;
     }
   },
