@@ -16,7 +16,7 @@ from typing import Any, Dict, List, Optional
 from git import Repo
 
 from utils.repo_branches import list_remote_branches
-from utils.repo_clone import validate_repo_url
+from utils.repo_clone import GitRepoCloner, validate_repo_url
 from utils.scan_selection import resolve_repository_scan_types
 from utils.scrub import scrub_text
 
@@ -53,6 +53,7 @@ class RealSecurityScanner:
         repository_url: str,
         branch: str = "main",
         scan_types: Optional[List[str]] = None,
+        access_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Perform comprehensive security scan of a repository
@@ -62,6 +63,8 @@ class RealSecurityScanner:
             branch: Branch to scan
             scan_types: Requested categories (sast, secrets, sca/dependency).
                 When omitted, every implemented repository stage runs.
+            access_token: Optional read credential used only for clone and
+                default-branch lookup; never written to results or logs.
             
         Returns:
             Dictionary containing scan results and findings
@@ -84,7 +87,9 @@ class RealSecurityScanner:
         try:
             # Clone repository
             self.failed_stages = []
-            repo_path = await self._clone_repository(repository_url, branch)
+            repo_path = await self._clone_repository(
+                repository_url, branch, access_token
+            )
             
             # Perform the requested scan stages
             findings = []
@@ -166,17 +171,34 @@ class RealSecurityScanner:
             or ("remote branch" in message and "not found" in message)
         )
 
-    def _clone_repository_sync(self, repository_url: str, branch: str, clone_path: str) -> str:
+    def _clone_repository_sync(
+        self,
+        repository_url: str,
+        branch: str,
+        clone_path: str,
+        access_token: Optional[str] = None,
+    ) -> str:
         """Synchronous clone operation to run in thread pool"""
         try:
+            clone_env = GitRepoCloner._clone_environment(
+                repository_url, access_token, follow_redirects=False
+            )
             logger.info(f"📥 Cloning repository to {clone_path}")
-            Repo.clone_from(repository_url, clone_path, branch=branch, depth=1)
+            Repo.clone_from(
+                repository_url,
+                clone_path,
+                branch=branch,
+                depth=1,
+                env=clone_env,
+            )
             logger.info("✅ Repository cloned successfully")
             return clone_path
         except Exception as e:
             if self._is_missing_branch_error(e):
                 try:
-                    detected = list_remote_branches(repository_url)
+                    detected = list_remote_branches(
+                        repository_url, access_token
+                    )
                 except Exception as lookup_error:
                     logger.warning(
                         "Could not detect default branch after clone failure: %s",
@@ -198,6 +220,7 @@ class RealSecurityScanner:
                                 clone_path,
                                 branch=default_branch,
                                 depth=1,
+                                env=clone_env,
                             )
                             logger.info(
                                 "✅ Repository cloned successfully using default branch"
@@ -214,7 +237,12 @@ class RealSecurityScanner:
             )
             raise
     
-    async def _clone_repository(self, repository_url: str, branch: str) -> str:
+    async def _clone_repository(
+        self,
+        repository_url: str,
+        branch: str,
+        access_token: Optional[str] = None,
+    ) -> str:
         """Clone repository to temporary directory (non-blocking)"""
         validate_repo_url(repository_url)
         # Use a constant prefix. The repository name comes from user input,
@@ -231,6 +259,7 @@ class RealSecurityScanner:
                 repository_url,
                 branch,
                 clone_path,
+                access_token,
             )
         except Exception:
             await self._cleanup(clone_path)

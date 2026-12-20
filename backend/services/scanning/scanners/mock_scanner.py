@@ -24,6 +24,7 @@ class MockSecurityScanner:
         repository_url: str,
         branch: str = "main",
         scan_types: Optional[List[str]] = None,
+        access_token: Optional[str] = None,
     ) -> Dict[str, Any]:
         requested_types, selected_types, unsupported_types = (
             resolve_repository_scan_types(scan_types)

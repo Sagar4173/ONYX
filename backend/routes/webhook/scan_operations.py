@@ -27,6 +27,10 @@ from routes.webhook.schemas import ScanRequest
 from services.ai.enrichment import enrich_detailed_findings
 from services.ai.post_scan import schedule_post_scan_ai
 from services.infrastructure.project_service import ProjectService
+from services.infrastructure.repository_credentials import (
+    RepositoryCredentialError,
+    resolve_project_read_credential,
+)
 from services.notifications.websocket_manager import ws_manager
 from services.scanning.cancellation import (
     clear_scan_cancelled,
@@ -148,6 +152,61 @@ async def _project_scan_timeout(project_id: Optional[str]) -> Optional[int]:
     if not project:
         return None
     return project.scan_config.scan_timeout_minutes * 60
+
+
+_SCAN_CREDENTIAL_ERROR = "GitHub reconnection or project token required"
+
+
+async def _verify_scan_project_access(
+    project_id: Optional[str], user_id: str
+) -> None:
+    """Require project visibility and scan permission for project scans."""
+    if not project_id:
+        return
+    project = await project_service.get_project_by_id(project_id, user_id)
+    if project is None:
+        raise HTTPException(
+            status_code=404,
+            detail="Project not found",
+        )
+    if not await project_service.user_has_permission(
+        project, user_id, "scan"
+    ):
+        raise HTTPException(
+            status_code=403,
+            detail="You don't have permission to scan this project",
+        )
+
+
+async def _resolve_scan_credential(
+    scan_request: ScanRequest,
+) -> Optional[str]:
+    """Resolve a read credential for scanning without persisting it."""
+    explicit_token = (scan_request.access_token or "").strip() or None
+    if not scan_request.project_id:
+        return explicit_token
+    try:
+        project = await Project.get(scan_request.project_id)
+    except Exception as exc:
+        logger.warning(
+            "Could not load project %s for scan credential: %s",
+            scan_request.project_id,
+            type(exc).__name__,
+        )
+        return explicit_token
+    if not project:
+        return explicit_token
+    try:
+        resolved = await resolve_project_read_credential(
+            project, explicit_token=explicit_token
+        )
+    except RepositoryCredentialError:
+        raise RepositoryCredentialError(_SCAN_CREDENTIAL_ERROR) from None
+    if resolved.issue or (
+        resolved.source == "github_connection" and not resolved.token
+    ):
+        raise RepositoryCredentialError(_SCAN_CREDENTIAL_ERROR)
+    return resolved.token
 
 
 async def _persist_cancelled(scan_id: str) -> None:
@@ -286,6 +345,8 @@ async def submit_scan(
         scan_id = str(uuid.uuid4())
         user_id = str(current_user.id)
 
+        await _verify_scan_project_access(scan_request.project_id, user_id)
+
         project_name = str(scan_request.repository_url).split('/')[-1].replace('.git', '')
         if not project_name:
             project_name = "Unknown Project"
@@ -368,6 +429,8 @@ async def submit_scan(
             }
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(
             "Failed to submit scan: %s", scrub_text(str(e), limit=500)
@@ -463,6 +526,8 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
+        resolved_token = await _resolve_scan_credential(scan_request)
+
         stage_progress = _scan_stage_progress(scan_request.scan_types)
         for index, (progress, current_scanner, label) in enumerate(stage_progress):
             await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
@@ -475,12 +540,15 @@ async def process_real_scan(
             if index < len(stage_progress) - 1:
                 await asyncio.sleep(0.5)
 
+        scan_kwargs = {"scan_types": list(scan_request.scan_types or [])}
+        if resolved_token:
+            scan_kwargs["access_token"] = resolved_token
         scan_results = await _scan_with_timeout(
             scanner,
             str(scan_request.repository_url),
             scan_request.branch,
             timeout_seconds,
-            scan_types=list(scan_request.scan_types or []),
+            **scan_kwargs,
         )
 
         if await is_scan_cancelled(
@@ -817,7 +885,9 @@ async def process_real_scan(
 
     except Exception as e:
         error_str = str(e)
-        if error_str.startswith("Scan timed out"):
+        if isinstance(e, RepositoryCredentialError):
+            user_error = _SCAN_CREDENTIAL_ERROR
+        elif error_str.startswith("Scan timed out"):
             user_error = error_str
         elif "No space left on device" in error_str:
             user_error = "Disk space is full. Please free up disk space and try again."

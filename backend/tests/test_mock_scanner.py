@@ -121,6 +121,22 @@ class TestMockScanner:
                 scan_types=["container"],
             )
 
+    async def test_ignores_access_token_without_changing_or_echoing_results(self):
+        scanner = MockSecurityScanner()
+        token = "ghp_mock_secret"
+        baseline = await scanner.scan_repository(
+            "https://github.com/onyx-e2e/demo-app.git", "main"
+        )
+
+        result = await scanner.scan_repository(
+            "https://github.com/onyx-e2e/demo-app.git",
+            "main",
+            access_token=token,
+        )
+
+        assert result == baseline
+        assert token not in repr(result)
+
 
 class TestScannerFactory:
     def test_returns_real_scanner_by_default(self):

@@ -69,7 +69,7 @@ async def test_clone_retries_with_detected_default_branch(tmp_path):
 
     assert Path(clone_path).parent == tmp_path
     assert Path(clone_path).is_dir()
-    lookup.assert_called_once_with("https://github.com/lirantal/daloradius")
+    lookup.assert_called_once_with("https://github.com/lirantal/daloradius", None)
     assert clone.call_args_list[1].kwargs["branch"] == "master"
     assert clone.call_args_list[1].kwargs["depth"] == 1
 
