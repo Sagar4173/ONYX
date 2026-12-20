@@ -19,7 +19,7 @@ async def get_project_templates() -> Dict[str, Any]:
                 "value": "mobile_application",
                 "label": "Mobile Application",
                 "description": "iOS and Android mobile applications",
-                "default_scanners": ["sast", "secrets"]
+                "default_scanners": ["sast", "secrets", "dependency"]
             },
             {
                 "value": "api_service",
@@ -31,7 +31,7 @@ async def get_project_templates() -> Dict[str, Any]:
                 "value": "infrastructure",
                 "label": "Infrastructure",
                 "description": "Infrastructure as Code (IaC) projects",
-                "default_scanners": ["sast", "secrets"]
+                "default_scanners": ["sast", "secrets", "dependency"]
             },
             {
                 "value": "microservice",
@@ -43,13 +43,13 @@ async def get_project_templates() -> Dict[str, Any]:
                 "value": "library",
                 "label": "Library/Package",
                 "description": "Reusable libraries and packages",
-                "default_scanners": ["sast", "secrets"]
+                "default_scanners": ["sast", "secrets", "dependency"]
             },
             {
                 "value": "other",
                 "label": "Other",
                 "description": "Other types of projects",
-                "default_scanners": ["sast", "secrets"]
+                "default_scanners": ["sast", "secrets", "dependency"]
             }
         ],
         "priorities": [
