@@ -8,6 +8,7 @@ import {
 import toast from "react-hot-toast";
 import SettingCard from "./SettingCard";
 import JiraCard from "./JiraCard";
+import GitHubCard from "./GitHubCard";
 
 const stagger = { hidden: {}, show: { transition: { staggerChildren: 0.05 } } };
 const item = { hidden: { opacity: 0, y: 10 }, show: { opacity: 1, y: 0 } };
@@ -191,6 +192,10 @@ const ApiTab = ({ user }) => {
 
       <motion.div variants={item}>
         <JiraCard />
+      </motion.div>
+
+      <motion.div variants={item}>
+        <GitHubCard />
       </motion.div>
 
       <motion.div variants={item}>

@@ -1,6 +1,6 @@
 import React from "react";
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
+import { render, screen, fireEvent, within } from "@testing-library/react";
 import { ConfirmDialog } from "./StyleComponents";
 
 describe("ConfirmDialog", () => {
@@ -127,6 +127,32 @@ describe("ConfirmDialog", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "reopen" }));
     expect(screen.getByRole("button", { name: "Open pull request" })).toBeDisabled();
+  });
+
+  it("renders optional children between the message and type-to-confirm input", () => {
+    render(
+      <ConfirmDialog
+        isOpen
+        onClose={() => {}}
+        onConfirm={() => {}}
+        title="Disconnect GitHub"
+        message="Disconnecting removes stored tokens."
+        requireTypeToConfirm
+        confirmText="DISCONNECT"
+        confirmLabel="Disconnect GitHub"
+      >
+        <p>Projects using this connection: Payments Service</p>
+      </ConfirmDialog>
+    );
+
+    const dialog = screen.getByRole("dialog");
+    const message = within(dialog).getByText("Disconnecting removes stored tokens.");
+    const child = within(dialog).getByText("Projects using this connection: Payments Service");
+    const input = within(dialog).getByRole("textbox");
+
+    expect(message.compareDocumentPosition(child) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(child.compareDocumentPosition(input) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(dialog).getByRole("button", { name: "Disconnect GitHub" })).toBeDisabled();
   });
 
   it("restores focus to the previously focused element on close", () => {

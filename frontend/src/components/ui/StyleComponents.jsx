@@ -1208,6 +1208,7 @@ export const ConfirmDialog = ({
   variant = "danger",
   requireTypeToConfirm = false,
   confirmText = "",
+  children,
 }) => {
   const [typedText, setTypedText] = React.useState("");
   const titleId = React.useId();
@@ -1288,6 +1289,8 @@ export const ConfirmDialog = ({
               {title}
             </h3>
             <p className="text-gray-400 text-sm mb-4">{message}</p>
+
+            {children && <div className="mb-4">{children}</div>}
 
             {requireTypeToConfirm && (
               <div className="mb-4">
