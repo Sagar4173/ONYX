@@ -17,6 +17,35 @@ _LOOKUP_ERROR = (
 )
 
 
+class RepoAuthenticationRequiredError(RepoCloneError):
+    """Git remote rejected anonymous or supplied credentials."""
+
+
+_AUTH_FAILURE_CUES = (
+    "authentication failed",
+    "could not read username",
+    "could not read password",
+    "terminal prompts disabled",
+    "repository not found",
+    "not found",
+    "access denied",
+    "permission denied",
+    "invalid username or token",
+    "invalid username or password",
+    "http basic: access denied",
+    "returned error: 401",
+    "returned error: 403",
+    "error: 401",
+    "error: 403",
+    "support for password authentication was removed",
+)
+
+
+def _looks_like_auth_failure(stderr: str) -> bool:
+    lowered = (stderr or "").lower()
+    return any(cue in lowered for cue in _AUTH_FAILURE_CUES)
+
+
 def _sanitize_branch_name(value: str) -> Optional[str]:
     """Reject empty, option-like, and control-character branch names."""
     branch = value.strip()
@@ -132,6 +161,8 @@ def list_remote_branches(
             "Remote branch lookup failed: %s",
             scrub_text(completed.stderr or "", limit=500),
         )
+        if _looks_like_auth_failure(completed.stderr or ""):
+            raise RepoAuthenticationRequiredError(_LOOKUP_ERROR)
         raise RepoCloneError(_LOOKUP_ERROR)
 
     default_branch, branches, branches_truncated = parse_ls_remote_branches(
