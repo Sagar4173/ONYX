@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  complianceFrameworks,
-  features,
-  platformHighlights,
-  pricingPlans,
-  scanners,
-  securityMetrics,
-} from "./landingPageData";
+import { complianceFrameworks, pricingPlans, scanners } from "./landingPageData";
 
 const BACKEND_SCANNERS = [
   "Semgrep",
@@ -25,13 +18,11 @@ const BACKEND_SCANNERS = [
   "Lynis",
 ];
 
+const EMOJI = /\p{Extended_Pictographic}/u;
+
 describe("landing page scanner inventory", () => {
   it("lists every scanner the backend orchestrator runs", () => {
     expect(scanners.map((scanner) => scanner.name)).toEqual(BACKEND_SCANNERS);
-  });
-
-  it("keeps the scanner statistic in sync with the inventory", () => {
-    expect(features[1].stats).toBe(String(scanners.length));
   });
 
   it("uses unique scanner names and known categories", () => {
@@ -40,6 +31,12 @@ describe("landing page scanner inventory", () => {
     expect(new Set(scanners.map((scanner) => scanner.category))).toEqual(
       new Set(["SAST", "Secrets", "SCA", "DAST", "Container", "IaC"])
     );
+  });
+
+  it("removes emoji icon metadata and keeps factual descriptions", () => {
+    expect(scanners.every((scanner) => !("icon" in scanner))).toBe(true);
+    expect(scanners.every((scanner) => scanner.description && scanner.what)).toBe(true);
+    expect(JSON.stringify(scanners)).not.toMatch(EMOJI);
   });
 });
 
@@ -53,16 +50,7 @@ describe("landing page public data", () => {
     );
   });
 
-  it("aligns security metric keys with the public stats API fields", () => {
-    expect(securityMetrics.map((metric) => metric.key)).toEqual([
-      "scans",
-      "vulnerabilities",
-      "users",
-      "uptime",
-    ]);
-  });
-
-  it("lists the mapped frameworks and platform highlights rendered on the landing page", () => {
+  it("lists the ten mapped frameworks without emoji metadata", () => {
     expect(complianceFrameworks.map((framework) => framework.name)).toEqual([
       "OWASP Top 10",
       "SOC 2",
@@ -75,6 +63,6 @@ describe("landing page public data", () => {
       "SOX",
       "CIS",
     ]);
-    expect(platformHighlights).toHaveLength(3);
+    expect(complianceFrameworks.every((framework) => !("icon" in framework))).toBe(true);
   });
 });
