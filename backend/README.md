@@ -8,7 +8,7 @@ The local scanner needs no ONYX account, API token, database, or backend `.env`.
 With Node.js and npm installed:
 
 ```sh
-npm install -g onyx-security-cli
+npm install -g onyx-platform-cli
 onyx scan
 ```
 
@@ -16,7 +16,7 @@ The npm launcher installs the matching native bundle for Windows x64, Linux
 x64, macOS arm64, or macOS x64. No Python, Git, or future network download is
 needed after installation. If your terminal cannot find `onyx`, check that your
 npm global bin directory is on PATH. Remove it with
-`npm uninstall -g onyx-security-cli`.
+`npm uninstall -g onyx-platform-cli`.
 
 For a source checkout with Python 3.10+ and Git, use pipx instead:
 

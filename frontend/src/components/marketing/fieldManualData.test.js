@@ -34,7 +34,7 @@ describe("field manual data", () => {
 
   it("uses the approved fixed command strings", () => {
     expect(byId["before-push"].commands.map((command) => command.code)).toEqual([
-      "npm install -g onyx-security-cli",
+      "npm install -g onyx-platform-cli",
       "onyx scan",
       "onyx scan --staged",
       "onyx hooks install",

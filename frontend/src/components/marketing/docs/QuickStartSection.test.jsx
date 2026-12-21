@@ -54,7 +54,7 @@ describe("QuickStartSection", () => {
       </MemoryRouter>
     );
     fireEvent.click(screen.getByRole("button", { name: "Copy Install ONYX once" }));
-    expect(writeText).toHaveBeenCalledWith("npm install -g onyx-security-cli");
+    expect(writeText).toHaveBeenCalledWith("npm install -g onyx-platform-cli");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Copied Install ONYX once" })).toBeInTheDocument()
     );

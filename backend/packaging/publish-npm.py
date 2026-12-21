@@ -53,9 +53,9 @@ def main() -> int:
             raise RuntimeError(
                 f"{tarball.name} has version {manifest.get('version')!r}, expected {version!r}"
             )
-        packages.append((manifest["name"] == "onyx-security-cli", tarball, manifest))
+        packages.append((manifest["name"] == "onyx-platform-cli", tarball, manifest))
     if not any(is_main for is_main, _, _ in packages):
-        raise RuntimeError("Main onyx-security-cli npm package tarball was not found")
+        raise RuntimeError("Main onyx-platform-cli npm package tarball was not found")
     if len(packages) < 5:
         raise RuntimeError(f"Expected 5 npm packages, found {len(packages)}")
 

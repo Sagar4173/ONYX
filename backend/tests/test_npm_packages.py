@@ -20,7 +20,7 @@ def test_npm_launcher_targets_match_the_cli_version():
     )
     version = _version()
 
-    assert package["name"] == "onyx-security-cli"
+    assert package["name"] == "onyx-platform-cli"
     assert package["version"] == version
     assert package["bin"] == {"onyx": "bin/onyx.js"}
     assert package["optionalDependencies"] == {
