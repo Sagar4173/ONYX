@@ -659,14 +659,15 @@ console.log('Scan started:', scan.scan_id);`,
                       {block.id === "local-scan" && (
                         <>
                           <p className="text-sm leading-relaxed text-gray-400">
-                            With Python 3.10+, Git, and{" "}
+                            Run the installer once in PowerShell on Windows x64. Then scan from your
+                            project folder. For other platforms, see the{" "}
                             <a
                               className="text-brass-300 underline"
-                              href="https://pipx.pypa.io/stable/installation/"
+                              href="https://github.com/Sagar4173/ONYX/blob/master/backend/README.md"
                             >
-                              pipx
-                            </a>{" "}
-                            installed, install ONYX once. Then scan from your project directory.
+                              CLI installation guide
+                            </a>
+                            .
                           </p>
                           <CodeBlock label="Install ONYX CLI" code={CLI_INSTALL_COMMAND} />
                           <CodeBlock label="Check scanner setup" code="onyx doctor" />

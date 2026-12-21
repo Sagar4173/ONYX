@@ -402,10 +402,35 @@ jobs:
         if: always()
         run: docker compose down -v
 
+  windows-cli:
+    name: Build and Test Windows CLI
+    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          architecture: x64
+      - name: Build and test standalone bundle
+        shell: pwsh
+        run: |
+          python -m pip install "pyinstaller==6.22.3" ./backend
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          ./backend/packaging/build-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/onyx-release"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: onyx-windows-x64
+          path: ${{ runner.temp }}/onyx-release/onyx-windows-x64.zip
+          if-no-files-found: error
+          retention-days: 1
+
   promote-production:
     name: Promote Production
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [backend, frontend, deploy-assets, e2e, docker, compose]
+    needs: [backend, frontend, deploy-assets, e2e, docker, compose, windows-cli]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -416,6 +441,30 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: onyx-windows-x64
+          path: ${{ runner.temp }}/onyx-release
+
+      - name: Make the Windows installer bundle available before deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(awk -F "'" '/^    \$version = / { print $2 }' frontend/public/install.ps1)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag="cli-v$version"
+          bundle="$RUNNER_TEMP/onyx-release/onyx-windows-x64.zip"
+          if ! gh release view "$tag" >/dev/null; then
+            gh release create "$tag" "$bundle" --target "$GITHUB_SHA" \
+              --title "ONYX CLI $version for Windows x64" \
+              --notes "Standalone ONYX CLI for Windows x64, including Bandit and detect-secrets." \
+              --latest=false
+          fi
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
+            jq -e '.draft == false and any(.assets[]; .name == "onyx-windows-x64.zip"
+              and .state == "uploaded" and (.digest // "" | test("^sha256:[a-fA-F0-9]{64}$")))'
 
       - name: Fast-forward the production branch
         env:

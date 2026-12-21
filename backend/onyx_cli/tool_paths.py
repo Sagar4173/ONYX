@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import sysconfig
 from pathlib import Path
 from typing import Optional
@@ -31,7 +32,11 @@ def _is_executable_file(path: Path) -> bool:
 
 def bundled_tool_path(name: str) -> Optional[str]:
     """Return an executable installed in this application environment."""
-    scripts = sysconfig.get_path("scripts")
+    scripts = (
+        Path(sys.executable).resolve().parent
+        if getattr(sys, "frozen", False)
+        else sysconfig.get_path("scripts")
+    )
     if not scripts:
         return None
     root = Path(scripts)

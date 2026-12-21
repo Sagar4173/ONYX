@@ -15,8 +15,7 @@ const MCP_CONFIG = `{
 const GATE_COMMAND =
   'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"';
 
-export const CLI_INSTALL_COMMAND =
-  'pipx install "git+https://github.com/Sagar4173/ONYX.git#subdirectory=backend"';
+export const CLI_INSTALL_COMMAND = "irm https://onyx.ajuna.website/install.ps1 | iex";
 
 export const fieldManualIntents = [
   {
@@ -25,12 +24,17 @@ export const fieldManualIntents = [
     role: "Local scan and pre-push hook.",
     title: "Scan before you push.",
     description:
-      "Install the ONYX CLI once, then scan the working tree from your project directory. The optional pre-push hook runs the scan using your installed CLI.",
+      "Install ONYX once, then run onyx scan from your project folder. No ONYX account or API token needed.",
     prerequisites: [
-      "Install the CLI using the Local scan setup link below. No account or API token is required.",
-      "Staged mode selects staged paths and reads their working-tree contents.",
+      "Open PowerShell on Windows x64. The installer includes everything needed for a basic local scan.",
     ],
     commands: [
+      {
+        id: "cli-install",
+        label: "Install ONYX once",
+        code: CLI_INSTALL_COMMAND,
+        note: "Installs for your Windows user. No Python, Git, pipx, or admin needed. Includes Bandit and detect-secrets.",
+      },
       {
         id: "scan",
         label: "Working tree scan",
@@ -40,10 +44,11 @@ export const fieldManualIntents = [
         id: "scan-staged",
         label: "Scan staged paths",
         code: "onyx scan --staged",
+        note: "Scans the current working-tree contents of paths staged for commit.",
       },
       {
         id: "hooks-install",
-        label: "Install pre-push hook",
+        label: "Optional pre-push hook",
         code: "onyx hooks install",
       },
     ],

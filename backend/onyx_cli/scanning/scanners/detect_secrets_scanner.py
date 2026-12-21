@@ -9,6 +9,7 @@ Scans files for high-entropy strings, private keys, credentials, and tokens.
 import asyncio
 import logging
 import stat
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -158,16 +159,32 @@ class DetectSecretsScanner(BaseScanner):
 
         return findings
 
+    def _secret_field(self, secret: Any, key: str, default: Any = None) -> Any:
+        if isinstance(secret, Mapping):
+            return secret.get(key, default)
+        attributes = {
+            "hashed_secret": ("secret_hash", "hashed_secret"),
+            "type": ("type",),
+            "line_number": ("line_number",),
+            "is_verified": ("is_verified",),
+            "description": ("description",),
+        }.get(key, (key,))
+        for attribute in attributes:
+            if hasattr(secret, attribute):
+                return getattr(secret, attribute)
+        return default
+
     def _secret_to_finding(
         self,
-        secret: Dict[str, Any],
+        secret: Any,
         filename: str,
         scan_id: str,
         index: int
     ) -> Optional[Finding]:
         try:
-            secret_type = secret.get('type', 'Unknown')
-            is_verified = secret.get('is_verified', False)
+            secret_type = self._secret_field(secret, "type", "Unknown")
+            is_verified = self._secret_field(secret, "is_verified", False)
+            line_number = self._secret_field(secret, "line_number", 0)
 
             severity = Severity.CRITICAL if is_verified else Severity.HIGH
 
@@ -176,13 +193,13 @@ class DetectSecretsScanner(BaseScanner):
                 source="detect-secrets",
                 rule_id=f"DS-{secret_type}",
                 title=f"Secret Detected: {secret_type}",
-                description=secret.get('description', ''),
+                description=self._secret_field(secret, "description", ""),
                 severity=severity,
                 confidence="High" if is_verified else "Medium",
                 location={
                     "file": filename,
-                    "line": secret.get('line_number', 0),
-                    "line_number": secret.get('line_number', 0)
+                    "line": line_number,
+                    "line_number": line_number
                 },
                 recommendation=(
                     "Immediately rotate this secret. Check if it was "
@@ -192,9 +209,9 @@ class DetectSecretsScanner(BaseScanner):
                 raw_output={
                     "type": secret_type,
                     "filename": filename,
-                    "line_number": secret.get('line_number'),
-                    "is_verified": is_verified,
-                    "hashed_secret": secret.get('hashed_secret', ''),
+                    "line_number": line_number,
+                    "is_verified": bool(is_verified),
+                    "hashed_secret": self._secret_field(secret, "hashed_secret", ""),
                 }
             )
         except Exception as e:

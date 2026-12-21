@@ -77,6 +77,22 @@ describe("FieldManualSection", () => {
     expect(link).toHaveAttribute("href", "/documentation#ci-gate-api");
   });
 
+  it("puts a copyable install command before the first local scan", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    setClipboard(writeText);
+    renderSection();
+
+    const copyButtons = screen.getAllByRole("button", { name: /^Copy / });
+    expect(copyButtons[0]).toHaveAccessibleName("Copy Install ONYX once");
+    expect(copyButtons[1]).toHaveAccessibleName("Copy Working tree scan");
+    fireEvent.click(copyButtons[0]);
+
+    expect(writeText).toHaveBeenCalledWith("irm https://onyx.ajuna.website/install.ps1 | iex");
+    expect(
+      await screen.findByRole("button", { name: "Copied Install ONYX once" })
+    ).toBeInTheDocument();
+  });
+
   it("copies only the fixed command and announces success", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     setClipboard(writeText);

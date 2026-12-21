@@ -38,14 +38,14 @@ describe("QuickStartSection", () => {
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.getByText("onyx scan")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy Install ONYX once" })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Local scan setup/ })).toHaveAttribute(
       "href",
       "/documentation#local-scan"
     );
   });
 
-  it("copies the primary command and handles clipboard failure", async () => {
+  it("copies the install command and announces success", async () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     setClipboard(writeText);
     render(
@@ -53,10 +53,10 @@ describe("QuickStartSection", () => {
         <QuickStartSection />
       </MemoryRouter>
     );
-    fireEvent.click(screen.getByRole("button", { name: "Copy Working tree scan" }));
-    expect(writeText).toHaveBeenCalledWith("onyx scan");
+    fireEvent.click(screen.getByRole("button", { name: "Copy Install ONYX once" }));
+    expect(writeText).toHaveBeenCalledWith("irm https://onyx.ajuna.website/install.ps1 | iex");
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Copied Working tree scan" })).toBeInTheDocument()
+      expect(screen.getByRole("button", { name: "Copied Install ONYX once" })).toBeInTheDocument()
     );
   });
 
@@ -67,7 +67,7 @@ describe("QuickStartSection", () => {
         <QuickStartSection />
       </MemoryRouter>
     );
-    fireEvent.click(screen.getByRole("button", { name: "Copy Working tree scan" }));
+    fireEvent.click(screen.getByRole("button", { name: "Copy Install ONYX once" }));
     expect(await screen.findByText(COPY_FAILED_MESSAGE)).toBeInTheDocument();
   });
 });

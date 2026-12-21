@@ -13,6 +13,20 @@ from pathlib import Path
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 
 
+def test_bundled_scanner_is_found_alongside_frozen_cli(tmp_path, monkeypatch):
+    from onyx_cli import tool_paths
+
+    executable = tmp_path / "app" / "onyx.exe"
+    executable.parent.mkdir()
+    scanner = executable.parent / ("bandit.exe" if os.name == "nt" else "bandit")
+    scanner.touch()
+    scanner.chmod(0o700)
+    monkeypatch.setattr(sys, "frozen", True, raising=False)
+    monkeypatch.setattr(sys, "executable", str(executable))
+
+    assert tool_paths.bundled_tool_path("bandit") == str(scanner.resolve())
+
+
 def _isolated_env() -> dict[str, str]:
     env = {
         key: value

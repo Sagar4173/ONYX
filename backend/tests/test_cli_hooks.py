@@ -71,6 +71,15 @@ class TestHookScript:
         assert '"$ONYX_PYTHON" -I -m onyx_cli scan' in content
         assert "PYTHONPATH" not in content
 
+    def test_standalone_hook_invokes_the_executable_directly(self, monkeypatch):
+        monkeypatch.setattr(hooks.sys, "frozen", True, raising=False)
+
+        content = hooks.build_pre_push_hook(source_checkout=False)
+
+        assert '"$ONYX_BIN" scan --path "$REPO_ROOT"' in content
+        assert "PYTHONPATH" not in content
+        assert "-m onyx_cli" not in content
+
     def test_script_skips_deletions_and_full_scans_unsafe_ranges(self):
         content = hooks.build_pre_push_hook()
         assert 'if [ "$local_sha" = "' + "0" * 40 + '" ]' in content

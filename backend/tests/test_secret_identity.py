@@ -32,6 +32,27 @@ def test_finding_metadata_preserves_secret_identity_without_raw_value():
     assert "AKIAIOSFODNN7EXAMPLE" not in str(metadata)
 
 
+def test_local_detect_secrets_adapter_accepts_potential_secret_objects():
+    from detect_secrets.core.potential_secret import PotentialSecret
+    from onyx_cli.scanning.scanners.detect_secrets_scanner import DetectSecretsScanner
+
+    secret = PotentialSecret(
+        type="High Entropy String",
+        filename="config.py",
+        secret="synthetic-only-fixture-value-123",
+        line_number=7,
+    )
+    finding = DetectSecretsScanner()._secret_to_finding(secret, "config.py", "scan-1", 0)
+
+    assert finding is not None
+    assert finding.source == "detect-secrets"
+    assert finding.rule_id == "DS-High Entropy String"
+    assert finding.location["file"] == "config.py"
+    assert finding.location["line"] == 7
+    assert finding.raw_output["hashed_secret"] == secret.secret_hash
+    assert "synthetic-only-fixture-value-123" not in str(finding.to_dict())
+
+
 @pytest.mark.asyncio
 async def test_real_scanner_keeps_detect_secrets_identity(tmp_path: Path, monkeypatch):
     repo = tmp_path / "repo"

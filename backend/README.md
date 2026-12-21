@@ -3,7 +3,20 @@
 Install once, then run `onyx scan` from the project directory you want to scan.
 The local scanner needs no ONYX account, API token, database, or backend `.env`.
 
-## Install
+## Install on Windows x64
+
+In PowerShell:
+
+```powershell
+irm https://onyx.ajuna.website/install.ps1 | iex
+```
+
+This installs ONYX for your Windows account and adds it to PATH. A basic local
+scan needs no separate Python, Git, or pipx installation. You can
+[inspect the installer](https://onyx.ajuna.website/install.ps1) before running
+it. If your IDE was already open, restart it to pick up the PATH change.
+
+## Install from source (other platforms or development)
 
 With Python 3.10 or newer, Git, and [pipx](https://pipx.pypa.io/stable/installation/)
 installed:
