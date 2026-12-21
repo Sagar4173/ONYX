@@ -193,16 +193,18 @@ class GitHubOAuthService:
         ):
             raise GitHubOAuthStateError("Invalid state.")
         now = _utc_now()
-        record = await GitHubOAuthState.find_one_and_delete(
+        # Use the Motor collection for the atomic delete-and-return; Beanie's
+        # Document class does not expose find_one_and_delete.
+        raw_record = await GitHubOAuthState.get_motor_collection().find_one_and_delete(
             {
                 "state_hash": _hash_state(raw_state),
                 "browser_nonce_hash": _hash_state(raw_browser_nonce),
                 "expires_at": {"$gt": now},
             }
         )
-        if record is None:
+        if raw_record is None:
             raise GitHubOAuthStateError("State expired or already used.")
-        return record
+        return GitHubOAuthState.model_validate(raw_record)
 
     async def _store_connection(
         self,

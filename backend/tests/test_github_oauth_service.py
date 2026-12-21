@@ -141,7 +141,9 @@ async def test_start_connect_stores_hashed_state_and_encrypted_verifier():
 @pytest.mark.asyncio
 async def test_consume_state_requires_browser_bound_nonce():
     state_model = MagicMock()
-    state_model.find_one_and_delete = AsyncMock(return_value=None)
+    collection = MagicMock()
+    collection.find_one_and_delete = AsyncMock(return_value=None)
+    state_model.get_motor_collection.return_value = collection
     service = GitHubOAuthService()
     with patch(
         "services.integrations.github_oauth_service.GitHubOAuthState",
@@ -149,16 +151,36 @@ async def test_consume_state_requires_browser_bound_nonce():
     ):
         with pytest.raises(GitHubOAuthStateError):
             await service._consume_state("raw-state", None)
-        state_model.find_one_and_delete.assert_not_awaited()
+        collection.find_one_and_delete.assert_not_awaited()
         with pytest.raises(GitHubOAuthStateError):
             await service._consume_state("raw-state", "browser-nonce")
 
-    query = state_model.find_one_and_delete.await_args.args[0]
+    query = collection.find_one_and_delete.await_args.args[0]
     assert query["state_hash"] == hashlib.sha256(b"raw-state").hexdigest()
     assert query["browser_nonce_hash"] == hashlib.sha256(
         b"browser-nonce"
     ).hexdigest()
     assert "expires_at" in query
+
+
+@pytest.mark.asyncio
+async def test_consume_state_returns_atomically_deleted_record():
+    state_model = MagicMock()
+    collection = MagicMock()
+    raw_record = {"state_hash": "hash", "user_id": "user-1"}
+    collection.find_one_and_delete = AsyncMock(return_value=raw_record)
+    state_model.get_motor_collection.return_value = collection
+    expected = SimpleNamespace(user_id="user-1", return_to="/projects/new")
+    state_model.model_validate.return_value = expected
+    service = GitHubOAuthService()
+    with patch(
+        "services.integrations.github_oauth_service.GitHubOAuthState",
+        state_model,
+    ):
+        record = await service._consume_state("raw-state", "browser-nonce")
+
+    assert record is expected
+    state_model.model_validate.assert_called_once_with(raw_record)
 
 
 @pytest.mark.asyncio
