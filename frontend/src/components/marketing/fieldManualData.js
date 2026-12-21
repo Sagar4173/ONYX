@@ -1,0 +1,183 @@
+const MCP_CONFIG = `{
+  "mcpServers": {
+    "onyx": {
+      "command": "/path/to/onyx/backend/.venv/bin/python",
+      "args": ["-m", "cli.onyx", "mcp"],
+      "env": {
+        "PYTHONPATH": "/path/to/onyx/backend",
+        "ONYX_API_URL": "https://onyx.example.com",
+        "ONYX_API_TOKEN": "<your ONYX API token>"
+      }
+    }
+  }
+}`;
+
+const GATE_COMMAND =
+  'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"';
+
+export const fieldManualIntents = [
+  {
+    id: "before-push",
+    label: "Before I push",
+    role: "Local scan and pre-push hook.",
+    title: "Scan before you push.",
+    description:
+      "Scan the working tree locally before pushing. The pre-push hook embeds your backend and interpreter paths and runs the same scan before git accepts the push.",
+    prerequisites: [
+      "Run from the ONYX backend/ directory with its Python environment, backend dependencies, and scanner binaries on PATH. No API token is required.",
+      "Scans reflect the working tree, so commit or stash unrelated changes first.",
+    ],
+    commands: [
+      {
+        id: "scan",
+        label: "Working tree scan",
+        code: "python -m cli.onyx scan --path .",
+      },
+      {
+        id: "scan-staged",
+        label: "Staged-only scan",
+        code: "python -m cli.onyx scan --path . --staged",
+      },
+      {
+        id: "hooks-install",
+        label: "Install pre-push hook",
+        code: "python -m cli.onyx hooks install --path .",
+      },
+    ],
+    outcome:
+      "Exit 0 passed, 1 blocking findings (default critical,high), 2 scan or input error. Missing binaries are skipped; if none are available the scan exits 2 unless --allow-scan-errors is passed. The pre-push hook embeds the backend and interpreter paths.",
+    docsHrefs: [
+      { label: "Local scan reference", href: "/documentation#local-scan" },
+      { label: "Pre-push hook reference", href: "/documentation#pre-push-hook" },
+    ],
+  },
+  {
+    id: "pull-request",
+    label: "On every PR",
+    role: "gate-v1 from CI or a GitHub App check.",
+    title: "Gate every pull request.",
+    description:
+      "Run the changed-files gate from CI against exact base and head commits. GitHub App check runs provide the same gate without a workflow.",
+    prerequisites: [
+      "Run from backend/ in CI with ONYX_API_URL and ONYX_API_TOKEN (write:gate). Workflows check out a pinned ONYX ref; GitHub App check runs are the no-workflow alternative.",
+    ],
+    commands: [
+      { id: "gate", label: "Run gate-v1", code: GATE_COMMAND },
+      {
+        id: "gate-sarif",
+        label: "Run gate-v1 with SARIF",
+        code: `${GATE_COMMAND} --sarif onyx.sarif`,
+      },
+    ],
+    outcome: "Exit 0 passed, 1 failed, 2 scan, network, auth, or input error.",
+    docsHrefs: [{ label: "PR gate reference", href: "/documentation#pr-gate" }],
+  },
+  {
+    id: "ci-pipeline",
+    label: "In my CI",
+    role: "Call the gate API and download SARIF.",
+    title: "Call the gate from any CI.",
+    description:
+      "Create a gate run from any CI with the API, then poll its result. Download SARIF 2.1.0 once the run is terminal.",
+    prerequisites: [
+      "Needs write:gate to create a run; reads accept read:gate or write:gate. Replace <base-sha> and <head-sha> with real commit SHAs.",
+    ],
+    commands: [
+      {
+        id: "create",
+        label: "Create gate run",
+        code: 'curl -X POST "$ONYX_API_URL/api/ci/gate" -H "Authorization: Bearer $ONYX_API_TOKEN" -H "Content-Type: application/json" -d \'{"repository_url":"https://github.com/acme/app","base_sha":"<base-sha>","head_sha":"<head-sha>"}\'',
+      },
+      {
+        id: "poll",
+        label: "Read gate run",
+        code: 'curl "$ONYX_API_URL/api/ci/gate/$GATE_ID" -H "Authorization: Bearer $ONYX_API_TOKEN"',
+      },
+      {
+        id: "sarif",
+        label: "Download SARIF 2.1.0",
+        code: 'curl "$ONYX_API_URL/api/ci/gate/$GATE_ID/sarif" -H "Authorization: Bearer $ONYX_API_TOKEN" -o onyx.sarif',
+      },
+    ],
+    outcome:
+      "202 creates or resets a run; 200 reuses an existing run. Poll the gate_id; SARIF is application/sarif+json and returns 409 until the run is terminal.",
+    docsHrefs: [{ label: "CI gate API reference", href: "/documentation#ci-gate-api" }],
+  },
+  {
+    id: "local-fix",
+    label: "Fix locally",
+    role: "Propose, verify, then apply a local patch.",
+    title: "Propose a fix. Prove it. Then write.",
+    description:
+      "Propose a local patch, inspect the diff, then apply and verify it. ONYX re-scans the file and restores the original bytes if verification fails.",
+    prerequisites: [
+      "Needs backend environment and a configured AI provider (provider keys in backend/.env, or Ollama via AI_PROVIDER=ollama). The finding must match a fresh local scan.",
+      "Dry run prints the diff; --apply writes atomically, re-scans, and restores the original bytes if verification fails. --run-tests requires --apply and runs repository tests without a shell. Dependency findings are not edited by local fix.",
+    ],
+    commands: [
+      {
+        id: "fix-dry",
+        label: "Propose a fix",
+        code: "python -m cli.onyx fix --path . --rule-id B101 --file app.py",
+      },
+      {
+        id: "fix-apply",
+        label: "Apply and re-scan",
+        code: "python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply",
+      },
+      {
+        id: "fix-tests",
+        label: "Apply with repository tests",
+        code: "python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply --run-tests",
+      },
+    ],
+    outcome:
+      "Exit 0 proposed/verified, 1 rejected and restored, 2 scan/config/selection/agent error. Batch: --all --max-fixes 3 --apply.",
+    docsHrefs: [{ label: "Local fix reference", href: "/documentation#local-fix" }],
+  },
+  {
+    id: "mcp",
+    label: "With an AI agent",
+    role: "Expose ONYX tools over stdio MCP.",
+    title: "Give your agent the evidence tools.",
+    description:
+      "Expose ONYX's local scan and fix tools plus API tools to an MCP client over stdio. Store tokens in the MCP client's secret storage.",
+    prerequisites: [
+      "Local scan and fix tools need no token, but need backend dependencies and scanner binaries. API tools use ONYX_API_URL and ONYX_API_TOKEN; creating a gate needs write:gate, reading gate results accepts read:gate or write:gate. Test execution is intentionally not exposed over MCP.",
+    ],
+    commands: [
+      { id: "mcp-start", label: "Start MCP server", code: "python -m cli.onyx mcp" },
+      { id: "mcp-config", label: "MCP client configuration", code: MCP_CONFIG },
+    ],
+    outcome: "The server runs over stdio. Test execution is intentionally not exposed over MCP.",
+    docsHrefs: [{ label: "MCP reference", href: "/documentation#mcp" }],
+  },
+  {
+    id: "self-host",
+    label: "Self-host",
+    role: "Run the whole stack with Docker Compose.",
+    title: "Run the whole platform yourself.",
+    description:
+      "Run the same stack on your own infrastructure with Docker Compose. Edit backend/.env before starting the stack.",
+    prerequisites: [
+      "Docker with Compose. Edit backend/.env before starting (at least SECRET_KEY, MONGODB_URI, FRONTEND_URL); the Compose stack includes MongoDB, Redis, and Ollama services. Cloud AI keys can replace local Ollama. No paid tiers.",
+    ],
+    commands: [
+      {
+        id: "clone",
+        label: "Clone repository",
+        code: "git clone https://github.com/Sagar4173/ONYX.git",
+      },
+      { id: "cd", label: "Enter repository", code: "cd ONYX" },
+      {
+        id: "env",
+        label: "Create backend environment file",
+        code: "cp backend/.env.example backend/.env",
+      },
+      { id: "compose", label: "Start the stack", code: "docker compose up -d --build" },
+    ],
+    outcome:
+      "Full details live in docs/INSTALLATION.md; hosted Oracle notes live in deploy/oracle/README.md.",
+    docsHrefs: [{ label: "Self-host reference", href: "/documentation#self-host" }],
+  },
+];

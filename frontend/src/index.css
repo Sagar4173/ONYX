@@ -111,8 +111,7 @@ body {
 .onyx-card {
   position: relative;
   background:
-    linear-gradient(180deg, rgba(244, 241, 234, 0.018), transparent 40%),
-    var(--onyx-surface);
+    linear-gradient(180deg, rgba(244, 241, 234, 0.018), transparent 40%), var(--onyx-surface);
   border: 1px solid var(--onyx-line);
   border-radius: 14px;
   box-shadow:
@@ -853,4 +852,56 @@ body {
     animation: none !important;
     transition: none !important;
   }
+}
+
+/* Aperture paper manual tokens — scoped to the Field Manual and docs Quick Start */
+.onyx-paper {
+  --onyx-paper: #ece7dc;
+  --onyx-paper-raised: #f4f0e7;
+  --onyx-ink: #141413;
+  --onyx-ink-muted: #55514a;
+  --onyx-ink-line: rgba(20, 20, 19, 0.14);
+  --onyx-brass-ink: #6f5015;
+  --onyx-paper-jade: #2f6b45;
+  --onyx-paper-crimson: #9c3c34;
+  background-color: var(--onyx-paper);
+  color: var(--onyx-ink);
+  color-scheme: light;
+}
+
+.onyx-paper :where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--onyx-brass-ink);
+  outline-offset: 2px;
+}
+
+.onyx-paper ::selection {
+  background: rgba(111, 80, 21, 0.22);
+  color: var(--onyx-ink);
+}
+
+.paper-card {
+  background: var(--onyx-paper-raised);
+  border: 1px solid var(--onyx-ink-line);
+}
+
+.skip-link {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  z-index: 100;
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 16px;
+  border: 1px solid var(--onyx-brass);
+  border-radius: 10px;
+  background: var(--onyx-canvas);
+  color: var(--onyx-bone);
+  font-size: 13px;
+  transform: translateY(-200%);
+  transition: transform 0.15s ease;
+}
+
+.skip-link:focus {
+  transform: translateY(0);
 }
