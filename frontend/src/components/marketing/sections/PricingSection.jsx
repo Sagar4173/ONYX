@@ -1,7 +1,6 @@
-import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { CheckCircleIcon } from "@heroicons/react/24/outline";
 import { pricingPlans } from "../landingPageData";
+import { SectionIntro } from "../primitives";
 
 const PricingSection = ({ id }) => {
   const navigate = useNavigate();
@@ -21,81 +20,76 @@ const PricingSection = ({ id }) => {
   };
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      whileInView={{ opacity: 1, y: 0 }}
-      viewport={{ once: true, margin: "-60px" }}
-      transition={{ duration: 0.4 }}
+    <section
       id={id || "pricing"}
-      className="border-b border-gray-800/80 py-24"
+      aria-labelledby="pricing-title"
+      className="border-b border-[var(--onyx-line)] py-24 md:py-32"
     >
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="mb-12 max-w-2xl">
-          <p className="eyebrow mb-4 text-brass-400/90">Pricing</p>
-          <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white md:text-5xl">
-            Free to use. No paid tiers.
-          </h2>
-          <p className="mt-4 text-sm leading-relaxed text-gray-400">
-            ONYX has no paid plans, trials, checkout, or billing. The hosted instance is free to
-            use, and self-hosting costs only your own infrastructure and provider usage.
-          </p>
-        </div>
+      <div className="mx-auto max-w-[1320px] px-6">
+        <SectionIntro
+          eyebrow="PRICING"
+          title="Free to use. No paid tiers."
+          titleId="pricing-title"
+          intro="ONYX has no paid plans, trials, checkout, or billing. The hosted instance is free to use, and self-hosting costs only your own infrastructure and provider usage."
+          meta="Three ways to run the same software"
+        />
 
-        <div className="grid gap-4 md:grid-cols-3">
-          {pricingPlans.map((plan) => (
-            <div
+        <div className="mt-12 border-t border-[var(--onyx-line-strong)]">
+          {pricingPlans.map((plan, index) => (
+            <article
               key={plan.name}
-              className={`relative flex flex-col rounded-panel border p-6 ${
-                plan.popular
-                  ? "border-brass-500/40 bg-brass-500/[0.04]"
-                  : "border-gray-800/80 bg-[#0e1011]"
-              }`}
+              className="grid gap-6 border-b border-[var(--onyx-line)] py-8 md:grid-cols-[0.9fr_1.2fr_0.5fr] md:gap-10"
             >
-              {plan.popular && (
-                <span className="absolute -top-2.5 left-6 rounded-full border border-brass-500/40 bg-[#0b0c0d] px-2.5 py-0.5 font-mono text-[9px] uppercase tracking-[0.12em] text-brass-300">
-                  Public instance
-                </span>
-              )}
-
-              <div className="mb-7 border-b border-gray-800/80 pb-6">
-                <div className="mb-4 flex items-baseline justify-between">
-                  <h3 className="text-sm font-medium text-gray-200">{plan.name}</h3>
-                  <span className="font-mono text-[9px] uppercase tracking-[0.12em] text-gray-600">
-                    {plan.period}
-                  </span>
-                </div>
-                <div className="flex items-baseline gap-1.5">
-                  <span className="font-display text-5xl leading-none tracking-tight text-white">
-                    {plan.price}
-                  </span>
-                </div>
-                <p className="mt-3 text-xs leading-relaxed text-gray-500">{plan.description}</p>
+              <div>
+                <p className="font-mono text-[9px] uppercase tracking-[0.14em] text-[var(--onyx-fog)]">
+                  PLAN {String(index + 1).padStart(2, "0")}
+                  {plan.popular ? " / PUBLIC INSTANCE" : ""}
+                </p>
+                <h3 className="mt-3 font-display text-3xl tracking-tight text-[var(--onyx-bone)]">
+                  {plan.name}
+                </h3>
+                <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.12em] text-[var(--onyx-brass)]">
+                  {plan.period}
+                </p>
+                <p className="mt-4 text-sm leading-relaxed text-[var(--onyx-fog)]">
+                  {plan.description}
+                </p>
               </div>
 
-              <ul className="mb-8 flex-1 space-y-2.5">
-                {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2.5">
-                    <CheckCircleIcon className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-brass-500" />
-                    <span className="text-xs leading-relaxed text-gray-400">{feature}</span>
-                  </li>
-                ))}
-              </ul>
+              <div className="flex flex-col justify-between gap-5">
+                <p className="font-display text-5xl leading-none tracking-tight text-[var(--onyx-bone)]">
+                  {plan.price}
+                </p>
+                <ul className="grid gap-2 sm:grid-cols-2 md:grid-cols-1">
+                  {plan.features.map((feature) => (
+                    <li
+                      key={feature}
+                      className="flex items-start gap-2 text-xs leading-relaxed text-[var(--onyx-fog)]"
+                    >
+                      <span
+                        aria-hidden="true"
+                        className="mt-2 h-px w-3 flex-shrink-0 bg-[var(--onyx-brass)]"
+                      />
+                      {feature}
+                    </li>
+                  ))}
+                </ul>
+              </div>
 
-              <button
-                onClick={() => handleAction(plan.action)}
-                className={`w-full rounded-onyx px-4 py-2.5 text-[13px] font-medium transition-colors ${
-                  plan.popular
-                    ? "bg-brass-500 text-gray-950 hover:bg-brass-400"
-                    : "border border-gray-700 text-gray-300 hover:border-gray-600 hover:text-white"
-                }`}
-              >
-                {plan.cta}
-              </button>
-            </div>
+              <div className="flex items-start md:justify-end">
+                <button
+                  type="button"
+                  onClick={() => handleAction(plan.action)}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-onyx border border-[var(--onyx-line-strong)] px-4 text-sm font-medium text-[var(--onyx-bone)] transition-colors hover:border-[var(--onyx-brass)]"
+                >
+                  {plan.cta}
+                </button>
+              </div>
+            </article>
           ))}
         </div>
       </div>
-    </motion.section>
+    </section>
   );
 };
 
