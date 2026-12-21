@@ -8,6 +8,36 @@ afterEach(() => {
 });
 
 describe("scrollToLandingSection", () => {
+  it("waits for fonts and only scrolls the latest connected target", async () => {
+    let finishFonts;
+    const ready = new Promise((resolve) => {
+      finishFonts = resolve;
+    });
+    const original = Object.getOwnPropertyDescriptor(document, "fonts");
+    Object.defineProperty(document, "fonts", {
+      configurable: true,
+      value: { status: "loading", ready },
+    });
+    try {
+      document.body.innerHTML =
+        '<section id="field-manual"></section><section id="coverage"></section>';
+      const first = document.getElementById("field-manual");
+      const latest = document.getElementById("coverage");
+      first.scrollIntoView = vi.fn();
+      latest.scrollIntoView = vi.fn();
+      scrollToLandingSection("field-manual");
+      scrollToLandingSection("coverage");
+      expect(latest.scrollIntoView).not.toHaveBeenCalled();
+      finishFonts();
+      await ready;
+      expect(first.scrollIntoView).not.toHaveBeenCalled();
+      expect(latest.scrollIntoView).toHaveBeenCalledTimes(1);
+    } finally {
+      if (original) Object.defineProperty(document, "fonts", original);
+      else delete document.fonts;
+    }
+  });
+
   it("reveals deferred bands before smooth-scrolling to the target", () => {
     document.body.innerHTML = '<section id="coverage"></section>';
     const target = document.getElementById("coverage");

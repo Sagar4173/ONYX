@@ -1,4 +1,5 @@
 const REVEAL_CLASS = "onyx-landing-revealed";
+let scrollRequest = 0;
 
 export function scrollToLandingSection(id) {
   if (typeof document === "undefined") return false;
@@ -11,10 +12,21 @@ export function scrollToLandingSection(id) {
   document.documentElement.classList.add(REVEAL_CLASS);
   void document.documentElement.offsetHeight;
 
-  const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-  target.scrollIntoView({
-    behavior: reduced ? "auto" : "smooth",
-    block: "start",
-  });
+  const request = ++scrollRequest;
+  const scroll = () => {
+    if (request !== scrollRequest || !target.isConnected) return;
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
+    target.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+  };
+  // Revealing bands can request fonts that change their heights. Measure the
+  // scroll destination only once those fonts have finished loading.
+  if (document.fonts?.status === "loading") {
+    document.fonts.ready.then(scroll);
+  } else {
+    scroll();
+  }
   return true;
 }
