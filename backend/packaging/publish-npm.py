@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import time
 from pathlib import Path
 
 REPO_DIR = Path(__file__).resolve().parents[2]
@@ -69,11 +70,27 @@ def main() -> int:
         if existing.returncode == 0 and version in existing.stdout:
             print(f"Already published: {name}@{version}")
             continue
-        subprocess.run(
-            [npm_command(), "publish", str(tarball), "--access", "public"],
-            check=True,
-        )
-        print(f"Published: {name}@{version}")
+        for attempt in range(3):
+            published = subprocess.run(
+                [npm_command(), "publish", str(tarball), "--access", "public"],
+                capture_output=True,
+                text=True,
+            )
+            if published.returncode == 0:
+                print(f"Published: {name}@{version}")
+                break
+            output = f"{published.stdout}\n{published.stderr}"
+            if "spam detection" in output and attempt < 2:
+                print(
+                    f"npm temporarily rejected {name}@{version} as potential spam; "
+                    "retrying after 30 seconds."
+                )
+                time.sleep(30)
+                continue
+            raise RuntimeError(
+                f"npm publish failed for {name}@{version}:\n{output}"
+            )
+        time.sleep(2)
     return 0
 
 
