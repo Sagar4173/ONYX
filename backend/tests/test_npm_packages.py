@@ -27,7 +27,7 @@ def test_npm_launcher_targets_match_the_cli_version():
         "onyx-cli-darwin-arm64": version,
         "onyx-cli-darwin-x64": version,
         "onyx-cli-linux-x64": version,
-        "onyx-cli-win32-x64": version,
+        "onyx-cli-windows-x64": version,
     }
 
 

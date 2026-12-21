@@ -17,6 +17,6 @@
     "onyx-cli-darwin-arm64": "1.0.0",
     "onyx-cli-darwin-x64": "1.0.0",
     "onyx-cli-linux-x64": "1.0.0",
-    "onyx-cli-win32-x64": "1.0.0"
+    "onyx-cli-windows-x64": "1.0.0"
   }
 }

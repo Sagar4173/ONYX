@@ -7,15 +7,27 @@ const path = require("node:path");
 
 const platform = process.platform;
 const arch = process.arch;
-const packageName = `onyx-cli-${platform}-${arch}`;
+const target = `${platform}-${arch}`;
+const packages = {
+  "win32-x64": "onyx-cli-windows-x64",
+  "linux-x64": "onyx-cli-linux-x64",
+  "darwin-arm64": "onyx-cli-darwin-arm64",
+  "darwin-x64": "onyx-cli-darwin-x64",
+};
+const packageName = packages[target];
 const supported = "Windows x64, Linux x64, macOS arm64, macOS x64";
 
 let packageRoot;
-try {
-  packageRoot = path.dirname(require.resolve(`${packageName}/package.json`));
-} catch {
+if (packageName) {
+  try {
+    packageRoot = path.dirname(require.resolve(`${packageName}/package.json`));
+  } catch {
+    packageRoot = null;
+  }
+}
+if (!packageName || !packageRoot) {
   console.error(
-    `ONYX does not have a build for ${platform}-${arch}, or ${packageName} was not installed.`
+    `ONYX does not have a build for ${target}, or its platform package was not installed.`
   );
   console.error(`Supported targets: ${supported}.`);
   console.error("Try reinstalling without --omit=optional: npm install -g onyx-cli");

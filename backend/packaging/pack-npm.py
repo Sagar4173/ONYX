@@ -62,6 +62,8 @@ def main() -> int:
             f"npm launcher version {main_package.get('version')!r} does not match CLI {version!r}"
         )
     name = f"onyx-cli-{args.platform}-{args.arch}"
+    if args.platform == "win32":
+        name = f"onyx-cli-windows-{args.arch}"
     if main_package.get("optionalDependencies", {}).get(name) != version:
         raise RuntimeError(f"npm launcher does not declare {name}@{version}")
 
@@ -73,10 +75,11 @@ def main() -> int:
         package_dir.mkdir(parents=True)
         shutil.copytree(bundle, package_dir / "bin", symlinks=False)
         shutil.copy2(REPO_DIR / "LICENSE", package_dir / "LICENSE")
+        display = {"win32": "Windows", "darwin": "macOS", "linux": "Linux"}[args.platform]
         package_json = {
             "name": name,
             "version": version,
-            "description": f"Native ONYX CLI binary for {args.platform} {args.arch}",
+            "description": f"Native ONYX CLI binary for {display} {args.arch}",
             "license": "MIT",
             "os": [args.platform],
             "cpu": [args.arch],
