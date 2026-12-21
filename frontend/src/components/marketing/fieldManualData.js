@@ -15,7 +15,7 @@ const MCP_CONFIG = `{
 const GATE_COMMAND =
   'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"';
 
-export const CLI_INSTALL_COMMAND = "npm install -g onyx-cli";
+export const CLI_INSTALL_COMMAND = "npm install -g onyx-security-cli";
 
 export const fieldManualIntents = [
   {
