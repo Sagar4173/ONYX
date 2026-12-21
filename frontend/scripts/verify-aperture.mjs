@@ -54,6 +54,38 @@ const isInViewport = async (page, selector) =>
     return r.top < window.innerHeight && r.bottom > 0 && r.left < window.innerWidth && r.right > 0;
   }, selector);
 
+const waitForScrollSettle = async (page) => {
+  let previous = -1;
+  for (let attempt = 0; attempt < 45; attempt += 1) {
+    await page.waitForTimeout(100);
+    const y = await page.evaluate(() => Math.round(window.scrollY));
+    if (y > 0 && y === previous) return y;
+    previous = y;
+  }
+  return page.evaluate(() => Math.round(window.scrollY));
+};
+
+const anchorHeadingPosition = (page, id) =>
+  page.evaluate((sectionId) => {
+    const section = document.getElementById(sectionId);
+    const heading = section?.querySelector("h1, h2");
+    const header = document.querySelector("header");
+    if (!section || !heading || !header) return null;
+    return {
+      sectionTop: Math.round(section.getBoundingClientRect().top),
+      headingTop: Math.round(heading.getBoundingClientRect().top),
+      headerBottom: Math.round(header.getBoundingClientRect().bottom),
+    };
+  }, id);
+
+const anchorClearOfHeader = (position) =>
+  Boolean(
+    position &&
+    position.sectionTop >= -12 &&
+    position.sectionTop <= 2 &&
+    position.headingTop > position.headerBottom + 8
+  );
+
 const waitForImagesLoaded = async (page, selector) => {
   const count = await page.locator(selector).count();
   for (let index = 0; index < count; index += 1) {
@@ -812,6 +844,78 @@ try {
       }
     );
     await state.context.close();
+  }
+
+  // ---------------------------------------------------------------------------
+  // 5b. Normal-motion anchors on fresh load (deferred bands must not shift scroll)
+  // ---------------------------------------------------------------------------
+  {
+    const { context } = await openPage(browser, {
+      viewport: { width: 1440, height: 900 },
+      reducedMotion: "no-preference",
+    });
+    const desktopResults = [];
+    for (const [label, id] of [
+      ["Field Manual", "field-manual"],
+      ["Coverage", "coverage"],
+    ]) {
+      const page = await context.newPage();
+      await installStatsRoute(page);
+      await page.goto(BASE + "/", { waitUntil: "networkidle" });
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await page.locator("header nav").getByRole("link", { name: label, exact: true }).click();
+      await waitForScrollSettle(page);
+      desktopResults.push({ label, id, position: await anchorHeadingPosition(page, id) });
+      await page.close();
+    }
+    const legacyPage = await context.newPage();
+    await installStatsRoute(legacyPage);
+    await legacyPage.goto(BASE + "/#scanners", { waitUntil: "networkidle" });
+    await waitForScrollSettle(legacyPage);
+    const legacy = {
+      url: legacyPage.url(),
+      position: await anchorHeadingPosition(legacyPage, "coverage"),
+    };
+    record(
+      "normal-motion desktop anchors land headings clear of fixed header on fresh load",
+      desktopResults.every(({ position }) => anchorClearOfHeader(position)) &&
+        legacy.url.endsWith("#coverage") &&
+        anchorClearOfHeader(legacy.position),
+      { desktopResults, legacy }
+    );
+    await context.close();
+  }
+
+  {
+    const { context } = await openPage(browser, {
+      viewport: { width: 390, height: 844 },
+      reducedMotion: "no-preference",
+      mobile: true,
+    });
+    const mobileResults = [];
+    for (const [label, id] of [
+      ["Field Manual", "field-manual"],
+      ["Coverage", "coverage"],
+    ]) {
+      const page = await context.newPage();
+      await installStatsRoute(page);
+      await page.goto(BASE + "/", { waitUntil: "networkidle" });
+      await page.getByRole("heading", { level: 1 }).waitFor();
+      await page.getByRole("button", { name: "Open navigation menu" }).click();
+      await page
+        .getByRole("group", { name: "Mobile navigation" })
+        .getByRole("link", { name: label, exact: true })
+        .click();
+      await waitForScrollSettle(page);
+      mobileResults.push({ label, id, position: await anchorHeadingPosition(page, id) });
+      await page.close();
+    }
+    record(
+      "normal-motion mobile anchors land headings clear of fixed header on fresh load",
+      mobileResults.every(({ position }) => anchorClearOfHeader(position)),
+      { mobileResults }
+    );
+    await context.close();
   }
 
   // ---------------------------------------------------------------------------

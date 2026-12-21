@@ -76,7 +76,7 @@ describe("LandingPage", () => {
   it("rewrites a legacy hash and scrolls to the mapped section", async () => {
     const scrollIntoView = vi.fn();
     Element.prototype.scrollIntoView = scrollIntoView;
-    render(
+    const { unmount } = render(
       <MemoryRouter initialEntries={["/#scanners"]}>
         <LandingPage />
       </MemoryRouter>
@@ -84,6 +84,9 @@ describe("LandingPage", () => {
     await waitFor(() => expect(scrollIntoView).toHaveBeenCalled());
     expect(scrollIntoView.mock.instances[0]).toBe(document.getElementById("coverage"));
     expect(scrollIntoView.mock.instances).not.toContain(document.getElementById("scanners"));
+    expect(document.documentElement.classList.contains("onyx-landing-revealed")).toBe(true);
+    unmount();
+    expect(document.documentElement.classList.contains("onyx-landing-revealed")).toBe(false);
   });
 
   it("ignores unknown hashes", async () => {

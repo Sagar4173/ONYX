@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { mapLegacyHash } from "./landingContent";
+import { scrollToLandingSection } from "./scrollToLandingSection";
 import LandingNavbar from "./sections/LandingNavbar";
 import LandingHero from "./sections/LandingHero";
 import EvidenceFlowSection from "./sections/EvidenceFlowSection";
@@ -25,6 +26,13 @@ const LandingPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
 
+  useEffect(
+    () => () => {
+      document.documentElement.classList.remove("onyx-landing-revealed");
+    },
+    []
+  );
+
   useEffect(() => {
     const raw = location.hash.replace(/^#/, "");
     if (!raw) return undefined;
@@ -40,16 +48,25 @@ const LandingPage = () => {
 
     if (!KNOWN_ANCHORS.has(raw)) return undefined;
 
-    const frame = requestAnimationFrame(() => {
-      const target = document.getElementById(raw);
-      if (!target) return;
-      const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-      target.scrollIntoView({
-        behavior: reduced ? "auto" : "smooth",
-        block: "start",
+    let cancelled = false;
+    let frame = 0;
+    const schedule = () => {
+      frame = requestAnimationFrame(() => {
+        if (!cancelled) scrollToLandingSection(raw);
       });
-    });
-    return () => cancelAnimationFrame(frame);
+    };
+    const fonts = document.fonts;
+    if (fonts?.status === "loading" && typeof fonts.ready?.then === "function") {
+      fonts.ready.then(() => {
+        if (!cancelled) schedule();
+      });
+    } else {
+      schedule();
+    }
+    return () => {
+      cancelled = true;
+      if (frame) cancelAnimationFrame(frame);
+    };
   }, [location.hash, location.pathname, location.search, navigate]);
 
   return (

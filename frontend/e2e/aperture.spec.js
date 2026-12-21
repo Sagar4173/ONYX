@@ -51,3 +51,90 @@ test("reduced motion never requests the live aperture scene", async ({ browser }
   expect(sceneRequests).toEqual([]);
   await context.close();
 });
+
+const settleScroll = async (page) => {
+  let previous = -1;
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await page.waitForTimeout(100);
+    const y = await page.evaluate(() => Math.round(window.scrollY));
+    if (y > 0 && y === previous) return y;
+    previous = y;
+  }
+  return page.evaluate(() => Math.round(window.scrollY));
+};
+
+const anchorPosition = (page, id) =>
+  page.evaluate((sectionId) => {
+    const section = document.getElementById(sectionId);
+    const heading = section?.querySelector("h1, h2");
+    const header = document.querySelector("header");
+    if (!section || !heading || !header) return null;
+    return {
+      sectionTop: Math.round(section.getBoundingClientRect().top),
+      headingTop: Math.round(heading.getBoundingClientRect().top),
+      headerBottom: Math.round(header.getBoundingClientRect().bottom),
+    };
+  }, id);
+
+test("normal-motion anchors land headings clear of the fixed header", async ({ browser }) => {
+  const expectClearAnchor = async (page, id) => {
+    const position = await anchorPosition(page, id);
+    expect(position.sectionTop).toBeGreaterThanOrEqual(-12);
+    expect(position.sectionTop).toBeLessThanOrEqual(2);
+    expect(position.headingTop).toBeGreaterThan(position.headerBottom + 8);
+  };
+
+  const desktop = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "no-preference",
+  });
+  for (const [label, id] of [
+    ["Field Manual", "field-manual"],
+    ["Coverage", "coverage"],
+  ]) {
+    const page = await desktop.newPage();
+    await page.route("**/api/stats/public", (route) => route.fulfill({ json: statsPayload }));
+    await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1 })).toContainText("Nothing ships unseen.");
+    await page.locator("header nav").getByRole("link", { name: label, exact: true }).click();
+    await settleScroll(page);
+    await expectClearAnchor(page, id);
+    await page.close();
+  }
+
+  const legacyPage = await desktop.newPage();
+  await legacyPage.route("**/api/stats/public", (route) => route.fulfill({ json: statsPayload }));
+  await legacyPage.goto("/#scanners");
+  await settleScroll(legacyPage);
+  expect(legacyPage.url()).toContain("#coverage");
+  await expectClearAnchor(legacyPage, "coverage");
+  await legacyPage.close();
+  await desktop.close();
+
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    isMobile: true,
+    hasTouch: true,
+    reducedMotion: "no-preference",
+  });
+  for (const [label, id] of [
+    ["Field Manual", "field-manual"],
+    ["Coverage", "coverage"],
+  ]) {
+    const mobilePage = await mobile.newPage();
+    await mobilePage.route("**/api/stats/public", (route) => route.fulfill({ json: statsPayload }));
+    await mobilePage.goto("/");
+    await expect(mobilePage.getByRole("heading", { level: 1 })).toContainText(
+      "Nothing ships unseen."
+    );
+    await mobilePage.getByRole("button", { name: "Open navigation menu" }).click();
+    await mobilePage
+      .getByRole("group", { name: "Mobile navigation" })
+      .getByRole("link", { name: label, exact: true })
+      .click();
+    await settleScroll(mobilePage);
+    await expectClearAnchor(mobilePage, id);
+    await mobilePage.close();
+  }
+  await mobile.close();
+});

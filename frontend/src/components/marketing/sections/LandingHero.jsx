@@ -3,14 +3,11 @@ import { ArrowDownIcon, ArrowRightIcon } from "@heroicons/react/24/outline";
 import { HERO_COMMAND, heroFacts } from "../landingContent";
 import { CopyButton, InstrumentFrame } from "../primitives";
 import ApertureStill from "../aperture/ApertureStill";
+import { scrollToLandingSection } from "../scrollToLandingSection";
 
 const LandingHero = () => {
   const scrollToFieldManual = () => {
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    document.getElementById("field-manual")?.scrollIntoView({
-      behavior: reduced ? "auto" : "smooth",
-      block: "start",
-    });
+    scrollToLandingSection("field-manual");
   };
 
   return (

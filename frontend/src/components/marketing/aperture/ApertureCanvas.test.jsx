@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import ApertureCanvas from "./ApertureCanvas";
 
 const setViewport = (width, height) => {
@@ -118,6 +118,70 @@ describe("ApertureCanvas", () => {
     expect(screen.getByRole("img")).toBeInTheDocument();
     expect(screen.getByTestId("aperture-live")).toHaveClass("opacity-0");
     expect(loadScene).toHaveBeenCalledTimes(1);
+  });
+
+  it("ignores an in-flight scene load if the stage leaves view before it resolves", async () => {
+    let notify;
+    class ControlledObserver {
+      constructor(callback) {
+        this.callback = callback;
+      }
+      observe() {
+        notify = (isIntersecting) => this.callback([{ isIntersecting }]);
+        this.callback([{ isIntersecting: true }]);
+      }
+      disconnect() {}
+      unobserve() {}
+      takeRecords() {
+        return [];
+      }
+    }
+    global.IntersectionObserver = ControlledObserver;
+    window.IntersectionObserver = ControlledObserver;
+
+    let resolveFirst;
+    const firstLoad = new Promise((resolve) => {
+      resolveFirst = resolve;
+    });
+    const staleScene = {
+      mount: vi.fn(),
+      setState: vi.fn(),
+      resize: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const staleModule = { createApertureScene: vi.fn(() => staleScene) };
+    const liveScene = {
+      mount: vi.fn(),
+      setState: vi.fn(),
+      resize: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    const liveModule = { createApertureScene: vi.fn(() => liveScene) };
+    const loadScene = vi.fn().mockReturnValueOnce(firstLoad).mockResolvedValueOnce(liveModule);
+
+    render(<ApertureCanvas loadScene={loadScene} probe={() => true} />);
+    await waitFor(() => expect(loadScene).toHaveBeenCalledTimes(1));
+    act(() => {
+      notify(false);
+    });
+    await act(async () => {
+      resolveFirst(staleModule);
+      await firstLoad;
+    });
+    expect(staleModule.createApertureScene).not.toHaveBeenCalled();
+    expect(staleScene.mount).not.toHaveBeenCalled();
+    expect(screen.getByRole("img")).toBeInTheDocument();
+
+    await act(async () => {
+      notify(true);
+    });
+    await waitFor(() => expect(liveScene.mount).toHaveBeenCalledTimes(1));
+    expect(loadScene).toHaveBeenCalledTimes(2);
+    expect(screen.getByTestId("aperture-live")).toHaveClass("opacity-100");
   });
 
   it("mounts once, seeds state, and disposes on unmount", async () => {

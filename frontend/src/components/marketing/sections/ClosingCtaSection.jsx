@@ -1,13 +1,10 @@
 import { Link } from "react-router-dom";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import { scrollToLandingSection } from "../scrollToLandingSection";
 
 const ClosingCtaSection = () => {
   const scrollToFieldManual = () => {
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches ?? false;
-    document.getElementById("field-manual")?.scrollIntoView({
-      behavior: reduced ? "auto" : "smooth",
-      block: "start",
-    });
+    scrollToLandingSection("field-manual");
   };
 
   return (

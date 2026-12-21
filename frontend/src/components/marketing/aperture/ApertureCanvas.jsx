@@ -20,10 +20,13 @@ const ApertureCanvas = ({
   const warnedRef = useRef(false);
   const mountedRef = useRef(true);
   const eligibleRef = useRef(false);
+  const attemptRef = useRef(0);
   const [mode, setMode] = useState("still");
   const [eligible, setEligible] = useState(false);
   const [visible, setVisible] = useState(false);
   const [documentVisible, setDocumentVisible] = useState(true);
+  const visibleRef = useRef(false);
+  visibleRef.current = visible;
 
   const releaseScene = useCallback(() => {
     sceneRef.current?.dispose?.();
@@ -112,20 +115,28 @@ const ApertureCanvas = ({
     if (!eligible || !visible || sceneRef.current || loadingRef.current || failedRef.current) {
       return undefined;
     }
-    let cancelled = false;
+    const attempt = attemptRef.current + 1;
+    attemptRef.current = attempt;
     let idleHandled = false;
+    let idleId;
     loadingRef.current = true;
     setMode("loading");
 
+    const isCurrent = () =>
+      attemptRef.current === attempt &&
+      mountedRef.current &&
+      eligibleRef.current &&
+      visibleRef.current;
+
     const start = async () => {
-      if (cancelled) return;
+      if (!isCurrent()) return;
       idleHandled = true;
       try {
         const module = await loadScene();
-        if (!mountedRef.current || !eligibleRef.current) return;
+        if (!isCurrent()) return;
         const scene = module.createApertureScene({ onError: (error) => fail(error) });
         scene.mount(containerRef.current);
-        if (!mountedRef.current || !eligibleRef.current) {
+        if (!isCurrent()) {
           scene.dispose();
           return;
         }
@@ -139,24 +150,30 @@ const ApertureCanvas = ({
         scene.resize();
         setMode("live");
       } catch (error) {
-        if (mountedRef.current) fail(error);
+        if (!isCurrent()) return;
+        fail(error);
       } finally {
-        loadingRef.current = false;
+        if (attemptRef.current === attempt) {
+          loadingRef.current = false;
+        }
       }
     };
 
-    const idle = window.requestIdleCallback
+    const useIdle = typeof window.requestIdleCallback === "function";
+    idleId = useIdle
       ? window.requestIdleCallback(start, { timeout: 1200 })
       : window.setTimeout(start, 200);
 
     return () => {
-      cancelled = true;
-      if (!idleHandled) {
+      if (attemptRef.current === attempt) {
+        attemptRef.current += 1;
         loadingRef.current = false;
-        if (window.cancelIdleCallback && typeof idle === "number") {
-          window.cancelIdleCallback(idle);
+      }
+      if (!idleHandled) {
+        if (useIdle && typeof window.cancelIdleCallback === "function") {
+          window.cancelIdleCallback(idleId);
         } else {
-          window.clearTimeout(idle);
+          window.clearTimeout(idleId);
         }
       }
     };

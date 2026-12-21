@@ -894,10 +894,10 @@ body {
 }
 
 /* Below-the-fold landing bands skip layout and paint until they approach the
-   viewport. Block-size estimates approximate each band so the scroll extent
-   and anchor positions stay stable before a band is first painted; `auto`
-   remembers the real size afterwards. #lens is excluded because it owns the
-   sticky aperture narrative. */
+   viewport. Estimates mirror each band's rendered content-box height (padding
+   and borders are added by the browser) so the initial scroll extent stays
+   close at each breakpoint; `auto` remembers the real height afterwards.
+   #lens is excluded because it owns the sticky aperture narrative. */
 #product,
 #field-manual,
 #coverage,
@@ -908,37 +908,91 @@ body {
 }
 
 #product {
-  contain-intrinsic-block-size: auto 3400px;
+  contain-intrinsic-block-size: auto 3184px;
 }
 #field-manual {
-  contain-intrinsic-block-size: auto 1400px;
+  contain-intrinsic-block-size: auto 1566px;
 }
 #coverage {
-  contain-intrinsic-block-size: auto 1800px;
+  contain-intrinsic-block-size: auto 3075px;
 }
 #pricing {
-  contain-intrinsic-block-size: auto 1300px;
+  contain-intrinsic-block-size: auto 1838px;
 }
 #start {
-  contain-intrinsic-block-size: auto 700px;
+  contain-intrinsic-block-size: auto 490px;
 }
 .landing-footer {
-  contain-intrinsic-block-size: auto 500px;
+  contain-intrinsic-block-size: auto 1211px;
 }
 
-@media (max-width: 767px) {
+@media (min-width: 768px) {
+  #product {
+    contain-intrinsic-block-size: auto 4484px;
+  }
   #field-manual {
-    contain-intrinsic-block-size: auto 1800px;
+    contain-intrinsic-block-size: auto 1383px;
   }
   #coverage {
-    contain-intrinsic-block-size: auto 3300px;
+    contain-intrinsic-block-size: auto 2010px;
   }
   #pricing {
-    contain-intrinsic-block-size: auto 2050px;
+    contain-intrinsic-block-size: auto 1038px;
+  }
+  #start {
+    contain-intrinsic-block-size: auto 398px;
   }
   .landing-footer {
-    contain-intrinsic-block-size: auto 1250px;
+    contain-intrinsic-block-size: auto 491px;
   }
+}
+
+@media (min-width: 1024px) {
+  #product {
+    contain-intrinsic-block-size: auto 2574px;
+  }
+  #field-manual {
+    contain-intrinsic-block-size: auto 1143px;
+  }
+  #coverage {
+    contain-intrinsic-block-size: auto 1494px;
+  }
+  #pricing {
+    contain-intrinsic-block-size: auto 1009px;
+  }
+  #start {
+    contain-intrinsic-block-size: auto 409px;
+  }
+}
+
+@media (min-width: 1280px) {
+  #product {
+    contain-intrinsic-block-size: auto 3140px;
+  }
+  #field-manual {
+    contain-intrinsic-block-size: auto 1185px;
+  }
+  #coverage {
+    contain-intrinsic-block-size: auto 1501px;
+  }
+  #pricing {
+    contain-intrinsic-block-size: auto 1050px;
+  }
+  #start {
+    contain-intrinsic-block-size: auto 429px;
+  }
+}
+
+/* In-page anchor navigation must measure the final layout before scrolling.
+   Once a visitor navigates by anchor we render the deferred bands for the
+   rest of the landing page visit so smooth scrolling cannot drift mid-flight. */
+html.onyx-landing-revealed #product,
+html.onyx-landing-revealed #field-manual,
+html.onyx-landing-revealed #coverage,
+html.onyx-landing-revealed #pricing,
+html.onyx-landing-revealed #start,
+html.onyx-landing-revealed .landing-footer {
+  content-visibility: visible;
 }
 
 .skip-link {

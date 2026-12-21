@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { OnyxLockup } from "../../common";
+import { scrollToLandingSection } from "../scrollToLandingSection";
 
 const sectionLinks = [
   { label: "The Lens", id: "lens" },
@@ -36,11 +37,7 @@ const LandingNavbar = () => {
 
   const scrollTo = (id) => {
     setOpen(false);
-    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
-    document.getElementById(id)?.scrollIntoView({
-      behavior: reduced ? "auto" : "smooth",
-      block: "start",
-    });
+    scrollToLandingSection(id);
   };
 
   const sectionLink = (item, className) => (
