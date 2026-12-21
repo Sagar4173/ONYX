@@ -15,7 +15,7 @@ const MCP_CONFIG = `{
 const GATE_COMMAND =
   'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"';
 
-export const CLI_INSTALL_COMMAND = "irm https://onyx.ajuna.website/install.ps1 | iex";
+export const CLI_INSTALL_COMMAND = "npm install -g onyx-cli";
 
 export const fieldManualIntents = [
   {
@@ -26,14 +26,14 @@ export const fieldManualIntents = [
     description:
       "Install ONYX once, then run onyx scan from your project folder. No ONYX account or API token needed.",
     prerequisites: [
-      "Open PowerShell on Windows x64. The installer includes everything needed for a basic local scan.",
+      "Works on Windows, macOS, and Linux with Node.js and npm installed. No ONYX account or API token is required.",
     ],
     commands: [
       {
         id: "cli-install",
         label: "Install ONYX once",
         code: CLI_INSTALL_COMMAND,
-        note: "Installs for your Windows user. No Python, Git, pipx, or admin needed. Includes Bandit and detect-secrets.",
+        note: "Installs the onyx command for your platform. Run onyx scan from your project folder.",
       },
       {
         id: "scan",

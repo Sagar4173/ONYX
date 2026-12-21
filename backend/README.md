@@ -3,34 +3,31 @@
 Install once, then run `onyx scan` from the project directory you want to scan.
 The local scanner needs no ONYX account, API token, database, or backend `.env`.
 
-## Install on Windows x64
+## Install
 
-In PowerShell:
+With Node.js and npm installed:
 
-```powershell
-irm https://onyx.ajuna.website/install.ps1 | iex
+```sh
+npm install -g onyx-cli
+onyx scan
 ```
 
-This installs ONYX for your Windows account and adds it to PATH. A basic local
-scan needs no separate Python, Git, or pipx installation. You can
-[inspect the installer](https://onyx.ajuna.website/install.ps1) before running
-it. If your IDE was already open, restart it to pick up the PATH change.
+The npm launcher installs the matching native bundle for Windows x64, Linux
+x64, macOS arm64, or macOS x64. No Python, Git, or future network download is
+needed after installation. If your terminal cannot find `onyx`, check that your
+npm global bin directory is on PATH. Remove it with `npm uninstall -g onyx-cli`.
 
-## Install from source (other platforms or development)
-
-With Python 3.10 or newer, Git, and [pipx](https://pipx.pypa.io/stable/installation/)
-installed:
+For a source checkout with Python 3.10+ and Git, use pipx instead:
 
 ```sh
 pipx install "git+https://github.com/Sagar4173/ONYX.git#subdirectory=backend"
-onyx doctor
 ```
 
-For a checked-out copy, run `pipx install ./backend` from the checkout root.
-If your terminal cannot find `onyx`, run `pipx ensurepath` and reopen it.
-Use `pipx upgrade onyx-security-cli` to update and
-`pipx uninstall onyx-security-cli` to remove it. Pin the Git URL to a trusted
-commit with `@<commit>` before `#subdirectory=backend` for repeatable CI setup.
+`npm` and `pipx` install the same `onyx` command.
+
+- On Windows, `onyx hooks install` writes a portable POSIX shell hook for Git for
+  Windows. If `sh` is not available in your Git installation, use `onyx scan`
+  directly.
 
 ## Scan
 

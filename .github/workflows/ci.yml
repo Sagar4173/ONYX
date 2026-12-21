@@ -402,10 +402,26 @@ jobs:
         if: always()
         run: docker compose down -v
 
-  windows-cli:
-    name: Build and Test Windows CLI
+  cli-packages:
+    name: Build CLI package (${{ matrix.platform }}-${{ matrix.arch }})
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    runs-on: windows-latest
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: win32
+            arch: x64
+          - os: ubuntu-22.04
+            platform: linux
+            arch: x64
+          - os: macos-15-arm64
+            platform: darwin
+            arch: arm64
+          - os: macos-15
+            platform: darwin
+            arch: x64
     steps:
       - uses: actions/checkout@v7
         with:
@@ -413,24 +429,31 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
-          architecture: x64
-      - name: Build and test standalone bundle
-        shell: pwsh
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Build, smoke-test, and pack native CLI
+        shell: bash
         run: |
+          set -euo pipefail
           python -m pip install "pyinstaller==6.22.3" ./backend
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          ./backend/packaging/build-windows.ps1 -OutputDirectory "$env:RUNNER_TEMP/onyx-release"
+          python backend/packaging/build-bundle.py --output-dir "$RUNNER_TEMP/onyx-bundle"
+          python backend/packaging/pack-npm.py \
+            --platform "${{ matrix.platform }}" \
+            --arch "${{ matrix.arch }}" \
+            --bundle "$RUNNER_TEMP/onyx-bundle/onyx" \
+            --out "$RUNNER_TEMP/npm-out"
       - uses: actions/upload-artifact@v7
         with:
-          name: onyx-windows-x64
-          path: ${{ runner.temp }}/onyx-release/onyx-windows-x64.zip
+          name: npm-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/npm-out/*.tgz
           if-no-files-found: error
           retention-days: 1
 
   promote-production:
     name: Promote Production
     if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [backend, frontend, deploy-assets, e2e, docker, compose, windows-cli]
+    needs: [backend, frontend, deploy-assets, e2e, docker, compose, cli-packages]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -442,29 +465,36 @@ jobs:
         with:
           fetch-depth: 0
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: https://registry.npmjs.org
+
       - uses: actions/download-artifact@v8
         with:
-          name: onyx-windows-x64
-          path: ${{ runner.temp }}/onyx-release
+          pattern: npm-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/npm-packages
 
-      - name: Make the Windows installer bundle available before deployment
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Pack npm launcher and validate package set
+        shell: bash
         run: |
           set -euo pipefail
-          version="$(awk -F "'" '/^    \$version = / { print $2 }' frontend/public/install.ps1)"
-          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
-          tag="cli-v$version"
-          bundle="$RUNNER_TEMP/onyx-release/onyx-windows-x64.zip"
-          if ! gh release view "$tag" >/dev/null; then
-            gh release create "$tag" "$bundle" --target "$GITHUB_SHA" \
-              --title "ONYX CLI $version for Windows x64" \
-              --notes "Standalone ONYX CLI for Windows x64, including Bandit and detect-secrets." \
-              --latest=false
+          npm pack ./npm/onyx-cli --pack-destination "$RUNNER_TEMP/npm-packages"
+          ls -l "$RUNNER_TEMP/npm-packages"
+
+      - name: Publish npm packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -z "$NPM_TOKEN" ]; then
+            echo "::error::Add an npm automation token as the NPM_TOKEN repository secret, then re-run this workflow."
+            exit 1
           fi
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" |
-            jq -e '.draft == false and any(.assets[]; .name == "onyx-windows-x64.zip"
-              and .state == "uploaded" and (.digest // "" | test("^sha256:[a-fA-F0-9]{64}$")))'
+          python3 backend/packaging/publish-npm.py --packages "$RUNNER_TEMP/npm-packages"
 
       - name: Fast-forward the production branch
         env:

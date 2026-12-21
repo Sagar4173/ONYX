@@ -659,8 +659,8 @@ console.log('Scan started:', scan.scan_id);`,
                       {block.id === "local-scan" && (
                         <>
                           <p className="text-sm leading-relaxed text-gray-400">
-                            Run the installer once in PowerShell on Windows x64. Then scan from your
-                            project folder. For other platforms, see the{" "}
+                            With Node.js and npm installed, run this once. Then scan from your
+                            project folder. For source installs or older setups, see the{" "}
                             <a
                               className="text-brass-300 underline"
                               href="https://github.com/Sagar4173/ONYX/blob/master/backend/README.md"

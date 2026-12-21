@@ -1,0 +1,141 @@
+#!/usr/bin/env python3
+"""Pack a built ONYX bundle into its platform-specific npm package."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PACKAGING_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = PACKAGING_DIR.parent
+REPO_DIR = BACKEND_DIR.parent
+MAIN_PACKAGE = REPO_DIR / "npm" / "onyx-cli" / "package.json"
+SUPPORTED = {
+    ("win32", "x64"),
+    ("linux", "x64"),
+    ("darwin", "arm64"),
+    ("darwin", "x64"),
+}
+
+
+def cli_version() -> str:
+    text = (BACKEND_DIR / "onyx_cli" / "__init__.py").read_text(encoding="utf-8")
+    match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if not match:
+        raise RuntimeError("Could not find onyx_cli.__version__")
+    return match.group(1)
+
+
+def npm_command() -> str:
+    return shutil.which("npm") or ("npm.cmd" if os.name == "nt" else "npm")
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--platform", required=True)
+    parser.add_argument("--arch", required=True)
+    parser.add_argument("--bundle", required=True)
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    target = (args.platform, args.arch)
+    if target not in SUPPORTED:
+        raise RuntimeError(f"Unsupported target: {target}")
+    bundle = Path(args.bundle).resolve()
+    if not bundle.is_dir():
+        raise RuntimeError(f"Bundle directory does not exist: {bundle}")
+    binary = bundle / ("onyx.exe" if args.platform == "win32" else "onyx")
+    bandit = bundle / ("bandit.exe" if args.platform == "win32" else "bandit")
+    if not binary.is_file() or not bandit.is_file():
+        raise RuntimeError("Bundle is missing the onyx or bandit executable.")
+
+    version = cli_version()
+    main_package = json.loads(MAIN_PACKAGE.read_text(encoding="utf-8"))
+    if main_package.get("version") != version:
+        raise RuntimeError(
+            f"npm launcher version {main_package.get('version')!r} does not match CLI {version!r}"
+        )
+    name = f"onyx-cli-{args.platform}-{args.arch}"
+    if main_package.get("optionalDependencies", {}).get(name) != version:
+        raise RuntimeError(f"npm launcher does not declare {name}@{version}")
+
+    out = Path(args.out).resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix="onyx-npm-pack-"))
+    try:
+        package_dir = stage / "node_modules" / name
+        package_dir.mkdir(parents=True)
+        shutil.copytree(bundle, package_dir / "bin", symlinks=False)
+        shutil.copy2(REPO_DIR / "LICENSE", package_dir / "LICENSE")
+        package_json = {
+            "name": name,
+            "version": version,
+            "description": f"Native ONYX CLI binary for {args.platform} {args.arch}",
+            "license": "MIT",
+            "os": [args.platform],
+            "cpu": [args.arch],
+            "files": ["bin", "LICENSE"],
+        }
+        (package_dir / "package.json").write_text(
+            json.dumps(package_json, indent=2) + "\n", encoding="utf-8"
+        )
+        completed = subprocess.run(
+            [npm_command(), "pack", "--pack-destination", str(out)],
+            cwd=package_dir,
+            capture_output=True,
+            text=True,
+        )
+        if completed.returncode != 0:
+            raise RuntimeError(
+                f"npm pack failed: {completed.stdout}\n{completed.stderr}"
+            )
+
+        # Exercise the JavaScript launcher against this platform package.
+        fixture = stage / "fixture"
+        fixture.mkdir()
+        (fixture / "hello.py").write_text('print("Hello from ONYX")\n', encoding="utf-8")
+        node = shutil.which("node")
+        if not node:
+            raise RuntimeError("Node.js is required to test the npm launcher")
+        env = os.environ.copy()
+        env["NODE_PATH"] = str(stage / "node_modules")
+        env["PATH"] = str(stage / "empty-bin")
+        (stage / "empty-bin").mkdir()
+        launcher = REPO_DIR / "npm" / "onyx-cli" / "bin" / "onyx.js"
+        version_result = subprocess.run(
+            [node, str(launcher), "--version"],
+            cwd=fixture,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if version_result.returncode != 0 or version_result.stdout.strip() != f"onyx {version}":
+            raise RuntimeError(
+                f"Launcher --version failed: {version_result.stdout}\n{version_result.stderr}"
+            )
+        scan_result = subprocess.run(
+            [node, str(launcher), "scan", "--json"],
+            cwd=fixture,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if scan_result.returncode != 0 or '"status": "passed"' not in scan_result.stdout:
+            raise RuntimeError(
+                f"Launcher scan failed: {scan_result.stdout}\n{scan_result.stderr}"
+            )
+        print(completed.stdout.strip())
+        print(f"Launcher verified for {name}@{version}")
+        return 0
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

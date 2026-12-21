@@ -34,7 +34,7 @@ describe("field manual data", () => {
 
   it("uses the approved fixed command strings", () => {
     expect(byId["before-push"].commands.map((command) => command.code)).toEqual([
-      "irm https://onyx.ajuna.website/install.ps1 | iex",
+      "npm install -g onyx-cli",
       "onyx scan",
       "onyx scan --staged",
       "onyx hooks install",

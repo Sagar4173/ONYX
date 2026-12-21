@@ -1,5 +1,4 @@
-"""Entry point for the two executables in the Windows bundle."""
-
+"""Entry point for the onyx and bundled Bandit executables."""
 import sys
 from pathlib import Path
 

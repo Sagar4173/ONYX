@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""Build and smoke-test the standalone ONYX bundle on the current platform."""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+PACKAGING_DIR = Path(__file__).resolve().parent
+BACKEND_DIR = PACKAGING_DIR.parent
+REPO_DIR = BACKEND_DIR.parent
+
+
+def cli_version() -> str:
+    text = (BACKEND_DIR / "onyx_cli" / "__init__.py").read_text(encoding="utf-8")
+    match = re.search(r'^__version__\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if not match:
+        raise RuntimeError("Could not find onyx_cli.__version__")
+    return match.group(1)
+
+
+def executable_name(name: str) -> str:
+    return f"{name}.exe" if os.name == "nt" else name
+
+
+def run_checked(command: list[str], **kwargs) -> subprocess.CompletedProcess:
+    completed = subprocess.run(command, capture_output=True, text=True, **kwargs)
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"Command failed ({completed.returncode}): {' '.join(command)}\n"
+            f"{completed.stdout}\n{completed.stderr}"
+        )
+    return completed
+
+
+def run_scan(executable: Path, fixture: Path, empty_bin: Path, *args: str) -> tuple[int, str, str]:
+    env = {
+        "PATH": str(empty_bin),
+        "HOME": str(fixture.parent),
+        "TMPDIR": str(fixture.parent),
+        "TEMP": str(fixture.parent),
+        "TMP": str(fixture.parent),
+        "SystemRoot": os.environ.get("SystemRoot", ""),
+        "LANG": "C.UTF-8",
+    }
+    completed = subprocess.run(
+        [str(executable), *args],
+        cwd=fixture,
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+    return completed.returncode, completed.stdout, completed.stderr
+
+
+def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
+    executable = bundle / executable_name("onyx")
+    fixture = scratch / "scan fixture"
+    fixture.mkdir()
+    empty_bin = scratch / "empty-bin"
+    empty_bin.mkdir()
+
+    code, stdout, stderr = run_scan(executable, fixture, empty_bin, "--version")
+    if code != 0 or stdout.strip() != f"onyx {version}":
+        raise RuntimeError(f"Unexpected --version result: {code} {stdout!r} {stderr!r}")
+
+    (fixture / "hello.py").write_text('print("Hello from ONYX")\n', encoding="utf-8")
+    code, stdout, stderr = run_scan(executable, fixture, empty_bin, "scan", "--json")
+    report = json.loads(stdout)
+    if code != 0 or report.get("status") != "passed":
+        raise RuntimeError(f"Benign bundled scan failed: {code} {stderr} {stdout}")
+    used = report.get("scanners_used", [])
+    if "bandit" not in used or "detect-secrets" not in used:
+        raise RuntimeError(f"Built-in scanners did not run: {used}")
+
+    (fixture / "hello.py").write_text("assert 1 == 1\n", encoding="utf-8")
+    (fixture / "fixture-secret.py").write_text(
+        'API_KEY = "9f8e7d6c5b4a3210fedcba9876543210"\n', encoding="utf-8"
+    )
+    code, stdout, stderr = run_scan(
+        executable, fixture, empty_bin, "scan", "--fail-on", "low", "--json"
+    )
+    report = json.loads(stdout)
+    findings = report.get("findings", [])
+    rules = {finding.get("rule_id") for finding in findings}
+    sources = {finding.get("source") for finding in findings}
+    if code != 1 or "B101" not in rules or "detect-secrets" not in sources:
+        raise RuntimeError(
+            f"Fixture findings were incomplete: {code} {stderr} {stdout}"
+        )
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--output-dir", required=True)
+    args = parser.parse_args()
+
+    output_dir = Path(args.output_dir).resolve()
+    output_dir.mkdir(parents=True, exist_ok=True)
+    destination = output_dir / "onyx"
+    if destination.exists():
+        raise RuntimeError(f"Output already exists: {destination}")
+
+    version = cli_version()
+    scratch = Path(tempfile.mkdtemp(prefix="onyx-bundle-build-"))
+    try:
+        dist = scratch / "dist"
+        work = scratch / "work"
+        spec = scratch / "spec"
+        spec.mkdir()
+        run_checked(
+            [
+                sys.executable,
+                "-m",
+                "PyInstaller",
+                "--onedir",
+                "--console",
+                "--name",
+                "onyx",
+                "--noupx",
+                "--workpath",
+                str(work),
+                "--distpath",
+                str(dist),
+                "--specpath",
+                str(spec),
+                "--paths",
+                str(BACKEND_DIR),
+                "--collect-all",
+                "bandit",
+                "--collect-all",
+                "detect_secrets",
+                "--copy-metadata",
+                "bandit",
+                "--copy-metadata",
+                "detect-secrets",
+                str(PACKAGING_DIR / "entry.py"),
+            ],
+            cwd=str(REPO_DIR),
+        )
+        built = dist / "onyx"
+        shutil.copytree(built, destination, symlinks=True)
+        executable = destination / executable_name("onyx")
+        bandit = destination / executable_name("bandit")
+        shutil.copy2(executable, bandit)
+        shutil.copy2(REPO_DIR / "LICENSE", destination / "LICENSE")
+        smoke_test(destination, scratch, version)
+        print(f"Built standalone onyx {version} bundle at {destination}")
+        return 0
+    finally:
+        shutil.rmtree(scratch, ignore_errors=True)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

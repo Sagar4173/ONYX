@@ -87,7 +87,7 @@ describe("FieldManualSection", () => {
     expect(copyButtons[1]).toHaveAccessibleName("Copy Working tree scan");
     fireEvent.click(copyButtons[0]);
 
-    expect(writeText).toHaveBeenCalledWith("irm https://onyx.ajuna.website/install.ps1 | iex");
+    expect(writeText).toHaveBeenCalledWith("npm install -g onyx-cli");
     expect(
       await screen.findByRole("button", { name: "Copied Install ONYX once" })
     ).toBeInTheDocument();
