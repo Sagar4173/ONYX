@@ -5,17 +5,23 @@ const corners = [
   "bottom-2 right-2 border-b border-r",
 ];
 
-const InstrumentFrame = ({ label, children, className = "" }) => (
+const InstrumentFrame = ({ label, children, className = "", square = true }) => (
   <div
-    className={`relative rounded-panel border border-[var(--onyx-line-strong)] bg-[var(--onyx-surface)] p-3 ${className}`}
+    className={`relative rounded-panel border border-[var(--onyx-line-strong)] bg-[var(--onyx-surface)] ${
+      square ? "p-3" : "p-2.5"
+    } ${className}`}
   >
-    <div className="mb-3 flex items-center gap-3 px-1">
+    <div className={`flex items-center gap-3 px-1 ${square ? "mb-3" : "mb-2"}`}>
       <span className="font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--onyx-brass)]">
         {label}
       </span>
       <span aria-hidden="true" className="h-px flex-1 bg-[var(--onyx-line)]" />
     </div>
-    <div className="relative aspect-square overflow-hidden rounded-onyx border border-[var(--onyx-line)] bg-[var(--onyx-canvas)]">
+    <div
+      className={`relative overflow-hidden rounded-onyx border border-[var(--onyx-line)] bg-[var(--onyx-canvas)] ${
+        square ? "aspect-square" : ""
+      }`}
+    >
       {children}
     </div>
     {corners.map((corner) => (

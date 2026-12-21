@@ -17,7 +17,9 @@ const ApertureCanvas = ({
   const sceneRef = useRef(null);
   const loadingRef = useRef(false);
   const failedRef = useRef(false);
+  const warnedRef = useRef(false);
   const mountedRef = useRef(true);
+  const eligibleRef = useRef(false);
   const [mode, setMode] = useState("still");
   const [eligible, setEligible] = useState(false);
   const [visible, setVisible] = useState(false);
@@ -29,11 +31,26 @@ const ApertureCanvas = ({
     if (sceneApiRef) sceneApiRef.current = null;
   }, [sceneApiRef]);
 
-  const fail = useCallback(() => {
-    failedRef.current = true;
-    releaseScene();
-    if (mountedRef.current) setMode("failed");
-  }, [releaseScene]);
+  const warnOnce = useCallback((error) => {
+    if (warnedRef.current) return;
+    warnedRef.current = true;
+    // Vite strips bare console calls from production builds; keep this one
+    // non-secret fallback warning through the window reference.
+    window.console?.warn?.(
+      "ONYX aperture scene unavailable; using committed stills.",
+      error?.message ?? error
+    );
+  }, []);
+
+  const fail = useCallback(
+    (error) => {
+      failedRef.current = true;
+      if (error !== undefined) warnOnce(error);
+      releaseScene();
+      if (mountedRef.current) setMode("failed");
+    },
+    [releaseScene, warnOnce]
+  );
 
   useEffect(() => {
     mountedRef.current = true;
@@ -52,7 +69,9 @@ const ApertureCanvas = ({
         reducedMotion: reduced,
         webgl2: true,
       });
-      setEligible(base && Boolean(probe()));
+      const next = base && Boolean(probe());
+      eligibleRef.current = next;
+      setEligible(next);
     };
     update();
     window.addEventListener("resize", update);
@@ -94,16 +113,23 @@ const ApertureCanvas = ({
       return undefined;
     }
     let cancelled = false;
+    let idleHandled = false;
     loadingRef.current = true;
     setMode("loading");
 
     const start = async () => {
+      if (cancelled) return;
+      idleHandled = true;
       try {
         const module = await loadScene();
-        if (cancelled || !mountedRef.current) return;
-        const scene = module.createApertureScene({ onError: fail });
+        if (!mountedRef.current || !eligibleRef.current) return;
+        const scene = module.createApertureScene({ onError: (error) => fail(error) });
         scene.mount(containerRef.current);
-        if (cancelled || !mountedRef.current) {
+        if (!mountedRef.current || !eligibleRef.current) {
+          scene.dispose();
+          return;
+        }
+        if (failedRef.current || sceneRef.current) {
           scene.dispose();
           return;
         }
@@ -113,13 +139,7 @@ const ApertureCanvas = ({
         scene.resize();
         setMode("live");
       } catch (error) {
-        if (!cancelled) {
-          console.warn(
-            "ONYX aperture scene unavailable; using committed stills.",
-            error?.message ?? error
-          );
-          fail();
-        }
+        if (mountedRef.current) fail(error);
       } finally {
         loadingRef.current = false;
       }
@@ -131,10 +151,13 @@ const ApertureCanvas = ({
 
     return () => {
       cancelled = true;
-      if (window.cancelIdleCallback && typeof idle === "number") {
-        window.cancelIdleCallback(idle);
-      } else {
-        window.clearTimeout(idle);
+      if (!idleHandled) {
+        loadingRef.current = false;
+        if (window.cancelIdleCallback && typeof idle === "number") {
+          window.cancelIdleCallback(idle);
+        } else {
+          window.clearTimeout(idle);
+        }
       }
     };
   }, [eligible, visible, loadScene, stateRef, sceneApiRef, fail]);

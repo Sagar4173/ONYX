@@ -14,14 +14,21 @@ const LandingHero = () => {
   };
 
   return (
-    <section id="top" className="relative border-b border-[var(--onyx-line)] pt-28 pb-16 md:pt-36">
+    <section
+      id="top"
+      aria-labelledby="landing-hero-title"
+      className="relative border-b border-[var(--onyx-line)] pt-28 pb-16 md:pt-36"
+    >
       <div className="mx-auto max-w-[1320px] px-6">
         <div className="grid gap-14 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
           <div>
             <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--onyx-brass)]">
               ONYX / Security intelligence
             </p>
-            <h1 className="mt-6 max-w-[11ch] font-display text-[clamp(3.25rem,7.5vw,7.25rem)] leading-[0.92] tracking-tight text-[var(--onyx-bone)]">
+            <h1
+              id="landing-hero-title"
+              className="mt-6 max-w-[11ch] font-display text-[clamp(3.25rem,7.5vw,7.25rem)] leading-[0.92] tracking-tight text-[var(--onyx-bone)]"
+            >
               Nothing ships <em className="text-[var(--onyx-brass)]">unseen</em>.
             </h1>
             <p className="mt-7 max-w-[58ch] text-base leading-relaxed text-[var(--onyx-fog)] md:text-lg">

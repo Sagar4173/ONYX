@@ -58,7 +58,7 @@ describe("AuthRoutingHandler public routes", () => {
   });
 
   it.each([
-    ["/", /before they start/i],
+    ["/", /nothing ships unseen/i],
     ["/contact", /talk to the team/i],
     ["/documentation", /ONYX Documentation/i],
     ["/about", /shows its work/i],

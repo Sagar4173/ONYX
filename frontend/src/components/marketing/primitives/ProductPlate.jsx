@@ -1,11 +1,28 @@
 import InstrumentFrame from "./InstrumentFrame";
 
-const ProductPlate = ({ label, children, caption, showNote = true, className = "" }) => (
+const ProductPlate = ({
+  label,
+  children,
+  caption,
+  showNote = true,
+  compact = false,
+  className = "",
+}) => (
   <figure className={className}>
-    <InstrumentFrame label={label}>
-      <div className="flex h-full w-full items-center justify-center p-4">{children}</div>
+    <InstrumentFrame label={label} square={!compact}>
+      <div
+        className={`flex h-full w-full items-center justify-center ${
+          compact ? "px-3 py-2.5" : "p-4"
+        }`}
+      >
+        {children}
+      </div>
     </InstrumentFrame>
-    <figcaption className="mt-3 flex flex-wrap items-baseline justify-between gap-2 px-1">
+    <figcaption
+      className={`flex flex-wrap items-baseline justify-between gap-2 px-1 ${
+        compact ? "mt-2" : "mt-3"
+      }`}
+    >
       {caption ? (
         <span className="text-sm text-[var(--onyx-bone)]">{caption}</span>
       ) : (

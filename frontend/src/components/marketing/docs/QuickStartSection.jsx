@@ -24,7 +24,7 @@ const QuickStartSection = () => (
         {fieldManualIntents.map((intent) => {
           const primary = intent.commands[0];
           return (
-            <article key={intent.id} className="bg-[var(--onyx-paper-raised)] p-5">
+            <article key={intent.id} className="min-w-0 bg-[var(--onyx-paper-raised)] p-5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
                 <h3 className="font-display text-xl tracking-tight text-[var(--onyx-ink)]">
                   {intent.title}

@@ -17,30 +17,22 @@ import { useAuth, AuthModal, EmailVerification } from "./index";
  * every retry, so React Router's transition never committed and the previous
  * page stayed on screen until a manual refresh.
  */
-const LandingPage = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.LandingPage }))
-);
-const DataPolicy = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.DataPolicy }))
-);
-const TermsOfService = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.TermsOfService }))
-);
-const AboutPage = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.AboutPage }))
-);
-const DocumentationPage = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.DocumentationPage }))
-);
-const PrivacyPolicy = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.PrivacyPolicy }))
-);
-const ContactPage = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.ContactPage }))
-);
-const StatusPage = React.lazy(() =>
-  import("../marketing").then((mod) => ({ default: mod.StatusPage }))
-);
+const loadLandingPage = () => import("../marketing/LandingPage");
+const LandingPage = React.lazy(loadLandingPage);
+const DataPolicy = React.lazy(() => import("../marketing/DataPolicy"));
+const TermsOfService = React.lazy(() => import("../marketing/TermsOfService"));
+const AboutPage = React.lazy(() => import("../marketing/AboutPage"));
+const DocumentationPage = React.lazy(() => import("../marketing/DocumentationPage"));
+const PrivacyPolicy = React.lazy(() => import("../marketing/PrivacyPolicy"));
+const ContactPage = React.lazy(() => import("../marketing/ContactPage"));
+const StatusPage = React.lazy(() => import("../marketing/StatusPage"));
+
+// The landing route is served from the shared shell, but its chunk is lazy.
+// Start that fetch as soon as the shell evaluates so the hero does not wait
+// for a second request after auth state resolves.
+if (typeof window !== "undefined" && window.location.pathname === "/") {
+  loadLandingPage().catch(() => {});
+}
 
 /**
  * Email Verification Page Component

@@ -98,7 +98,7 @@ const FieldManualSection = () => {
             role="tabpanel"
             id={`intent-panel-${active.id}`}
             aria-labelledby={`intent-tab-${active.id}`}
-            className="paper-card p-5 md:p-8"
+            className="paper-card min-w-0 p-5 md:p-8"
           >
             <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-[var(--onyx-brass-ink)]">
               {active.label} / {active.role}

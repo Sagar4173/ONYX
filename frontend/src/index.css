@@ -884,6 +884,63 @@ body {
   border: 1px solid var(--onyx-ink-line);
 }
 
+/* Evidence Flow sticky stage: keep the square aperture frame inside its
+   container-query cell without overflowing the viewport height. The frame's
+   label row and padding add 28px on top of the square side. */
+.aperture-stage-fit {
+  width: 100%;
+  max-width: 100%;
+  width: min(100cqw, calc(100cqh - 28px));
+}
+
+/* Below-the-fold landing bands skip layout and paint until they approach the
+   viewport. Block-size estimates approximate each band so the scroll extent
+   and anchor positions stay stable before a band is first painted; `auto`
+   remembers the real size afterwards. #lens is excluded because it owns the
+   sticky aperture narrative. */
+#product,
+#field-manual,
+#coverage,
+#pricing,
+#start,
+.landing-footer {
+  content-visibility: auto;
+}
+
+#product {
+  contain-intrinsic-block-size: auto 3400px;
+}
+#field-manual {
+  contain-intrinsic-block-size: auto 1400px;
+}
+#coverage {
+  contain-intrinsic-block-size: auto 1800px;
+}
+#pricing {
+  contain-intrinsic-block-size: auto 1300px;
+}
+#start {
+  contain-intrinsic-block-size: auto 700px;
+}
+.landing-footer {
+  contain-intrinsic-block-size: auto 500px;
+}
+
+@media (max-width: 767px) {
+  #field-manual {
+    contain-intrinsic-block-size: auto 1800px;
+  }
+  #coverage {
+    contain-intrinsic-block-size: auto 3300px;
+  }
+  #pricing {
+    contain-intrinsic-block-size: auto 2050px;
+  }
+  .landing-footer {
+    contain-intrinsic-block-size: auto 1250px;
+  }
+}
+
 .skip-link {
   position: fixed;
   top: 12px;

@@ -606,7 +606,7 @@ console.log('Scan started:', scan.scan_id);`,
                   <div
                     key={item.title}
                     id={item.id}
-                    className={`scroll-mt-24 rounded-panel bg-[#0e1011] border border-gray-800/80 p-6 ${
+                    className={`scroll-mt-24 min-w-0 rounded-panel bg-[#0e1011] border border-gray-800/80 p-6 ${
                       item.id === "mcp" ? "md:col-span-2" : ""
                     }`}
                   >
@@ -646,7 +646,7 @@ console.log('Scan started:', scan.scan_id);`,
                   <div
                     key={block.id}
                     id={block.id}
-                    className="scroll-mt-24 rounded-panel border border-gray-800/80 bg-[#0e1011] p-5"
+                    className="scroll-mt-24 min-w-0 rounded-panel border border-gray-800/80 bg-[#0e1011] p-5"
                   >
                     <p className="font-mono text-[10px] uppercase tracking-eyebrow text-brass-300">
                       {intent.label}

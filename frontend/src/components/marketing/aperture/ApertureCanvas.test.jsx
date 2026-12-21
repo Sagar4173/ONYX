@@ -95,6 +95,31 @@ describe("ApertureCanvas", () => {
     expect(loadScene).toHaveBeenCalledTimes(1);
   });
 
+  it("falls back permanently when the scene reports a construction error", async () => {
+    const fakeScene = {
+      mount: vi.fn(),
+      setState: vi.fn(),
+      resize: vi.fn(),
+      pause: vi.fn(),
+      resume: vi.fn(),
+      dispose: vi.fn(),
+    };
+    let onError;
+    const loadScene = vi.fn().mockResolvedValue({
+      createApertureScene: (options) => {
+        onError = options.onError;
+        fakeScene.mount.mockImplementation(() => onError(new Error("renderer failed")));
+        return fakeScene;
+      },
+    });
+    render(<ApertureCanvas loadScene={loadScene} probe={() => true} />);
+    await waitFor(() => expect(fakeScene.dispose).toHaveBeenCalledTimes(1));
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("img")).toBeInTheDocument();
+    expect(screen.getByTestId("aperture-live")).toHaveClass("opacity-0");
+    expect(loadScene).toHaveBeenCalledTimes(1);
+  });
+
   it("mounts once, seeds state, and disposes on unmount", async () => {
     const fakeScene = {
       mount: vi.fn(),

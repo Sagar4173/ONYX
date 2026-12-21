@@ -16,10 +16,13 @@ const PLATE_COMPONENTS = {
   gate: GatePlate,
 };
 
-const actPlate = (plate, index) => {
+const actPlate = (plate, index, compact = false) => {
   const Visual = PLATE_COMPONENTS[plate] ?? SourcePlate;
   return (
-    <ProductPlate label={`PLATE ${String(index + 1).padStart(2, "0")} / ${PLATE_LABELS[index]}`}>
+    <ProductPlate
+      compact={compact}
+      label={`PLATE ${String(index + 1).padStart(2, "0")} / ${PLATE_LABELS[index]}`}
+    >
       <Visual />
     </ProductPlate>
   );
@@ -121,21 +124,22 @@ const EvidenceFlowSection = ({ probe = probeWebGL2, loadScene }) => {
 
       {sticky ? (
         <div ref={scrollRef} className="relative mt-12 h-[400vh]">
-          <div className="sticky top-0 flex h-screen items-center overflow-hidden">
-            <div className="mx-auto grid w-full max-w-[1320px] gap-10 px-6 lg:grid-cols-[1.05fr_0.95fr] lg:items-center">
-              <div>
-                <div className="relative min-h-[21rem]">
+          <div className="sticky top-[72px] flex h-[calc(100vh-72px)] items-center overflow-hidden">
+            <div className="mx-auto grid h-full w-full max-w-[1320px] grid-rows-1 gap-6 px-6 py-5 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.08fr)_minmax(0,0.86fr)] lg:gap-7">
+              <div className="flex min-h-0 min-w-0 flex-col justify-center">
+                <div className="grid">
                   {apertureActs.map((act, index) => (
                     <article
                       key={act.id}
-                      className={`absolute inset-0 transition-opacity duration-300 ${
+                      style={{ gridArea: "1 / 1" }}
+                      className={`transition-opacity duration-300 ${
                         activeIndex === index ? "opacity-100" : "pointer-events-none opacity-0"
                       }`}
                     >
                       <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--onyx-brass)]">
                         ACT {act.index} / {act.stage}
                       </p>
-                      <h3 className="mt-4 max-w-[20ch] font-display text-[clamp(2rem,3.2vw,3.25rem)] leading-[0.98] tracking-tight text-[var(--onyx-bone)]">
+                      <h3 className="mt-4 max-w-[20ch] font-display text-[clamp(2rem,3vw,3.1rem)] leading-[0.98] tracking-tight text-[var(--onyx-bone)]">
                         {act.title}
                       </h3>
                       <p className="mt-4 max-w-[52ch] text-sm leading-relaxed text-[var(--onyx-fog)] md:text-[15px]">
@@ -145,7 +149,7 @@ const EvidenceFlowSection = ({ probe = probeWebGL2, loadScene }) => {
                   ))}
                 </div>
 
-                <ol className="mt-8 flex flex-wrap gap-2" aria-label="Aperture stages">
+                <ol className="mt-6 flex flex-wrap gap-2" aria-label="Aperture stages">
                   {apertureActs.map((act, index) => (
                     <li key={act.id}>
                       <button
@@ -166,21 +170,26 @@ const EvidenceFlowSection = ({ probe = probeWebGL2, loadScene }) => {
                   ))}
                 </ol>
 
-                <p className="mt-4 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--onyx-fog)]">
+                <p className="mt-3 font-mono text-[10px] uppercase tracking-[0.14em] text-[var(--onyx-fog)]">
                   APERTURE / {ACTS[activeIndex].toUpperCase()}
                 </p>
               </div>
 
-              <div>
-                <InstrumentFrame label="ONYX / APERTURE / LIVE">
-                  <ApertureCanvas
-                    stage={apertureActs[activeIndex].id}
-                    stateRef={stateRef}
-                    sceneApiRef={sceneApiRef}
-                    loadScene={loadScene}
-                  />
-                </InstrumentFrame>
-                <div className="mt-4">{actPlate(apertureActs[activeIndex].plate, activeIndex)}</div>
+              <div className="flex min-h-0 min-w-0 items-center justify-center [container-type:size]">
+                <div className="aperture-stage-fit">
+                  <InstrumentFrame label="ONYX / APERTURE / LIVE">
+                    <ApertureCanvas
+                      stage={apertureActs[activeIndex].id}
+                      stateRef={stateRef}
+                      sceneApiRef={sceneApiRef}
+                      loadScene={loadScene}
+                    />
+                  </InstrumentFrame>
+                </div>
+              </div>
+
+              <div className="flex min-h-0 min-w-0 flex-col justify-center">
+                {actPlate(apertureActs[activeIndex].plate, activeIndex, true)}
               </div>
             </div>
           </div>

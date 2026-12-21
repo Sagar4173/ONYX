@@ -24,7 +24,7 @@ const footerLinks = {
 };
 
 const LandingFooter = () => (
-  <footer className="border-t border-[var(--onyx-line)]">
+  <footer className="landing-footer border-t border-[var(--onyx-line)]">
     <div className="mx-auto max-w-[1320px] px-6 py-16">
       <div className="grid gap-12 md:grid-cols-4">
         <div>
