@@ -103,6 +103,17 @@ def main() -> int:
         node = shutil.which("node")
         if not node:
             raise RuntimeError("Node.js is required to test the npm launcher")
+        node_target = subprocess.run(
+            [node, "-p", "process.platform + '-' + process.arch"],
+            capture_output=True,
+            text=True,
+            check=True,
+        ).stdout.strip()
+        expected_target = f"{args.platform}-{args.arch}"
+        if node_target != expected_target:
+            raise RuntimeError(
+                f"Node reports {node_target}, expected {expected_target} for the launcher test."
+            )
         env = os.environ.copy()
         env["NODE_PATH"] = str(stage / "node_modules")
         env["PATH"] = str(stage / "empty-bin")

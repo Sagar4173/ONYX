@@ -429,15 +429,19 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          architecture: ${{ matrix.arch }}
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
+          architecture: ${{ matrix.arch }}
       - name: Build, smoke-test, and pack native CLI
         shell: bash
         run: |
           set -euo pipefail
           python -m pip install "pyinstaller==6.22.3" ./backend
-          python backend/packaging/build-bundle.py --output-dir "$RUNNER_TEMP/onyx-bundle"
+          python backend/packaging/build-bundle.py \
+            --arch "${{ matrix.arch }}" \
+            --output-dir "$RUNNER_TEMP/onyx-bundle"
           python backend/packaging/pack-npm.py \
             --platform "${{ matrix.platform }}" \
             --arch "${{ matrix.arch }}" \

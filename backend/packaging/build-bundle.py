@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -97,10 +98,25 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         )
 
 
+def current_arch() -> str:
+    machine = platform.machine().lower()
+    if machine in {"x86_64", "amd64"}:
+        return "x64"
+    if machine in {"arm64", "aarch64"}:
+        return "arm64"
+    raise RuntimeError(f"Unsupported build architecture: {machine}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--output-dir", required=True)
+    parser.add_argument("--arch", default=None)
     args = parser.parse_args()
+    actual_arch = current_arch()
+    if args.arch and args.arch != actual_arch:
+        raise RuntimeError(
+            f"Requested architecture {args.arch}, but this interpreter runs on {actual_arch}."
+        )
 
     output_dir = Path(args.output_dir).resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
