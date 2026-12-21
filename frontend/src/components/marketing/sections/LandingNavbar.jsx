@@ -1,140 +1,176 @@
-import { motion, AnimatePresence } from "framer-motion";
-import { Link, useNavigate } from "react-router-dom";
+import { useEffect, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
 import { OnyxLockup } from "../../common";
 
-const navLinks = [
-  { name: "Features", id: "features" },
-  { name: "Scanners", id: "scanners" },
-  { name: "Integrations", id: "integrations" },
-  { name: "Why ONYX", id: "why-onyx" },
-  { name: "Pricing", id: "pricing" },
+const sectionLinks = [
+  { label: "The Lens", id: "lens" },
+  { label: "Product", id: "product" },
+  { label: "Field Manual", id: "field-manual" },
+  { label: "Coverage", id: "coverage" },
 ];
 
-const LandingNavbar = ({ scrollY, isNavOpen, setIsNavOpen, scrollToSection }) => {
-  const navigate = useNavigate();
+const LandingNavbar = () => {
+  const [scrolled, setScrolled] = useState(false);
+  const [open, setOpen] = useState(false);
+  const triggerRef = useRef(null);
+
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKeyDown = (event) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [open]);
+
+  const scrollTo = (id) => {
+    setOpen(false);
+    const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+    document.getElementById(id)?.scrollIntoView({
+      behavior: reduced ? "auto" : "smooth",
+      block: "start",
+    });
+  };
+
+  const sectionLink = (item, className) => (
+    <a
+      key={item.id}
+      href={`#${item.id}`}
+      onClick={(event) => {
+        event.preventDefault();
+        scrollTo(item.id);
+      }}
+      className={className}
+    >
+      {item.label}
+    </a>
+  );
 
   return (
-    <nav
-      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-300 ${
-        scrollY > 40
-          ? "border-b border-gray-800/80 bg-[#0b0c0d]/95"
+    <header
+      className={`fixed inset-x-0 top-0 z-50 transition-colors duration-200 ${
+        scrolled
+          ? "border-b border-[var(--onyx-line)] bg-[#0b0c0d]/95"
           : "border-b border-transparent bg-transparent"
       }`}
     >
-      <div className="mx-auto max-w-7xl px-6">
-        <div className="flex h-[72px] items-center justify-between">
+      <div className="mx-auto flex h-[72px] max-w-[1320px] items-center justify-between px-6">
+        <Link
+          to="/"
+          aria-label="ONYX home"
+          className="inline-flex min-h-[44px] items-center text-[var(--onyx-bone)]"
+        >
+          <OnyxLockup size={40} tagline={false} />
+        </Link>
+
+        <nav aria-label="Primary" className="hidden items-center gap-7 md:flex">
+          {sectionLinks.map((item) =>
+            sectionLink(
+              item,
+              "inline-flex min-h-[44px] items-center text-[13px] text-[var(--onyx-fog)] transition-colors hover:text-[var(--onyx-bone)]"
+            )
+          )}
           <Link
-            to="/"
-            className="focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
-            aria-label="ONYX home"
+            to="/documentation"
+            className="inline-flex min-h-[44px] items-center text-[13px] text-[var(--onyx-fog)] transition-colors hover:text-[var(--onyx-bone)]"
           >
-            <OnyxLockup size={44} taglineClassName="text-gray-600" />
+            Docs
           </Link>
+        </nav>
 
-          <div className="hidden items-center gap-8 md:flex">
-            {navLinks.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => scrollToSection(item.id)}
-                className="group relative py-2 text-[13px] text-gray-400 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
-              >
-                {item.name}
-                <span className="absolute inset-x-0 -bottom-px h-px scale-x-0 bg-brass-400 transition-transform duration-200 group-hover:scale-x-100" />
-              </button>
-            ))}
-          </div>
-
-          <div className="hidden items-center gap-5 md:flex">
-            <button
-              onClick={() => navigate("/login")}
-              className="text-[13px] text-gray-400 transition-colors hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
-            >
-              Sign in
-            </button>
-            <button
-              onClick={() => navigate("/register")}
-              className="group inline-flex items-center gap-2 rounded-onyx bg-white px-4 py-2 text-[13px] font-semibold text-gray-950 transition-colors hover:bg-brass-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 focus-visible:ring-offset-2 focus-visible:ring-offset-gray-950"
-            >
-              Create account
-              <ArrowRightIcon
-                className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-                aria-hidden="true"
-              />
-            </button>
-          </div>
-
-          <button
-            onClick={() => setIsNavOpen(!isNavOpen)}
-            aria-label={isNavOpen ? "Close navigation menu" : "Open navigation menu"}
-            aria-expanded={isNavOpen}
-            className="rounded-onyx border border-gray-800 p-2 text-gray-400 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 md:hidden"
+        <div className="hidden items-center gap-3 md:flex">
+          <Link
+            to="/login"
+            className="inline-flex min-h-[44px] items-center px-3 text-[13px] text-[var(--onyx-fog)] transition-colors hover:text-[var(--onyx-bone)]"
           >
-            <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              {isNavOpen ? (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.75}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              ) : (
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={1.75}
-                  d="M4 6h16M4 12h16M4 18h16"
-                />
-              )}
-            </svg>
-          </button>
+            Sign in
+          </Link>
+          <Link
+            to="/register"
+            className="inline-flex min-h-[44px] items-center gap-2 rounded-onyx bg-[var(--onyx-bone)] px-4 text-[13px] font-semibold text-[var(--onyx-canvas)] transition-colors hover:bg-white"
+          >
+            Create account
+            <ArrowRightIcon aria-hidden="true" className="h-3.5 w-3.5" />
+          </Link>
         </div>
 
-        <AnimatePresence>
-          {isNavOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: "auto" }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2, ease: "easeInOut" }}
-              className="overflow-hidden md:hidden"
-            >
-              <div className="flex flex-col gap-1 border-t border-gray-800/80 py-4">
-                {navLinks.map((item) => (
-                  <button
-                    key={item.id}
-                    onClick={() => scrollToSection(item.id)}
-                    className="py-2.5 text-left text-sm text-gray-400 transition-colors hover:text-white"
-                  >
-                    {item.name}
-                  </button>
-                ))}
-                <div className="mt-3 flex gap-3 border-t border-gray-800/80 pt-4">
-                  <button
-                    onClick={() => {
-                      setIsNavOpen(false);
-                      navigate("/login");
-                    }}
-                    className="flex-1 rounded-onyx border border-gray-700 py-2.5 text-sm font-medium text-gray-300 transition-colors hover:border-gray-600 hover:text-white"
-                  >
-                    Sign in
-                  </button>
-                  <button
-                    onClick={() => {
-                      setIsNavOpen(false);
-                      navigate("/register");
-                    }}
-                    className="flex-1 rounded-onyx bg-white py-2.5 text-sm font-semibold text-gray-950 transition-colors hover:bg-brass-100"
-                  >
-                    Create account
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        <button
+          ref={triggerRef}
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-label={open ? "Close navigation menu" : "Open navigation menu"}
+          aria-expanded={open}
+          aria-controls="landing-mobile-menu"
+          className="inline-flex min-h-[44px] min-w-[44px] items-center justify-center rounded-onyx border border-[var(--onyx-line-strong)] text-[var(--onyx-bone)] md:hidden"
+        >
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 24 24"
+            className="h-5 w-5"
+            fill="none"
+            stroke="currentColor"
+          >
+            {open ? (
+              <path strokeLinecap="round" strokeWidth="1.75" d="M6 18 18 6M6 6l12 12" />
+            ) : (
+              <path strokeLinecap="round" strokeWidth="1.75" d="M4 6h16M4 12h16M4 18h16" />
+            )}
+          </svg>
+        </button>
       </div>
-    </nav>
+
+      {open ? (
+        <div
+          id="landing-mobile-menu"
+          role="group"
+          aria-label="Mobile navigation"
+          className="border-t border-[var(--onyx-line)] bg-[var(--onyx-canvas)] md:hidden"
+        >
+          <div className="mx-auto flex max-w-[1320px] flex-col px-6 py-4">
+            {sectionLinks.map((item) =>
+              sectionLink(
+                item,
+                "inline-flex min-h-[44px] items-center border-b border-[var(--onyx-line)] text-sm text-[var(--onyx-fog)]"
+              )
+            )}
+            <Link
+              to="/documentation"
+              onClick={() => setOpen(false)}
+              className="inline-flex min-h-[44px] items-center border-b border-[var(--onyx-line)] text-sm text-[var(--onyx-fog)]"
+            >
+              Docs
+            </Link>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              <Link
+                to="/login"
+                onClick={() => setOpen(false)}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-onyx border border-[var(--onyx-line-strong)] text-sm text-[var(--onyx-bone)]"
+              >
+                Sign in
+              </Link>
+              <Link
+                to="/register"
+                onClick={() => setOpen(false)}
+                className="inline-flex min-h-[44px] items-center justify-center rounded-onyx bg-[var(--onyx-bone)] text-sm font-semibold text-[var(--onyx-canvas)]"
+              >
+                Create account
+              </Link>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </header>
   );
 };
 
