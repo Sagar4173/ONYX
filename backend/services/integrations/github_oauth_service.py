@@ -75,6 +75,15 @@ def _utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _as_utc(value: Optional[datetime]) -> Optional[datetime]:
+    """Treat naive datetimes loaded from MongoDB as UTC."""
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def validate_return_to(value: Optional[str]) -> str:
     """Allow only fixed relative application return paths."""
     if value is None:
@@ -367,7 +376,7 @@ class GitHubOAuthService:
         if (
             connection.refresh_lease_owner
             and connection.refresh_lease_expires_at
-            and connection.refresh_lease_expires_at > _utc_now()
+            and _as_utc(connection.refresh_lease_expires_at) > _utc_now()
             and not force
         ):
             for _ in range(_REFRESH_WAIT_ATTEMPTS):
@@ -383,7 +392,8 @@ class GitHubOAuthService:
                     token = None
                 if token and (
                     refreshed.access_token_expires_at is None
-                    or refreshed.access_token_expires_at > _utc_now() + _REFRESH_WINDOW
+                    or _as_utc(refreshed.access_token_expires_at)
+                    > _utc_now() + _REFRESH_WINDOW
                 ):
                     return token, None
             return None, "github_reconnect_required"
@@ -438,7 +448,7 @@ class GitHubOAuthService:
         needs_refresh = (
             connection.encrypted_refresh_token is not None
             and connection.access_token_expires_at is not None
-            and connection.access_token_expires_at
+            and _as_utc(connection.access_token_expires_at)
             <= _utc_now() + _REFRESH_WINDOW
         )
         if needs_refresh:

@@ -184,6 +184,48 @@ async def test_consume_state_returns_atomically_deleted_record():
 
 
 @pytest.mark.asyncio
+async def test_resolve_read_token_handles_naive_mongo_expiry():
+    naive_expiry = (
+        datetime.now(timezone.utc) + timedelta(hours=1)
+    ).replace(tzinfo=None)
+    connection = _connection(access_token_expires_at=naive_expiry)
+    service = GitHubOAuthService()
+    with patch(
+        "services.integrations.github_oauth_service.GitHubConnection.find_one",
+        new=AsyncMock(return_value=connection),
+    ):
+        token, issue = await service.resolve_read_token("user-1")
+
+    assert token == "access-token"
+    assert issue is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_read_token_refreshes_expired_naive_mongo_expiry():
+    naive_expiry = (
+        datetime.now(timezone.utc) - timedelta(minutes=1)
+    ).replace(tzinfo=None)
+    connection = _connection(access_token_expires_at=naive_expiry)
+    service = GitHubOAuthService()
+    with (
+        patch(
+            "services.integrations.github_oauth_service.GitHubConnection.find_one",
+            new=AsyncMock(return_value=connection),
+        ),
+        patch.object(
+            service,
+            "_refresh_connection",
+            new=AsyncMock(return_value=("refreshed-token", None)),
+        ) as refresh,
+    ):
+        token, issue = await service.resolve_read_token("user-1")
+
+    assert token == "refreshed-token"
+    assert issue is None
+    refresh.assert_awaited_once_with(connection)
+
+
+@pytest.mark.asyncio
 async def test_resolve_read_token_marks_undecryptable_connection_for_reauthorization():
     connection = _connection(encrypted_access_token="enc:v1:broken", encrypted_refresh_token=None)
     service = GitHubOAuthService()
@@ -203,6 +245,44 @@ async def test_resolve_read_token_marks_undecryptable_connection_for_reauthoriza
     assert token is None
     assert issue == "github_reconnect_required"
     mark.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_refresh_connection_handles_naive_mongo_lease_expiry():
+    past = (
+        datetime.now(timezone.utc) - timedelta(seconds=1)
+    ).replace(tzinfo=None)
+    connection = _connection(
+        refresh_lease_owner="other-worker",
+        refresh_lease_expires_at=past,
+    )
+    refreshed = _connection()
+    token = GitHubToken(
+        access_token="new-access",
+        refresh_token="new-refresh",
+        expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
+        refresh_token_expires_at=None,
+        scopes=["repo"],
+    )
+    client = MagicMock()
+    client.refresh_access_token = AsyncMock(return_value=token)
+    service = GitHubOAuthService(client=client)
+    with (
+        patch(
+            "services.integrations.github_oauth_service.GitHubConnection.find_one",
+            new=AsyncMock(side_effect=[connection, refreshed]),
+        ),
+        patch.object(
+            service,
+            "_acquire_refresh_lease",
+            new=AsyncMock(return_value="new-lease"),
+        ),
+        patch.object(service, "_complete_refresh", new=AsyncMock()),
+    ):
+        result = await service._refresh_connection(connection)
+
+    assert result == ("new-access", None)
+    client.refresh_access_token.assert_awaited_once()
 
 
 @pytest.mark.asyncio
