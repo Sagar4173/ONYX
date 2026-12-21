@@ -103,7 +103,7 @@ describe("GitHubRepositoryPicker", () => {
     expect(githubIntegrationAPI.getRepositories).not.toHaveBeenCalled();
   });
 
-  it("lists loaded repositories with visibility, language, archived state and selects metadata only", async () => {
+  it("keeps repositories collapsed until opened, lists metadata, and closes after selecting", async () => {
     githubIntegrationAPI.getRepositories.mockResolvedValue({
       items: [REPO_ALPHA, REPO_BETA],
       page: 1,
@@ -111,15 +111,65 @@ describe("GitHubRepositoryPicker", () => {
     });
     const onSelect = vi.fn();
     renderPicker(makeIntegration(), { onSelect });
-    const alpha = await screen.findByRole("button", { name: /acme\/alpha/ });
+    const search = screen.getByLabelText("Search loaded repositories");
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("option", { name: /acme\/alpha/ })).toBeNull();
+
+    fireEvent.click(search);
+    const alpha = await screen.findByRole("option", { name: /acme\/alpha/ });
     expect(alpha).toHaveTextContent("Private");
     expect(alpha).toHaveTextContent("TypeScript");
-    const beta = screen.getByRole("button", { name: /acme\/beta/ });
+    const beta = screen.getByRole("option", { name: /acme\/beta/ });
     expect(beta).toHaveTextContent("Public");
     expect(beta).toHaveTextContent("Archived");
+
     fireEvent.click(alpha);
     expect(onSelect).toHaveBeenCalledWith(REPO_ALPHA);
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(screen.queryByRole("option", { name: /acme\/beta/ })).toBeNull();
+    expect(search).toHaveValue("acme/alpha");
     expect(screen.queryByText(/More repositories may be available/)).toBeNull();
+  });
+
+  it("supports keyboard repository selection and Escape dismissal", async () => {
+    githubIntegrationAPI.getRepositories.mockResolvedValue({
+      items: [REPO_ALPHA, REPO_BETA],
+      page: 1,
+      has_more: false,
+    });
+    const onSelect = vi.fn();
+    renderPicker(makeIntegration(), { onSelect });
+    const search = screen.getByLabelText("Search loaded repositories");
+
+    fireEvent.focus(search);
+    await screen.findByRole("option", { name: /acme\/alpha/ });
+    fireEvent.keyDown(search, { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+
+    fireEvent.click(search);
+    await screen.findByRole("option", { name: /acme\/alpha/ });
+    fireEvent.keyDown(search, { key: "ArrowDown" });
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(onSelect).toHaveBeenCalledWith(REPO_BETA);
+    expect(screen.queryByRole("listbox")).toBeNull();
+  });
+
+  it("shows the currently selected repository URL and reopens with it marked", async () => {
+    githubIntegrationAPI.getRepositories.mockResolvedValue({
+      items: [REPO_ALPHA, REPO_BETA],
+      page: 1,
+      has_more: false,
+    });
+    renderPicker(makeIntegration(), { selectedUrl: REPO_ALPHA.html_url });
+    const search = await screen.findByDisplayValue("acme/alpha");
+
+    fireEvent.click(search);
+    const alpha = await screen.findByRole("option", { name: /acme\/alpha/ });
+    expect(alpha).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("option", { name: /acme\/beta/ })).toHaveAttribute(
+      "aria-selected",
+      "false"
+    );
   });
 
   it("filters only loaded pages and exposes Load more while has_more is true", async () => {
@@ -127,7 +177,8 @@ describe("GitHubRepositoryPicker", () => {
       .mockResolvedValueOnce({ items: [REPO_ALPHA], page: 1, has_more: true })
       .mockResolvedValueOnce({ items: [REPO_BETA], page: 2, has_more: false });
     renderPicker(makeIntegration(), { onSelect: vi.fn() });
-    await screen.findByRole("button", { name: /acme\/alpha/ });
+    fireEvent.click(screen.getByLabelText("Search loaded repositories"));
+    await screen.findByRole("option", { name: /acme\/alpha/ });
     expect(githubIntegrationAPI.getRepositories).toHaveBeenCalledTimes(1);
     expect(githubIntegrationAPI.getRepositories).toHaveBeenCalledWith(1);
     expect(
@@ -136,12 +187,12 @@ describe("GitHubRepositoryPicker", () => {
 
     const search = screen.getByLabelText("Search loaded repositories");
     fireEvent.change(search, { target: { value: "beta" } });
-    expect(screen.queryByRole("button", { name: /acme\/alpha/ })).toBeNull();
+    expect(screen.queryByRole("option", { name: /acme\/alpha/ })).toBeNull();
     expect(screen.getByText("No loaded repositories match your search.")).toBeInTheDocument();
     expect(githubIntegrationAPI.getRepositories).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
-    await screen.findByRole("button", { name: /acme\/beta/ });
+    await screen.findByRole("option", { name: /acme\/beta/ });
     expect(githubIntegrationAPI.getRepositories).toHaveBeenLastCalledWith(2);
     expect(
       screen.queryByText("More repositories may be available. Load more to see them.")

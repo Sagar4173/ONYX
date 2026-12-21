@@ -366,9 +366,11 @@ describe("ProjectSetupForm source step", () => {
     projectsAPI.createProject.mockResolvedValue({ id: "proj-2" });
     renderForm();
 
-    const repoButton = await screen.findByRole("button", { name: /acme\/alpha/ });
-    fireEvent.click(repoButton);
+    fireEvent.click(screen.getByLabelText("Search loaded repositories"));
+    const repoOption = await screen.findByRole("option", { name: /acme\/alpha/ });
+    fireEvent.click(repoOption);
     expect(screen.getByLabelText("Repository URL")).toHaveValue(QUERY);
+    expect(screen.queryByRole("listbox")).toBeNull();
 
     await waitForInspectCalls(1);
     expect(projectsAPI.inspectRepository).toHaveBeenCalledWith({ repository_url: QUERY });

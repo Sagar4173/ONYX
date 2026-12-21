@@ -266,6 +266,7 @@ const ProjectSetupForm = ({ mode = "create", project = null, onSaved = null }) =
               integration={integration}
               onSelect={handleSelectRepository}
               returnTo={returnTo}
+              selectedUrl={state.repository.url}
             />
           </div>
 
