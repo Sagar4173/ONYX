@@ -92,6 +92,9 @@ recreation and is included in the Oracle backup script.
 
 ## Quick Start
 
+Just want to scan a project? [Install the ONYX CLI](backend/README.md) once
+and run `onyx scan` from your project directory.
+
 ### Prerequisites
 
 - Python 3.13+

@@ -1,0 +1,68 @@
+"""Resolve scanner executables without relying on the target repository PATH."""
+from __future__ import annotations
+
+import os
+import sysconfig
+from pathlib import Path
+from typing import Optional
+
+_WINDOWS_EXTENSIONS = (".exe",)
+
+
+def _executable_names(name: str) -> tuple[str, ...]:
+    if os.name == "nt":
+        lower = name.lower()
+        if lower.endswith(_WINDOWS_EXTENSIONS):
+            return (name,)
+        return (name + ext for ext in _WINDOWS_EXTENSIONS)
+    return (name,)
+
+
+def _is_executable_file(path: Path) -> bool:
+    try:
+        if not path.is_file():
+            return False
+        if os.name == "nt":
+            return True
+        return os.access(path, os.X_OK)
+    except OSError:
+        return False
+
+
+def bundled_tool_path(name: str) -> Optional[str]:
+    """Return an executable installed in this application environment."""
+    scripts = sysconfig.get_path("scripts")
+    if not scripts:
+        return None
+    root = Path(scripts)
+    for filename in _executable_names(name):
+        candidate = root / filename
+        if _is_executable_file(candidate):
+            return str(candidate.resolve())
+    return None
+
+
+def path_tool(name: str) -> Optional[str]:
+    """Return an executable from absolute PATH entries, never the working directory."""
+    search_path = os.environ.get("PATH", "")
+    entries = search_path.split(os.pathsep)
+    for entry in entries:
+        if not entry or not os.path.isabs(entry):
+            continue
+        root = Path(entry)
+        for filename in _executable_names(name):
+            candidate = root / filename
+            if _is_executable_file(candidate):
+                return str(candidate.resolve())
+    return None
+
+
+def resolve_tool(name: str) -> Optional[str]:
+    """Prefer the application's bundled executable, then absolute PATH entries."""
+    return bundled_tool_path(name) or path_tool(name)
+
+
+def unavailable_tool_path(name: str) -> str:
+    """Return an absolute non-existent path so scanners never search the target cwd."""
+    scripts = sysconfig.get_path("scripts") or Path.home()
+    return str(Path(scripts) / f"__onyx_missing_{name}__")

@@ -22,7 +22,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
-from cli.local_scan import (
+from onyx_cli.scan import (
     LocalScanError,
     LocalScanResult,
     run_local_scan,

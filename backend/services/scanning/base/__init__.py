@@ -1,60 +1,36 @@
-"""
-Base Models and Configuration for Security Scanning
-====================================================
-
-This module contains all the foundational Pydantic models, enums, and 
-configuration classes used across the scanning subsystem.
-
-Exports:
-- Enums: ScannerType, ScanSeverity, ScanType, Severity
-- Models: ScanFinding, ScanResult, Finding, ScanMetrics, ScanConfig, AdvancedScannerConfig
-- Exceptions: ScannerError, ScanTimeoutError, ScanConfigurationError
-"""
-
-from .config import (
+"""Compatibility shim: canonical base lives in :mod:`onyx_cli.scanning.base`."""
+from onyx_cli.scanning.base import (
     AdvancedScannerConfig,
-    ScanConfig,
-)
-from .exceptions import (
-    ScanConfigurationError,
-    ScannerError,
-    ScanTimeoutError,
-    TargetNotAllowedError,
-)
-from .models import (
     Finding,
-    # Pydantic models
+    ScanConfig,
+    ScanConfigurationError,
     ScanFinding,
     ScanMetrics,
-    # Enums
+    ScannerError,
     ScannerType,
     ScanResult,
     ScanSeverity,
+    ScanTimeoutError,
     ScanType,
     Severity,
-    # Helper function
+    TargetNotAllowedError,
     utc_now,
 )
 
 __all__ = [
-    # Enums
+    "AdvancedScannerConfig",
+    "Finding",
+    "ScanConfig",
+    "ScanConfigurationError",
+    "ScanFinding",
+    "ScanMetrics",
+    "ScannerError",
     "ScannerType",
+    "ScanResult",
     "ScanSeverity",
+    "ScanTimeoutError",
     "ScanType",
     "Severity",
-    # Models
-    "ScanFinding",
-    "ScanResult",
-    "Finding",
-    "ScanMetrics",
-    # Config
-    "ScanConfig",
-    "AdvancedScannerConfig",
-    # Exceptions
-    "ScannerError",
-    "ScanTimeoutError",
-    "ScanConfigurationError",
     "TargetNotAllowedError",
-    # Utils
     "utc_now",
 ]

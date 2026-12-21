@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=75,<85"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "onyx-security-cli"
+dynamic = ["version"]
+description = "Local source scanning and pull-request security gates from ONYX"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "bandit>=1.7.5,<2",
+  "detect-secrets>=1.4.0,<2",
+  "pydantic>=2.5.0,<3",
+  "PyYAML>=6.0.1,<7",
+]
+
+[project.optional-dependencies]
+semgrep = ["semgrep>=1.50,<2"]
+
+[project.scripts]
+onyx = "onyx_cli:main"
+
+[tool.setuptools]
+include-package-data = false
+
+[tool.setuptools.dynamic]
+version = {attr = "onyx_cli.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["onyx_cli", "onyx_cli.*"]
+exclude = ["tests*", "__pycache__*"]

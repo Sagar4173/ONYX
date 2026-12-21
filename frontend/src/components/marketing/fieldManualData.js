@@ -15,6 +15,9 @@ const MCP_CONFIG = `{
 const GATE_COMMAND =
   'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"';
 
+export const CLI_INSTALL_COMMAND =
+  'pipx install "git+https://github.com/Sagar4173/ONYX.git#subdirectory=backend"';
+
 export const fieldManualIntents = [
   {
     id: "before-push",
@@ -22,32 +25,32 @@ export const fieldManualIntents = [
     role: "Local scan and pre-push hook.",
     title: "Scan before you push.",
     description:
-      "Scan the working tree locally before pushing. The pre-push hook embeds your backend and interpreter paths and runs the same scan before git accepts the push.",
+      "Install the ONYX CLI once, then scan the working tree from your project directory. The optional pre-push hook runs the scan using your installed CLI.",
     prerequisites: [
-      "Run from the ONYX backend/ directory with its Python environment, backend dependencies, and scanner binaries on PATH. No API token is required.",
-      "Scans reflect the working tree, so commit or stash unrelated changes first.",
+      "Install the CLI using the Local scan setup link below. No account or API token is required.",
+      "Staged mode selects staged paths and reads their working-tree contents.",
     ],
     commands: [
       {
         id: "scan",
         label: "Working tree scan",
-        code: "python -m cli.onyx scan --path .",
+        code: "onyx scan",
       },
       {
         id: "scan-staged",
-        label: "Staged-only scan",
-        code: "python -m cli.onyx scan --path . --staged",
+        label: "Scan staged paths",
+        code: "onyx scan --staged",
       },
       {
         id: "hooks-install",
         label: "Install pre-push hook",
-        code: "python -m cli.onyx hooks install --path .",
+        code: "onyx hooks install",
       },
     ],
     outcome:
-      "Exit 0 passed, 1 blocking findings (default critical,high), 2 scan or input error. Missing binaries are skipped; if none are available the scan exits 2 unless --allow-scan-errors is passed. The pre-push hook embeds the backend and interpreter paths.",
+      "Exit 0 means the policy passed for the scanned scope, 1 means blocking findings, and 2 means a scan or input error. Run onyx doctor to check scanner setup.",
     docsHrefs: [
-      { label: "Local scan reference", href: "/documentation#local-scan" },
+      { label: "Local scan setup", href: "/documentation#local-scan" },
       { label: "Pre-push hook reference", href: "/documentation#pre-push-hook" },
     ],
   },

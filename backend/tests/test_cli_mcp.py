@@ -3,7 +3,10 @@ import io
 import json
 import urllib.parse
 
-from cli import local_fix, local_scan, mcp
+from cli import local_fix
+from cli.mcp import _load_fix
+from onyx_cli import mcp
+from onyx_cli import scan as local_scan
 
 
 def _server(**overrides):
@@ -13,6 +16,7 @@ def _server(**overrides):
         "stdin": io.StringIO(),
         "stdout": io.StringIO(),
         "stderr": io.StringIO(),
+        "local_fix": _load_fix,
     }
     values.update(overrides)
     return mcp.McpServer(**values)

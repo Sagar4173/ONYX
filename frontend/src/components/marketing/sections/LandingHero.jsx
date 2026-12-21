@@ -58,7 +58,7 @@ const LandingHero = () => {
                 <CopyButton text={HERO_COMMAND} label="hero scan command" />
               </div>
               <div className="mt-3 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--onyx-line)] pt-3">
-                <p className="text-xs text-[var(--onyx-fog)]">From backend/ · no API token</p>
+                <p className="text-xs text-[var(--onyx-fog)]">Install once · no API token</p>
                 <button
                   type="button"
                   onClick={scrollToFieldManual}

@@ -16,8 +16,8 @@ describe("LandingHero", () => {
       </MemoryRouter>
     );
     expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Nothing ships unseen.");
-    expect(screen.getByText("python -m cli.onyx scan --path .")).toBeInTheDocument();
-    expect(screen.getByText("From backend/ · no API token")).toBeInTheDocument();
+    expect(screen.getByText("onyx scan")).toBeInTheDocument();
+    expect(screen.getByText("Install once · no API token")).toBeInTheDocument();
     for (const fact of [
       "14 scanner integrations",
       "gate-v1 · changed files only",
@@ -41,7 +41,7 @@ describe("LandingHero", () => {
       </MemoryRouter>
     );
     fireEvent.click(screen.getByRole("button", { name: "Copy hero scan command" }));
-    expect(writeText).toHaveBeenCalledWith("python -m cli.onyx scan --path .");
+    expect(writeText).toHaveBeenCalledWith("onyx scan");
     expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute(
       "href",
       "/register"

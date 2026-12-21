@@ -1066,7 +1066,7 @@ try {
 
     // Docs deep link via in-app Field Manual link
     await page.getByRole("tab", { name: "Before I push" }).click();
-    await page.getByRole("link", { name: /Local scan reference/ }).click();
+    await page.getByRole("link", { name: /Local scan setup/ }).click();
     await page.waitForURL("**/documentation#local-scan");
     await page.waitForTimeout(400);
     const docsState = await page.evaluate(() => ({

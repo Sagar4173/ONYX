@@ -1,27 +1,31 @@
 """Finding keys, deduplication, and base/head comparison for the gate."""
+from __future__ import annotations
+
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import List, Optional, Sequence, Set, Tuple
+from typing import List, Sequence, Set, Tuple
 
-from models.base import SeverityLevel
 from models.gate import GateFinding
-from services.gate.diff import normalize_relative_path
-from services.scanning.base.models import Finding
 
-_SEVERITY_ORDER = {
-    SeverityLevel.CRITICAL: 0,
-    SeverityLevel.HIGH: 1,
-    SeverityLevel.MEDIUM: 2,
-    SeverityLevel.LOW: 3,
-    SeverityLevel.INFO: 4,
-}
+from onyx_cli.finding_keys import (
+    SEVERITY_ORDER as _SEVERITY_ORDER,
+    FindingKey,
+    dedupe_findings,
+    finding_key,
+    finding_line,
+)
+from onyx_cli.models import SeverityLevel
+from onyx_cli.scanning.base.models import Finding
 
-
-@dataclass(frozen=True)
-class FindingKey:
-    rule_id: str
-    file: str
+__all__ = [
+    "ComparisonResult",
+    "FindingKey",
+    "compare_findings",
+    "dedupe_findings",
+    "finding_key",
+    "finding_line",
+]
 
 
 @dataclass
@@ -32,59 +36,6 @@ class ComparisonResult:
     scoped_base_count: int = 0
     scoped_head_count: int = 0
     ignored_findings: int = 0
-
-
-def finding_line(finding: Finding) -> int:
-    """Read a line number from the inconsistent scanner location shapes."""
-    location = finding.location or {}
-    for key in ("line", "line_start", "line_number"):
-        value = location.get(key)
-        if value in (None, ""):
-            continue
-        try:
-            line = int(value)
-        except (TypeError, ValueError):
-            continue
-        if line >= 0:
-            return line
-    return 0
-
-
-def finding_key(finding: Finding, root: str | Path) -> Optional[FindingKey]:
-    """Build the gate matching key, or None when the path is unusable."""
-    location = finding.location or {}
-    raw_path = location.get("file") or location.get("file_path") or ""
-    normalized = normalize_relative_path(str(raw_path), root)
-    if not normalized:
-        return None
-    rule_id = (finding.rule_id or finding.title or "unknown").strip() or "unknown"
-    return FindingKey(rule_id=rule_id, file=normalized)
-
-
-def dedupe_findings(findings: Sequence[Finding], root: str | Path) -> List[Finding]:
-    """Drop exact duplicates within one scan.
-
-    Identity is (rule id, relative file, line, title). Findings without a usable
-    path cannot be deduplicated safely and are kept.
-    """
-    seen = set()
-    result: List[Finding] = []
-    for finding in findings:
-        key = finding_key(finding, root)
-        if key is None:
-            result.append(finding)
-            continue
-        dedupe_key = (
-            key.rule_id,
-            key.file,
-            finding_line(finding),
-            (finding.title or "").strip(),
-        )
-        if dedupe_key in seen:
-            continue
-        seen.add(dedupe_key)
-        result.append(finding)
-    return result
 
 
 def compare_findings(

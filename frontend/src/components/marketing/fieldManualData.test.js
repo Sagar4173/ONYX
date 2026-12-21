@@ -34,9 +34,9 @@ describe("field manual data", () => {
 
   it("uses the approved fixed command strings", () => {
     expect(byId["before-push"].commands.map((command) => command.code)).toEqual([
-      "python -m cli.onyx scan --path .",
-      "python -m cli.onyx scan --path . --staged",
-      "python -m cli.onyx hooks install --path .",
+      "onyx scan",
+      "onyx scan --staged",
+      "onyx hooks install",
     ]);
     expect(byId["pull-request"].commands[0].code).toBe(
       'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"'

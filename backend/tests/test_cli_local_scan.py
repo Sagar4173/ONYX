@@ -9,8 +9,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from cli import local_scan
-from cli import onyx as cli_onyx
+from onyx_cli import scan as local_scan
+from onyx_cli import cli as cli_onyx
 from services.gate.scanner import GateScanOutcome
 from services.scanning.base.models import Finding, Severity
 
@@ -303,8 +303,8 @@ class TestRendering:
         )
         local_scan.print_result(result)
         output = capsys.readouterr().out
-        assert "ONYX local scan: FAILED" in output
-        assert "critical 1" in output
+        assert "onyx scan" in output
+        assert "1 blocking finding" in output
         assert "app.py:12" in output
 
     def test_json_command_output(self, tmp_path, monkeypatch, capsys):

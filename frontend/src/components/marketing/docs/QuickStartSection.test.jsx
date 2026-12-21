@@ -38,8 +38,8 @@ describe("QuickStartSection", () => {
     ]) {
       expect(screen.getByText(label)).toBeInTheDocument();
     }
-    expect(screen.getByText("python -m cli.onyx scan --path .")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /Local scan reference/ })).toHaveAttribute(
+    expect(screen.getByText("onyx scan")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Local scan setup/ })).toHaveAttribute(
       "href",
       "/documentation#local-scan"
     );
@@ -54,7 +54,7 @@ describe("QuickStartSection", () => {
       </MemoryRouter>
     );
     fireEvent.click(screen.getByRole("button", { name: "Copy Working tree scan" }));
-    expect(writeText).toHaveBeenCalledWith("python -m cli.onyx scan --path .");
+    expect(writeText).toHaveBeenCalledWith("onyx scan");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Copied Working tree scan" })).toBeInTheDocument()
     );

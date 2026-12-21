@@ -11,7 +11,7 @@ export function mapLegacyHash(hash) {
   return LEGACY_HASH_MAP[raw] ?? null;
 }
 
-export const HERO_COMMAND = "python -m cli.onyx scan --path .";
+export const HERO_COMMAND = "onyx scan";
 
 export const heroFacts = [
   "14 scanner integrations",

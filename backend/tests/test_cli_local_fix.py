@@ -7,8 +7,10 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-from cli import local_fix, local_scan
+from cli import local_fix
 from cli import onyx as cli_onyx
+from onyx_cli import cli as standalone_cli
+from onyx_cli import scan as local_scan
 from services.gate import scanner as gate_scanner
 from services.scanning.base.models import Finding, Severity
 
@@ -1304,7 +1306,7 @@ class TestCommand:
 
 class TestCliDispatch:
     def test_fix_command_is_dispatched_lazily(self, monkeypatch):
-        monkeypatch.setattr(cli_onyx, "load_backend_env", lambda: None)
+        monkeypatch.setattr(standalone_cli, "load_backend_env", lambda: None)
         called = {}
 
         def fake_command(args):
@@ -1322,7 +1324,7 @@ class TestCliDispatch:
         assert called == {"rule_id": "B101", "file": "a.py"}
 
     def test_fix_command_accepts_test_options(self, monkeypatch):
-        monkeypatch.setattr(cli_onyx, "load_backend_env", lambda: None)
+        monkeypatch.setattr(standalone_cli, "load_backend_env", lambda: None)
         captured = {}
 
         def fake_command(args):

@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from cli import onyx as cli_onyx
+from onyx_cli import cli as cli_onyx
 
 SHA_A = "a" * 40
 SHA_B = "b" * 40

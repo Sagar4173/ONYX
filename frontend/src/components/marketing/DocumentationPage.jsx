@@ -20,7 +20,7 @@ import {
 import { OnyxLockup } from "../common";
 import QuickStartSection from "./docs/QuickStartSection";
 import { CodeBlock } from "./primitives";
-import { fieldManualIntents } from "./fieldManualData";
+import { CLI_INSTALL_COMMAND, fieldManualIntents } from "./fieldManualData";
 
 const intentById = Object.fromEntries(fieldManualIntents.map((intent) => [intent.id, intent]));
 
@@ -656,6 +656,22 @@ console.log('Scan started:', scan.scan_id);`,
                     </h3>
                     <p className="mt-2 text-sm leading-relaxed text-gray-500">{intent.role}</p>
                     <div className="mt-4 space-y-3">
+                      {block.id === "local-scan" && (
+                        <>
+                          <p className="text-sm leading-relaxed text-gray-400">
+                            With Python 3.10+, Git, and{" "}
+                            <a
+                              className="text-brass-300 underline"
+                              href="https://pipx.pypa.io/stable/installation/"
+                            >
+                              pipx
+                            </a>{" "}
+                            installed, install ONYX once. Then scan from your project directory.
+                          </p>
+                          <CodeBlock label="Install ONYX CLI" code={CLI_INSTALL_COMMAND} />
+                          <CodeBlock label="Check scanner setup" code="onyx doctor" />
+                        </>
+                      )}
                       {commands.map((command) => (
                         <CodeBlock key={command.id} label={command.label} code={command.code} />
                       ))}

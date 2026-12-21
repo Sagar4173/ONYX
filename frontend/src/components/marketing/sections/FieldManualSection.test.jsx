@@ -82,7 +82,7 @@ describe("FieldManualSection", () => {
     setClipboard(writeText);
     renderSection();
     fireEvent.click(screen.getByRole("button", { name: "Copy Working tree scan" }));
-    expect(writeText).toHaveBeenCalledWith("python -m cli.onyx scan --path .");
+    expect(writeText).toHaveBeenCalledWith("onyx scan");
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Copied Working tree scan" })).toBeInTheDocument()
     );

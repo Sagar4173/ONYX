@@ -66,6 +66,11 @@ class TestHookScript:
         assert "--fail-on none" in content
         assert "--allow-scan-errors" in content
 
+    def test_installed_hook_uses_isolated_interpreter_without_checkout(self):
+        content = hooks.build_pre_push_hook(source_checkout=False)
+        assert '"$ONYX_PYTHON" -I -m onyx_cli scan' in content
+        assert "PYTHONPATH" not in content
+
     def test_script_skips_deletions_and_full_scans_unsafe_ranges(self):
         content = hooks.build_pre_push_hook()
         assert 'if [ "$local_sha" = "' + "0" * 40 + '" ]' in content

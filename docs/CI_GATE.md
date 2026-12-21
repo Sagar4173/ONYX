@@ -411,33 +411,33 @@ code. The GitHub App itself does not upload SARIF to code scanning.
 
 ## Local developer workflow
 
-The same CLI also runs the fixed `gate-v1` profile locally, proposes validated
-fixes, installs a managed pre-push hook, and serves Model Context Protocol
-tools over stdio. These commands import backend scanner modules, so run them
-with the ONYX backend environment and its virtual environment. `scan`, `fix`,
-and `mcp` load `backend/.env` when present without overriding real environment
-variables. The `gate` command remains stdlib-only and never loads that file.
+The [installable ONYX CLI](../backend/README.md) runs the `gate-v1` scanner
+profile locally without a server environment. The source-checkout entry point
+still supports AI-backed fixes with the configured backend environment.
+The `gate` client remains stdlib-only and never loads `backend/.env`.
 
 ### Local scan
 
 ```bash
-python -m cli.onyx scan --path /path/to/repository
-python -m cli.onyx scan --path . --base origin/main
-python -m cli.onyx scan --path . --staged
+onyx doctor
+onyx scan
+onyx scan --base origin/main
+onyx scan --staged
 ```
 
 - Without `--base` or `--staged`, the selected directory is scanned in full.
 - `--base REV` scans added, copied, modified, and renamed files between `REV`
   and the working tree. Deleted and untracked files are out of scope.
-- `--staged` compares the index with `HEAD`, so only files staged for the next
-  commit are scanned.
+- `--staged` selects paths staged for the next commit and scans their
+  working-tree contents.
 - The default policy fails on `critical` and `high` findings. Use
   `--fail-on critical,high,medium`, `--fail-on none`, or
   `--allow-scan-errors` to change it.
 - Missing scanner binaries are skipped and omitted from `scanners_used`. If no
   scanner is available, the scan records an error and exits `2` unless
   `--allow-scan-errors` is set.
-- `--json` prints the full result for tooling.
+- `--json` prints a single versioned report with scope, findings, and scanner
+  coverage; diagnostics go to stderr.
 - Findings describe the working tree. Commit or stash unrelated changes before
   a pre-push scan so the result matches what is being pushed.
 
@@ -445,8 +445,8 @@ The local command uses the same scanner profile, quarantine rules, and
 suppression handling as the hosted gate, but it does not call the ONYX API and
 does not require an API token. Repository scanner config is quarantined only
 for the duration of the scan and restored afterwards, and changed-file mirrors
-are removed before the command exits, so a local scan never leaves the working
-tree modified.
+are removed as part of scan cleanup. Use a writable checkout and avoid running
+multiple scans against the same working tree at once.
 
 ### Local fix workflow
 
@@ -535,16 +535,15 @@ hosted approval-gated auto-fix flow, which upgrades a single pinned
 ### Managed pre-push hook
 
 ```bash
-python -m cli.onyx hooks install --path .
-python -m cli.onyx hooks status --path .
-python -m cli.onyx hooks uninstall --path .
+onyx hooks install
+onyx hooks status
+onyx hooks uninstall
 ```
 
 `install` writes `pre-push` under the repository's hooks directory, including a
-configured `core.hooksPath`. The generated hook records the absolute path to
-the ONYX backend and the interpreter used for installation, so moving either
-requires reinstalling it. `--fail-on` and `--allow-scan-errors` are recorded in
-the hook.
+configured `core.hooksPath`. The generated hook records the interpreter used
+for installation, so moving the installation requires reinstalling the hook.
+`--fail-on` and `--allow-scan-errors` are recorded in the hook.
 
 The hook reads the refs Git supplies on stdin and scans the range from the
 remote base to the working tree. It falls back to a full scan when the pushed

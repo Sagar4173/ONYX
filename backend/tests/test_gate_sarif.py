@@ -256,7 +256,7 @@ class TestSarifRoute:
 
 class TestSarifWriter:
     def test_cli_sarif_flag_writes_the_document(self, tmp_path, monkeypatch):
-        from cli import onyx as cli_onyx
+        from onyx_cli import cli as cli_onyx
 
         target = tmp_path / "result.sarif"
         body = {
@@ -310,7 +310,7 @@ class TestSarifWriter:
     def test_download_failure_keeps_gate_exit_code_and_old_file(
         self, tmp_path, monkeypatch, capsys
     ):
-        from cli import onyx as cli_onyx
+        from onyx_cli import cli as cli_onyx
 
         target = tmp_path / "result.sarif"
         target.write_bytes(b"old")
@@ -365,7 +365,7 @@ class TestSarifWriter:
     def test_atomic_write_failure_does_not_leave_a_partial_file(
         self, tmp_path, monkeypatch
     ):
-        from cli import onyx as cli_onyx
+        from onyx_cli import cli as cli_onyx
 
         target = tmp_path / "result.sarif"
 
@@ -381,7 +381,7 @@ class TestSarifWriter:
         assert list(tmp_path.glob(".onyx-sarif-*")) == []
 
     def test_sarif_download_uses_the_gate_endpoint(self, monkeypatch):
-        from cli import onyx as cli_onyx
+        from onyx_cli import cli as cli_onyx
 
         calls = []
 
