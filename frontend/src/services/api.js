@@ -617,7 +617,9 @@ export const githubIntegrationAPI = {
   connect: async (returnTo) => {
     try {
       const payload = returnTo ? { return_to: returnTo } : {};
-      const response = await api.post("/integrations/github/connect", payload);
+      const response = await api.post("/integrations/github/connect", payload, {
+        withCredentials: true,
+      });
       return response.data;
     } catch (error) {
       console.error("Error starting GitHub connection:", error);

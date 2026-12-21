@@ -154,34 +154,49 @@ class GitHubOAuthService:
             "dependent_projects": dependent,
         }
 
-    async def start_connect(self, user_id: str, return_to: Optional[str]) -> str:
+    async def start_connect(
+        self, user_id: str, return_to: Optional[str]
+    ) -> Tuple[str, str]:
         _ensure_configured()
         safe_return = validate_return_to(return_to)
         raw_state = secrets.token_urlsafe(32)
+        raw_browser_nonce = secrets.token_urlsafe(32)
         verifier, challenge = create_pkce_pair()
         now = _utc_now()
         await GitHubOAuthState(
             state_hash=_hash_state(raw_state),
+            browser_nonce_hash=_hash_state(raw_browser_nonce),
             user_id=user_id,
             return_to=safe_return,
             encrypted_code_verifier=encrypt_secret(verifier),
             created_at=now,
             expires_at=now + _STATE_TTL,
         ).insert()
-        return build_authorize_url(
+        authorize_url = build_authorize_url(
             settings.github_oauth_client_id.strip(),
             settings.github_oauth_redirect_uri.strip(),
             raw_state,
             challenge,
         )
+        return authorize_url, raw_browser_nonce
 
-    async def _consume_state(self, raw_state: Optional[str]) -> GitHubOAuthState:
-        if not raw_state or not isinstance(raw_state, str) or len(raw_state) > 512:
+    async def _consume_state(
+        self, raw_state: Optional[str], raw_browser_nonce: Optional[str]
+    ) -> GitHubOAuthState:
+        if (
+            not raw_state
+            or not isinstance(raw_state, str)
+            or len(raw_state) > 512
+            or not raw_browser_nonce
+            or not isinstance(raw_browser_nonce, str)
+            or len(raw_browser_nonce) > 512
+        ):
             raise GitHubOAuthStateError("Invalid state.")
         now = _utc_now()
         record = await GitHubOAuthState.find_one_and_delete(
             {
                 "state_hash": _hash_state(raw_state),
+                "browser_nonce_hash": _hash_state(raw_browser_nonce),
                 "expires_at": {"$gt": now},
             }
         )
@@ -248,12 +263,16 @@ class GitHubOAuthService:
         await connection.save()
 
     async def handle_callback(
-        self, code: Optional[str], state: Optional[str], error: Optional[str]
+        self,
+        code: Optional[str],
+        state: Optional[str],
+        error: Optional[str],
+        browser_nonce: Optional[str] = None,
     ) -> Tuple[str, str]:
         if not self._configured():
             return "/projects/new", "unavailable"
         try:
-            record = await self._consume_state(state)
+            record = await self._consume_state(state, browser_nonce)
         except GitHubOAuthStateError:
             return "/projects/new", "state_invalid"
         try:

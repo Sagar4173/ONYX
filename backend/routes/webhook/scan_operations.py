@@ -26,6 +26,7 @@ from routes.webhook.processor import add_scan_log, get_scan_log
 from routes.webhook.schemas import ScanRequest
 from services.ai.enrichment import enrich_detailed_findings
 from services.ai.post_scan import schedule_post_scan_ai
+from services.gate.service import normalize_repository_url
 from services.infrastructure.project_service import ProjectService
 from services.infrastructure.repository_credentials import (
     RepositoryCredentialError,
@@ -178,6 +179,18 @@ async def _verify_scan_project_access(
         )
 
 
+def _scan_url_matches_project(project: Project, requested_url: str) -> bool:
+    stored_url = (getattr(project.repository, "url", "") or "").strip()
+    if not stored_url or not requested_url:
+        return False
+    try:
+        return normalize_repository_url(stored_url) == normalize_repository_url(
+            requested_url
+        )
+    except ValueError:
+        return False
+
+
 async def _resolve_scan_credential(
     scan_request: ScanRequest,
 ) -> Optional[str]:
@@ -195,6 +208,10 @@ async def _resolve_scan_credential(
         )
         return explicit_token
     if not project:
+        return explicit_token
+    requested_url = str(scan_request.repository_url).strip()
+    if not _scan_url_matches_project(project, requested_url):
+        # Never forward a stored project credential to a different repository.
         return explicit_token
     try:
         resolved = await resolve_project_read_credential(

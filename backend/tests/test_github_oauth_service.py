@@ -17,6 +17,7 @@ from services.integrations.github_oauth_client import (
 from services.integrations.github_oauth_service import (
     GitHubDisconnectConfirmationRequired,
     GitHubOAuthService,
+    GitHubOAuthStateError,
     validate_return_to,
 )
 from utils.secret_storage import decrypt_secret, encrypt_secret
@@ -117,18 +118,47 @@ async def test_start_connect_stores_hashed_state_and_encrypted_verifier():
         "services.integrations.github_oauth_service.GitHubOAuthState",
         state_model,
     ):
-        url = await service.start_connect("user-1", "/settings?tab=api")
+        url, browser_nonce = await service.start_connect(
+            "user-1", "/settings?tab=api"
+        )
 
     query = parse_qs(urlparse(url).query)
     raw_state = query["state"][0]
     stored_kwargs = state_model.call_args.kwargs
     assert stored_kwargs["state_hash"] == hashlib.sha256(raw_state.encode()).hexdigest()
     assert raw_state not in repr(stored_kwargs)
+    assert stored_kwargs["browser_nonce_hash"] == hashlib.sha256(
+        browser_nonce.encode()
+    ).hexdigest()
+    assert browser_nonce not in repr(stored_kwargs)
     assert decrypt_secret(stored_kwargs["encrypted_code_verifier"])
     assert stored_kwargs["return_to"] == "/settings?tab=api"
     state_model.return_value.insert.assert_awaited_once()
     assert query["code_challenge_method"] == ["S256"]
     assert "csecret" not in url
+
+
+@pytest.mark.asyncio
+async def test_consume_state_requires_browser_bound_nonce():
+    state_model = MagicMock()
+    state_model.find_one_and_delete = AsyncMock(return_value=None)
+    service = GitHubOAuthService()
+    with patch(
+        "services.integrations.github_oauth_service.GitHubOAuthState",
+        state_model,
+    ):
+        with pytest.raises(GitHubOAuthStateError):
+            await service._consume_state("raw-state", None)
+        state_model.find_one_and_delete.assert_not_awaited()
+        with pytest.raises(GitHubOAuthStateError):
+            await service._consume_state("raw-state", "browser-nonce")
+
+    query = state_model.find_one_and_delete.await_args.args[0]
+    assert query["state_hash"] == hashlib.sha256(b"raw-state").hexdigest()
+    assert query["browser_nonce_hash"] == hashlib.sha256(
+        b"browser-nonce"
+    ).hexdigest()
+    assert "expires_at" in query
 
 
 @pytest.mark.asyncio

@@ -2,7 +2,7 @@
 import logging
 from typing import Any, Dict, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import JSONResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -38,6 +38,17 @@ _CALLBACK_RESULT_CODES = {
     "insufficient_scope",
 }
 
+_OAUTH_BROWSER_COOKIE = "onyx_github_oauth"
+_OAUTH_COOKIE_PATH = "/api/integrations/github/callback"
+_OAUTH_COOKIE_MAX_AGE = 600
+
+
+def _oauth_cookie_secure() -> bool:
+    return (
+        settings.github_oauth_redirect_uri.strip().lower().startswith("https://")
+        or settings.environment.lower() == "production"
+    )
+
 
 class ConnectPayload(BaseModel):
     return_to: Optional[str] = Field(None, max_length=256)
@@ -58,7 +69,9 @@ def _callback_redirect(return_to: str, query: str) -> RedirectResponse:
         safe_return = "/projects/new"
     separator = "&" if "?" in safe_return else "?"
     target = f"{settings.frontend_url.rstrip('/')}{safe_return}{separator}{query}"
-    return RedirectResponse(url=target, status_code=302)
+    response = RedirectResponse(url=target, status_code=302)
+    response.delete_cookie(key=_OAUTH_BROWSER_COOKIE, path=_OAUTH_COOKIE_PATH)
+    return response
 
 
 def _service_http_error(exc: Exception) -> HTTPException:
@@ -91,12 +104,24 @@ async def github_connection_status(
 async def connect_github(
     request: Request,
     payload: ConnectPayload,
+    response: Response,
     current_user: User = Depends(get_current_user),
 ) -> Dict[str, str]:
     try:
-        authorize_url = await _service().start_connect(current_user.id, payload.return_to)
+        authorize_url, browser_nonce = await _service().start_connect(
+            current_user.id, payload.return_to
+        )
     except Exception as exc:
         raise _service_http_error(exc) from None
+    response.set_cookie(
+        key=_OAUTH_BROWSER_COOKIE,
+        value=browser_nonce,
+        max_age=_OAUTH_COOKIE_MAX_AGE,
+        httponly=True,
+        secure=_oauth_cookie_secure(),
+        samesite="lax",
+        path=_OAUTH_COOKIE_PATH,
+    )
     return {"authorize_url": authorize_url}
 
 
@@ -109,7 +134,12 @@ async def github_oauth_callback(
     error: Optional[str] = Query(None, max_length=128),
 ) -> RedirectResponse:
     try:
-        return_to, result_code = await _service().handle_callback(code, state, error)
+        return_to, result_code = await _service().handle_callback(
+            code,
+            state,
+            error,
+            request.cookies.get(_OAUTH_BROWSER_COOKIE),
+        )
     except Exception as exc:
         logger.warning("GitHub OAuth callback failed (%s)", type(exc).__name__)
         return _callback_redirect("/projects/new", "github=error&code=exchange_failed")

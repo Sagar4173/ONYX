@@ -79,7 +79,10 @@ def test_connect_returns_authorize_url_and_rejects_invalid_return_to():
     service, patcher = _patched_service()
     service.start_connect = AsyncMock(
         side_effect=[
-            "https://github.com/login/oauth/authorize?state=abc",
+            (
+                "https://github.com/login/oauth/authorize?state=abc",
+                "browser-nonce",
+            ),
             GitHubOAuthValidationError("Invalid return path."),
         ]
     )
@@ -90,6 +93,12 @@ def test_connect_returns_authorize_url_and_rejects_invalid_return_to():
 
     assert ok.status_code == 200
     assert ok.json() == {"authorize_url": "https://github.com/login/oauth/authorize?state=abc"}
+    assert ok.cookies.get("onyx_github_oauth") == "browser-nonce"
+    set_cookie = ok.headers["set-cookie"]
+    assert "HttpOnly" in set_cookie
+    assert "Path=/api/integrations/github/callback" in set_cookie
+    assert "samesite=lax" in set_cookie.lower()
+    assert "onyx_github_oauth" not in bad.cookies
     service.start_connect.assert_any_await("user-1", "/settings?tab=api")
     assert bad.status_code == 422
     assert "Invalid return path." in bad.text
@@ -102,11 +111,16 @@ def test_callback_redirects_without_bearer_auth_and_appends_query():
         response = _client(authenticated=False).get(
             "/api/integrations/github/callback",
             params={"code": "abc", "state": "raw"},
+            cookies={"onyx_github_oauth": "browser-nonce"},
         )
 
     assert response.status_code == 302
     assert response.headers["location"] == "http://localhost:5173/settings?tab=api&github=connected"
-    service.handle_callback.assert_awaited_once_with("abc", "raw", None)
+    service.handle_callback.assert_awaited_once_with(
+        "abc", "raw", None, "browser-nonce"
+    )
+    assert "onyx_github_oauth=" in response.headers["set-cookie"]
+    assert "Max-Age=0" in response.headers["set-cookie"]
 
 
 def test_callback_sanitizes_error_codes_and_unexpected_failures():
@@ -210,7 +224,12 @@ def test_disconnect_requires_confirmation_for_dependent_projects():
 
 def test_connect_and_disconnect_are_rate_limited():
     service, patcher = _patched_service()
-    service.start_connect = AsyncMock(return_value="https://github.com/login/oauth/authorize?state=x")
+    service.start_connect = AsyncMock(
+        return_value=(
+            "https://github.com/login/oauth/authorize?state=x",
+            "browser-nonce",
+        )
+    )
     service.disconnect = AsyncMock(return_value={"disconnected": False, "remote_revoked": False})
     with patcher:
         client = _client()

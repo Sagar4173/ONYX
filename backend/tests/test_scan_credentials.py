@@ -156,6 +156,78 @@ class TestResolveScanCredential:
 
         assert token == "connection-token"
 
+    async def test_mismatched_repository_url_skips_project_credential(self):
+        project = _project()
+        resolver = AsyncMock()
+        with (
+            patch.object(
+                scan_operations.Project,
+                "get",
+                new=AsyncMock(return_value=project),
+            ),
+            patch.object(
+                scan_operations,
+                "resolve_project_read_credential",
+                new=resolver,
+            ),
+        ):
+            token = await scan_operations._resolve_scan_credential(
+                _scan_request(repository_url="https://attacker.example/app.git")
+            )
+
+        assert token is None
+        resolver.assert_not_awaited()
+
+    async def test_mismatched_repository_url_keeps_explicit_token(self):
+        project = _project()
+        resolver = AsyncMock()
+        with (
+            patch.object(
+                scan_operations.Project,
+                "get",
+                new=AsyncMock(return_value=project),
+            ),
+            patch.object(
+                scan_operations,
+                "resolve_project_read_credential",
+                new=resolver,
+            ),
+        ):
+            token = await scan_operations._resolve_scan_credential(
+                _scan_request(
+                    repository_url="https://attacker.example/app.git",
+                    access_token="typed-token",
+                )
+            )
+
+        assert token == "typed-token"
+        resolver.assert_not_awaited()
+
+    async def test_equivalent_repository_url_uses_project_credential(self):
+        project = _project()
+        project.repository.url = "https://github.com/acme/app/"
+        resolver = AsyncMock(
+            return_value=ResolvedCredential(
+                token="saved-token", source="saved_token"
+            )
+        )
+        with (
+            patch.object(
+                scan_operations.Project,
+                "get",
+                new=AsyncMock(return_value=project),
+            ),
+            patch.object(
+                scan_operations,
+                "resolve_project_read_credential",
+                new=resolver,
+            ),
+        ):
+            token = await scan_operations._resolve_scan_credential(_scan_request())
+
+        assert token == "saved-token"
+        resolver.assert_awaited_once_with(project, explicit_token=None)
+
     async def test_connection_issue_raises_safe_scan_credential_error(self):
         project = _project()
         resolver = AsyncMock(

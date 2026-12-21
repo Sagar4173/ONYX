@@ -42,6 +42,7 @@ class GitHubConnection(Document):
 
 class GitHubOAuthState(Document):
     state_hash: str
+    browser_nonce_hash: str = Field(..., repr=False)
     user_id: str
     return_to: str
     encrypted_code_verifier: str = Field(..., repr=False)

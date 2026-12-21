@@ -441,12 +441,17 @@ logs.
   `/settings?tab=api`, or `/project/{safeId}?tab=settings`; absolute,
   protocol-relative, backslash, and fragment values are rejected. The authorize
   URL uses a 256-bit hashed single-use state, PKCE S256, the configured redirect
-  URI, and `scope=repo read:user offline_access`.
+  URI, and `scope=repo read:user offline_access`. The response also sets a
+  short-lived `HttpOnly`, `SameSite=Lax` browser-binding cookie scoped to the
+  callback path; cross-origin callers must send credentials on this request.
 - `GET /api/integrations/github/callback` (no bearer authentication by design,
-  30/minute) atomically consumes the unexpired single-use state and redirects
+  30/minute) requires both the unexpired single-use state and the browser
+  binding cookie set at connect time, consumes them atomically, and redirects
   to the stored relative return path with `github=connected` or
   `github=error&code=<allowlisted_code>` (`access_denied`, `state_invalid`,
-  `exchange_failed`, `insufficient_scope`, `unavailable`). The code is exchanged
+  `exchange_failed`, `insufficient_scope`, `unavailable`). A missing or
+  mismatched binding cookie is rejected as `state_invalid` and the cookie is
+  cleared. The code is exchanged
   server-side, the GitHub `/user` identity is verified, the `repo` scope is
   required, and encrypted access/refresh tokens are stored. No raw provider
   error, code, state, or token is returned or logged.
