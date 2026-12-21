@@ -1,5 +1,5 @@
 {
-  "name": "onyx-platform-cli",
+  "name": "onyx-security-cli",
   "version": "1.0.0",
   "description": "ONYX local security scanner for Python and secrets.",
   "license": "MIT",

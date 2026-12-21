@@ -30,7 +30,7 @@ if (!packageName || !packageRoot) {
     `ONYX does not have a build for ${target}, or its platform package was not installed.`
   );
   console.error(`Supported targets: ${supported}.`);
-  console.error("Try reinstalling without --omit=optional: npm install -g onyx-platform-cli");
+  console.error("Try reinstalling without --omit=optional: npm install -g onyx-security-cli");
   process.exit(2);
 }
 
@@ -41,7 +41,7 @@ const binary = path.join(
 );
 if (!existsSync(binary)) {
   console.error(`The ONYX binary is missing from ${packageName}: ${binary}`);
-  console.error("Reinstall with: npm install -g onyx-platform-cli");
+  console.error("Reinstall with: npm install -g onyx-security-cli");
   process.exit(2);
 }
 
