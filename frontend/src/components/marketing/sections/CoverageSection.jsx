@@ -9,20 +9,20 @@ import {
 import { SectionIntro } from "../primitives";
 
 const RUNTIME_LABELS = {
-  Semgrep: "Installed on demand",
+  Semgrep: "Bundled in Docker image",
   Bandit: "Ships with backend",
-  CodeQL: "Requires host binary/CLI",
+  CodeQL: "Bundled in Docker image",
   "AI App Security": "Ships with backend",
-  GitLeaks: "Requires host binary/CLI",
+  GitLeaks: "Bundled in Docker image",
   "Detect Secrets": "Ships with backend",
-  SOPS: "Host CLI when available",
+  SOPS: "Bundled in Docker image",
   Safety: "Ships with backend",
   "Dependency Governance": "Ships with backend",
-  Trivy: "Requires host binary/CLI",
-  "OWASP ZAP": "Requires host binary/CLI",
-  Nuclei: "Requires host binary/CLI",
-  Checkov: "Requires host binary/CLI",
-  Lynis: "Requires host binary/CLI",
+  Trivy: "Bundled in Docker image",
+  "OWASP ZAP": "Bundled in Docker image",
+  Nuclei: "Bundled in Docker image",
+  Checkov: "Bundled in Docker image",
+  Lynis: "Bundled in Docker image",
 };
 
 const formatValue = (key, value) => {
@@ -69,7 +69,7 @@ const CoverageSection = () => {
           eyebrow="COVERAGE & LIMITS"
           title="Fourteen integrations. No black boxes."
           titleId="coverage-title"
-          intro="What runs, what is optional, and where the limits are."
+          intro="All 14 tools are bundled in the backend image; the hosted stack enables all 14, while local CLI scans use tools on PATH."
           meta="Availability verified against backend scanner registration"
         />
 

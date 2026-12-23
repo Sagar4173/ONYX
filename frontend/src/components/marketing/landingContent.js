@@ -38,7 +38,7 @@ export const apertureActs = [
     index: "02",
     stage: "SCAN",
     title: "Fourteen integrations. One schema.",
-    copy: "SAST, secrets, SCA, DAST, container, and IaC checks run in parallel. Missing binaries are reported as skipped, never silently replaced.",
+    copy: "SAST, secrets, SCA, DAST, container, and IaC checks run in parallel. The backend image bundles all 14 tools; local hosts report missing binaries as skipped, never silently replaced.",
     plate: "scan",
     stillAlt: "Illustrative aperture lens opening across scanner progress rows in the Scan state.",
   },

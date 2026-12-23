@@ -3,7 +3,7 @@ export const scanners = [
     name: "Semgrep",
     category: "SAST",
     description: "Static analysis for multiple languages",
-    what: "Runs Semgrep rules across supported languages to detect security patterns and code issues.",
+    what: "Bundled in the backend Docker image; runs Semgrep rules across supported languages and uses Semgrep on PATH for local CLI scans.",
   },
   {
     name: "Bandit",
@@ -15,7 +15,7 @@ export const scanners = [
     name: "CodeQL",
     category: "SAST",
     description: "Semantic code analysis",
-    what: "Runs CodeQL queries for semantic code analysis where the CodeQL CLI is installed on the host.",
+    what: "Bundled in the backend Docker image with query packs for semantic code analysis; local CLI runs it when the CodeQL CLI is on PATH.",
   },
   {
     name: "AI App Security",
@@ -39,7 +39,7 @@ export const scanners = [
     name: "SOPS",
     category: "Secrets",
     description: "Encrypted configuration audit",
-    what: "Validates SOPS configuration and key setup, and flags sensitive configuration files that should be encrypted but are stored in plaintext. Uses the SOPS CLI when installed.",
+    what: "Validates SOPS configuration and key setup, and flags sensitive configuration files that should be encrypted but are stored in plaintext. Bundled in the backend Docker image and uses the SOPS CLI on PATH for local scans.",
   },
   {
     name: "Safety",
@@ -57,31 +57,31 @@ export const scanners = [
     name: "Trivy",
     category: "Container",
     description: "Container and filesystem scanner",
-    what: "Scans container images, filesystems, and repositories for vulnerable OS packages, language libraries, and misconfigurations where Trivy is installed.",
+    what: "Bundled in the backend Docker image; scans container images, filesystems, and repositories for vulnerable OS packages, language libraries, and misconfigurations and uses Trivy on PATH for local scans.",
   },
   {
     name: "OWASP ZAP",
     category: "DAST",
     description: "Web application scanner",
-    what: "Dynamic application security testing against an allowlisted target URL using OWASP ZAP where the tool is installed.",
+    what: "Bundled in the backend Docker image with a headless Java runtime; runs dynamic application security testing against an allowlisted target URL and uses ZAP on PATH for local CLI scans.",
   },
   {
     name: "Nuclei",
     category: "DAST",
     description: "Template-based scanner",
-    what: "Probes allowlisted targets for known CVEs, misconfigurations, and exposed services using Nuclei templates where the binary is installed.",
+    what: "Bundled in the backend Docker image with pinned templates; probes allowlisted targets for known CVEs, misconfigurations, and exposed services and runs locally when Nuclei is on PATH.",
   },
   {
     name: "Checkov",
     category: "IaC",
     description: "Infrastructure scanner",
-    what: "Scans Terraform, CloudFormation, Kubernetes, and ARM templates for misconfigurations where Checkov is installed.",
+    what: "Bundled in the backend Docker image; scans Terraform, CloudFormation, Kubernetes, Dockerfile, and ARM templates for misconfigurations and runs locally when Checkov is on PATH.",
   },
   {
     name: "Lynis",
     category: "IaC",
     description: "System hardening audit",
-    what: "Performs Unix system configuration analysis and hardening checks where Lynis is installed on the host.",
+    what: "Bundled in the backend Docker image; performs Unix system configuration analysis and hardening checks when explicit host-audit opt-in is enabled, and uses Lynis on PATH for local CLI scans.",
   },
 ];
 

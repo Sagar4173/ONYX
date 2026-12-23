@@ -95,7 +95,7 @@ const DocumentationPage = () => {
         { title: "Secrets", desc: "GitLeaks, Detect Secrets, SOPS" },
         { title: "Dependencies and Containers", desc: "Safety, Dependency Governance, Trivy" },
         { title: "DAST and IaC", desc: "OWASP ZAP, Nuclei, Checkov, Lynis" },
-        { title: "Availability", desc: "Optional binaries; /health reports what runs" },
+        { title: "Availability", desc: "Bundled in Docker; /health reports live availability" },
       ],
     },
     {

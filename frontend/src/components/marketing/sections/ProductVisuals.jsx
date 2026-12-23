@@ -6,10 +6,10 @@ const valueClass = "text-right text-[11px] text-[var(--onyx-bone)]";
 const scanRows = [
   { name: "Semgrep", state: "Running", tone: "text-[var(--onyx-brass)]" },
   { name: "Bandit", state: "Completed", tone: "text-[var(--onyx-jade)]" },
-  { name: "CodeQL", state: "Skipped · no host binary", tone: "text-[var(--onyx-fog)]" },
+  { name: "CodeQL", state: "Completed", tone: "text-[var(--onyx-jade)]" },
   { name: "Detect Secrets", state: "Completed", tone: "text-[var(--onyx-jade)]" },
   { name: "Trivy", state: "Completed", tone: "text-[var(--onyx-jade)]" },
-  { name: "OWASP ZAP", state: "Skipped · not configured", tone: "text-[var(--onyx-fog)]" },
+  { name: "OWASP ZAP", state: "Completed", tone: "text-[var(--onyx-jade)]" },
 ];
 
 export const SourcePlate = () => (
@@ -71,7 +71,8 @@ export const ScanPlate = () => (
       ))}
     </div>
     <p className="mt-3 font-mono text-[9px] uppercase tracking-[0.1em] text-[var(--onyx-fog)]">
-      Missing binaries are reported as skipped, never replaced.
+      Bundled scanners run in the hosted stack; the local CLI reports missing tools as skipped,
+      never replaced.
     </p>
   </div>
 );

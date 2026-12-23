@@ -39,6 +39,7 @@ export const fieldManualIntents = [
         id: "scan",
         label: "Working tree scan",
         code: "onyx scan",
+        note: "Runs the four-scanner gate profile. Use onyx scan --profile full for all 14 integrations when their tools are on PATH; onyx doctor shows coverage.",
       },
       {
         id: "scan-staged",
