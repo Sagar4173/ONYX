@@ -359,11 +359,13 @@ earlier release should set those lines in `deploy/oracle/backend.env` and
 recreate the backend. `GET /health` (`scanners`) and
 `GET /api/scanners/health` report the canonical 14-scanner inventory with
 enabled/disabled state, availability, versions, and redacted errors; the smoke
-test requires all 14 to be active, available, and reporting a version. Scan-time
-safety controls remain: ZAP and Nuclei need an explicitly allowlisted target
-URL, and Lynis needs explicit host-audit opt-in. As with any custom tooling,
-build and pin a backend image change rather than installing into a running
-container.
+test requires all 14 to be active, available, and reporting a version. Verified
+live on 2026-12-23 at commit `1337834`: `/health` and `/api/scanners/health`
+reported 14 active and 14/14 available with pinned versions, and the Oracle
+smoke test passed 0 failures / 0 warnings. Scan-time safety controls remain:
+ZAP and Nuclei need an explicitly allowlisted target URL, and Lynis needs
+explicit host-audit opt-in. As with any custom tooling, build and pin a backend
+image change rather than installing into a running container.
 
 ---
 

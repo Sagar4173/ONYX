@@ -1,15 +1,16 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-23
-- **Last verified release:** `b788880`; deployed to `master` and `production`;
-  CI run `51337769422` passed all 12 jobs and live `/health` reported healthy
-  with the canonical 14-scanner inventory (9 active, including Trivy `0.77.0`).
-  Host-side Oracle backup, in-place restore, automatic deploy rollback, and
-  manual rollback drills are verified. Backend (2384 passing, 15 skipped
-  locally on Windows) and frontend (679 tests across 108 files) counts are from
-  `b4b3a85`; CI runs them at `b788880`. Documentation-only follow-up commits
-  promote through the same CI path while `b788880` remains the verified
-  code/operations release.
+- **Last verified release:** `1337834`; deployed to `master` and `production`;
+  CI run `51416100778` passed all 12 jobs and live `/health` reported healthy
+  with the canonical 14-scanner inventory (14 active, all 14 available with
+  versions, 0 disabled), including the newly bundled Checkov, CodeQL, Lynis,
+  Nuclei, and OWASP ZAP integrations. Host-side Oracle backup, in-place
+  restore, automatic deploy rollback, and manual rollback drills were verified
+  at `b788880`. Backend (2384 passing, 15 skipped locally on Windows) and
+  frontend (679 tests across 108 files) counts are from `b4b3a85`; CI runs them
+  at `1337834`. Documentation-only follow-up commits promote through the same
+  CI path while `1337834` remains the verified code/operations release.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -106,6 +107,17 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Verified live Oracle deployment at `b788880`: healthy API, Atlas connected,
   canonical 14-scanner inventory with 9 active scanners including Trivy
   `0.77.0` enabled via persisted `ENABLE_TRIVY=true`, and shared state disabled
+- Activated all five remaining scanners in the Oracle production stack at
+  `1337834`: pinned Checkov `3.4.15`, CodeQL `2.27.7`, Lynis `3.1.7`, Nuclei
+  `3.11.1` with templates `v10.5.4`, and OWASP ZAP `2.17.1` with headless Java
+  21 are bundled in the backend image, smoke-checked as UID 10001, and enabled
+  in the host's persisted `deploy/oracle/backend.env`. Live `/health` reports
+  14/14 active and `/api/scanners/health` reports 14/14 available with versions;
+  the 21-check Oracle smoke test passed with 0 failures and 0 warnings; CI run
+  `51416100778` passed all 12 jobs. Isolated runtime scans on the image
+  exercised Checkov (10 findings, 3.3s), CodeQL (valid SARIF, 18.6s), Lynis
+  (35 findings, 61.2s), Nuclei (10 findings, 0.1s), and ZAP (10 findings,
+  28.9s under the `-Xmx1024m` cap)
 - Verified host-side Oracle recovery at `b788880`: checksum-verified backup at
   stamp `20261223T131557Z`, in-place restore of the backend volume and Atlas
   (27 collections and 4 users before and after; 76-second restore), automatic
@@ -190,7 +202,7 @@ No additional feature work is queued beyond the Now priorities.
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | Medium | Health, TLS, scanner inventory, in-place restore, and rollback are verified at `b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
-| Oracle disk headroom | Medium | Preflight warns below 20 GiB free; the host has about 11 GiB free with images, backups, and models sharing the volume |
+| Hosted instance verification | Medium | Health, TLS, 14/14 scanner inventory, in-place restore, and rollback are verified at `1337834`/`b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
+| Oracle disk headroom | Medium | Preflight warns below 20 GiB free; images, backups, and models share the volume, so prune old images and build cache after large scanner-image upgrades |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |

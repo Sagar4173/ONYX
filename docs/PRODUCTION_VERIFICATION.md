@@ -153,8 +153,12 @@ version-reporting scanners.
       (All five were added to `backend/Dockerfile` at pinned versions with
       build-time checksum/proof checks and documented in README, installation,
       user, team, architecture, security, and Oracle guides.)
-- [ ] Re-check `/health` after installation. (Pending live Oracle deployment
-      verification against the public endpoint and smoke test.)
+- [x] Re-check `/health` after installation. (Verified live on 2026-12-23 at
+      commit `1337834`: `https://onyx.ajuna.website/health` reported healthy
+      with `active=14/14`, `enabled=14`, `disabled=0`; public
+      `/api/scanners/health` reported `overall_status=healthy`,
+      `available_count=14/14`, and all versions listed above; the Oracle smoke
+      test passed 21 checks with 0 failures and 0 warnings.)
 - [x] Run one scan that exercises each newly available scanner.
       (On the exact candidate image under the limits above: Checkov scanned the
       Terraform fixture in 3.3s with 10 findings; CodeQL created and analyzed a
@@ -164,9 +168,12 @@ version-reporting scanners.
       daemon with `-Xmx1024m`, directed a 28.9s scan at the allowlisted local
       fixture, and returned 10 findings.)
 
-**Evidence:** container/image verification logs and the live Oracle `/health`,
-`/api/scanners/health`, and smoke-test output recorded in
-[PROJECT_STATUS.md](PROJECT_STATUS.md).
+**Evidence:** container/image verification logs and live Oracle verification on
+2026-12-23 at commit `1337834`: public `/health` (14/14 active, 0 disabled),
+public `/api/scanners/health` (healthy, 14/14 available with pinned versions),
+Oracle smoke test 0 failures / 0 warnings, CI run `51416100778` passed all 12
+jobs, and isolated runtime scan results for all five newly enabled scanners.
+Recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ---
 

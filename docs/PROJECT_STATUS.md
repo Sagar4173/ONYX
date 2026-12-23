@@ -3,9 +3,10 @@
 - **Last verified:** 2026-12-23
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. The
-  verified operations release is `b788880`, with host-side Oracle backup,
-  in-place restore, automatic deploy rollback, manual rollback, and Trivy
-  activation drills verified.
+  verified operations release is `1337834`, which bundles and activates all 14
+  scanners in the Oracle stack (including Checkov, CodeQL, Lynis, Nuclei, and
+  OWASP ZAP). Host-side Oracle backup, in-place restore, automatic deploy
+  rollback, and manual rollback drills were verified at `b788880`.
   Off-instance backup copy, scratch-environment restore, authenticated
   post-restore checks, the live GitHub App flow, and live Atlas/SCM integration
   remain unverified.
@@ -29,6 +30,32 @@ externally hosted instance.
 
 ### Live deployment checks (read-only)
 
+- `GET https://onyx.ajuna.website/health` at commit `1337834` reported
+  `healthy` with a connected database and the canonical 14-scanner inventory
+  with **14 active and 0 disabled**. `GET https://onyx.ajuna.website/api/scanners/health`
+  reported `overall_status=healthy`, `total_count=14`, `enabled_count=14`,
+  `available_count=14`, `disabled_count=0`, and versions: ai-app `1.0.0`,
+  bandit `1.9.4`, checkov `3.4.15`, codeql `2.27.7`,
+  dependency-governance `1.0.0`, detect-secrets `1.5.0`, gitleaks `8.30.1`,
+  lynis `3.1.7`, nuclei `3.11.1`, safety `3.8.1`, semgrep `1.182.1`, sops
+  `3.13.3`, trivy `0.77.0`, and zap `2.17.1`. The host's persisted
+  `deploy/oracle/backend.env` (mode 600) has all six optional
+  `ENABLE_*=true` flags. The Oracle smoke test passed 21 checks with 0 failures
+  and 0 warnings; the auto-deploy completed at 2026-12-23T19:35:54Z.
+- Isolated runtime checks of the exact candidate image under the Oracle
+  Compose limits (UID 10001, 4 GB memory, 2 CPUs, cap-drop ALL,
+  no-new-privileges) exercised every newly enabled scanner: Checkov `3.4.15`
+  returned 10 Terraform findings in 3.3s; CodeQL `2.27.7` created and analyzed
+  a Python database in 18.6s with valid SARIF; Lynis `3.1.7` completed a
+  non-root host audit with 35 findings in 61.2s; Nuclei `3.11.1` ran an
+  allowlisted template scan in 0.1s with 10 findings; OWASP ZAP `2.17.1`
+  started with the `-Xmx1024m` cap, completed an allowlisted active scan in
+  28.9s, returned 10 findings, and stopped its daemon.
+- GitHub Actions run `51416100778` passed all 12 jobs at `1337834`, including
+  `Backend Tests`, `Real Scanner Fixtures`, `Docker Build`, `Compose Smoke
+  Test`, `Deploy Assets`, `E2E Smoke Tests`, `Frontend Tests`, all four CLI
+  package builds, and `Promote Production`; Oracle auto-deploy then deployed
+  the promoted commit. Local targeted scanner tests passed 125/125.
 - `GET https://onyx.ajuna.website/health` at commit `b788880` reported
   `healthy`, a connected database, configured AI, and the canonical 14-scanner
   inventory with 9 active scanners (`ai-app`, `bandit`, `dependency-governance`,
@@ -163,6 +190,7 @@ operator checklist:
 
 | Date | Commit | Drill | Result | Operator |
 |---|---|---|---|---|
+| 2026-12-23 | `1337834` | All five remaining scanners activated in Oracle stack | Image verification 14/14 healthy; live `/health` scanners `active=14/14`, disabled 0; `/api/scanners/health` `available=14/14` with pinned versions; smoke 0 failures, 0 warnings; CI run `51416100778` passed all 12 jobs | OpenCode |
 | 2026-12-23 | `b788880` | Trivy activation on persisted host config | `/health` healthy, scanners `active=9/14`, Trivy active; `/api/scanners/health` Trivy `0.77.0`; smoke 0 failures, 0 warnings | OpenCode |
 | 2026-12-23 | `b788880` | In-place Oracle backup and restore | Stamp `20261223T131557Z`; checksums/gzip OK; backup 40s, restore 76s; Atlas 27 collections / 4 users before and after; post-restore smoke 0/0 and healthy `/health` | OpenCode |
 | 2026-12-23 | `b788880` -> `a08021b` -> `b788880` | Automatic deploy rollback | Forced smoke-test failure triggered rollback to `b788880`; `/health` reported `b788880`; smoke passed | OpenCode |
@@ -243,6 +271,11 @@ operator checklist:
 - 14 integrations: Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS,
   Dependency Governance, AI App Security, Trivy, ZAP, Nuclei, CodeQL, Checkov,
   Lynis
+- All 14 scanner tools are bundled in the backend image at pinned versions and
+  smoke-checked as UID 10001 at build time; the Oracle production stack enables
+  all five optional integrations with `ENABLE_*=true` (verified live at
+  `1337834`: 14/14 active and available with versions), while DAST target
+  allowlists and Lynis host-audit opt-in remain enforced
 - Deterministic AI App Security scanning for OWASP LLM prompt construction,
   unsafe model-output sinks, risky model loading, provider-key exposure,
   sensitive prompt logging, and MCP manifest risks; included in normal project
@@ -334,12 +367,13 @@ operator checklist:
 
 ## Current Limitations
 
-- The Oracle deployment at `b788880` is verified live through the Cloudflare
+- The Oracle deployment at `1337834` is verified live through the Cloudflare
   Tunnel with healthy backend/frontend containers, Atlas connectivity, the
-  canonical 14-scanner inventory with Trivy active, public smoke tests, and
-  in-place backup/restore and rollback drills. The archives currently exist
-  only on the Oracle volume; Atlas M0 has no managed backups, so `backup.sh`
-  output plus the operator's off-instance copy is the portable recovery path.
+  canonical 14-scanner inventory with all 14 active, public smoke tests, and
+  previously verified in-place backup/restore and rollback drills at `b788880`.
+  The archives currently exist only on the Oracle volume; Atlas M0 has no
+  managed backups, so `backup.sh` output plus the operator's off-instance copy
+  is the portable recovery path.
 - The off-instance copy and scratch-environment restore of the Oracle backup
   archives have not been exercised. The workspace lacks operator credentials
   for authenticated post-restore checks (login, reports, scheduled scans); only
