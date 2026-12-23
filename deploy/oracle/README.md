@@ -342,24 +342,28 @@ docker compose -f deploy/oracle/compose.yaml --profile local-ai stop ollama
 ### Scanner availability
 
 The backend image runs as a non-root user (UID 10001), so runtime package
-installs are not part of the normal path. The image bundles Bandit, Safety,
-Detect-Secrets, Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy `0.77.0`, and
-SOPS `3.13.3`, plus the built-in AI App Security and Dependency Governance
-scanners. Trivy is enabled through `ENABLE_TRIVY=true` in `backend.env`.
-Existing hosts upgrading from an earlier release should add that line to
-`deploy/oracle/backend.env` and recreate the backend. Verified live on
-2026-12-23 at commit `b788880`: `/health` and `/api/scanners/health` reported
-9 active of 14 scanners with Trivy `0.77.0` available/active and the smoke test
-passed 0 failures / 0 warnings.
+installs are not part of the normal path. It bundles all 14 scanners: Bandit,
+Safety, Detect-Secrets, Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy `0.77.0`,
+SOPS `3.13.3`, Checkov `3.4.15` in an isolated `/opt/checkov` virtualenv,
+CodeQL `2.27.7` with query packs, Lynis `3.1.7`, Nuclei `3.11.1` with pinned
+templates `v10.5.4`, and OWASP ZAP `2.17.1` with headless Java 21, plus the
+built-in AI App Security and Dependency Governance scanners. Release binaries
+are checksum-verified at build time where upstream publishes checksums, and
+the image proof step runs every bundled CLI as the runtime user. ZAP is capped
+at `-Xmx1024m` so it fits the container memory limit.
 
-Optional scanners (ZAP, Nuclei, CodeQL, Checkov, Lynis) are not in the image
-and stay disabled unless you enable them and provide their binaries or services.
-Checkov is omitted from the image because its dependency range conflicts with
-the pinned backend dependencies. `GET /health` (`scanners`) and
+The example `backend.env` enables all 14 scanners (`ENABLE_TRIVY=true`,
+`ENABLE_ZAP=true`, `ENABLE_NUCLEI=true`, `ENABLE_CODEQL=true`,
+`ENABLE_CHECKOV=true`, `ENABLE_LYNIS=true`). Existing hosts upgrading from an
+earlier release should set those lines in `deploy/oracle/backend.env` and
+recreate the backend. `GET /health` (`scanners`) and
 `GET /api/scanners/health` report the canonical 14-scanner inventory with
-enabled/disabled state, availability, and redacted errors; the smoke test
-checks the internal endpoint. If you need extra tools, build and pin a custom
-backend image rather than installing into a running container.
+enabled/disabled state, availability, versions, and redacted errors; the smoke
+test requires all 14 to be active, available, and reporting a version. Scan-time
+safety controls remain: ZAP and Nuclei need an explicitly allowlisted target
+URL, and Lynis needs explicit host-audit opt-in. As with any custom tooling,
+build and pin a backend image change rather than installing into a running
+container.
 
 ---
 

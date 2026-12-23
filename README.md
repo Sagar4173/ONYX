@@ -20,16 +20,21 @@ ONYX orchestrates 14 scanner integrations:
 
 - **Python integrations:** Bandit, Safety, Detect-Secrets, Dependency
   Governance, and the built-in AI App Security scanner
-- **Pinned container tools:** Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy
-  `0.77.0`, and SOPS `3.13.3`; the static GitLeaks, Trivy, and SOPS binaries
-  are checksum-verified at image build time
-- **Optional external scanners:** OWASP ZAP, Nuclei, CodeQL, Checkov, and Lynis
-  require separate binaries or services and remain disabled unless enabled
+- **Pinned scanner suite:** The backend image bundles and smoke-checks
+  Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy `0.77.0`, SOPS `3.13.3`,
+  Checkov `3.4.15` (isolated virtualenv), CodeQL `2.27.7`, Lynis `3.1.7`,
+  Nuclei `3.11.1` with templates `v10.5.4`, and OWASP ZAP `2.17.1` with a
+  headless Java 21 runtime. Release assets are pinned and checksum-verified
+  where the upstream projects publish checksums.
+- **Opt-in safety controls:** OWASP ZAP and Nuclei require an explicitly
+  allowlisted target URL, and Lynis requires explicit host-audit opt-in.
+  The Oracle production stack enables all 14 scanners; other deployments can
+  enable the five optional integrations with `ENABLE_*=true`.
 
 Bandit, Safety, and Detect-Secrets ship with the backend requirements; the AI
 App Security and Dependency Governance scanners are pure Python and always
-available. For source checkouts, install Semgrep, GitLeaks, Trivy, and SOPS
-separately on `PATH` (the Docker image already includes them). Both `GET /health`
+available. For source checkouts, install the external tools separately on
+`PATH` (the Docker image already includes them). Both `GET /health`
 (`scanners`) and `GET /api/scanners/health` report the canonical 14-scanner
 inventory with enabled/disabled state, availability, and redacted errors.
 
@@ -166,8 +171,12 @@ docker compose exec ollama ollama pull qwen2.5-coder:7b
 The frontend is published on port 80. The backend, MongoDB, and Ollama are only
 reachable on the Compose network; nginx proxies same-origin `/api`, `/ws`,
 `/health`, `/docs`, and `/openapi.json` requests. The backend image bundles
-Bandit, Safety, Detect-Secrets, Semgrep, GitLeaks, Trivy, and SOPS plus the
-built-in scanners; optional external scanners stay disabled by default. If
+Bandit, Safety, Detect-Secrets, Semgrep, GitLeaks, Trivy, SOPS, Checkov,
+CodeQL, Lynis, Nuclei (with templates), and OWASP ZAP (with a headless Java
+runtime) plus the built-in scanners. The five optional integrations stay
+disabled by default outside the Oracle stack; enable them with
+`ENABLE_ZAP=true`, `ENABLE_NUCLEI=true`, `ENABLE_CODEQL=true`,
+`ENABLE_CHECKOV=true`, and `ENABLE_LYNIS=true` in `backend/.env`. If
 `AI_PROVIDER=auto` and no cloud AI key is configured, pull the Ollama model
 before relying on local AI.
 

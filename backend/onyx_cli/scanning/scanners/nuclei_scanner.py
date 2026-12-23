@@ -135,9 +135,15 @@ class NucleiScanner(BaseScanner):
                 timeout=30
             )
             if code == 0:
-                for line in stdout.split('\n'):
-                    if 'nuclei' in line.lower():
-                        return line.strip()
+                output = "\n".join(part for part in (stdout, stderr) if part)
+                output = re.sub(r"\x1b\[[0-9;]*[A-Za-z]", "", output)
+                for line in output.splitlines():
+                    if "nuclei" in line.lower():
+                        match = re.search(r"v?\d+\.\d+\.\d+", line)
+                        return match.group(0) if match else line.strip()
+                match = re.search(r"v?\d+\.\d+\.\d+", output)
+                if match:
+                    return match.group(0)
             return "unknown"
         except Exception:
             return "unknown"

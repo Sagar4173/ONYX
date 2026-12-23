@@ -33,7 +33,8 @@ class CheckovScanner(BaseScanner):
 
     SCANNER_NAME = "checkov"
     SCANNER_TYPE = ScanType.IAC
-    SUPPORTED_FRAMEWORKS = ["terraform", "cloudformation", "kubernetes", "docker", "arm", "bicep"]
+    SUPPORTED_FRAMEWORKS = ["terraform", "cloudformation", "kubernetes", "dockerfile", "arm", "bicep"]
+    FRAMEWORK_ALIASES = {"docker": "dockerfile"}
 
     def __init__(self, config: ScanConfig = None):
         super().__init__(config)
@@ -122,8 +123,16 @@ class CheckovScanner(BaseScanner):
             cmd.extend(["--config-file", str(config_file)])
 
         frameworks = kwargs.get('frameworks') or self.config.iac_frameworks
-        if frameworks:
-            cmd.extend(["--framework"] + list(frameworks))
+        normalized_frameworks: List[str] = []
+        for framework in frameworks or []:
+            name = str(framework).strip().lower()
+            if not name:
+                continue
+            name = self.FRAMEWORK_ALIASES.get(name, name)
+            if name not in normalized_frameworks:
+                normalized_frameworks.append(name)
+        if normalized_frameworks:
+            cmd.extend(["--framework"] + normalized_frameworks)
 
         for policy_path in self.config.iac_custom_policies:
             cmd.extend(["--external-checks-dir", policy_path])
@@ -135,10 +144,13 @@ class CheckovScanner(BaseScanner):
 
     def _read_results(self, output_file: str) -> Any:
         direct = Path(output_file)
-        results_file = direct
-        if not results_file.is_file():
-            results_file = direct.parent / "results_json.json"
-        if not results_file.is_file():
+        candidates = [
+            direct,
+            direct / "results_json.json",
+            direct.parent / "results_json.json",
+        ]
+        results_file = next((path for path in candidates if path.is_file()), None)
+        if results_file is None:
             raise ScannerError(
                 "Checkov output file not found",
                 scanner_name=self.SCANNER_NAME,

@@ -130,13 +130,23 @@ else
 fi
 
 scanner_summary="$("${COMPOSE[@]}" exec -T backend python -c \
-    "import json, sys, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=10)); s=d.get('scanners') or {}; details=s.get('details') or {}; total=s.get('total'); active=s.get('active'); ok=isinstance(total, int) and total == 14 and isinstance(active, int) and active > 0 and len(details) == 14; print('total=%s active=%s enabled=%s disabled=%s' % (total, active, s.get('enabled'), s.get('disabled'))) if ok else None; sys.exit(0 if ok else 1)" \
+    "import json, sys, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=15)); s=d.get('scanners') or {}; details=s.get('details') or {}; total=s.get('total'); active=s.get('active'); enabled=s.get('enabled'); disabled=s.get('disabled'); ok=isinstance(total, int) and total == 14 and active == 14 and enabled == 14 and disabled == 0 and len(details) == 14; print('total=%s active=%s enabled=%s disabled=%s' % (total, active, enabled, disabled)) if ok else None; sys.exit(0 if ok else 1)" \
     2>/dev/null)"
 scanner_exit=$?
 if [ "$scanner_exit" -eq 0 ] && [ -n "$scanner_summary" ]; then
-    pass "backend scanner health reports canonical inventory ($scanner_summary)"
+    pass "backend scanner health reports all 14 scanners active ($scanner_summary)"
 else
-    fail "backend scanner health did not report 14 scanners with at least one active"
+    fail "backend scanner health did not report all 14 scanners active"
+fi
+
+scanner_versions="$("${COMPOSE[@]}" exec -T backend python -c \
+    "import json, sys, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/scanners/health', timeout=60)); s=d.get('scanners') or {}; ok=d.get('overall_status') == 'healthy' and d.get('total_count') == 14 and d.get('enabled_count') == 14 and d.get('available_count') == 14 and d.get('disabled_count') == 0 and len(s) == 14 and all(v.get('status') == 'available' and v.get('state') == 'active' and v.get('enabled') is True and str(v.get('version', '')) not in ('', 'N/A', 'unknown') for v in s.values()); print('overall=%s available=%s/%s versions=%s' % (d.get('overall_status'), d.get('available_count'), d.get('total_count'), ','.join('%s=%s' % (k, v.get('version')) for k, v in sorted(s.items())))) if ok else None; sys.exit(0 if ok else 1)" \
+    2>/dev/null)"
+scanner_versions_exit=$?
+if [ "$scanner_versions_exit" -eq 0 ] && [ -n "$scanner_versions" ]; then
+    pass "backend scanner version checks report all 14 available ($scanner_versions)"
+else
+    fail "backend scanner version checks did not report all 14 scanners available"
 fi
 
 frontend_body="$("${COMPOSE[@]}" exec -T frontend wget -qO- http://127.0.0.1/health 2>/dev/null || true)"

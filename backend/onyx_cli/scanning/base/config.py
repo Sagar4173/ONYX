@@ -76,7 +76,7 @@ class ScanConfig:
         if self.sast_exclude_patterns is None:
             self.sast_exclude_patterns = ["**/node_modules/**", "**/vendor/**", "**/.git/**"]
         if self.iac_frameworks is None:
-            self.iac_frameworks = ["terraform", "cloudformation", "kubernetes", "docker"]
+            self.iac_frameworks = ["terraform", "cloudformation", "kubernetes", "dockerfile"]
         if self.iac_custom_policies is None:
             self.iac_custom_policies = []
 

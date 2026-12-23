@@ -112,11 +112,13 @@ A 7B model generally needs roughly 8 GB of available memory. Use a smaller model
 on limited hosts. Ollama is used only when configured or included in the
 provider chain.
 
-### 5. Optional scanners
+### 5. Scanners
 
 The backend includes Python-native scanners. The Docker image additionally
-pins Semgrep, GitLeaks, Trivy, and SOPS at build time. For source checkouts,
-install external binaries and put them on `PATH`:
+bundles and pins Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy `0.77.0`, SOPS
+`3.13.3`, Checkov `3.4.15`, CodeQL `2.27.7`, Lynis `3.1.7`, Nuclei `3.11.1`
+with templates `v10.5.4`, and OWASP ZAP `2.17.1` with headless Java 21. For
+source checkouts, install external binaries and put them on `PATH`:
 
 | Scanner | Requirement | Enable |
 |---|---|---|
@@ -129,11 +131,11 @@ install external binaries and put them on `PATH`:
 | AI App Security | Included in the backend; deterministic OWASP LLM/MCP checks | default integration |
 | GitLeaks | Pinned in the Docker image; GitHub release binary for source checkouts | default integration when available |
 | Trivy | Pinned in the Docker image; Trivy binary for source checkouts | `ENABLE_TRIVY=true` |
-| ZAP | ZAP daemon / API endpoint | `ENABLE_ZAP=true` |
-| Nuclei | Nuclei binary | `ENABLE_NUCLEI=true` |
-| CodeQL | CodeQL CLI | `ENABLE_CODEQL=true` |
-| Checkov | `pip install checkov` | `ENABLE_CHECKOV=true` |
-| Lynis | Lynis binary | `ENABLE_LYNIS=true` |
+| ZAP | Bundled OWASP ZAP `2.17.1` with headless Java 21; allowlisted target URL required | `ENABLE_ZAP=true` |
+| Nuclei | Bundled Nuclei `3.11.1` with templates `v10.5.4`; allowlisted target URL required | `ENABLE_NUCLEI=true` |
+| CodeQL | Bundled CodeQL CLI `2.27.7` with query packs | `ENABLE_CODEQL=true` |
+| Checkov | Bundled Checkov `3.4.15` in an isolated virtualenv | `ENABLE_CHECKOV=true` |
+| Lynis | Bundled Lynis `3.1.7`; host-audit opt-in required | `ENABLE_LYNIS=true` |
 
 Check availability after startup:
 
@@ -144,8 +146,9 @@ curl http://localhost:8000/api/scanners/health
 `/health` and `/api/scanners/health` report the same canonical 14-scanner
 inventory with enabled/disabled state, availability, and redacted errors.
 Missing optional scanners degrade results but do not prevent the application
-from running. The Docker image bundles Bandit, Safety, Detect-Secrets, Semgrep,
-GitLeaks, Trivy, and SOPS plus the built-in scanners.
+from running. At runtime, DAST scanners (ZAP and Nuclei) still require an
+explicit credential-free target URL on the allowlist, and Lynis requires an
+explicit host-audit opt-in.
 
 ### 6. Start the backend
 

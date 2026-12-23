@@ -161,6 +161,54 @@ class TestCheckovScannerAudit:
         idx = cmd.index("--output-file-path")
         assert cmd[idx + 1] == "/tmp/out/results.json"
 
+    def test_checkov_command_normalizes_docker_framework_alias(self):
+        scanner = CheckovScanner(ScanConfig())
+        cmd = scanner._build_command("repo", "/tmp/out/results.json")
+        framework_idx = cmd.index("--framework")
+        assert cmd[framework_idx + 1:] == [
+            "terraform",
+            "cloudformation",
+            "kubernetes",
+            "dockerfile",
+        ]
+        assert "docker" not in cmd
+
+        cmd = scanner._build_command(
+            "repo",
+            "/tmp/out/results.json",
+            frameworks=["Docker", "terraform", "dockerfile"],
+        )
+        framework_idx = cmd.index("--framework")
+        assert cmd[framework_idx + 1:] == ["dockerfile", "terraform"]
+
+    def test_checkov_reads_directory_output_file(self, tmp_path):
+        output = tmp_path / "results.json"
+        output.mkdir()
+        (output / "results_json.json").write_text(
+            json.dumps(
+                [
+                    {
+                        "check_type": "terraform",
+                        "results": {
+                            "failed_checks": [
+                                {
+                                    "check_id": "CKV_AWS_1",
+                                    "check_name": "S3 encryption",
+                                    "file_path": "main.tf",
+                                    "file_line_range": [3, 7],
+                                }
+                            ]
+                        },
+                    }
+                ]
+            ),
+            encoding="utf-8",
+        )
+        scanner = CheckovScanner(ScanConfig())
+        findings = scanner._parse_checkov_output(str(output), "scan-1")
+        assert len(findings) == 1
+        assert findings[0].rule_id == "CKV_AWS_1"
+
     async def test_checkov_scan_uses_trusted_explicit_config(self, tmp_path):
         scanner = CheckovScanner(ScanConfig())
         captured = {}
@@ -513,6 +561,17 @@ class TestZapScannerAudit:
 
 
 class TestNucleiScannerAudit:
+    async def test_nuclei_get_version_parses_stderr(self):
+        scanner = NucleiScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            return_value=(
+                "",
+                "\x1b[34mINF\x1b[0m Nuclei Engine Version: v3.11.1\n",
+                0,
+            )
+        )
+        assert await scanner.get_version() == "v3.11.1"
+
     def test_nuclei_command_uses_jsonl_and_o(self):
         scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
         cmd = scanner._build_command(
@@ -639,6 +698,38 @@ class TestLynisScannerAudit:
             assert finding.location["host"] == socket.gethostname()
             assert isinstance(finding.location["line"], int)
             assert finding.location["line"] >= 1
+
+    async def test_lynis_scan_uses_supported_flags_and_parses_log(self, tmp_path):
+        scanner = LynisScanner(ScanConfig())
+        scanner.is_available = AsyncMock(return_value=True)
+        captured = {}
+
+        async def fake_run(cmd, cwd=None, timeout=None):
+            captured["cmd"] = list(cmd)
+            log_path = cmd[cmd.index("--log-file") + 1]
+            dat_path = cmd[cmd.index("--report-file") + 1]
+            Path(log_path).write_text(
+                "2026-01-01 10:00:00 Warning: SSH root login enabled\n"
+                "2026-01-01 10:00:01 Suggestion: Enable firewall\n"
+                "2026-01-01 10:00:02 Test: AUTH-123 FAIL\n",
+                encoding="utf-8",
+            )
+            Path(dat_path).write_text("", encoding="utf-8")
+            return "", "", 0
+
+        scanner.run_command = fake_run
+        findings = await scanner.scan("host", "scan-1", host_audit=True)
+
+        assert captured["cmd"][-4:] == [
+            "--log-file",
+            captured["cmd"][-3],
+            "--report-file",
+            captured["cmd"][-1],
+        ]
+        assert "--logfile" not in captured["cmd"]
+        assert "--reportfile" not in captured["cmd"]
+        assert len(findings) == 3
+        assert findings[0].location["host"] == socket.gethostname()
 
     async def test_lynis_cleans_temp_files_on_failure(self, tmp_path):
         scanner = LynisScanner(ScanConfig())

@@ -79,21 +79,26 @@ detect-secrets>=1.4.0   # Secrets detection - FULLY IMPLEMENTED
 # semgrep - Installed on-demand to save memory (see utils/lazy_semgrep.py) - FULLY IMPLEMENTED
 
 # ============================================================================
-# Security Scanning Tools - OPTIONAL (Require External Installation)
+# Security Scanning Tools - OPTIONAL FLAGS (Binaries Bundled in Docker Image)
 # ============================================================================
-# These tools require separate installation and configuration.
-# Set corresponding environment variables to enable:
-#   ENABLE_ZAP=true, ENABLE_NUCLEI=true, ENABLE_CODEQL=true, ENABLE_CHECKOV=true
+# The backend Dockerfile pins and installs these tools in the image and verifies
+# them as the runtime user. Source checkouts install them separately on PATH.
+# Enable them with the corresponding environment variables:
+#   ENABLE_ZAP=true, ENABLE_NUCLEI=true, ENABLE_CODEQL=true,
+#   ENABLE_CHECKOV=true, ENABLE_LYNIS=true
 #
 # DAST (Dynamic Application Security Testing):
-#   - ZAP: Install OWASP ZAP separately, requires running ZAP daemon
-#   - Nuclei: Install via `go install github.com/projectdiscovery/nuclei/v3/cmd/nuclei@latest`
+#   - ZAP: bundled OWASP ZAP 2.17.1 + headless Java 21 runtime; daemon starts on loopback
+#   - Nuclei: bundled Nuclei 3.11.1 + pinned templates v10.5.4
 #
-# SAST (Static Application Security Testing):
-#   - CodeQL: Install GitHub CodeQL CLI from https://github.com/github/codeql-cli-binaries
-#   - Checkov: pip install checkov (heavy dependency, install separately if needed)
+# SAST / host audit (Static Application Security Testing):
+#   - CodeQL: bundled CodeQL CLI 2.27.7 with query packs
+#   - Checkov: bundled in an isolated virtualenv (/opt/checkov, Checkov 3.4.15)
+#   - Lynis: bundled Lynis 3.1.7 under /usr/local/lynis
 #
-# Note: The platform gracefully degrades when these tools are not available.
+# The Oracle production compose file enables all five by default. Scan-time
+# safety still requires allowlisted target URLs for ZAP/Nuclei and explicit
+# host-audit opt-in for Lynis. Missing tools degrade rather than crash.
 
 # Advanced Scanning Dependencies
 requests>=2.31.0        # HTTP client for API calls

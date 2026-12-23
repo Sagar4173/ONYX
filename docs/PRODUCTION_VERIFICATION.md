@@ -127,24 +127,46 @@ tests, 64-second manual rollback, host state files, and drill logs observed on
 
 ---
 
-## 5. Optional scanners
+## 5. Scanners
 
-Verified on 2026-12-23 at `b788880`: `/health` and `/api/scanners/health`
-reported 9 active of 14 scanners, with Trivy `0.77.0` available/active after
-setting `ENABLE_TRIVY=true` in the host's persisted
-`deploy/oracle/backend.env`. The smoke test passed 0 failures / 0 warnings.
-Checkov, CodeQL, Lynis, Nuclei, and ZAP remain disabled.
+The backend image bundles all 14 scanners: Bandit, Safety, Detect-Secrets,
+Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy `0.77.0`, SOPS `3.13.3`, Checkov
+`3.4.15`, CodeQL `2.27.7`, Lynis `3.1.7`, Nuclei `3.11.1` with templates
+`v10.5.4`, OWASP ZAP `2.17.1` with headless Java 21, and the built-in AI App
+Security and Dependency Governance scanners. The Oracle example
+`deploy/oracle/backend.env.example` and the host's persisted
+`deploy/oracle/backend.env` enable all five optional integrations with
+`ENABLE_*=true`; the smoke test requires 14/14 active, available, and
+version-reporting scanners.
 
 - [x] Check `/health` and record which of Semgrep, Bandit, Safety, Gitleaks,
       Trivy, Lynis, ZAP, Nuclei, CodeQL, Checkov are available.
-      (Verified at `b788880`: active 9/14 — AI App Security, Bandit,
-      Dependency Governance, detect-secrets, GitLeaks, Safety, Semgrep, SOPS,
-      Trivy; disabled — Checkov, CodeQL, Lynis, Nuclei, ZAP.)
-- [ ] Install or document the scanners the deployment intends to support.
-- [ ] Re-check `/health` after installation.
-- [ ] Run one scan that exercises each newly available scanner.
+      (Isolated runtime check on 2026-12-23 of the exact candidate image under
+      Compose limits: UID 10001, 4 GB memory, 2 CPUs, cap-drop ALL,
+      no-new-privileges. `/api/scanners/health` equivalent reported
+      `overall_status=healthy`, `available_count=14/14`, `enabled_count=14`,
+      `disabled_count=0`: ai-app `1.0.0`, bandit `1.9.4`, checkov `3.4.15`,
+      codeql `2.27.7`, dependency-governance `1.0.0`, detect-secrets `1.5.0`,
+      gitleaks `8.30.1`, lynis `3.1.7`, nuclei `3.11.1`, safety `3.8.1`,
+      semgrep `1.182.1`, sops `3.13.3`, trivy `0.77.0`, zap `2.17.1`.)
+- [x] Install or document the scanners the deployment intends to support.
+      (All five were added to `backend/Dockerfile` at pinned versions with
+      build-time checksum/proof checks and documented in README, installation,
+      user, team, architecture, security, and Oracle guides.)
+- [ ] Re-check `/health` after installation. (Pending live Oracle deployment
+      verification against the public endpoint and smoke test.)
+- [x] Run one scan that exercises each newly available scanner.
+      (On the exact candidate image under the limits above: Checkov scanned the
+      Terraform fixture in 3.3s with 10 findings; CodeQL created and analyzed a
+      Python database in 18.6s with valid SARIF and zero fixture findings;
+      Lynis ran a non-root host audit in 61.2s with 35 findings; Nuclei ran an
+      allowlisted template scan in 0.1s with 10 findings; ZAP started its
+      daemon with `-Xmx1024m`, directed a 28.9s scan at the allowlisted local
+      fixture, and returned 10 findings.)
 
-**Evidence:** `/health` before/after, installed versions, scan IDs.
+**Evidence:** container/image verification logs and the live Oracle `/health`,
+`/api/scanners/health`, and smoke-test output recorded in
+[PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ---
 

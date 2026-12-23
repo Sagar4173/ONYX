@@ -87,6 +87,117 @@ RUN set -eux; \
     mv "$SOPS_ASSET" /tmp/sops; \
     ./sops --version
 
+# Checkov is installed in an isolated virtualenv. Its dependency ranges
+# conflict with the backend requirements, so it must not share site-packages.
+# Pin the version and verify the CLI starts before it enters the image.
+FROM python:3.13-slim AS checkov
+
+ARG CHECKOV_VERSION=3.4.15
+RUN python -m venv /opt/checkov && \
+    /opt/checkov/bin/pip install --no-cache-dir --disable-pip-version-check \
+        "checkov==${CHECKOV_VERSION}" && \
+    /opt/checkov/bin/checkov --version
+
+# CodeQL CLI bundle. Pin the release and verify the architecture checksum
+# before extraction. The bundle contains the CLI, extractors, and query packs.
+FROM alpine:3.20 AS codeql
+
+ARG CODEQL_VERSION=2.27.7
+ARG TARGETARCH=amd64
+RUN set -eux; \
+    apk add --no-cache ca-certificates wget; \
+    case "$TARGETARCH" in \
+        amd64) \
+            CQ_ASSET="codeql-bundle-linux64.tar.gz"; \
+            CQ_SHA256="3305b7323394d5a0e31b1804bdb6869ecb79417d14b8a7d1ae66e5fdc347ff60" ;; \
+        arm64) \
+            CQ_ASSET="codeql-bundle-linux-arm64.tar.gz"; \
+            CQ_SHA256="aaee40ab6b257c31016322b850a069936075b45f3819c62efca9863df5e4203f" ;; \
+        *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    cd /tmp; \
+    wget -qO "$CQ_ASSET" "https://github.com/github/codeql-action/releases/download/codeql-bundle-v${CODEQL_VERSION}/${CQ_ASSET}"; \
+    echo "${CQ_SHA256}  ${CQ_ASSET}" | sha256sum -c -; \
+    tar -xzf "$CQ_ASSET" -C /opt; \
+    rm -f "$CQ_ASSET"; \
+    # The archive preserves an upstream non-root UID and mode-0600 precompiled
+    # query caches; make the bundle readable by the runtime user so CodeQL can
+    # reuse them instead of recompiling every query from source.
+    chown -R root:root /opt/codeql; \
+    chmod -R a+rX /opt/codeql; \
+    test -x /opt/codeql/codeql
+
+# Lynis is a POSIX shell host auditor. Install its full tree under
+# /usr/local/lynis so it resolves include/, db/, and plugins/ independently of
+# the caller's working directory.
+FROM alpine:3.20 AS lynis
+
+ARG LYNIS_VERSION=3.1.7
+RUN set -eux; \
+    apk add --no-cache ca-certificates wget; \
+    cd /tmp; \
+    LYNIS_ASSET="lynis-${LYNIS_VERSION}.tar.gz"; \
+    wget -qO "$LYNIS_ASSET" "https://github.com/CISOfy/lynis/archive/refs/tags/${LYNIS_VERSION}.tar.gz"; \
+    echo "48d829d0dc2c583a3e838cc09a7190b69a3af844bcb913c7cf9c0226b04b95c5  ${LYNIS_ASSET}" | sha256sum -c -; \
+    tar -xzf "$LYNIS_ASSET"; \
+    mv "lynis-${LYNIS_VERSION}" /opt/lynis; \
+    chmod -R go-w /opt/lynis; \
+    chmod 0755 /opt/lynis/lynis
+
+# Nuclei scanner binary and pinned community templates. Templates are baked
+# into the image so scans do not download code at runtime.
+FROM alpine:3.20 AS nuclei
+
+ARG NUCLEI_VERSION=3.11.1
+ARG TARGETARCH=amd64
+RUN set -eux; \
+    apk add --no-cache ca-certificates unzip wget; \
+    case "$TARGETARCH" in \
+        amd64) \
+            NA_ASSET="nuclei_${NUCLEI_VERSION}_linux_amd64.zip"; \
+            NA_SHA256="ea63d4ae232808cd7c6bc00d0142428e231fab59dae01042246097d195835ab6" ;; \
+        arm64) \
+            NA_ASSET="nuclei_${NUCLEI_VERSION}_linux_arm64.zip"; \
+            NA_SHA256="8044e3d9768ba0a744b2872c1a87e813006f013da97ca9f50f7661a4203bec07" ;; \
+        *) echo "unsupported TARGETARCH: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    cd /tmp; \
+    wget -qO "$NA_ASSET" "https://github.com/projectdiscovery/nuclei/releases/download/v${NUCLEI_VERSION}/${NA_ASSET}"; \
+    echo "${NA_SHA256}  ${NA_ASSET}" | sha256sum -c -; \
+    unzip -q "$NA_ASSET" nuclei; \
+    chmod 0755 nuclei; \
+    ./nuclei -version
+
+FROM alpine:3.20 AS nuclei-templates
+
+ARG NUCLEI_TEMPLATES_VERSION=10.5.4
+RUN set -eux; \
+    apk add --no-cache ca-certificates wget; \
+    cd /tmp; \
+    wget -qO templates.tar.gz "https://codeload.github.com/projectdiscovery/nuclei-templates/tar.gz/refs/tags/v${NUCLEI_TEMPLATES_VERSION}"; \
+    echo "403b5f3f23386ff59f044f374206125f75d8f777af844c53af12e498a8dc88e2  templates.tar.gz" | sha256sum -c -; \
+    mkdir -p /opt/nuclei-templates; \
+    tar -xzf templates.tar.gz --strip-components=1 -C /opt/nuclei-templates; \
+    chmod -R go-w /opt/nuclei-templates; \
+    test -d /opt/nuclei-templates/http
+
+# OWASP ZAP. Pin the release, verify the checksum, and bundle the headless
+# runtime in the runner so zap.sh can be used as a DAST daemon.
+FROM alpine:3.20 AS zap
+
+ARG ZAP_VERSION=2.17.1
+RUN set -eux; \
+    apk add --no-cache ca-certificates wget; \
+    cd /opt; \
+    ZAP_ASSET="ZAP_${ZAP_VERSION}_Linux.tar.gz"; \
+    wget -qO "$ZAP_ASSET" "https://github.com/zaproxy/zaproxy/releases/download/v${ZAP_VERSION}/${ZAP_ASSET}"; \
+    echo "422ef5424c291a6ed7154894e83df3f4e6fbad511465c0ceaf0fc47b0eb24a58  ${ZAP_ASSET}" | sha256sum -c -; \
+    tar -xzf "$ZAP_ASSET"; \
+    rm -f "$ZAP_ASSET"; \
+    mv "ZAP_${ZAP_VERSION}" /opt/zap; \
+    chmod -R go-w /opt/zap; \
+    test -x /opt/zap/zap.sh
+
 FROM python:3.13-slim AS runner
 
 # Baked at build time so /health can report which release is actually live.
@@ -95,8 +206,10 @@ ENV GIT_COMMIT=${GIT_COMMIT}
 
 WORKDIR /app
 
+ENV NUCLEI_TEMPLATES_DIR=/opt/nuclei-templates
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    git && \
+    ca-certificates git openjdk-21-jre-headless procps && \
     rm -rf /var/lib/apt/lists/*
 
 COPY --from=builder /usr/local/lib/python3.13/site-packages /usr/local/lib/python3.13/site-packages
@@ -107,14 +220,22 @@ COPY . .
 COPY --from=gitleaks /tmp/gitleaks /usr/local/bin/gitleaks
 COPY --from=trivy /tmp/trivy /usr/local/bin/trivy
 COPY --from=sops /tmp/sops /usr/local/bin/sops
-RUN chmod 0755 /usr/local/bin/gitleaks /usr/local/bin/trivy /usr/local/bin/sops && \
-    gitleaks version && \
-    trivy --version && \
-    sops --version
+COPY --from=checkov /opt/checkov /opt/checkov
+COPY --from=codeql /opt/codeql /opt/codeql
+COPY --from=lynis /opt/lynis /usr/local/lynis
+COPY --from=nuclei /tmp/nuclei /usr/local/bin/nuclei
+COPY --from=nuclei-templates /opt/nuclei-templates /opt/nuclei-templates
+COPY --from=zap /opt/zap /opt/zap
+
+RUN ln -sf /opt/checkov/bin/checkov /usr/local/bin/checkov && \
+    ln -sf /opt/codeql/codeql /usr/local/bin/codeql && \
+    ln -sf /usr/local/lynis/lynis /usr/local/bin/lynis && \
+    ln -sf /opt/zap/zap.sh /usr/local/bin/zap.sh
 
 RUN groupadd --gid 10001 onyx && \
     useradd --uid 10001 --gid onyx --home-dir /app --shell /usr/sbin/nologin onyx && \
-    mkdir -p /app/data /app/logs /app/.local && \
+    mkdir -p /app/data /app/logs /app/.local /app/.ZAP && \
+    printf '%s\n' '-Xmx1024m' > /app/.ZAP/.ZAP_JVM.properties && \
     chown -R onyx:onyx /app
 
 ENV HOME=/app \
@@ -122,6 +243,26 @@ ENV HOME=/app \
     PYTHONDONTWRITEBYTECODE=1
 
 USER onyx
+
+# Prove every bundled scanner starts as the runtime user, with a disposable
+# HOME, before the image can be published. Leave the runtime filesystem free
+# of caches produced by these smoke checks; ZAP's heap cap stays.
+RUN set -eux; \
+    tmp_home="$(mktemp -d)"; \
+    mkdir -p "$tmp_home/.ZAP"; \
+    cp /app/.ZAP/.ZAP_JVM.properties "$tmp_home/.ZAP/.ZAP_JVM.properties"; \
+    export HOME="$tmp_home"; \
+    checkov --version; \
+    codeql version; \
+    test -n "$(find /opt/codeql/qlpacks -path '*/.codeql/precompiled/*.bytes.qlx' -readable -print -quit)"; \
+    codeql resolve queries codeql/python-queries:codeql-suites/python-security-and-quality.qls > /dev/null; \
+    lynis --version; \
+    nuclei -version; \
+    nuclei -tl > /dev/null; \
+    zap.sh -version; \
+    rm -rf "$tmp_home"; \
+    rm -rf /app/.cache /app/.config /app/.java; \
+    find /app/.ZAP -mindepth 1 -maxdepth 1 ! -name .ZAP_JVM.properties -exec rm -rf {} +
 
 EXPOSE 8000
 

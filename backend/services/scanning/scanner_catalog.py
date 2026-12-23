@@ -55,6 +55,7 @@ _BINARY_SPECS: Dict[str, Dict[str, Any]] = {
         "path_attr": None,
         "tool": "checkov",
         "args": ("--version",),
+        "timeout": 15.0,
     },
     "codeql": {
         "path_attr": "codeql_path",
@@ -80,11 +81,15 @@ _BINARY_SPECS: Dict[str, Dict[str, Any]] = {
         "path_attr": "safety_path",
         "tool": "safety",
         "args": ("--version",),
+        # Cold Safety imports can exceed the 5s default while all scanner
+        # version checks compete for two container CPUs.
+        "timeout": 30.0,
     },
     "semgrep": {
         "path_attr": "semgrep_path",
         "tool": "semgrep",
         "args": ("--version",),
+        "timeout": 30.0,
     },
     "sops": {
         "path_attr": None,
@@ -100,6 +105,7 @@ _BINARY_SPECS: Dict[str, Dict[str, Any]] = {
         "path_attr": None,
         "tool": "zap",
         "args": ("-version",),
+        "timeout": 30.0,
     },
 }
 
@@ -182,23 +188,37 @@ def _module_version(distribution_name: str) -> str:
         return _UNKNOWN_VERSION
 
 
-def _parse_version(scanner_name: str, stdout: bytes) -> str:
-    text = stdout.decode(errors="replace").strip()
-    if scanner_name == "trivy" and text:
+def _parse_version(
+    scanner_name: str,
+    stdout: bytes,
+    stderr: bytes = b"",
+) -> str:
+    stdout_text = stdout.decode(errors="replace").strip()
+    stderr_text = stderr.decode(errors="replace").strip()
+    if scanner_name == "trivy" and stdout_text:
         try:
-            payload = json.loads(text)
+            payload = json.loads(stdout_text)
             version = payload.get("Version") if isinstance(payload, dict) else None
             if version:
                 return str(version)[:50]
         except (ValueError, TypeError):
             pass
-    if not text:
-        return _UNKNOWN_VERSION
-    first_line = text.splitlines()[0]
-    match = _VERSION_RE.search(first_line) or _VERSION_RE.search(text)
-    if match:
-        return match.group(0)[:50]
-    return first_line[:50]
+    if scanner_name == "zap":
+        # zap.sh prints the Java runtime version and memory tuning lines before
+        # the actual ZAP release on its final line.
+        for text in (reversed(stdout_text.splitlines()), reversed(stderr_text.splitlines())):
+            for line in text:
+                match = _VERSION_RE.search(line)
+                if match:
+                    return match.group(0)[:50]
+    for text in (stdout_text, stderr_text):
+        match = _VERSION_RE.search(text)
+        if match:
+            return match.group(0)[:50]
+    for text in (stdout_text, stderr_text):
+        if text:
+            return text.splitlines()[0][:50]
+    return _UNKNOWN_VERSION
 
 
 async def check_command_availability(
@@ -215,13 +235,13 @@ async def check_command_availability(
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        stdout, _stderr = await asyncio.wait_for(
+        stdout, stderr = await asyncio.wait_for(
             process.communicate(), timeout=timeout
         )
         if process.returncode == 0:
             return {
                 "status": "available",
-                "version": _parse_version(scanner_name, stdout),
+                "version": _parse_version(scanner_name, stdout, stderr),
             }
         return {"status": "unavailable", "version": "N/A", "error": "Command failed"}
     except asyncio.TimeoutError:
@@ -339,7 +359,9 @@ async def _detect_scanner(
 
     spec = _BINARY_SPECS[name]
     check = await check_command_availability(
-        name, [executable, *spec["args"]]
+        name,
+        [executable, *spec["args"]],
+        timeout=spec.get("timeout", COMMAND_TIMEOUT_SECONDS),
     )
     status = check.get("status")
     if status == "available":

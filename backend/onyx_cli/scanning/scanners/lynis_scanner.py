@@ -73,8 +73,8 @@ class LynisScanner(BaseScanner):
                 self.lynis_path, "audit", "system",
                 "--quick",
                 "--no-colors",
-                "--logfile", log_path,
-                "--reportfile", dat_path,
+                "--log-file", log_path,
+                "--report-file", dat_path,
             ]
 
             stdout, stderr, return_code = await self.run_command(cmd, timeout=600)
@@ -122,8 +122,13 @@ class LynisScanner(BaseScanner):
             )
             if code == 0:
                 for line in stdout.split('\n'):
-                    if 'version' in line.lower():
-                        return line.strip()
+                    stripped = line.strip()
+                    if 'version' in stripped.lower():
+                        return stripped
+                for line in stdout.split('\n'):
+                    stripped = line.strip()
+                    if stripped:
+                        return stripped
             return "unknown"
         except Exception:
             return "unknown"
@@ -151,11 +156,13 @@ class LynisScanner(BaseScanner):
         test_index = 0
         host = socket.gethostname()
 
+        timestamp = r'(?:\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]|\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})'
+
         for line_no, line in enumerate(lines, 1):
             line_stripped = line.strip()
 
             warning_match = re.match(
-                r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\s+Warning:\s+(.+)$',
+                rf'^{timestamp}\s+Warning:\s+(.+)$',
                 line_stripped
             )
             if warning_match:
@@ -181,7 +188,7 @@ class LynisScanner(BaseScanner):
                 continue
 
             suggestion_match = re.match(
-                r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\s+Suggestion:\s+(.+)$',
+                rf'^{timestamp}\s+Suggestion:\s+(.+)$',
                 line_stripped
             )
             if suggestion_match:
@@ -207,7 +214,7 @@ class LynisScanner(BaseScanner):
                 continue
 
             test_match = re.match(
-                r'^\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]\s+Test:\s+(.+)$',
+                rf'^{timestamp}\s+Test:\s+(.+)$',
                 line_stripped
             )
             if test_match and ('FAIL' in line_stripped or 'ERROR' in line_stripped):

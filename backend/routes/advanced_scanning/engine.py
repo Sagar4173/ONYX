@@ -15,7 +15,7 @@ def get_scanner_engine():
             dast_target_allowlist=get_allowed_targets(),
             dast_rate_limit=2.0,
             sast_languages=["python", "javascript", "java", "go", "csharp", "cpp"],
-            iac_frameworks=["terraform", "cloudformation", "kubernetes", "docker"],
+            iac_frameworks=["terraform", "cloudformation", "kubernetes", "dockerfile"],
             suppression_file=".security-suppressions.yaml",
             allow_inline_suppressions=True
         )

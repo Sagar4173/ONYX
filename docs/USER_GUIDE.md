@@ -244,8 +244,9 @@ backend and needs no binary.
 
 ### Optional integrations
 
-Trivy, OWASP ZAP, Nuclei, CodeQL, Checkov, and Lynis. These require their
-binaries or services to be installed and may require environment flags:
+Trivy, OWASP ZAP, Nuclei, CodeQL, Checkov, and Lynis are bundled in the
+backend Docker image at pinned versions. They are enabled with environment
+flags:
 
 ```env
 ENABLE_TRIVY=true
@@ -256,12 +257,16 @@ ENABLE_CHECKOV=true
 ENABLE_LYNIS=true
 ```
 
-Missing optional tools produce a degraded scan, not a failed application.
-Scanner health is available from `/health` (`scanners`) and
-`GET /api/scanners/health`. Both report the canonical 14-scanner inventory
-with enabled/disabled state, availability, and redacted errors. The Docker
-image bundles Bandit, Safety, Detect-Secrets, Semgrep, GitLeaks, Trivy, and
-SOPS by default; optional external scanners stay disabled unless enabled.
+The Oracle production stack enables all 14 scanners. Missing optional tools
+produce a degraded scan, not a failed application. Scanner health is available
+from `/health` (`scanners`) and `GET /api/scanners/health`. Both report the
+canonical 14-scanner inventory with enabled/disabled state, availability, and
+redacted errors. At scan time, OWASP ZAP and Nuclei require an explicitly
+allowlisted credential-free target URL, and Lynis requires host-audit opt-in.
+The Docker image bundles Bandit, Safety, Detect-Secrets, Semgrep, GitLeaks,
+Trivy, SOPS, Checkov, CodeQL, Lynis, Nuclei with templates, and OWASP ZAP with
+a headless Java runtime; optional integration flags remain opt-in outside the
+Oracle stack.
 
 The local CLI uses the same 14 scanner integrations. Its default `gate` profile
 runs Semgrep, Bandit, GitLeaks, and detect-secrets; `onyx scan --profile full`

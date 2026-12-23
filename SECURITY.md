@@ -246,9 +246,14 @@ the application itself wrote under `ML_MODELS_PATH`.
 - The documented host setup runs Jenkins and the application as the same
   `ec2-user`. A compromise of either is a compromise of both; a separate
   Jenkins agent user is preferable for stronger isolation.
-- The pipeline downloads Trivy and Gitleaks release installers remotely. Pin
-  versions and verify checksums or mirror the archives for reproducible,
-  supply-chain-resistant builds.
+- The Jenkins pipeline downloads Trivy and Gitleaks release installers
+  remotely. Pin versions and verify checksums or mirror the archives for
+  reproducible, supply-chain-resistant builds. The backend Docker image pins
+  GitLeaks, Trivy, SOPS, CodeQL, Lynis, Nuclei, Nuclei templates, and ZAP and
+  verifies their published SHA-256 checksums before smoke-checking every
+  bundled scanner as UID 10001. Checkov is installed from a pinned PyPI
+  version in an isolated `/opt/checkov` virtualenv, and Semgrep is pinned in
+  the backend image.
 - Frontend publication replaces `/var/www/onyx` non-atomically, so a request
   during a deploy can see a mix of old and new assets.
 - WebSocket tokens are sent in the query string. Access logging is suppressed,

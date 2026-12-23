@@ -511,8 +511,11 @@ See [SECURITY.md](../SECURITY.md) for the deployment checklist and limitations.
 - MongoDB indexes support common report, project, and user queries.
 - Scans are resource-intensive. Container and host memory should be sized for
   the selected scanners and AI model.
-- External scanners and AI providers are optional dependencies; degraded mode
-  must remain usable.
+- External scanners and AI providers are optional at runtime: the backend
+  image bundles all 14 scanners at pinned versions, while deployment flags and
+  safe opt-ins (target allowlist for DAST, host-audit opt-in for Lynis) control
+  exposure. Degraded mode must remain usable when a provider or scanner is
+  unavailable.
 - The Oracle scripts record the last successful commit. Rollback rebuilds code
   and images but does not restore Atlas data or the backend volume. Jenkins
   does the same on EC2. Keep database and volume backups before upgrades.

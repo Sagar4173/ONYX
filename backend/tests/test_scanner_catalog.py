@@ -205,6 +205,34 @@ async def test_version_check_failure_hides_secret_text(monkeypatch, caplog):
 
 
 @pytest.mark.asyncio
+async def test_safety_version_check_allows_slow_cold_start(monkeypatch):
+    monkeypatch.setattr(
+        scanner_catalog,
+        "_locate_executable",
+        lambda name, settings_obj: "/usr/local/bin/safety"
+        if name == "safety"
+        else None,
+    )
+    seen_timeouts = []
+
+    async def fake_check(name, command, *, timeout=0.0):
+        seen_timeouts.append((name, timeout))
+        return {"status": "available", "version": "3.8.1"}
+
+    monkeypatch.setattr(
+        scanner_catalog, "check_command_availability", fake_check
+    )
+    results = await scanner_catalog.collect_scanner_health(
+        settings_obj=SimpleNamespace(enable_safety=True),
+        check_versions=True,
+    )
+
+    assert seen_timeouts == [("safety", 30.0)]
+    assert results["safety"]["status"] == "available"
+    assert results["safety"]["version"] == "3.8.1"
+
+
+@pytest.mark.asyncio
 async def test_version_check_timeout_reports_unavailable(monkeypatch):
     monkeypatch.setattr(
         scanner_catalog,
@@ -232,6 +260,76 @@ async def test_version_check_timeout_reports_unavailable(monkeypatch):
     assert item["state"] == "unavailable"
     assert item["error"] == "Timeout"
     assert item["reason"] == "version check timed out"
+
+
+@pytest.mark.asyncio
+async def test_version_check_parses_nuclei_version_from_stderr(monkeypatch):
+    monkeypatch.setattr(
+        scanner_catalog,
+        "_locate_executable",
+        lambda name, settings_obj: "/usr/local/bin/nuclei"
+        if name == "nuclei"
+        else None,
+    )
+    process = MagicMock()
+    process.returncode = 0
+    process.communicate = AsyncMock(
+        return_value=(
+            b"",
+            b"\x1b[34mINF\x1b[0m Nuclei Engine Version: v3.11.1\n",
+        )
+    )
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        new_callable=AsyncMock,
+        return_value=process,
+    ):
+        results = await scanner_catalog.collect_scanner_health(
+            settings_obj=SimpleNamespace(enable_nuclei=True),
+            check_versions=True,
+        )
+
+    item = results["nuclei"]
+    assert item["status"] == "available"
+    assert item["state"] == "active"
+    assert item["version"] == "3.11.1"
+    assert item["reason"] is None
+
+
+@pytest.mark.asyncio
+async def test_version_check_parses_zap_release_not_java_version(monkeypatch):
+    monkeypatch.setattr(
+        scanner_catalog,
+        "_locate_executable",
+        lambda name, settings_obj: "/usr/local/bin/zap.sh"
+        if name == "zap"
+        else None,
+    )
+    process = MagicMock()
+    process.returncode = 0
+    process.communicate = AsyncMock(
+        return_value=(
+            b"Found Java version 21.0.13.1\n"
+            b"Using JVM args: -Xmx1024m\n"
+            b"2.17.1\n",
+            b"",
+        )
+    )
+
+    with patch(
+        "asyncio.create_subprocess_exec",
+        new_callable=AsyncMock,
+        return_value=process,
+    ):
+        results = await scanner_catalog.collect_scanner_health(
+            settings_obj=SimpleNamespace(enable_zap=True),
+            check_versions=True,
+        )
+
+    item = results["zap"]
+    assert item["status"] == "available"
+    assert item["version"] == "2.17.1"
 
 
 def test_summarize_scanner_health_excludes_disabled_scanners():

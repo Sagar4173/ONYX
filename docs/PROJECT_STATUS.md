@@ -357,8 +357,10 @@ operator checklist:
   need a queue. Each worker reconciles its APScheduler jobs with MongoDB every
   `SCHEDULE_SYNC_INTERVAL_SECONDS` (default 60), so schedule edits converge
   without a restart.
-- Optional scanner binaries must be installed on the host or added to the
-  backend image.
+- Source checkouts need external scanner binaries on `PATH`; the backend image
+  bundles all 14 scanners at pinned versions. Runtime safety controls still
+  require an explicit allowlisted target URL for ZAP and Nuclei and explicit
+  host-audit opt-in for Lynis.
 - `pip-audit -r backend/requirements.txt` still reports 40 `filelock` 3.x
   advisories because Safety 3.8.1 caps `filelock<4.0`; its latest release and
   `main` branch still carry that cap and no fixed 3.x exists. Safety only uses

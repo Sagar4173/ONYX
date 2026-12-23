@@ -97,9 +97,12 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Canonical 14-scanner health in `/health` (`scanners`) and
   `/api/scanners/health`, frontend SystemInfo on `/health`, and a
   checksum-verified container image bundling Semgrep `1.182.1`, GitLeaks
-  `8.30.1`, Trivy `0.77.0`, and SOPS `3.13.3` alongside Bandit, Safety,
-  detect-secrets, and built-ins; real-tool fixture tests with required-tool CI
-  enforcement plus Trivy config and Windows Semgrep exclusion fixes
+  `8.30.1`, Trivy `0.77.0`, SOPS `3.13.3`, Checkov `3.4.15`, CodeQL `2.27.7`,
+  Lynis `3.1.7`, Nuclei `3.11.1` with templates `v10.5.4`, and OWASP ZAP
+  `2.17.1` with headless Java 21 alongside Bandit, Safety, detect-secrets, and
+  built-ins; image proof step checks bundled CLIs as UID 10001; real-tool
+  fixture tests with required-tool CI enforcement plus Trivy config and Windows
+  Semgrep exclusion fixes
 - Verified live Oracle deployment at `b788880`: healthy API, Atlas connected,
   canonical 14-scanner inventory with 9 active scanners including Trivy
   `0.77.0` enabled via persisted `ENABLE_TRIVY=true`, and shared state disabled
@@ -138,11 +141,12 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   verified on that copy, and a restore into a scratch environment succeeds.
 - **Live integrations:** Atlas persistence and at least one SCM provider are
   verified with real credentials, not mocks.
-- **Scanner coverage:** the deployed image bundles and reports the intended
-  scanner set over the canonical 14-scanner inventory; optional scanners stay
-  disabled and documented, Checkov remains excluded by dependency conflicts,
-  and Trivy is activated on the host with `ENABLE_TRIVY=true` in
-  `deploy/oracle/backend.env` (verified at `b788880`).
+- **Scanner coverage:** the deployed image bundles all 14 scanners at pinned
+  versions and the image proof step executes them as UID 10001; the Oracle
+  stack enables all five optional integrations in `deploy/oracle/backend.env`,
+  `/health` and `/api/scanners/health` report 14/14 active/available with
+  versions, and ZAP/Nuclei target allowlists and Lynis host-audit opt-in remain
+  enforced.
 
 ---
 
@@ -185,7 +189,6 @@ No additional feature work is queued beyond the Now priorities.
 | Large repository timeouts | Medium | Streaming scan and resource limits needed |
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
-| Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
 | Hosted instance verification | Medium | Health, TLS, scanner inventory, in-place restore, and rollback are verified at `b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
 | Oracle disk headroom | Medium | Preflight warns below 20 GiB free; the host has about 11 GiB free with images, backups, and models sharing the volume |
