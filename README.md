@@ -18,10 +18,11 @@ and enterprise controls in one platform.
 
 ONYX orchestrates 14 scanner integrations:
 
-- **Python integrations:** Bandit, Safety, Detect-Secrets, SOPS, Dependency
+- **Python integrations:** Bandit, Safety, Detect-Secrets, Dependency
   Governance, and the built-in AI App Security scanner
-- **Pinned container binaries:** Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy
-  `0.77.0`, and SOPS `3.13.3` are checksum-verified at image build time
+- **Pinned container tools:** Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy
+  `0.77.0`, and SOPS `3.13.3`; the static GitLeaks, Trivy, and SOPS binaries
+  are checksum-verified at image build time
 - **Optional external scanners:** OWASP ZAP, Nuclei, CodeQL, Checkov, and Lynis
   require separate binaries or services and remain disabled unless enabled
 

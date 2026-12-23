@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-18
+- **Last verified:** 2026-12-23
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
   backup, restore, and rollback drills remain unverified by this document.
@@ -11,12 +11,12 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 1992 passing, 9 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips. CI runs the Redis tests against a real Redis) |
-| Frontend tests | 501 passing |
+| Backend tests | 2384 passing, 15 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips; 5 real-tool fixture tests skip when their external binaries are not on local `PATH`. CI runs the Redis tests and enforces all real-tool fixtures) |
+| Frontend tests | 679 passing across 108 test files |
 | License | MIT (`LICENSE`, Copyright 2025 Sagar Wavhal) |
 | OpenAPI paths | 187 |
 | OpenAPI operations | 215 |
-| Scanner integrations | 14 |
+| Scanner integrations | 14 canonical integrations |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
 Metrics describe the repository at the verified commit, not a promise about any
@@ -24,6 +24,28 @@ externally hosted instance.
 
 ### Live deployment checks (read-only)
 
+- `GET https://onyx.ajuna.website/health` at commit `b4b3a85` reported
+  `healthy`, a connected database, configured AI, no issues or warnings, and
+  the canonical 14-scanner inventory: 8 active (`ai-app`, `bandit`,
+  `dependency-governance`, `detect-secrets`, `gitleaks`, `safety`, `semgrep`,
+  `sops`) and 6 disabled. The image bundles Trivy `0.77.0` and reports it
+  `installed: true` / `disabled` until `ENABLE_TRIVY=true` is added to the
+  host's persisted `deploy/oracle/backend.env`. Checkov, CodeQL, Lynis, Nuclei,
+  and ZAP are also disabled.
+- GitHub Actions run `51325830677` passed all 12 jobs at `b4b3a85`, including
+  the new `Real Scanner Fixtures` job enforcing installed real tools
+  (`ONYX_REQUIRE_REAL_SCANNERS=1`), `Docker Build`, `Compose Smoke Test`, and
+  `Promote Production`; the Oracle deploy completed and `/health` confirmed the
+  commit live. The smoke test enforces a canonical 14-scanner response with at
+  least one active scanner.
+- Local verification at `b4b3a85`: backend 2384 passed, 15 skipped on Windows;
+  frontend 108 files / 679 tests passed, lint has 0 errors, format check and
+  production build succeeded. The real-tool fixture suite passed 9/9 locally
+  with pinned Trivy `0.77.0`, GitLeaks `8.30.1`, SOPS `3.13.3`, Semgrep
+  `1.182.1`, Bandit, detect-secrets, and built-ins on `PATH`. Shell syntax
+  checks (`bash -n`) passed for the Oracle scripts; Docker image build/runtime
+  verification was performed by CI and the Oracle deploy (no local Docker on
+  this Windows host).
 - `GET https://onyx.ajuna.website/` returned `200` through Cloudflare with HSTS,
   `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, a strict referrer
   policy, and a restrictive permissions policy.

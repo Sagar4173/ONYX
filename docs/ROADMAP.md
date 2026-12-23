@@ -1,10 +1,11 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-15
-- **Last verified release:** `7aed5b2`, deployed to `master` and `production`;
-  1974 backend tests passing, 9 skipped locally on Windows; 482 frontend tests;
-  187 OpenAPI paths / 215 operations; CI green and `/health` verified healthy
-  at `7aed5b2`.
+- **Updated:** 2026-12-23
+- **Last verified release:** `b4b3a85`, deployed to `master` and `production`;
+  2384 backend tests passing, 15 skipped locally on Windows; 679 frontend tests
+  across 108 files; 187 OpenAPI paths / 215 operations; CI green across all 12
+  jobs and `/health` verified healthy with the canonical 14-scanner inventory
+  at `b4b3a85`.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -89,8 +90,16 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   CodeQL reports zero open alerts
 - Project scan configuration no longer exposes an unenforced fail-on-critical
   toggle; the fixed gate policy remains the only pass/fail control
-- Verified live Oracle deployment at `7aed5b2`: healthy API, Atlas connected,
-  four scanner binaries active, and shared state disabled
+- Canonical 14-scanner health in `/health` (`scanners`) and
+  `/api/scanners/health`, frontend SystemInfo on `/health`, and a
+  checksum-verified container image bundling Semgrep `1.182.1`, GitLeaks
+  `8.30.1`, Trivy `0.77.0`, and SOPS `3.13.3` alongside Bandit, Safety,
+  detect-secrets, and built-ins; real-tool fixture tests with required-tool CI
+  enforcement plus Trivy config and Windows Semgrep exclusion fixes
+- Verified live Oracle deployment at `b4b3a85`: healthy API, Atlas connected,
+  canonical 14-scanner inventory with 8 active scanners (Trivy `0.77.0`
+  installed and reported disabled until the host opts in), and shared state
+  disabled
 
 ---
 
@@ -104,7 +113,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 | Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
 | Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
-| Scanner coverage in the deployed image | High | Live health reports four active scanner binaries; install the intended set or document the minimal image |
+| Enable Trivy in the live Oracle environment | Medium | Trivy `0.77.0` is bundled and reported `installed: true`; the persisted host `deploy/oracle/backend.env` needs `ENABLE_TRIVY=true` plus a backend recreate to activate it |
 | Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
 
 ### Acceptance criteria for the current priorities
@@ -119,8 +128,11 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   verified, and a restore into a scratch environment succeeds.
 - **Live integrations:** Atlas persistence and at least one SCM provider are
   verified with real credentials, not mocks.
-- **Scanner coverage:** the deployed image reports the intended scanner set, or
-  the minimal image and its coverage limits are documented in the UI and docs.
+- **Scanner coverage:** the deployed image bundles and reports the intended
+  scanner set over the canonical 14-scanner inventory; optional scanners stay
+  disabled and documented, Checkov remains excluded by dependency conflicts,
+  and Trivy is activated on the host by adding `ENABLE_TRIVY=true` to
+  `deploy/oracle/backend.env`.
 
 ---
 
