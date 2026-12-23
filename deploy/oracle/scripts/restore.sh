@@ -98,7 +98,9 @@ if [ "$MODE" = "atlas" ] || [ "$MODE" = "all" ]; then
             exit 1
             ;;
     esac
-    export MONGODB_URI
+    # The tools container receives these through `docker run -e`; Docker only
+    # forwards variables that are exported in this shell.
+    export MONGODB_URI DATABASE_NAME
 fi
 
 if [ ! -f "$SUMS" ]; then
@@ -332,14 +334,17 @@ if [ "$MODE" = "atlas" ] || [ "$MODE" = "all" ]; then
         exit 1
     fi
 
-    collection_count="$(
+    if ! collection_count="$(
         docker run --rm \
             -e MONGODB_URI \
             -e DATABASE_NAME \
             "$MONGO_TOOLS_IMAGE" \
             sh -c 'mongosh "$MONGODB_URI" --quiet --eval "db.getSiblingDB(process.env.DATABASE_NAME).getCollectionNames().length"' \
-            2>/dev/null | tail -n 1 | tr -d '\r'
-    )"
+            | tail -n 1 | tr -d '\r'
+    )"; then
+        echo "ERROR: Atlas restore verification command failed." >&2
+        exit 1
+    fi
     case "$collection_count" in
         ''|*[!0-9]*|0)
             echo "ERROR: Atlas restore verification failed (collection count: ${collection_count:-unknown})." >&2

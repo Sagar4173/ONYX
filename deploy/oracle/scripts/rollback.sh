@@ -150,6 +150,9 @@ echo
 bash "$SCRIPT_DIR/preflight.sh"
 
 echo "Rebuilding images at the rollback commit..."
+# Bake the target commit into the image so /health reports the rollback target,
+# matching deploy.sh.
+export ONYX_GIT_COMMIT="$TARGET"
 "${COMPOSE[@]}" build
 
 IMAGE_TAG="$(grep -m1 '^ONYX_IMAGE_TAG=' "$ENV_FILE" 2>/dev/null | cut -d= -f2- | tr -d '\r' || true)"

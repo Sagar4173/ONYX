@@ -214,8 +214,11 @@ jobs:
           grep -q '__ONYX_USER__' deploy/oracle/systemd/onyx-autodeploy.service
           grep -q '__ONYX_PROJECT_DIR__' deploy/oracle/systemd/onyx-autodeploy.service
 
-      - name: Test auto-deploy logic
-        run: bash deploy/oracle/tests/test-auto-deploy.sh
+      - name: Test Oracle scripts
+        run: |
+          bash deploy/oracle/tests/test-auto-deploy.sh
+          bash deploy/oracle/tests/test-restore.sh
+          bash deploy/oracle/tests/test-rollback.sh
 
   e2e:
     name: E2E Smoke Tests
