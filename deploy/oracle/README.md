@@ -341,12 +341,22 @@ docker compose -f deploy/oracle/compose.yaml --profile local-ai stop ollama
 
 ### Scanner availability
 
-The backend image includes Bandit, Safety, detect-secrets, and a pinned
-Semgrep. The backend runs as a non-root user (UID 10001), so runtime package
-installs are not part of the normal path. Gitleaks, Trivy, Nuclei, and CodeQL
-are not in the image. The AWS Jenkins host installs some of these separately.
-If you need full parity, build and pin a custom backend image rather than
-installing tools into a running container.
+The backend image runs as a non-root user (UID 10001), so runtime package
+installs are not part of the normal path. The image bundles Bandit, Safety,
+Detect-Secrets, Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy `0.77.0`, and
+SOPS `3.13.3`, plus the built-in AI App Security and Dependency Governance
+scanners. Trivy is enabled through `ENABLE_TRIVY=true` in `backend.env`.
+Existing hosts upgrading from an earlier release should add that line to
+`deploy/oracle/backend.env` and recreate the backend.
+
+Optional scanners (ZAP, Nuclei, CodeQL, Checkov, Lynis) are not in the image
+and stay disabled unless you enable them and provide their binaries or services.
+Checkov is omitted from the image because its dependency range conflicts with
+the pinned backend dependencies. `GET /health` (`scanners`) and
+`GET /api/scanners/health` report the canonical 14-scanner inventory with
+enabled/disabled state, availability, and redacted errors; the smoke test
+checks the internal endpoint. If you need extra tools, build and pin a custom
+backend image rather than installing into a running container.
 
 ---
 

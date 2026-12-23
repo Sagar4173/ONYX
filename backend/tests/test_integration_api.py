@@ -1,5 +1,73 @@
 from unittest.mock import AsyncMock, MagicMock, patch
 
+CANONICAL_SCANNERS = (
+    "ai-app",
+    "bandit",
+    "checkov",
+    "codeql",
+    "dependency-governance",
+    "detect-secrets",
+    "gitleaks",
+    "lynis",
+    "nuclei",
+    "safety",
+    "semgrep",
+    "sops",
+    "trivy",
+    "zap",
+)
+
+
+def _scanner_health_map(
+    *,
+    available=(),
+    missing=(),
+    disabled=(),
+    disabled_installed=(),
+):
+    available = set(available)
+    missing = set(missing)
+    disabled = set(disabled)
+    disabled_installed = set(disabled_installed)
+    classified = available | missing | disabled | disabled_installed
+    assert classified == set(CANONICAL_SCANNERS)
+
+    results = {}
+    for name in CANONICAL_SCANNERS:
+        builtin = name in ("ai-app", "dependency-governance")
+        if name in available:
+            results[name] = {
+                "status": "available",
+                "state": "active",
+                "enabled": True,
+                "installed": True,
+                "builtin": builtin,
+                "version": "1.0.0",
+                "reason": None,
+            }
+        elif name in missing:
+            results[name] = {
+                "status": "not_installed",
+                "state": "missing",
+                "enabled": True,
+                "installed": False,
+                "builtin": builtin,
+                "version": "N/A",
+                "reason": "executable not found in PATH",
+                "error": "Scanner not found in PATH",
+            }
+        else:
+            results[name] = {
+                "status": "disabled",
+                "state": "disabled",
+                "enabled": False,
+                "installed": name in disabled_installed,
+                "builtin": builtin,
+                "version": "N/A",
+                "reason": "disabled by configuration",
+            }
+    return results
+
 
 class TestRootAndHealth:
     """Test public root and health endpoints."""
@@ -82,6 +150,132 @@ class TestRootAndHealth:
         assert response.status_code == 200
         assert "super-secret" not in response.text
         assert "Database connection failed" in response.json()["issues"]
+
+    def test_health_reports_canonical_scanner_inventory(self, test_app):
+        available = [
+            "ai-app",
+            "bandit",
+            "dependency-governance",
+            "detect-secrets",
+            "gitleaks",
+            "safety",
+            "semgrep",
+            "sops",
+        ]
+        results = _scanner_health_map(
+            available=available,
+            missing=["trivy"],
+            disabled=["checkov", "codeql", "lynis", "nuclei"],
+            disabled_installed=["zap"],
+        )
+        with (
+            patch("app.db_manager.db", MagicMock()),
+            patch(
+                "app.db_manager.test_connection",
+                new_callable=AsyncMock,
+                return_value="connected",
+            ),
+            patch(
+                "app.scanner_catalog.collect_scanner_health",
+                new_callable=AsyncMock,
+                return_value=results,
+            ) as collect,
+        ):
+            response = test_app.get("/health")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert collect.await_count == 1
+        assert collect.await_args.kwargs.get("check_versions") is False
+        scanners = data["scanners"]
+        assert scanners["total"] == 14
+        assert scanners["active"] == 8
+        assert scanners["enabled"] == 9
+        assert scanners["disabled"] == 5
+        assert scanners["available"] == available
+        assert list(scanners["details"]) == list(CANONICAL_SCANNERS)
+        assert scanners["details"]["ai-app"]["builtin"] is True
+        assert scanners["details"]["trivy"]["status"] == "not_installed"
+        assert scanners["details"]["trivy"]["state"] == "missing"
+        assert scanners["details"]["zap"]["status"] == "disabled"
+        assert scanners["details"]["zap"]["installed"] is True
+        assert any(
+            "trivy" in warning and "not found" in warning
+            for warning in data["warnings"]
+        )
+        assert not any("zap" in warning for warning in data["warnings"])
+        assert data["services"]["scanners"] == "degraded"
+
+    def test_health_db_disconnected_keeps_inventory_but_zero_active_scanners(
+        self, test_app
+    ):
+        available = [
+            "ai-app",
+            "bandit",
+            "dependency-governance",
+            "detect-secrets",
+            "gitleaks",
+            "safety",
+            "semgrep",
+            "sops",
+            "trivy",
+        ]
+        results = _scanner_health_map(
+            available=available,
+            disabled=["checkov", "codeql", "lynis", "nuclei", "zap"],
+        )
+        with (
+            patch("app.db_manager.db", None),
+            patch(
+                "app.db_manager.test_connection",
+                new_callable=AsyncMock,
+                return_value="disconnected",
+            ),
+            patch(
+                "app.scanner_catalog.collect_scanner_health",
+                new_callable=AsyncMock,
+                return_value=results,
+            ),
+        ):
+            response = test_app.get("/health")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["database"]["connected"] is False
+        assert data["status"] == "degraded"
+        assert data["scanners"]["total"] == 14
+        assert data["scanners"]["active"] == 0
+        assert data["scanners"]["enabled"] == 9
+        assert data["scanners"]["available"] == available
+        assert data["scanners"]["details"]["trivy"]["status"] == "available"
+        assert data["services"]["scanners"] == "available"
+
+    def test_health_scanner_check_failure_is_redacted(self, test_app):
+        with (
+            patch("app.db_manager.db", MagicMock()),
+            patch(
+                "app.db_manager.test_connection",
+                new_callable=AsyncMock,
+                return_value="connected",
+            ),
+            patch(
+                "app.scanner_catalog.collect_scanner_health",
+                new_callable=AsyncMock,
+                side_effect=RuntimeError("token=super-secret /home/user/project"),
+            ),
+        ):
+            response = test_app.get("/health")
+
+        assert response.status_code == 200
+        assert "super-secret" not in response.text
+        assert "/home/user" not in response.text
+        data = response.json()
+        assert data["scanners"]["total"] == 14
+        assert data["scanners"]["active"] == 0
+        assert set(data["scanners"]["details"]) == set(CANONICAL_SCANNERS)
+        assert data["services"]["scanners"] == "unavailable"
+        assert "Scanner health check failed" in data["warnings"]
+        assert data["warnings"].count("Scanner health check failed") == 1
 
     def test_trailing_slash_redirect_uses_relative_location(self, test_app):
         response = test_app.get(
@@ -183,26 +377,38 @@ class TestScanners:
     """Test /api/scanners/health endpoint."""
 
     def test_scanners_health_structure(self, test_app):
-        mock_result = {"status": "available", "version": "1.0.0"}
+        results = _scanner_health_map(available=list(CANONICAL_SCANNERS))
 
-        with patch("routes.scanners._check_scanner_availability", new_callable=AsyncMock, return_value=mock_result):
+        with patch(
+            "routes.scanners.scanner_catalog.collect_scanner_health",
+            new_callable=AsyncMock,
+            return_value=results,
+        ):
             response = test_app.get("/api/scanners/health")
         assert response.status_code == 200
         data = response.json()
         assert "scanners" in data
         assert "overall_status" in data
         assert "timestamp" in data
+        assert list(data["scanners"]) == list(CANONICAL_SCANNERS)
+        assert data["total_count"] == 14
 
     def test_scanners_health_all_available(self, test_app):
-        mock_available = {"status": "available", "version": "1.0.0"}
+        results = _scanner_health_map(available=list(CANONICAL_SCANNERS))
 
-        with patch("routes.scanners._check_scanner_availability", new_callable=AsyncMock, return_value=mock_available):
+        with patch(
+            "routes.scanners.scanner_catalog.collect_scanner_health",
+            new_callable=AsyncMock,
+            return_value=results,
+        ):
             response = test_app.get("/api/scanners/health")
         assert response.status_code == 200
         data = response.json()
         assert data["overall_status"] == "healthy"
-        assert data["available_count"] == 5
-        assert data["total_count"] == 5
+        assert data["available_count"] == 14
+        assert data["total_count"] == 14
+        assert data["enabled_count"] == 14
+        assert data["disabled_count"] == 0
 
 
 class TestWebhook:

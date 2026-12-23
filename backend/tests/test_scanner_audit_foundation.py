@@ -339,6 +339,13 @@ class TestTrivyFixes:
         assert "--ignorefile=" in cmd
         assert "--secret-config=" in cmd
 
+    def test_config_command_disables_repo_config_without_secret_flag(self):
+        scanner = TrivyScanner(ScanConfig())
+        cmd = scanner._build_command("/repo", "config")
+        assert "--config=" in cmd
+        assert "--ignorefile=" in cmd
+        assert "--secret-config=" not in cmd
+
     def test_secret_finding_redacts_match_and_exposes_file_line(self):
         scanner = TrivyScanner(ScanConfig())
         findings = scanner._parse_trivy_output(

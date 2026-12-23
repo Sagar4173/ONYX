@@ -6,7 +6,6 @@ import asyncio
 import json
 import logging
 import os
-import shutil
 from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -82,6 +81,7 @@ from services.infrastructure.shared_state import (
     close_redis,
     shared_state_status,
 )
+from services.scanning import scanner_catalog
 
 # Import centralized service registry
 from services.service_registry import ServiceRegistry
@@ -394,8 +394,11 @@ async def health_check():
         },
         "scanners": {
             "active": 0,
-            "total": 6,
-            "available": []
+            "total": len(scanner_catalog.CANONICAL_SCANNERS),
+            "enabled": 0,
+            "disabled": 0,
+            "available": [],
+            "details": {}
         },
         "issues": [],
         "warnings": [],
@@ -441,28 +444,64 @@ async def health_check():
         health_data["services"]["ai"] = "error"
         warnings.append("AI configuration check failed")
     
-    # Check scanner availability
-    available_scanners = []
-    scanner_checks = [
-        ("bandit", "bandit"),
-        ("safety", "safety"),
-        ("semgrep", "semgrep"),
-        ("trivy", "trivy"),
-        ("gitleaks", "gitleaks"),
-        ("lynis", "lynis")
-    ]
-    
-    for scanner_name, _ in scanner_checks:
-        # Verify scanner is both enabled AND actually installed on the system
-        if settings.__dict__.get(f"enable_{scanner_name}", True):
-            scanner_path = getattr(settings, f"{scanner_name}_path", scanner_name)
-            if shutil.which(scanner_path):
-                available_scanners.append(scanner_name)
-            else:
-                warnings.append(f"Scanner '{scanner_name}' is enabled but not found in PATH")
-    
-    health_data["scanners"]["available"] = available_scanners
-    health_data["scanners"]["active"] = len(available_scanners) if health_data["database"]["connected"] else 0
+    # Check scanner availability against the canonical 14-scanner catalog.
+    try:
+        scanner_results = await scanner_catalog.collect_scanner_health(
+            settings_obj=settings,
+            check_versions=False,
+        )
+    except Exception as exc:
+        logger.warning(
+            "Scanner health check failed (%s)", type(exc).__name__
+        )
+        scanner_results = scanner_catalog.error_scanner_health(settings)
+        warnings.append("Scanner health check failed")
+
+    scanner_summary = scanner_catalog.summarize_scanner_health(scanner_results)
+    available_scanners = scanner_catalog.available_scanner_names(scanner_results)
+
+    for scanner_name in scanner_catalog.CANONICAL_SCANNERS:
+        item = scanner_results[scanner_name]
+        if not item.get("enabled"):
+            continue
+        if item.get("status") == "available":
+            continue
+        if item.get("reason") == "Python module not installed":
+            warnings.append(
+                f"Scanner '{scanner_name}' is enabled but Python module is not installed"
+            )
+        elif item.get("status") == "not_installed":
+            warnings.append(
+                f"Scanner '{scanner_name}' is enabled but not found in PATH"
+            )
+        else:
+            warnings.append(
+                f"Scanner '{scanner_name}' is enabled but failed its health check"
+            )
+
+    enabled_scanners = scanner_summary["enabled_count"]
+    available_count = scanner_summary["available_count"]
+    if enabled_scanners == 0:
+        health_data["services"]["scanners"] = "disabled"
+    elif available_count == enabled_scanners:
+        health_data["services"]["scanners"] = "available"
+    elif available_count > 0:
+        health_data["services"]["scanners"] = "degraded"
+    else:
+        health_data["services"]["scanners"] = "unavailable"
+
+    health_data["scanners"] = {
+        "active": (
+            len(available_scanners)
+            if health_data["database"]["connected"]
+            else 0
+        ),
+        "total": scanner_summary["total_count"],
+        "enabled": enabled_scanners,
+        "disabled": scanner_summary["disabled_count"],
+        "available": available_scanners,
+        "details": scanner_results,
+    }
 
     # Report optional shared-state coordination (Redis).
     try:

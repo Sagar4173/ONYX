@@ -257,9 +257,11 @@ ENABLE_LYNIS=true
 ```
 
 Missing optional tools produce a degraded scan, not a failed application.
-Scanner health is available from the dashboard or
-`GET /api/scanners/health`. That endpoint checks Semgrep, Trivy, GitLeaks,
-Bandit, and Safety; other integrations may still be available.
+Scanner health is available from `/health` (`scanners`) and
+`GET /api/scanners/health`. Both report the canonical 14-scanner inventory
+with enabled/disabled state, availability, and redacted errors. The Docker
+image bundles Bandit, Safety, Detect-Secrets, Semgrep, GitLeaks, Trivy, and
+SOPS by default; optional external scanners stay disabled unless enabled.
 
 The local CLI uses the same 14 scanner integrations. Its default `gate` profile
 runs Semgrep, Bandit, GitLeaks, and detect-secrets; `onyx scan --profile full`

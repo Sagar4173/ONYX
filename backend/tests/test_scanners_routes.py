@@ -3,6 +3,77 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+CANONICAL_SCANNERS = (
+    "ai-app",
+    "bandit",
+    "checkov",
+    "codeql",
+    "dependency-governance",
+    "detect-secrets",
+    "gitleaks",
+    "lynis",
+    "nuclei",
+    "safety",
+    "semgrep",
+    "sops",
+    "trivy",
+    "zap",
+)
+
+
+def _scanner_health_map(
+    *,
+    available=(),
+    missing=(),
+    disabled=(),
+    disabled_installed=(),
+):
+    """Build a deterministic canonical scanner health payload for API tests."""
+    available = set(available)
+    missing = set(missing)
+    disabled = set(disabled)
+    disabled_installed = set(disabled_installed)
+    classified = available | missing | disabled | disabled_installed
+    assert classified == set(CANONICAL_SCANNERS)
+    assert not (available & missing or available & disabled or available & disabled_installed)
+    assert not (missing & disabled or missing & disabled_installed or disabled & disabled_installed)
+
+    results = {}
+    for name in CANONICAL_SCANNERS:
+        builtin = name in ("ai-app", "dependency-governance")
+        if name in available:
+            results[name] = {
+                "status": "available",
+                "state": "active",
+                "enabled": True,
+                "installed": True,
+                "builtin": builtin,
+                "version": "1.0.0",
+                "reason": None,
+            }
+        elif name in missing:
+            results[name] = {
+                "status": "not_installed",
+                "state": "missing",
+                "enabled": True,
+                "installed": False,
+                "builtin": builtin,
+                "version": "N/A",
+                "reason": "executable not found in PATH",
+                "error": "Scanner not found in PATH",
+            }
+        else:
+            results[name] = {
+                "status": "disabled",
+                "state": "disabled",
+                "enabled": False,
+                "installed": name in disabled_installed,
+                "builtin": builtin,
+                "version": "N/A",
+                "reason": "disabled by configuration",
+            }
+    return results
+
 
 class TestScannerHealth:
     """Test /api/scanners/health route logic."""
@@ -121,3 +192,103 @@ class TestScannerHealth:
         assert result["status"] == "error"
         assert result["error"] == "Check failed"
         assert "super-secret" not in str(result)
+
+
+class TestCanonicalScannerHealthRoute:
+    """Test the canonical /api/scanners/health response."""
+
+    def test_scanners_health_reports_canonical_inventory_and_states(self, test_app):
+        available = [
+            "ai-app",
+            "bandit",
+            "dependency-governance",
+            "detect-secrets",
+            "gitleaks",
+            "safety",
+            "semgrep",
+            "sops",
+        ]
+        results = _scanner_health_map(
+            available=available,
+            missing=["trivy"],
+            disabled=["checkov", "codeql", "lynis", "nuclei"],
+            disabled_installed=["zap"],
+        )
+
+        with patch(
+            "routes.scanners.scanner_catalog.collect_scanner_health",
+            new_callable=AsyncMock,
+            return_value=results,
+        ) as collect:
+            response = test_app.get("/api/scanners/health")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert collect.await_args.kwargs.get("check_versions") is True
+        assert list(data["scanners"]) == list(CANONICAL_SCANNERS)
+        assert data["total_count"] == 14
+        assert data["enabled_count"] == 9
+        assert data["disabled_count"] == 5
+        assert data["available_count"] == 8
+        assert data["overall_status"] == "degraded"
+        assert data["scanners"]["ai-app"]["builtin"] is True
+        assert data["scanners"]["trivy"]["status"] == "not_installed"
+        assert data["scanners"]["trivy"]["state"] == "missing"
+        assert data["scanners"]["trivy"]["installed"] is False
+        assert data["scanners"]["zap"]["status"] == "disabled"
+        assert data["scanners"]["zap"]["installed"] is True
+        assert data["scanners"]["zap"]["reason"] == "disabled by configuration"
+
+    def test_scanners_health_reports_redacted_fallback_when_collection_raises(
+        self, test_app, caplog
+    ):
+        with patch(
+            "routes.scanners.scanner_catalog.collect_scanner_health",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("secret /private/path token"),
+        ):
+            response = test_app.get("/api/scanners/health")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert list(data["scanners"]) == list(CANONICAL_SCANNERS)
+        assert data["total_count"] == 14
+        assert data["available_count"] == 0
+        assert data["overall_status"] == "unavailable"
+        assert data["scanners"]["trivy"]["status"] == "error"
+        assert data["scanners"]["trivy"]["error"] == "Check failed"
+        assert "private/path" not in response.text
+        assert "RuntimeError" not in response.text
+        assert "secret /private/path token" not in caplog.text
+
+    def test_scanners_health_does_not_count_disabled_as_unavailable(self, test_app):
+        available = [
+            "ai-app",
+            "bandit",
+            "dependency-governance",
+            "detect-secrets",
+            "gitleaks",
+            "safety",
+            "semgrep",
+            "sops",
+            "trivy",
+        ]
+        results = _scanner_health_map(
+            available=available,
+            disabled=["checkov", "codeql", "lynis", "nuclei", "zap"],
+        )
+
+        with patch(
+            "routes.scanners.scanner_catalog.collect_scanner_health",
+            new_callable=AsyncMock,
+            return_value=results,
+        ):
+            response = test_app.get("/api/scanners/health")
+
+        assert response.status_code == 200
+        data = response.json()
+        assert data["overall_status"] == "healthy"
+        assert data["available_count"] == 9
+        assert data["enabled_count"] == 9
+        assert data["disabled_count"] == 5
+        assert data["total_count"] == 14

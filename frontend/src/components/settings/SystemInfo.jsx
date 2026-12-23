@@ -22,6 +22,8 @@ const rowVariants = {
   visible: { opacity: 1, x: 0 },
 };
 
+const CANONICAL_SCANNER_TOTAL = 14;
+
 const SystemInfo = () => {
   const [systemInfo, setSystemInfo] = useState({
     version: "Loading...",
@@ -36,7 +38,7 @@ const SystemInfo = () => {
     const fetchSystemInfo = async () => {
       try {
         const API_URL = import.meta.env.DEV ? "http://127.0.0.1:8000" : "";
-        const healthResponse = await fetch(`${API_URL}/api/health`);
+        const healthResponse = await fetch(`${API_URL}/health`);
 
         if (healthResponse.ok) {
           const healthData = await healthResponse.json();
@@ -44,14 +46,15 @@ const SystemInfo = () => {
             setSystemInfo({
               version: healthData.version || "1.0.0",
               build: healthData.build_date || new Date().toISOString().split("T")[0],
-              environment: import.meta.env.DEV ? "Development" : "Production",
+              environment:
+                healthData.environment || (import.meta.env.DEV ? "development" : "production"),
               database: {
                 status: healthData.database?.connected ? "connected" : "disconnected",
                 message: healthData.database?.connected ? "Connected" : "Disconnected",
               },
               scanners: {
-                active: healthData.scanners?.active || 0,
-                total: healthData.scanners?.total || 4,
+                active: healthData.scanners?.active ?? 0,
+                total: healthData.scanners?.total ?? CANONICAL_SCANNER_TOTAL,
               },
             });
           }
@@ -67,9 +70,9 @@ const SystemInfo = () => {
             ...p,
             version: "1.0.0",
             build: new Date().toISOString().split("T")[0],
-            environment: import.meta.env.DEV ? "Development" : "Production",
+            environment: import.meta.env.DEV ? "development" : "production",
             database: { status: "offline", message: "Offline" },
-            scanners: { active: 0, total: 4 },
+            scanners: { active: 0, total: CANONICAL_SCANNER_TOTAL },
           }));
         }
       }

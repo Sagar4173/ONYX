@@ -18,16 +18,19 @@ and enterprise controls in one platform.
 
 ONYX orchestrates 14 scanner integrations:
 
-- **Core:** Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS, Dependency
+- **Python integrations:** Bandit, Safety, Detect-Secrets, SOPS, Dependency
   Governance, and the built-in AI App Security scanner
-- **Optional:** Trivy, OWASP ZAP, Nuclei, CodeQL, Checkov, Lynis
+- **Pinned container binaries:** Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy
+  `0.77.0`, and SOPS `3.13.3` are checksum-verified at image build time
+- **Optional external scanners:** OWASP ZAP, Nuclei, CodeQL, Checkov, and Lynis
+  require separate binaries or services and remain disabled unless enabled
 
-Bandit, Safety, and Detect-Secrets ship with the backend requirements. The AI
-App Security scanner is pure Python and always available. Semgrep is installed
-on demand. External binaries such as GitLeaks, SOPS, Trivy, ZAP, Nuclei, CodeQL,
-Checkov, and Lynis must be installed separately and be on `PATH`.
-`GET /api/scanners/health` reports the availability of Semgrep, Trivy, GitLeaks,
-Bandit, and Safety.
+Bandit, Safety, and Detect-Secrets ship with the backend requirements; the AI
+App Security and Dependency Governance scanners are pure Python and always
+available. For source checkouts, install Semgrep, GitLeaks, Trivy, and SOPS
+separately on `PATH` (the Docker image already includes them). Both `GET /health`
+(`scanners`) and `GET /api/scanners/health` report the canonical 14-scanner
+inventory with enabled/disabled state, availability, and redacted errors.
 
 ### AI analysis
 
@@ -161,8 +164,11 @@ docker compose exec ollama ollama pull qwen2.5-coder:7b
 
 The frontend is published on port 80. The backend, MongoDB, and Ollama are only
 reachable on the Compose network; nginx proxies same-origin `/api`, `/ws`,
-`/health`, `/docs`, and `/openapi.json` requests. If `AI_PROVIDER=auto` and no
-cloud AI key is configured, pull the Ollama model before relying on local AI.
+`/health`, `/docs`, and `/openapi.json` requests. The backend image bundles
+Bandit, Safety, Detect-Secrets, Semgrep, GitLeaks, Trivy, and SOPS plus the
+built-in scanners; optional external scanners stay disabled by default. If
+`AI_PROVIDER=auto` and no cloud AI key is configured, pull the Ollama model
+before relying on local AI.
 
 This local stack includes a MongoDB container and is not the production shape.
 Production runs on Oracle Cloud with MongoDB Atlas and Cloudflare Tunnel; see

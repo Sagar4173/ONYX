@@ -129,6 +129,16 @@ else
     fail "backend health endpoint did not respond inside the container"
 fi
 
+scanner_summary="$("${COMPOSE[@]}" exec -T backend python -c \
+    "import json, sys, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=10)); s=d.get('scanners') or {}; details=s.get('details') or {}; total=s.get('total'); active=s.get('active'); ok=isinstance(total, int) and total == 14 and isinstance(active, int) and active > 0 and len(details) == 14; print('total=%s active=%s enabled=%s disabled=%s' % (total, active, s.get('enabled'), s.get('disabled'))) if ok else None; sys.exit(0 if ok else 1)" \
+    2>/dev/null)"
+scanner_exit=$?
+if [ "$scanner_exit" -eq 0 ] && [ -n "$scanner_summary" ]; then
+    pass "backend scanner health reports canonical inventory ($scanner_summary)"
+else
+    fail "backend scanner health did not report 14 scanners with at least one active"
+fi
+
 frontend_body="$("${COMPOSE[@]}" exec -T frontend wget -qO- http://127.0.0.1/health 2>/dev/null || true)"
 if printf '%s' "$frontend_body" | grep -Eq '"status"[[:space:]]*:[[:space:]]*"healthy"'; then
     pass "frontend nginx proxies /health to a healthy backend"

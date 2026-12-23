@@ -230,6 +230,11 @@ class SemgrepScanner(BaseScanner):
             cmd.extend(["--exclude", pattern])
         
         for pattern in self.config.sast_exclude_patterns:
+            # Semgrep 1.182.1 on Windows fails to enumerate target files when
+            # given the `**/.git/**` form, while the gitignore-style `.git`
+            # excludes .git directories at any depth on every platform.
+            if pattern == "**/.git/**":
+                pattern = ".git"
             cmd.extend(["--exclude", pattern])
         
         # Add target

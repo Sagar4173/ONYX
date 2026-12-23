@@ -62,7 +62,9 @@ class TrivyScanner(BaseScanner):
         
         try:
             # Determine scan type
-            scan_type = kwargs.get('scan_type', self._detect_scan_type(target))
+            scan_type = kwargs.pop(
+                'scan_type', self._detect_scan_type(target)
+            )
             
             # Build Trivy command
             cmd = self._build_command(target, scan_type, **kwargs)
@@ -157,7 +159,11 @@ class TrivyScanner(BaseScanner):
         ]
         # Trivy otherwise loads trivy.yaml, .trivyignore, and trivy-secret.yaml
         # from the current working directory, which may be repository-controlled.
-        cmd.extend(["--config=", "--ignorefile=", "--secret-config="])
+        # `trivy config` only scans misconfigurations and rejects the
+        # `--secret-config` flag; `trivy sbom` has no secret scanner either.
+        cmd.extend(["--config=", "--ignorefile="])
+        if scan_type in ("image", "fs", "repo"):
+            cmd.append("--secret-config=")
         
         # Severity filter
         severity = kwargs.get('severity')

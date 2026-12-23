@@ -565,7 +565,8 @@ Restore-test backups. A backup that has never been restored is unverified.
   logging is disabled and `/ws` access logging is off; nginx error logs can
   still contain request URIs (including WebSocket query tokens) on upstream
   errors, so restrict access and retention.
-- Scanner availability: `GET /api/scanners/health`
+- Scanner availability: `GET /api/scanners/health` and `GET /health`
+  (`scanners`), both reporting the canonical 14-scanner inventory
 
 Recommended alerts:
 

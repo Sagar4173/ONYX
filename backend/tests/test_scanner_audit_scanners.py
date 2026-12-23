@@ -770,6 +770,19 @@ class TestDependencyGovernanceAudit:
 
 
 class TestSemgrepIsolation:
+    def test_build_command_uses_portable_git_exclude_pattern(self):
+        from onyx_cli.scanning.scanners.semgrep_scanner import SemgrepScanner
+
+        scanner = SemgrepScanner(ScanConfig(semgrep_path="semgrep"))
+        cmd = scanner._build_command("/repo")
+        excludes = [
+            cmd[index + 1]
+            for index, value in enumerate(cmd)
+            if value == "--exclude"
+        ]
+        assert ".git" in excludes
+        assert "**/.git/**" not in excludes
+
     def _scanner_with_help(self, tmp_path, help_text):
         from onyx_cli.scanning.scanners.semgrep_scanner import SemgrepScanner
 

@@ -215,8 +215,12 @@ docker compose -f deploy/oracle/compose.yaml exec -T backend \
 curl -fsS http://localhost:8000/api/scanners/health
 ```
 
-This checks Semgrep, Trivy, GitLeaks, Bandit, and Safety. Other scanner
-integrations may still be available.
+`/api/scanners/health` and `/health` (`scanners`) report the same canonical
+14-scanner inventory with enabled/disabled state, availability, and redacted
+errors. Disabled optional scanners are reported honestly instead of failing the
+application. The Docker image bundles Bandit, Safety, Detect-Secrets, Semgrep,
+GitLeaks, Trivy, SOPS, and the built-in scanners; TARGETARCH-aware builds pin
+the static binaries with checksums.
 
 ### AI configuration
 

@@ -114,20 +114,21 @@ provider chain.
 
 ### 5. Optional scanners
 
-The backend includes Python-native scanners and lazy integration for others.
-External binaries must be installed and on `PATH`:
+The backend includes Python-native scanners. The Docker image additionally
+pins Semgrep, GitLeaks, Trivy, and SOPS at build time. For source checkouts,
+install external binaries and put them on `PATH`:
 
 | Scanner | Requirement | Enable |
 |---|---|---|
-| Semgrep | Installed lazily by the backend or install manually | default integration |
+| Semgrep | Pinned in the Docker image; install for source checkouts | default integration |
 | Bandit | Included in backend requirements | default integration |
 | Safety | Included in backend requirements | default integration |
 | Detect-Secrets | Included in backend requirements | default integration |
-| SOPS | `sops` binary for full checks; config validation works without it | default integration |
+| SOPS | Pinned in the Docker image; `sops` binary required for source checkouts | default integration |
 | Dependency Governance | Included in the backend | default integration |
 | AI App Security | Included in the backend; deterministic OWASP LLM/MCP checks | default integration |
-| GitLeaks | GitHub release binary | default integration when available |
-| Trivy | Trivy binary | `ENABLE_TRIVY=true` |
+| GitLeaks | Pinned in the Docker image; GitHub release binary for source checkouts | default integration when available |
+| Trivy | Pinned in the Docker image; Trivy binary for source checkouts | `ENABLE_TRIVY=true` |
 | ZAP | ZAP daemon / API endpoint | `ENABLE_ZAP=true` |
 | Nuclei | Nuclei binary | `ENABLE_NUCLEI=true` |
 | CodeQL | CodeQL CLI | `ENABLE_CODEQL=true` |
@@ -140,8 +141,11 @@ Check availability after startup:
 curl http://localhost:8000/api/scanners/health
 ```
 
+`/health` and `/api/scanners/health` report the same canonical 14-scanner
+inventory with enabled/disabled state, availability, and redacted errors.
 Missing optional scanners degrade results but do not prevent the application
-from running.
+from running. The Docker image bundles Bandit, Safety, Detect-Secrets, Semgrep,
+GitLeaks, Trivy, and SOPS plus the built-in scanners.
 
 ### 6. Start the backend
 
