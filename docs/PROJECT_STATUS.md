@@ -2,8 +2,13 @@
 
 - **Last verified:** 2026-12-23
 - **Branch:** `master`
-- **Status:** Active development; `https://onyx.ajuna.website` is live. Host-level
-  backup, restore, and rollback drills remain unverified by this document.
+- **Status:** Active development; `https://onyx.ajuna.website` is live. The
+  verified operations release is `b788880`, with host-side Oracle backup,
+  in-place restore, automatic deploy rollback, manual rollback, and Trivy
+  activation drills verified.
+  Off-instance backup copy, scratch-environment restore, authenticated
+  post-restore checks, the live GitHub App flow, and live Atlas/SCM integration
+  remain unverified.
 
 ---
 
@@ -24,6 +29,46 @@ externally hosted instance.
 
 ### Live deployment checks (read-only)
 
+- `GET https://onyx.ajuna.website/health` at commit `b788880` reported
+  `healthy`, a connected database, configured AI, and the canonical 14-scanner
+  inventory with 9 active scanners (`ai-app`, `bandit`, `dependency-governance`,
+  `detect-secrets`, `gitleaks`, `safety`, `semgrep`, `sops`, and `trivy`) and
+  5 disabled. `GET https://onyx.ajuna.website/api/scanners/health` reported
+  `overall_status=healthy`, `available_count=9/14`, and Trivy `0.77.0`
+  available and active. Trivy was enabled by persisting `ENABLE_TRIVY=true` in
+  the host's `deploy/oracle/backend.env` (mode 600) and recreating the backend;
+  the frontend and Cloudflare Tunnel connector were then restarted. The public
+  smoke test passed 20/20 checks with 0 failures and 0 warnings.
+- GitHub Actions run `51337769422` passed all 12 jobs at `b788880`, including
+  `Real Scanner Fixtures`, `Docker Build`, `Compose Smoke Test`, `Deploy
+  Assets`, and `Promote Production`; Oracle auto-deploy promoted and deployed
+  the commit. `Deploy Assets` now runs Oracle shell regression tests for
+  restore and rollback in addition to auto-deploy.
+- Oracle recovery drills at `b788880`:
+  - **Backup and restore:** a fresh host backup at stamp `20261223T131557Z`
+    passed `sha256sum -c` and `gzip -t` (`backend-data-20261223T131557Z.tar.gz`
+    30,319,963 bytes; `atlas-20261223T131557Z.archive.gz` 744,105 bytes).
+    Public entrypoints were stopped for the drill, `restore.sh all` completed in
+    76 seconds after a 40-second backup, and Atlas held 27 collections and 4
+    users both before and after. The pre-restore snapshot is
+    `pre-restore-20261223T131641Z.tar.gz` and the Atlas pre-restore copy is
+    `atlas-pre-restore-20261223T131641Z.archive.gz`. Post-restore
+    `/health` reported healthy at `b788880`, the smoke test passed 0/0, and the
+    public login endpoint rejected invalid credentials with `401` while
+    unauthenticated reports/schedules returned `401` and public stats returned
+    `200`.
+  - **Automatic deploy rollback:** deploying drill commit `a08021b` (which
+    forced the post-deploy smoke test to fail) triggered automatic rollback to
+    `b788880`; `/health` then reported `b788880` and the smoke test passed.
+  - **Manual rollback and resume:** `rollback.sh` to `730ea06` completed in 64
+    seconds, left the checkout detached at `730ea06`, and `/health` reported
+    `commit=730ea06`. After clearing the failed-commit marker, auto-deploy
+    fast-forwarded `production` back to `b788880`, reported healthy, and passed
+    the smoke test 0/0.
+  - **Host-side regression checks:** `bash -n` passed for all Oracle scripts;
+    `test-restore.sh` passed 12/12 and `test-rollback.sh` passed 10/10 on the
+    host. Five stale failed-drill `pre-restore-*` artifact sets were removed;
+    no restore staging volumes remain.
 - `GET https://onyx.ajuna.website/health` at commit `b4b3a85` reported
   `healthy`, a connected database, configured AI, no issues or warnings, and
   the canonical 14-scanner inventory: 8 active (`ai-app`, `bandit`,
@@ -104,19 +149,25 @@ externally hosted instance.
 - The live public page serves the Pricing section with Hosted, Self-hosted, and
   Source options at `$0` (verified in the served JavaScript chunk), with no paid
   plans, trials, billing, or invented SLA claims.
-- Host-level backup, restore, and rollback drills, the live GitHub App flow,
-  live Atlas/SCM integration, and authenticated live UI checks remain
-  unverified from this workspace.
+- The off-instance backup copy, restore into a scratch environment, and
+  authenticated live UI checks (successful login, reports, and scheduled scans
+  after restore) remain unverified from this workspace. Live Atlas/SCM
+  integration and the live GitHub App flow also remain unverified. The host's
+  free disk space is about 11 GiB (preflight warning below 20 GiB).
 
 ### External verification evidence
 
-No host or provider drill has been completed from this repository yet. Use
-[PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md) and record each result
-here:
+Completed host-side drill evidence is recorded here. Use
+[PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md) for the remaining
+operator checklist:
 
 | Date | Commit | Drill | Result | Operator |
 |---|---|---|---|---|
-| — | — | — | Not yet recorded | — |
+| 2026-12-23 | `b788880` | Trivy activation on persisted host config | `/health` healthy, scanners `active=9/14`, Trivy active; `/api/scanners/health` Trivy `0.77.0`; smoke 0 failures, 0 warnings | OpenCode |
+| 2026-12-23 | `b788880` | In-place Oracle backup and restore | Stamp `20261223T131557Z`; checksums/gzip OK; backup 40s, restore 76s; Atlas 27 collections / 4 users before and after; post-restore smoke 0/0 and healthy `/health` | OpenCode |
+| 2026-12-23 | `b788880` -> `a08021b` -> `b788880` | Automatic deploy rollback | Forced smoke-test failure triggered rollback to `b788880`; `/health` reported `b788880`; smoke passed | OpenCode |
+| 2026-12-23 | `b788880` -> `730ea06` -> `b788880` | Manual rollback and resume | Rollback completed in 64s; `/health` reported `730ea06`; cleared marker and auto-deploy returned `production` to `b788880` with smoke 0/0 | OpenCode |
+| 2026-12-23 | `b788880` | Oracle shell regression tests | `test-restore.sh` 12/12 and `test-rollback.sh` 10/10 on host; `bash -n` passed; CI run `51337769422` passed all 12 jobs | OpenCode |
 
 ---
 
@@ -253,8 +304,9 @@ here:
 - GitHub Actions CI for backend, frontend, public and authenticated E2E, image
   builds, Compose runtime smoke, and Oracle script/Compose/nginx validation
 - Oracle operator scripts for install, preflight, deploy with automatic
-  rollback, manual rollback, smoke tests, streaming backup/restore, and
-  first-admin bootstrap
+  rollback, manual rollback, smoke tests, streaming backup/restore,
+  first-admin bootstrap, and host-verified shell regression tests for restore
+  and rollback
 - Jenkins deployment pipeline with first-run bootstrap, frontend publishing,
   last-successful-commit tracking, and a marker-gated rollback script (retained
   as the AWS fallback)
@@ -282,16 +334,17 @@ here:
 
 ## Current Limitations
 
-- The live deployment was verified read-only at commit `43a191a`, but this
-  workspace does not have host-level access to run Oracle backup, restore, or
-  rollback drills. DNS and TLS are configured only after the tunnel is running.
-- Oracle assets are shell-checked and CI-validated. Docker image builds, the
-  public Cloudflare ingress, and Atlas connectivity are verified through CI and
-  the live health endpoint; ARM64 host behavior and host-level recovery remain
-  unverified from this workspace.
-- Oracle backup, restore, and rollback scripts are implemented but have not
-  been rehearsed against a live host and Atlas cluster. Atlas M0 has no managed
-  backups, so `backup.sh` output is the only portable copy.
+- The Oracle deployment at `b788880` is verified live through the Cloudflare
+  Tunnel with healthy backend/frontend containers, Atlas connectivity, the
+  canonical 14-scanner inventory with Trivy active, public smoke tests, and
+  in-place backup/restore and rollback drills. The archives currently exist
+  only on the Oracle volume; Atlas M0 has no managed backups, so `backup.sh`
+  output plus the operator's off-instance copy is the portable recovery path.
+- The off-instance copy and scratch-environment restore of the Oracle backup
+  archives have not been exercised. The workspace lacks operator credentials
+  for authenticated post-restore checks (login, reports, scheduled scans); only
+  `/health`, smoke tests, and unauthenticated API boundary responses were
+  verified after restore.
 - The EC2/Jenkins path is retained as a dormant fallback. Its rollback has not
   been exercised on the EC2 host. It restores code, services, and frontend
   assets; MongoDB Atlas data still requires a separate backup.
@@ -405,11 +458,11 @@ here:
 Priority items, in practical order. Use
 [PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md) to record evidence.
 
-1. Deploy on Oracle using `deploy/oracle/README.md`; verify the tunnel, DNS/TLS,
-   Atlas connectivity and allowlisting, scanner binaries, first-admin bootstrap,
-   and both internal and public smoke checks.
-2. Exercise Oracle backup, restore, deploy auto-rollback, and manual rollback on
-   the host, including a failed-health deploy and a restore drill.
+1. Copy the latest Oracle backup archives and `SHA256SUMS-<stamp>` off-instance
+   with encryption, verify the checksums there, and restore into a scratch
+   environment before relying on them.
+2. Verify authenticated login, reports, and scheduled scans after restore with
+   operator credentials.
 3. Keep the AWS EC2/Jenkins fallback deployable and exercise its rollback when
    that path is next used.
 4. Add live integration tests for MongoDB Atlas and at least one SCM provider.

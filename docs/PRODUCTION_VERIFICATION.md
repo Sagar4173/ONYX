@@ -41,34 +41,76 @@ screenshot or API response, and redelivery result.
 
 Runbook: [deploy/oracle/README.md](../deploy/oracle/README.md).
 
-- [ ] Run `deploy/oracle/scripts/backup.sh` on the host. Record the stamp.
+- [x] Run `deploy/oracle/scripts/backup.sh` on the host. Record the stamp.
+  (2026-12-23, `b788880`: stamp `20261223T131557Z`, backup 40 seconds.)
 - [ ] Copy the two archives and `SHA256SUMS-<stamp>` to independent storage.
-- [ ] On the copy, run `sha256sum -c SHA256SUMS-<stamp>` and
-      `gzip -t` on both archives.
+  (Pending; requires confirmation for copying application/Atlas data off the
+  instance.)
+- [x] On the host, run `sha256sum -c SHA256SUMS-<stamp>` and `gzip -t` on both
+  archives. (Both archives OK:
+  `backend-data-20261223T131557Z.tar.gz`
+  `081a67424b6dd91cc172f93799b6fe251862961b441e041af8d4351c8fadfc3d`,
+  `atlas-20261223T131557Z.archive.gz`
+  `0e0c23be3a02fe048164f4db529cf48df00d9214bed8826fb0b41b46c1093c4d`.)
+- [ ] On the off-instance copy, run `sha256sum -c SHA256SUMS-<stamp>` and
+  `gzip -t` on both archives.
+- [x] Restore the backend volume and Atlas in place with
+  `restore.sh all <stamp>`. (Stopped frontend and cloudflared, ran
+  `ONYX_RESTORE_YES=1 bash deploy/oracle/scripts/restore.sh all 20261223T131557Z`;
+  backup 40s, restore 76s, drill total 138s. Atlas reported 27 collections and
+  4 users before and after; pre-restore snapshots were
+  `pre-restore-20261223T131641Z.tar.gz` and
+  `atlas-pre-restore-20261223T131641Z.archive.gz`.)
 - [ ] Restore the backend volume and Atlas into a scratch environment with
-      `restore.sh all <stamp>`.
-- [ ] Confirm `/health`, login, reports, and a scheduled scan work after the
-      restore.
-- [ ] Record the restore duration and any manual steps.
+  `restore.sh all <stamp>`.
+- [x] Confirm `/health`, public smoke checks, and unauthenticated API boundaries
+  after restore. (`/health` healthy at `b788880`, smoke 0 failures / 0 warnings,
+  invalid login `401`, unauthenticated reports and schedules `401`, public
+  stats `200`.)
+- [ ] Confirm authenticated login, reports, and a scheduled scan work after the
+  restore. (Operator credentials were not available in this workspace.)
+- [x] Record the restore duration and any manual steps. (Frontend and
+  cloudflared were stopped for the drill and restarted afterward; backend and
+  Atlas were restored by the script. Five stale failed-drill `pre-restore-*`
+  artifact sets were removed after success; no staging volumes remain.)
 
-**Evidence:** backup stamp, archive hashes, off-instance destination, restore
-log, post-restore `/health` and login result.
+**Evidence:** stamp `20261223T131557Z`; SHA-256 hashes above; host-side
+verification and in-place restore at `b788880` on 2026-12-23 (OpenCode). No
+off-instance copy is recorded yet.
 
 ---
 
 ## 3. Deploy auto-rollback and manual rollback
 
-- [ ] Deploy a deliberately failing health change with
-      `deploy/oracle/scripts/deploy.sh` and confirm automatic rollback restores
-      the previous healthy commit.
-- [ ] Run `deploy/oracle/scripts/rollback.sh` to a recorded previous commit and
-      confirm the service becomes healthy.
-- [ ] Confirm the deploy state file and logs record both outcomes.
-- [ ] Confirm Atlas data is not restored by code rollback; document that a
-      database restore is a separate action.
+- [x] Deploy a deliberately failing post-deploy check with
+  `deploy/oracle/scripts/deploy.sh` and confirm automatic rollback restores
+  the previous healthy commit. (2026-12-23 at `b788880`: local drill commit
+  `a08021b` forced the post-deploy smoke test to fail; `deploy.sh` reported
+  `Attempting automatic rollback` and rolled back to `b788880`; `/health`
+  reported `b788880` and the smoke test passed. The forced failure was in the
+  smoke-test step; a healthcheck-timeout failure was not separately triggered
+  on the host.)
+- [x] Run `deploy/oracle/scripts/rollback.sh` to a recorded previous commit and
+  confirm the service becomes healthy. (2026-12-23: rolled back from `b788880`
+  to `730ea06`; rollback completed in 64 seconds, `/health` reported
+  `commit=730ea06`, and the checkout was detached at the target. Trivy stayed
+  active and the smoke test passed.)
+- [x] Confirm the deploy state file and logs record both outcomes.
+  (`deploy/oracle/.state/deployed_commit` recorded the rollback target,
+  `auto_deploy_failed_commit` blocked redeploying `b788880`, and after
+  `auto-deploy.sh --clear-failure` auto-deploy fast-forwarded `production` back
+  to `b788880` and reported `state=deployed`, `reason=success`. The detour
+  marker for the auto-rollback drill was `a08021b`; the host returned to
+  `production` at `b788880` with `previous_commit=730ea06`.)
+- [x] Confirm Atlas data is not restored by code rollback; document that a
+  database restore is a separate action. (`rollback.sh` changes only the Git
+  checkout and images/containers; Atlas restore is a separate `restore.sh`
+  mode.)
 
-**Evidence:** commits before/after, deploy logs, `/health` output, rollback
-duration.
+**Evidence:** commits before/after `b788880` -> `a08021b` -> `b788880` (auto)
+and `b788880` -> `730ea06` -> `b788880` (manual); `/health` results, smoke
+tests, 64-second manual rollback, host state files, and drill logs observed on
+2026-12-23 (OpenCode).
 
 ---
 
@@ -87,8 +129,17 @@ duration.
 
 ## 5. Optional scanners
 
-- [ ] Check `/health` and record which of Semgrep, Bandit, Safety, Gitleaks,
+Verified on 2026-12-23 at `b788880`: `/health` and `/api/scanners/health`
+reported 9 active of 14 scanners, with Trivy `0.77.0` available/active after
+setting `ENABLE_TRIVY=true` in the host's persisted
+`deploy/oracle/backend.env`. The smoke test passed 0 failures / 0 warnings.
+Checkov, CodeQL, Lynis, Nuclei, and ZAP remain disabled.
+
+- [x] Check `/health` and record which of Semgrep, Bandit, Safety, Gitleaks,
       Trivy, Lynis, ZAP, Nuclei, CodeQL, Checkov are available.
+      (Verified at `b788880`: active 9/14 — AI App Security, Bandit,
+      Dependency Governance, detect-secrets, GitLeaks, Safety, Semgrep, SOPS,
+      Trivy; disabled — Checkov, CodeQL, Lynis, Nuclei, ZAP.)
 - [ ] Install or document the scanners the deployment intends to support.
 - [ ] Re-check `/health` after installation.
 - [ ] Run one scan that exercises each newly available scanner.

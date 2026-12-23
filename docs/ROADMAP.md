@@ -1,11 +1,15 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-23
-- **Last verified release:** `b4b3a85`, deployed to `master` and `production`;
-  2384 backend tests passing, 15 skipped locally on Windows; 679 frontend tests
-  across 108 files; 187 OpenAPI paths / 215 operations; CI green across all 12
-  jobs and `/health` verified healthy with the canonical 14-scanner inventory
-  at `b4b3a85`.
+- **Last verified release:** `b788880`; deployed to `master` and `production`;
+  CI run `51337769422` passed all 12 jobs and live `/health` reported healthy
+  with the canonical 14-scanner inventory (9 active, including Trivy `0.77.0`).
+  Host-side Oracle backup, in-place restore, automatic deploy rollback, and
+  manual rollback drills are verified. Backend (2384 passing, 15 skipped
+  locally on Windows) and frontend (679 tests across 108 files) counts are from
+  `b4b3a85`; CI runs them at `b788880`. Documentation-only follow-up commits
+  promote through the same CI path while `b788880` remains the verified
+  code/operations release.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -96,10 +100,16 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   `8.30.1`, Trivy `0.77.0`, and SOPS `3.13.3` alongside Bandit, Safety,
   detect-secrets, and built-ins; real-tool fixture tests with required-tool CI
   enforcement plus Trivy config and Windows Semgrep exclusion fixes
-- Verified live Oracle deployment at `b4b3a85`: healthy API, Atlas connected,
-  canonical 14-scanner inventory with 8 active scanners (Trivy `0.77.0`
-  installed and reported disabled until the host opts in), and shared state
-  disabled
+- Verified live Oracle deployment at `b788880`: healthy API, Atlas connected,
+  canonical 14-scanner inventory with 9 active scanners including Trivy
+  `0.77.0` enabled via persisted `ENABLE_TRIVY=true`, and shared state disabled
+- Verified host-side Oracle recovery at `b788880`: checksum-verified backup at
+  stamp `20261223T131557Z`, in-place restore of the backend volume and Atlas
+  (27 collections and 4 users before and after; 76-second restore), automatic
+  deploy rollback from failing drill commit `a08021b`, manual rollback to
+  `730ea06` with `/health` reporting the target commit, and auto-deploy resume
+  to `b788880`; `restore.sh` database export/verification and `rollback.sh`
+  commit metadata fixes are covered by host-run shell regression tests
 
 ---
 
@@ -107,13 +117,11 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Priority | Why |
 |---|---|---|
-| Verify the Oracle primary stack | Critical | Live `/health` is healthy at `7aed5b2`; backup, restore, rollback, and live GitHub App checks remain unverified |
-| Rehearse Oracle backup, restore, and rollback | Critical | Destructive recovery paths need a live host and Atlas drill |
-| Copy encrypted backups off-instance | High | The Oracle volume is the only local copy; retention and scratch restore are unverified |
+| Copy encrypted backups off-instance and scratch-restore | High | In-place backup/restore is verified, but the Oracle volume is still the only copy; independent copy, checksum verification there, and scratch restore are unverified |
+| Verify authenticated post-restore actions | High | Restore verified `/health`, smoke tests, and unauthenticated API boundaries; successful login, reports, and scheduled scans after restore need operator credentials |
 | Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
 | Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
-| Enable Trivy in the live Oracle environment | Medium | Trivy `0.77.0` is bundled and reported `installed: true`; the persisted host `deploy/oracle/backend.env` needs `ENABLE_TRIVY=true` plus a backend recreate to activate it |
 | Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
 
 ### Acceptance criteria for the current priorities
@@ -122,17 +130,19 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   `ONYX Security Gate`; a new critical/high finding fails the check; a clean PR
   passes; a fork PR is handled safely; re-evaluation and stale-run recovery
   work.
-- **Oracle recovery:** backup, restore, deploy auto-rollback, and manual rollback
-  are exercised on the host; `/health` and login are verified after each step.
+- **Oracle recovery:** backup, in-place restore, deploy auto-rollback, and
+  manual rollback are exercised on the host; `/health` and smoke tests pass
+  after each step. Authenticated login, reports, and scheduled-scan checks
+  remain outstanding.
 - **Off-instance backup:** an archive is copied outside Oracle, its checksum is
-  verified, and a restore into a scratch environment succeeds.
+  verified on that copy, and a restore into a scratch environment succeeds.
 - **Live integrations:** Atlas persistence and at least one SCM provider are
   verified with real credentials, not mocks.
 - **Scanner coverage:** the deployed image bundles and reports the intended
   scanner set over the canonical 14-scanner inventory; optional scanners stay
   disabled and documented, Checkov remains excluded by dependency conflicts,
-  and Trivy is activated on the host by adding `ENABLE_TRIVY=true` to
-  `deploy/oracle/backend.env`.
+  and Trivy is activated on the host with `ENABLE_TRIVY=true` in
+  `deploy/oracle/backend.env` (verified at `b788880`).
 
 ---
 
@@ -177,6 +187,7 @@ No additional feature work is queued beyond the Now priorities.
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | Container has no optional scanner binaries | Medium | Document or build a scanner-enabled image |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | High | Read-only DNS, TLS, health, and DB checks pass at `7aed5b2`; App callbacks and recovery remain unverified |
+| Hosted instance verification | Medium | Health, TLS, scanner inventory, in-place restore, and rollback are verified at `b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
+| Oracle disk headroom | Medium | Preflight warns below 20 GiB free; the host has about 11 GiB free with images, backups, and models sharing the volume |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |

@@ -347,7 +347,10 @@ Detect-Secrets, Semgrep `1.182.1`, GitLeaks `8.30.1`, Trivy `0.77.0`, and
 SOPS `3.13.3`, plus the built-in AI App Security and Dependency Governance
 scanners. Trivy is enabled through `ENABLE_TRIVY=true` in `backend.env`.
 Existing hosts upgrading from an earlier release should add that line to
-`deploy/oracle/backend.env` and recreate the backend.
+`deploy/oracle/backend.env` and recreate the backend. Verified live on
+2026-12-23 at commit `b788880`: `/health` and `/api/scanners/health` reported
+9 active of 14 scanners with Trivy `0.77.0` available/active and the smoke test
+passed 0 failures / 0 warnings.
 
 Optional scanners (ZAP, Nuclei, CodeQL, Checkov, Lynis) are not in the image
 and stay disabled unless you enable them and provide their binaries or services.
@@ -560,7 +563,12 @@ git checkout master && git pull --ff-only
 
 A failed deploy attempts this automatically (see [Deploy](#5-deploy)). Manual
 rollback is still required when the failure happens before the stack starts or
-when `ONYX_AUTO_ROLLBACK=0` is set.
+when `ONYX_AUTO_ROLLBACK=0` is set. Both paths build the target image with
+`ONYX_GIT_COMMIT` set to the rollback commit so `/health` reports the commit
+actually running. Verified on 2026-12-23 at `b788880`: automatic rollback from
+a drill commit that forced the smoke test to fail returned to `b788880`, and a
+manual rollback to `730ea06` completed in 64 seconds with `/health` reporting
+`730ea06`; `production` was then resumed to `b788880`.
 
 ### Backups
 
@@ -622,8 +630,15 @@ tools; keep the dump image and the target Atlas major version aligned.
 
 `restore.sh` filters the Atlas archive to `DATABASE_NAME.*`. If the backup was
 taken under a different database name, set `DATABASE_NAME` in `backend.env` to
-match the archive before restoring. The post-restore check confirms that
-collections exist, not that every collection came from the archive.
+match the archive before restoring. The post-restore check exports
+`DATABASE_NAME`, confirms that collections exist, and fails loudly if the
+`mongosh` verification command errors; it does not confirm that every
+collection came from the archive. Verified in place on 2026-12-23 at `b788880`
+with stamp `20261223T131557Z`: checksums and gzip integrity passed, backup took
+40 seconds, restore took 76 seconds, Atlas held 27 collections and 4 users
+before and after, `/health` was healthy, and the smoke test passed 0/0.
+Off-instance copy verification and a scratch-environment restore remain
+operator steps before relying on backups.
 
 Store `.env`, `backend.env`, and `secrets/tunnel_token` in a secrets manager;
 they are not in the backup archives.
