@@ -461,11 +461,38 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = subparsers.add_parser(
         "scan",
-        help="Scan a local repository with the gate profile",
+        help="Scan a local repository with the gate or full scanner profile",
     )
     scan.add_argument(
         "--path", default=".", metavar="PATH",
         help="Directory to scan (default: current directory)",
+    )
+    scan.add_argument(
+        "--profile",
+        choices=("default", "gate", "full"),
+        default="gate",
+        help=(
+            "Scanner profile: gate (Bandit, detect-secrets, Semgrep, GitLeaks) "
+            "or full (all local scanners; DAST needs --target-url, Lynis needs "
+            "--host-audit)"
+        ),
+    )
+    scan.add_argument(
+        "--scanners",
+        default=None,
+        metavar="LIST",
+        help="Comma-separated scanner selection (overrides profile defaults)",
+    )
+    scan.add_argument(
+        "--target-url",
+        default=None,
+        metavar="URL",
+        help="Explicit http(s) target for DAST scanners (ZAP, Nuclei)",
+    )
+    scan.add_argument(
+        "--host-audit",
+        action="store_true",
+        help="Allow the Lynis scanner to audit this host (explicit opt-in)",
     )
     scope = scan.add_mutually_exclusive_group()
     scope.add_argument(

@@ -1,5 +1,6 @@
 """Gate-profile scanner execution with suppressions and deduplication."""
 import asyncio
+import errno
 import json
 import logging
 import os
@@ -30,14 +31,28 @@ _AVAILABILITY_TIMEOUT_SECONDS = 30
 _SUPPRESSION_TIMEOUT_SECONDS = 30
 _MAX_SUPPRESSION_BYTES = 1_000_000
 
-# Repository-controlled scanner configuration must not narrow the gate profile.
-# Files are renamed inside the disposable clone before scanning; a renamed file
-# is inert to the scanner that would otherwise load it.
-_QUARANTINE_FILES = (".semgrepignore", ".gitleaks.toml", ".gitleaksignore")
+# Repository-controlled scanner configuration must not narrow any profile.
+# Files are moved out of the scanned trees into a temporary quarantine directory
+# before scanning and restored afterwards; a missing config file is inert to
+# the scanner that would otherwise load it. `.sops.yaml`/`.sops.yml` are
+# intentionally not quarantined because the SOPS scanner validates them.
+_QUARANTINE_FILES = (
+    ".bandit",
+    ".checkov.yaml",
+    ".checkov.yml",
+    ".gitleaks.toml",
+    ".gitleaksignore",
+    ".semgrepignore",
+    ".trivyignore",
+    ".trivyignore.yaml",
+    "trivy-secret.yaml",
+    "trivy.yaml",
+)
+_QUARANTINE_DIR_PREFIX = "onyx-gate-quarantine-"
 
 # Keep scanner traversal aligned with gate change scoping. These are server-side
 # exclusions, not values a pull request can edit.
-_GATE_EXCLUDE_PATTERNS = (
+GATE_EXCLUDE_PATTERNS = (
     ".git",
     "node_modules",
     "vendor",
@@ -51,6 +66,7 @@ _GATE_EXCLUDE_PATTERNS = (
     ".next",
     "target",
 )
+_GATE_EXCLUDE_PATTERNS = GATE_EXCLUDE_PATTERNS
 
 
 @dataclass
@@ -60,6 +76,7 @@ class GateScanOutcome:
     scanners_skipped: List[str] = field(default_factory=list)
     scanner_errors: List[str] = field(default_factory=list)
     scan_root: Optional[str] = None
+    skip_reasons: Dict[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -131,40 +148,150 @@ def _scanner_kwargs(
     return {}
 
 
-def _quarantine_repo_config(root: Path) -> List[Tuple[Path, Path]]:
+def _is_cross_device_error(exc: OSError) -> bool:
+    return (
+        getattr(exc, "errno", None) == getattr(errno, "EXDEV", 18)
+        or getattr(exc, "winerror", None) == 17
+    )
+
+
+def _move_to_quarantine(source: Path, destination: Path) -> None:
+    """Move a config file or symlink to the quarantine directory."""
+    try:
+        os.replace(source, destination)
+        return
+    except OSError as exc:
+        if not _is_cross_device_error(exc):
+            raise
+    if source.is_symlink():
+        link_target = os.readlink(source)
+        try:
+            os.symlink(
+                link_target,
+                destination,
+                target_is_directory=source.is_dir(),
+            )
+        except OSError:
+            os.symlink(link_target, destination)
+        try:
+            os.unlink(source)
+        except OSError:
+            try:
+                os.unlink(destination)
+            except OSError:
+                pass
+            raise
+        return
+    shutil.copy2(source, destination)
+    try:
+        os.unlink(source)
+    except OSError:
+        try:
+            destination.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _restore_from_quarantine(quarantined: Path, original: Path) -> None:
+    """Restore one quarantined config file or symlink."""
+    try:
+        os.replace(quarantined, original)
+        return
+    except OSError as exc:
+        if not _is_cross_device_error(exc):
+            raise
+    if quarantined.is_symlink():
+        link_target = os.readlink(quarantined)
+        try:
+            os.symlink(
+                link_target,
+                original,
+                target_is_directory=quarantined.is_dir(),
+            )
+        except OSError:
+            os.symlink(link_target, original)
+        quarantine_removed = quarantined
+        os.unlink(quarantine_removed)
+        return
+    shutil.copy2(quarantined, original)
+    quarantined.unlink()
+
+
+def _cleanup_quarantine_directory(directory: Path) -> None:
+    if not directory.name.startswith(_QUARANTINE_DIR_PREFIX):
+        return
+    try:
+        directory.rmdir()
+    except OSError:
+        pass
+
+
+def _quarantine_repo_config(
+    root: Path, skip: Optional[Path] = None
+) -> List[Tuple[Path, Path]]:
     """Neutralize repo-supplied scanner config for the duration of the scan.
 
-    A failure here must abort the scan rather than leave an ignore file active
-    that could hide findings. Already-moved files are restored before raising.
-    Returns the moved pairs so the caller can restore them afterwards; the gate
-    service scans disposable clones, but local CLI scans run on a live tree.
+    Scanner config can live at the repository root or in nested directories
+    (for example Semgrep v2 reads every `.semgrepignore` and Bandit discovers
+    nested `.bandit` files). Walk the tree without following directory
+    symlinks and skip the optional disposable mirror, which is quarantined
+    separately. Files are moved outside the scanned tree into a temporary
+    quarantine directory, so scanners cannot read the renamed content and no
+    quarantine artifacts remain inside the repository. A failure here must
+    abort the scan rather than leave an ignore file active that could hide
+    findings. Already-moved files are restored before raising. Returns the
+    moved pairs so the caller can restore them afterwards; the gate service
+    scans disposable clones, but local CLI scans run on a live tree.
     """
     moved: List[Tuple[Path, Path]] = []
-    for name in _QUARANTINE_FILES:
-        path = root / name
-        if not (path.is_file() or path.is_symlink()):
-            continue
-        target = (
-            root
-            / f".onyx-gate-quarantine-{uuid.uuid4().hex}-{name.lstrip('.')}"
-        )
-        try:
-            os.replace(path, target)
-        except OSError as exc:
-            _restore_repo_config(moved)
-            raise RuntimeError(
-                f"Could not quarantine repository scanner config {name}"
-            ) from exc
-        moved.append((path, target))
+    quarantine_dir = Path(
+        tempfile.mkdtemp(prefix=_QUARANTINE_DIR_PREFIX)
+    )
+    skip_resolved = skip.resolve() if skip is not None else None
+    try:
+        for current, dirs, _files in os.walk(
+            root, topdown=True, followlinks=False
+        ):
+            current_path = Path(current)
+            dirs[:] = [
+                directory
+                for directory in dirs
+                if directory not in GATE_EXCLUDE_PATTERNS
+                and (
+                    skip_resolved is None
+                    or (current_path / directory).resolve() != skip_resolved
+                )
+            ]
+            for name in _QUARANTINE_FILES:
+                path = current_path / name
+                if not (path.is_file() or path.is_symlink()):
+                    continue
+                target = quarantine_dir / (
+                    f"{uuid.uuid4().hex}-{name.lstrip('.')}"
+                )
+                try:
+                    _move_to_quarantine(path, target)
+                except OSError as exc:
+                    relative = path.relative_to(root).as_posix()
+                    raise RuntimeError(
+                        "Could not quarantine repository scanner config "
+                        f"{relative}"
+                    ) from exc
+                moved.append((path, target))
+    except BaseException:
+        _restore_repo_config(moved)
+        _cleanup_quarantine_directory(quarantine_dir)
+        raise
     return moved
 
 
 def _restore_repo_config(moved: List[Tuple[Path, Path]]) -> None:
-    """Undo quarantine renames. Best effort: a failed restore is logged."""
+    """Undo quarantine moves. Best effort: a failed restore is logged."""
     for original, quarantined in reversed(moved):
         try:
-            if quarantined.exists() and not original.exists():
-                os.replace(quarantined, original)
+            if os.path.lexists(quarantined) and not os.path.lexists(original):
+                _restore_from_quarantine(quarantined, original)
         except OSError as exc:
             safe_error = scrub_text(str(exc), limit=200) or type(exc).__name__
             logger.warning(
@@ -172,6 +299,12 @@ def _restore_repo_config(moved: List[Tuple[Path, Path]]) -> None:
                 original.name,
                 safe_error,
             )
+    for directory in {
+        quarantined.parent
+        for _, quarantined in moved
+        if quarantined.parent.name.startswith(_QUARANTINE_DIR_PREFIX)
+    }:
+        _cleanup_quarantine_directory(directory)
 
 
 def _load_suppression_rules(path: Path) -> List[Dict[str, Any]]:
@@ -286,6 +419,7 @@ async def run_gate_scan(
     suppression_root: str | Path | None = None,
     include_paths: Optional[Set[str]] = None,
     options: GateScanOptions = DEFAULT_GATE_SCAN_OPTIONS,
+    scanner_targets: Optional[Dict[str, str]] = None,
 ) -> GateScanOutcome:
     """Scan one working tree with the gate profile.
 
@@ -300,7 +434,9 @@ async def run_gate_scan(
     When ``include_paths`` is provided, scanners run against a disposable tree
     containing only those files. An empty set skips scanning entirely. The
     returned outcome records the mirror in ``scan_root`` so callers can
-    normalize findings against the same root.
+    normalize findings against the same root. ``scanner_targets`` lets a caller
+    route individual scanners (for example DAST scanners) to a different
+    target such as an explicitly allowed URL.
     """
     root_path = Path(root)
     outcome = GateScanOutcome()
@@ -316,7 +452,19 @@ async def run_gate_scan(
         scanners if scanners is not None else build_gate_scanners(options)
     )
     try:
-        moved = _quarantine_repo_config(scan_path)
+        moved: List[Tuple[Path, Path]] = []
+        try:
+            moved.extend(
+                _quarantine_repo_config(
+                    root_path,
+                    skip=scan_path if scan_path != root_path else None,
+                )
+            )
+            if scan_path != root_path:
+                moved.extend(_quarantine_repo_config(scan_path))
+        except BaseException:
+            _restore_repo_config(moved)
+            raise
         try:
             return await _scan_tree(
                 root_path=root_path,
@@ -326,6 +474,7 @@ async def run_gate_scan(
                 suppression_root=suppression_root,
                 include_paths=include_paths,
                 options=options,
+                scanner_targets=scanner_targets,
             )
         finally:
             _restore_repo_config(moved)
@@ -343,12 +492,11 @@ async def _scan_tree(
     suppression_root: str | Path | None,
     include_paths: Optional[Set[str]],
     options: GateScanOptions = DEFAULT_GATE_SCAN_OPTIONS,
+    scanner_targets: Optional[Dict[str, str]] = None,
 ) -> GateScanOutcome:
     """Run the available scanners against one prepared tree."""
     if include_paths is not None and not any(
-        path.is_file()
-        and not path.is_symlink()
-        and not path.name.startswith(".onyx-gate-quarantine-")
+        path.is_file() and not path.is_symlink()
         for path in scan_path.rglob("*")
     ):
         return outcome
@@ -366,18 +514,20 @@ async def _scan_tree(
             available.append((name, scanner))
         elif not error:
             outcome.scanners_skipped.append(name)
+            outcome.skip_reasons[name] = "not installed or not available on PATH"
 
     if not available:
         outcome.scanner_errors.append("No gate scanners are available")
         return outcome
 
     scan_id = f"gate-{uuid.uuid4().hex[:12]}"
+    targets = scanner_targets or {}
 
     async def _run_one(name: str, scanner: BaseScanner):
         try:
             findings = await asyncio.wait_for(
                 scanner.scan(
-                    str(scan_path),
+                    targets.get(name, str(scan_path)),
                     f"{scan_id}-{name}",
                     **_scanner_kwargs(name, options),
                 ),

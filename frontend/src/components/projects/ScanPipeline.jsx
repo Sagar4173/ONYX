@@ -30,6 +30,7 @@ const STAGES = [
 
 const STATUS_TONES = {
   completed: "border-green-500/30 bg-green-500/10 text-green-300",
+  partial: "border-amber-500/40 bg-amber-500/10 text-amber-300",
   failed: "border-red-500/30 bg-red-500/10 text-red-300",
   cancelled: "border-gray-700 bg-gray-800/40 text-gray-400",
 };

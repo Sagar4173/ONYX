@@ -259,9 +259,15 @@ Remaining limitations: no `check_run.rerequested` support.
 - Inline suppressions are disabled for the gate profile: Bandit `# nosec`,
   Semgrep `nosemgrep`, GitLeaks `gitleaks:allow`, and detect-secrets
   `pragma: allowlist secret` are reported as findings.
-- Repository-controlled scanner ignore files (`.semgrepignore`,
-  `.gitleaks.toml`, `.gitleaksignore`) are renamed in the disposable clone
-  before scanning. If quarantine fails, the run becomes `error`.
+- Repository-controlled scanner config files (`.bandit`, `.checkov.yaml`,
+  `.checkov.yml`, `.gitleaks.toml`, `.gitleaksignore`, `.semgrepignore`,
+  `.trivyignore`, `.trivyignore.yaml`, `trivy.yaml`, `trivy-secret.yaml`) are renamed recursively in
+  the clone, including nested configs, before scanning. Semgrep is also
+  isolated from repository `.semgrepignore` files with its explicit-ignore
+  environment variable and, when supported, `--x-ignore-semgrepignore-files`
+  (or project-root flags), so ancestor files outside the scan tree are never
+  modified. `.sops.yaml` and `.sops.yml` are intentionally left in place because
+  the SOPS scanner validates them. If quarantine fails, the run becomes `error`.
 - The scanner profile treats unexpected exit codes, empty output, invalid JSON,
   and Semgrep scan errors as scanner errors. A scanner that fails is recorded in
   `scanner_errors` and omitted from `scanners_used`.
@@ -412,19 +418,36 @@ code. The GitHub App itself does not upload SARIF to code scanning.
 ## Local developer workflow
 
 The [installable ONYX CLI](../backend/README.md) runs the `gate-v1` scanner
-profile locally without a server environment. The source-checkout entry point
-still supports AI-backed fixes with the configured backend environment.
-The `gate` client remains stdlib-only and never loads `backend/.env`.
+profile locally without a server environment, and a full local profile for all
+14 locally applicable scanners. The source-checkout entry point still supports
+AI-backed fixes with the configured backend environment. The `gate` client
+remains stdlib-only and never loads `backend/.env`.
 
 ### Local scan
 
 ```bash
 onyx doctor
 onyx scan
+onyx scan --profile full
+onyx scan --profile full --target-url https://staging.example.com
+onyx scan --profile full --host-audit
+onyx scan --scanners bandit,trivy
 onyx scan --base origin/main
 onyx scan --staged
 ```
 
+- The default `gate` profile runs Bandit, detect-secrets, Semgrep, and GitLeaks.
+  `--profile full` runs AI App Security, Bandit, Checkov, CodeQL, Dependency
+  Governance, detect-secrets, GitLeaks, Lynis, Nuclei, OWASP ZAP, Safety,
+  Semgrep, SOPS, and Trivy. `default` is accepted as an alias for `gate`.
+- `--scanners LIST` selects a comma-separated subset and overrides the profile
+  defaults. Common aliases such as `detect_secrets`, `dependency_governance`,
+  `ai_app`, and `owasp_zap` are normalized; unknown names are input errors.
+- In the full profile, OWASP ZAP and Nuclei are skipped with reasons unless
+  `--target-url` supplies an explicit credential-free `http://` or `https://`
+  target (that URL becomes the DAST allowlist). Lynis is skipped with a reason
+  unless `--host-audit` is passed. Explicitly selecting a DAST scanner without
+  `--target-url`, or `lynis` without `--host-audit`, is an input error.
 - Without `--base` or `--staged`, the selected directory is scanned in full.
 - `--base REV` scans added, copied, modified, and renamed files between `REV`
   and the working tree. Deleted and untracked files are out of scope.
@@ -433,20 +456,23 @@ onyx scan --staged
 - The default policy fails on `critical` and `high` findings. Use
   `--fail-on critical,high,medium`, `--fail-on none`, or
   `--allow-scan-errors` to change it.
-- Missing scanner binaries are skipped and omitted from `scanners_used`. If no
-  scanner is available, the scan records an error and exits `2` unless
-  `--allow-scan-errors` is set.
-- `--json` prints a single versioned report with scope, findings, and scanner
-  coverage; diagnostics go to stderr.
+- Missing scanner binaries are skipped with reasons and omitted from
+  `scanners_used`. If no scanner is available, the scan records an error and
+  exits `2` unless `--allow-scan-errors` is set.
+- `--json` prints a single versioned report with `profile`, scope, findings,
+  scanner coverage, and per-scanner `skip_reasons` at top level and under
+  `coverage`; diagnostics go to stderr.
 - Findings describe the working tree. Commit or stash unrelated changes before
   a pre-push scan so the result matches what is being pushed.
 
-The local command uses the same scanner profile, quarantine rules, and
+The local default command uses the same scanner profile, quarantine rules, and
 suppression handling as the hosted gate, but it does not call the ONYX API and
-does not require an API token. Repository scanner config is quarantined only
-for the duration of the scan and restored afterwards, and changed-file mirrors
-are removed as part of scan cleanup. Use a writable checkout and avoid running
-multiple scans against the same working tree at once.
+does not require an API token. The hosted `gate-v1` profile itself remains the
+fixed four-scanner set. Any local scan (gate or full profile) quarantines
+repository scanner config files only for the duration of the scan and restores
+them afterwards, and changed-file mirrors are removed as part of scan cleanup.
+Use a writable checkout and avoid running multiple scans against the same
+working tree at once.
 
 ### Local fix workflow
 
@@ -566,7 +592,7 @@ messages; scanner output and logs go to stderr.
 
 | Tool | API token | Purpose |
 |---|---|---|
-| `onyx_local_scan` | No | Run the gate profile locally; optional `base`/`staged` scoping |
+| `onyx_local_scan` | No | Run the gate profile locally; optional `base`/`staged` scoping (the CLI-only full profile is not exposed over MCP) |
 | `onyx_local_fix` | No | Propose one fix; `apply` writes and re-scans it |
 | `onyx_list_projects` | Yes | List accessible projects |
 | `onyx_list_reports` | Yes | List accessible reports |
@@ -733,7 +759,7 @@ App run because the trigger is part of the key.
 
 - The gate builds a disposable mirror of changed paths for each tree and scans
   only those files. Deleted files exist only in the base mirror; added files
-  exist only in the head mirror. Repository scanner ignore files are
+  exist only in the head mirror. Repository scanner config files are
   quarantined in the mirror before scanning.
 - Because scanners see only changed files, an interfile dataflow finding whose
   source file is unchanged and whose sink file changed can be missed. Bandit,

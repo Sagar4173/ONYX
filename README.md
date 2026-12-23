@@ -93,7 +93,9 @@ recreation and is included in the Oracle backup script.
 ## Quick Start
 
 Just want to scan a project? [Install the ONYX CLI](backend/README.md) once
-and run `onyx scan` from your project directory.
+and run `onyx scan` from your project directory. The default `gate` profile
+runs the four gate scanners; `onyx scan --profile full` runs all locally
+available scanners and reports missing tools as skipped with reasons.
 
 ### Prerequisites
 

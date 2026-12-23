@@ -171,6 +171,7 @@ def _checks(**availability):
         package_version=lambda name: packages.get(name),
         git_version=lambda: git_version,
         python_version=python,
+        install_method=availability.get("install_method", "pipx"),
     )
 
 

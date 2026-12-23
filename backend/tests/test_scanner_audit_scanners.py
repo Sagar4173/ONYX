@@ -1,0 +1,1070 @@
+"""Regression tests for the per-scanner audit fixes."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import AsyncMock, patch
+
+import pytest
+
+from onyx_cli.scanning.base.config import ScanConfig
+from onyx_cli.scanning.base.exceptions import ScannerError
+from onyx_cli.scanning.base.models import ScanType, Severity
+from onyx_cli.scanning.scanners.checkov_scanner import CheckovScanner
+from onyx_cli.scanning.scanners.codeql_scanner import CodeQLScanner
+from onyx_cli.scanning.scanners.dependency_governance_scanner import (
+    DependencyGovernanceScanner,
+)
+from onyx_cli.scanning.scanners.lynis_scanner import LynisScanner
+from onyx_cli.scanning.scanners.nuclei_scanner import NucleiScanner
+from onyx_cli.scanning.scanners.safety_scanner import SafetyScanner
+from onyx_cli.scanning.scanners.sops_scanner import SopsScanner
+from onyx_cli.scanning.scanners.zap_scanner import ZAPScanner
+
+
+def _completed(returncode=0, stdout="", stderr=""):
+    return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+class TestSafetyScannerAudit:
+    def _write_req(self, root: Path) -> Path:
+        req = root / "requirements.txt"
+        req.write_text("requests==2.25.1\n", encoding="utf-8")
+        return req
+
+    async def test_safety3_uses_scan_command_and_parses_nested_report(self, tmp_path):
+        req = self._write_req(tmp_path)
+        report = {
+            "scan_results": {
+                "files": [
+                    {
+                        "location": str(req),
+                        "type": "requirements.txt",
+                        "results": {
+                            "dependencies": [
+                                {
+                                    "name": "requests",
+                                    "found": "2.25.1",
+                                    "specifications": [
+                                        {
+                                            "raw": "requests==2.25.1",
+                                            "vulnerabilities": {
+                                                "known_vulnerabilities": [
+                                                    {
+                                                        "id": "SAFETY-123",
+                                                        "vulnerable_spec": "<2.31.0",
+                                                    }
+                                                ]
+                                            },
+                                        }
+                                    ],
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        }
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                (json.dumps(report), "", 64),
+            ]
+        )
+
+        findings = await scanner.scan(str(tmp_path), "scan-1")
+
+        assert len(findings) == 1
+        finding = findings[0]
+        assert finding.rule_id == "SAFETY-123"
+        assert finding.location["package"] == "requests"
+        assert finding.location["installed_version"] == "2.25.1"
+        cmd = scanner.run_command.await_args_list[1].args[0]
+        assert cmd[0] == "safety"
+        assert "scan" in cmd
+        assert "--disable-optional-telemetry" in cmd
+        assert "--target" in cmd
+        assert "--output" in cmd and "json" in cmd
+        assert "check" not in cmd
+
+    async def test_safety_auth_failure_raises_honest_scanner_error(self, tmp_path):
+        self._write_req(tmp_path)
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                ("", "Authentication required. Run safety auth login.", 1),
+            ]
+        )
+
+        with pytest.raises(ScannerError, match="Safety"):
+            await scanner.scan(str(tmp_path), "scan-1")
+
+    async def test_safety_legacy_list_and_cvss_dict_severity(self):
+        scanner = SafetyScanner(ScanConfig())
+        legacy = [
+            ["django", "<3.0", "2.2.0", "Old vulnerability", "25815"],
+        ]
+        findings = scanner._parse_safety_output(
+            json.dumps(legacy), "scan-1", "requirements.txt", 0
+        )
+        assert len(findings) == 1
+        assert findings[0].severity == Severity.HIGH
+
+        modern = [
+            {
+                "package_name": "flask",
+                "installed_version": "1.0",
+                "advisory": "Test",
+                "vulnerability_id": "V-1",
+                "severity": {"cvssv3": {"base_score": 9.8}},
+            }
+        ]
+        findings = scanner._parse_safety_output(
+            json.dumps(modern), "scan-1", "requirements.txt", 0
+        )
+        assert findings[0].severity == Severity.CRITICAL
+
+    def test_safety_recursive_requirements_discovery_excludes_noise(self, tmp_path):
+        (tmp_path / "requirements.txt").write_text("a\n")
+        (tmp_path / "requirements").mkdir()
+        (tmp_path / "requirements" / "base.txt").write_text("b\n")
+        (tmp_path / "services").mkdir()
+        (tmp_path / "services" / "requirements-dev.txt").write_text("c\n")
+        (tmp_path / ".venv").mkdir()
+        (tmp_path / ".venv" / "requirements.txt").write_text("noise\n")
+        (tmp_path / "node_modules" / "pkg").mkdir(parents=True)
+        (tmp_path / "node_modules" / "pkg" / "requirements.txt").write_text("noise\n")
+
+        scanner = SafetyScanner(ScanConfig())
+        found = {p.relative_to(tmp_path).as_posix() for p in scanner._find_requirements_files(str(tmp_path))}
+
+        assert found == {
+            "requirements.txt",
+            "requirements/base.txt",
+            "services/requirements-dev.txt",
+        }
+
+
+class TestCheckovScannerAudit:
+    def test_checkov_command_writes_direct_output_file(self):
+        scanner = CheckovScanner(ScanConfig())
+        cmd = scanner._build_command("repo", "/tmp/out/results.json")
+        idx = cmd.index("--output-file-path")
+        assert cmd[idx + 1] == "/tmp/out/results.json"
+
+    async def test_checkov_scan_uses_trusted_explicit_config(self, tmp_path):
+        scanner = CheckovScanner(ScanConfig())
+        captured = {}
+
+        async def fake_run(cmd, cwd=None, timeout=None):
+            captured["cmd"] = list(cmd)
+            config_idx = cmd.index("--config-file")
+            config_path = Path(cmd[config_idx + 1])
+            captured["config_path"] = config_path
+            captured["config_text"] = config_path.read_text(encoding="utf-8")
+            output_idx = cmd.index("--output-file-path")
+            Path(cmd[output_idx + 1]).write_text("[]", encoding="utf-8")
+            return "", "", 0
+
+        scanner.run_command = fake_run
+        findings = await scanner.scan(str(tmp_path), "scan-1")
+
+        assert findings == []
+        assert captured["config_path"].name == "onyx-checkov-config.yaml"
+        assert "{}" in captured["config_text"]
+        assert not captured["config_path"].exists()
+
+    async def test_checkov_cleanup_and_error_on_nonzero_exit(self, tmp_path):
+        work = tmp_path / "checkov-tmp"
+        scanner = CheckovScanner(ScanConfig())
+        scanner.run_command = AsyncMock(return_value=("", "checkov exploded", 2))
+        with patch(
+            "onyx_cli.scanning.scanners.checkov_scanner.tempfile.mkdtemp",
+            side_effect=lambda *a, **k: str(work),
+        ):
+            work.mkdir()
+            with pytest.raises(ScannerError, match="Checkov"):
+                await scanner.scan(str(tmp_path), "scan-1")
+        assert not work.exists()
+
+    def test_checkov_parses_multi_framework_list_and_fallbacks(self, tmp_path):
+        output = tmp_path / "results.json"
+        payload = [
+            {
+                "check_type": "terraform",
+                "results": {
+                    "failed_checks": [
+                        {
+                            "check_id": "CKV_AWS_1",
+                            "check_name": "S3 encryption",
+                            "file_path": "main.tf",
+                            "file_line_range": [3, 7],
+                        }
+                    ]
+                },
+            },
+            {
+                "check_type": "kubernetes",
+                "results": {
+                    "failed_checks": [
+                        {
+                            "check_id": "CKV_K8S_1",
+                            "check_name": "Privileged container",
+                            "file_path": "pod.yaml",
+                            "line_start": 10,
+                            "line_end": 12,
+                        }
+                    ]
+                },
+            },
+        ]
+        output.write_text(json.dumps(payload), encoding="utf-8")
+        scanner = CheckovScanner(ScanConfig())
+        findings = scanner._parse_checkov_output(str(output), "scan-1")
+
+        assert len(findings) == 2
+        assert findings[0].location["line"] == 3
+        assert findings[1].location["line"] == 10
+        assert findings[1].location["end_line"] == 12
+        assert findings[0].confidence == "HIGH"
+
+    def test_checkov_parse_error_raises(self, tmp_path):
+        output = tmp_path / "results.json"
+        output.write_text("not-json", encoding="utf-8")
+        scanner = CheckovScanner(ScanConfig())
+        with pytest.raises(ScannerError, match="Checkov"):
+            scanner._parse_checkov_output(str(output), "scan-1")
+
+
+class TestCodeQLScannerAudit:
+    async def test_codeql_analysis_uses_canonical_query_suite(self, tmp_path):
+        db = tmp_path / "db"
+        (db / "python").mkdir(parents=True)
+        scanner = CodeQLScanner(ScanConfig())
+
+        async def fake_run(cmd, cwd=None, timeout=None):
+            out = Path(cmd[cmd.index("--output") + 1])
+            out.write_text(json.dumps({"runs": []}), encoding="utf-8")
+            return "", "", 0
+
+        scanner.run_command = AsyncMock(side_effect=fake_run)
+        findings = await scanner._analyze_database(str(db), "python", "scan-1")
+
+        assert findings == []
+        cmd = scanner.run_command.await_args.args[0]
+        assert (
+            "codeql/python-queries:codeql-suites/python-security-and-quality.qls"
+            in cmd
+        )
+        assert "python-security-and-quality" not in [
+            part
+            for part in cmd
+            if part == "python-security-and-quality"
+        ]
+
+    async def test_codeql_database_failure_raises_and_cleans_up(self, tmp_path):
+        scanner = CodeQLScanner(ScanConfig())
+        scanner._detect_languages = lambda _root: ["python"]
+        scanner.run_command = AsyncMock(return_value=("", "database failed", 1))
+        scanner._cleanup_database = AsyncMock()
+
+        with pytest.raises(ScannerError, match="CodeQL"):
+            await scanner.scan(str(tmp_path), "scan-1")
+
+        scanner._cleanup_database.assert_awaited_once()
+
+    def test_codeql_language_detection_ignores_node_modules(self, tmp_path):
+        (tmp_path / "app.py").write_text("print(1)\n")
+        (tmp_path / "node_modules" / "x").mkdir(parents=True)
+        (tmp_path / "node_modules" / "x" / "index.js").write_text("let x = 1;\n")
+        scanner = CodeQLScanner(ScanConfig())
+        assert scanner._detect_languages(str(tmp_path)) == ["python"]
+
+    def test_codeql_sarif_uri_normalization(self):
+        scanner = CodeQLScanner(ScanConfig())
+        result = {
+            "ruleId": "py/sql-injection",
+            "message": {"text": "SQL injection"},
+            "locations": [
+                {
+                    "physicalLocation": {
+                        "artifactLocation": {"uri": "file:///repo/app.py"},
+                        "region": {"startLine": 4, "startColumn": 1},
+                    }
+                }
+            ],
+        }
+        finding = scanner._create_finding_from_sarif(result, {}, "scan-1", "python", 0)
+        assert finding.location["file"] == "/repo/app.py"
+        assert finding.location["line"] == 4
+
+
+class TestSopsScannerAudit:
+    async def test_sops_absent_config_returns_no_findings(self, tmp_path):
+        (tmp_path / "README.md").write_text("hello\n")
+        scanner = SopsScanner(ScanConfig())
+        scanner.is_available = AsyncMock(return_value=True)
+        assert await scanner.scan(str(tmp_path), "scan-1") == []
+
+    async def test_sops_unavailable_tool_raises(self, tmp_path):
+        scanner = SopsScanner(ScanConfig())
+        scanner.is_available = AsyncMock(return_value=False)
+        with pytest.raises(ScannerError, match="SOPS"):
+            await scanner.scan(str(tmp_path), "scan-1")
+
+    def test_sops_config_parent_walk_and_yaml_list_key_provider(self, tmp_path):
+        repo = tmp_path / "repo"
+        sub = repo / "infra" / "sub"
+        sub.mkdir(parents=True)
+        (repo / ".sops.yaml").write_text(
+            "creation_rules:\n"
+            "  - path_regex: .*\\.enc\\.yaml$\n"
+            "    age:\n"
+            "      - age1abcdef123456\n",
+            encoding="utf-8",
+        )
+        scanner = SopsScanner(ScanConfig())
+        config = scanner._find_sops_config(sub)
+        assert config == repo / ".sops.yaml"
+        assert scanner._validate_sops_config(config, "scan-1", repo) == []
+
+    def test_sops_compound_extension_plaintext_and_binary_skip(self, tmp_path):
+        (tmp_path / "secret.enc.yaml").write_text("password: hunter2\n")
+        (tmp_path / "binary.enc.json").write_bytes(b"\x00\x01\x02")
+        scanner = SopsScanner(ScanConfig())
+        findings = scanner._check_encrypted_files(tmp_path, "scan-1")
+
+        assert len(findings) == 1
+        assert findings[0].location["file"] == "secret.enc.yaml"
+        assert findings[0].location["line"] == 1
+
+    def test_sops_multiple_files_have_unique_finding_ids(self, tmp_path):
+        (tmp_path / "a.enc.yaml").write_text("plain: true\n")
+        (tmp_path / "b.enc.yaml").write_text("plain: true\n")
+        scanner = SopsScanner(ScanConfig())
+        findings = scanner._check_encrypted_files(tmp_path, "scan-1")
+        assert len(findings) == 2
+        assert len({f.id for f in findings}) == 2
+
+    def test_sops_unencrypted_secret_line_and_comment_skip(self, tmp_path):
+        secrets = tmp_path / "config"
+        secrets.mkdir()
+        (secrets / "app.yaml").write_text(
+            "# password: commented\n"
+            "name: demo\n"
+            "password: hunter2\n",
+            encoding="utf-8",
+        )
+        scanner = SopsScanner(ScanConfig())
+        findings = scanner._find_unencrypted_secrets(tmp_path, "scan-1")
+        assert len(findings) == 1
+        assert findings[0].location["line"] == 3
+
+
+class TestZapScannerAudit:
+    def test_zap_daemon_command_uses_key_and_loopback_only(self):
+        scanner = ZAPScanner(ScanConfig())
+        cmd = scanner._build_daemon_command(12345, "secret-key")
+        assert cmd[cmd.index("-port") + 1] == "12345"
+        assert "api.disablekey=true" not in cmd
+        assert "api.disablekey=false" in cmd
+        assert any("api.key" in arg for arg in cmd)
+        assert "api.addrs.addr.name=.*" not in cmd
+        assert any("127.0.0.1" in arg for arg in cmd)
+        assert "api.addrs.addr.regex=true" not in cmd
+
+    async def test_zap_api_calls_encode_target_as_params(self):
+        scanner = ZAPScanner(ScanConfig())
+        scanner._api_call = AsyncMock(return_value={"scan": "1"})
+        await scanner._spider_target("http://127.0.0.1:9/JSON", "https://example.com/?a=1&b=2")
+
+        args, kwargs = scanner._api_call.await_args
+        assert "https://example.com" not in args[1]
+        assert kwargs["params"]["url"] == "https://example.com/?a=1&b=2"
+
+    def test_zap_allowlist_validates_scheme_and_port(self):
+        scanner = ZAPScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        assert scanner._is_target_allowed("https://example.com/")
+        assert scanner._is_target_allowed("https://sub.example.com/path")
+        assert not scanner._is_target_allowed("https://example.com.evil.com/")
+        assert not scanner._is_target_allowed("ftp://example.com/")
+        assert not scanner._is_target_allowed("https://user:pass@example.com/")
+
+        port_scanner = ZAPScanner(
+            ScanConfig(dast_target_allowlist=["https://example.com:8443"])
+        )
+        assert port_scanner._is_target_allowed("https://example.com:8443/a")
+        assert not port_scanner._is_target_allowed("https://example.com:8444/a")
+        assert not port_scanner._is_target_allowed("http://example.com:8443/a")
+
+    async def test_zap_unavailable_daemon_raises(self, tmp_path):
+        scanner = ZAPScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        scanner.is_available = AsyncMock(return_value=False)
+        with pytest.raises(ScannerError, match="ZAP"):
+            await scanner.scan("https://example.com", "scan-1")
+
+    def test_zap_redacts_alert_evidence_and_attack(self):
+        scanner = ZAPScanner(ScanConfig())
+        alert = {
+            "pluginId": "1",
+            "name": "XSS",
+            "risk": "High",
+            "url": "https://example.com/?token=supersecret",
+            "evidence": "password=hunter2",
+            "attack": "Authorization: Bearer abcdef123456",
+            "solution": "fix",
+        }
+        finding = scanner._alert_to_finding(alert, "scan-1", 0)
+        serialized = json.dumps(finding.to_dict())
+        assert "hunter2" not in serialized
+        assert "abcdef123456" not in serialized
+        assert "supersecret" not in serialized
+
+    async def test_zap_daemon_starts_in_own_process_group(self):
+        scanner = ZAPScanner(ScanConfig())
+        scanner._wait_for_ready = AsyncMock()
+        fake_process = SimpleNamespace(returncode=None, pid=1234)
+        with patch(
+            "onyx_cli.scanning.scanners.zap_scanner.asyncio.create_subprocess_exec",
+            new=AsyncMock(return_value=fake_process),
+        ) as create_exec:
+            await scanner._start_zap_daemon()
+            scanner.zap_process = None
+
+        kwargs = create_exec.await_args.kwargs
+        if os.name == "nt":
+            assert kwargs["creationflags"] == subprocess.CREATE_NEW_PROCESS_GROUP
+        else:
+            assert kwargs["start_new_session"] is True
+
+    async def test_zap_stop_daemon_terminates_child_processes(self, tmp_path):
+        heartbeat = tmp_path / "heartbeat.txt"
+        child_pid_file = tmp_path / "child.pid"
+        scanner = ZAPScanner(ScanConfig())
+        child_code = (
+            "import os, pathlib, time\n"
+            f"path = pathlib.Path(r'{heartbeat}')\n"
+            f"pathlib.Path(r'{child_pid_file}').write_text(str(os.getpid()))\n"
+            "count = 0\n"
+            "while True:\n"
+            "    count += 1\n"
+            "    path.write_text(str(count))\n"
+            "    time.sleep(0.05)\n"
+        )
+        parent_code = (
+            "import subprocess, sys, time\n"
+            f"subprocess.Popen([sys.executable, '-c', {child_code!r}])\n"
+            "time.sleep(60)\n"
+        )
+        spawn_kwargs = (
+            {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+            if os.name == "nt"
+            else {"start_new_session": True}
+        )
+        process = await asyncio.create_subprocess_exec(
+            sys.executable,
+            "-c",
+            parent_code,
+            stdout=asyncio.subprocess.DEVNULL,
+            stderr=asyncio.subprocess.DEVNULL,
+            **spawn_kwargs,
+        )
+        scanner.zap_process = process
+        try:
+            for _ in range(200):
+                if heartbeat.exists() and heartbeat.read_text().strip():
+                    break
+                await asyncio.sleep(0.05)
+            assert heartbeat.exists()
+            await scanner._stop_zap_daemon()
+            await asyncio.sleep(0.2)
+            before = int(heartbeat.read_text())
+            await asyncio.sleep(0.4)
+            after = int(heartbeat.read_text())
+            assert after == before
+        finally:
+            scanner.zap_process = None
+            if process.returncode is None:
+                process.kill()
+                await process.wait()
+            if child_pid_file.exists():
+                child_pid = int(child_pid_file.read_text())
+                if os.name == "nt":
+                    subprocess.run(
+                        ["taskkill", "/F", "/PID", str(child_pid)],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        check=False,
+                    )
+                else:
+                    try:
+                        os.kill(child_pid, 9)
+                    except ProcessLookupError:
+                        pass
+
+
+class TestNucleiScannerAudit:
+    def test_nuclei_command_uses_jsonl_and_o(self):
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        cmd = scanner._build_command(
+            "https://example.com/?q=1", "/tmp/out.jsonl"
+        )
+        assert "-jsonl" in cmd
+        assert "-o" in cmd
+        assert cmd[cmd.index("-o") + 1] == "/tmp/out.jsonl"
+        assert "-json" not in cmd
+        assert "-output" not in cmd
+
+    async def test_nuclei_cleanup_on_error_and_nonzero_failure(self, tmp_path):
+        work = tmp_path / "nuclei-tmp"
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        scanner.run_command = AsyncMock(return_value=("", "bad template", 1))
+        with patch(
+            "onyx_cli.scanning.scanners.nuclei_scanner.tempfile.mkdtemp",
+            side_effect=lambda *a, **k: str(work),
+        ):
+            work.mkdir()
+            with pytest.raises(ScannerError, match="Nuclei"):
+                await scanner.scan("https://example.com", "scan-1")
+        assert not work.exists()
+
+    async def test_nuclei_nonzero_exit_raises_even_with_findings(self, tmp_path):
+        work = tmp_path / "nuclei-tmp"
+        result_line = json.dumps(
+            {
+                "template-id": "xss",
+                "info": {"name": "XSS", "severity": "high"},
+                "matched-at": "https://example.com/",
+            }
+        )
+
+        async def fake_run_command(cmd, *args, **kwargs):
+            output_path = Path(cmd[cmd.index("-o") + 1])
+            output_path.write_text(result_line + "\n", encoding="utf-8")
+            return "", "some templates failed", 2
+
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        scanner.run_command = AsyncMock(side_effect=fake_run_command)
+        with patch(
+            "onyx_cli.scanning.scanners.nuclei_scanner.tempfile.mkdtemp",
+            side_effect=lambda *a, **k: str(work),
+        ):
+            work.mkdir()
+            with pytest.raises(ScannerError, match="Nuclei"):
+                await scanner.scan("https://example.com", "scan-1")
+        assert not work.exists()
+
+    def test_scope_rejects_control_characters(self):
+        from onyx_cli.scanning.base.scope import is_target_allowed
+
+        assert not is_target_allowed("https://example.com/\x7f", ["example.com"])
+        assert not is_target_allowed("https://example.com/\x00", ["example.com"])
+        assert not is_target_allowed("https://example.com/\x1f", ["example.com"])
+        assert not is_target_allowed("https://example.com/", ["example.com\x7f"])
+        assert not is_target_allowed("https://example.com/", ["example.com\x00"])
+
+    def test_nuclei_parse_cwe_list_and_redacts_raw_fields(self, tmp_path):
+        output = tmp_path / "out.jsonl"
+        result = {
+            "template-id": "xss",
+            "info": {
+                "name": "XSS",
+                "severity": "high",
+                "description": "desc",
+                "classification": {
+                    "cwe-id": ["CWE-79", "CWE-89"],
+                    "cve-id": ["CVE-2024-0001"],
+                },
+            },
+            "matched-at": "https://example.com/?token=supersecret",
+            "request": "GET /?token=supersecret HTTP/1.1\r\nAuthorization: Bearer secretvalue",
+            "response": "HTTP/1.1 200 OK\r\nsecretbody",
+            "extracted-results": ["secretvalue"],
+        }
+        output.write_text(json.dumps(result) + "\n", encoding="utf-8")
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        findings = scanner._parse_nuclei_output(str(output), "scan-1")
+
+        assert len(findings) == 1
+        finding = findings[0]
+        assert finding.cwe == "CWE-79"
+        assert finding.cve == "CVE-2024-0001"
+        serialized = json.dumps(finding.to_dict())
+        assert "supersecret" not in serialized
+        assert "secretvalue" not in serialized
+        assert "secretbody" not in serialized
+
+    def test_nuclei_invalid_json_line_raises(self, tmp_path):
+        output = tmp_path / "out.jsonl"
+        output.write_text("{broken\n", encoding="utf-8")
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        with pytest.raises(ScannerError, match="Nuclei"):
+            scanner._parse_nuclei_output(str(output), "scan-1")
+
+    def test_nuclei_allowlist_uses_shared_scheme_rules(self):
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        assert scanner._is_target_allowed("https://example.com/a")
+        assert not scanner._is_target_allowed("ftp://example.com/a")
+        assert not scanner._is_target_allowed("https://example.com.evil.com/")
+
+
+class TestLynisScannerAudit:
+    async def test_lynis_requires_explicit_host_audit_opt_in(self):
+        scanner = LynisScanner(ScanConfig())
+        scanner.is_available = AsyncMock(return_value=True)
+        scanner.run_command = AsyncMock()
+        with pytest.raises(ScannerError, match="host"):
+            await scanner.scan("/tmp", "scan-1")
+        scanner.run_command.assert_not_awaited()
+
+    def test_lynis_findings_include_host_context(self):
+        scanner = LynisScanner(ScanConfig())
+        log = (
+            "[2026-01-01 10:00:00] Warning: SSH root login enabled\n"
+            "[2026-01-01 10:00:01] Suggestion: Enable firewall\n"
+            "[2026-01-01 10:00:02] Test: AUTH-123 FAIL\n"
+        )
+        findings = scanner._extract_findings_from_log(log, "scan-1")
+        assert len(findings) == 3
+        for finding in findings:
+            assert finding.location["host"] == socket.gethostname()
+            assert isinstance(finding.location["line"], int)
+            assert finding.location["line"] >= 1
+
+    async def test_lynis_cleans_temp_files_on_failure(self, tmp_path):
+        scanner = LynisScanner(ScanConfig())
+        scanner.is_available = AsyncMock(return_value=True)
+        scanner.run_command = AsyncMock(side_effect=RuntimeError("boom"))
+        log_path = tmp_path / "lynis.log"
+        dat_path = tmp_path / "lynis.dat"
+        log_path.write_text("")
+        dat_path.write_text("")
+        fake_fds = iter([(os.open(log_path, os.O_RDONLY), str(log_path)), (os.open(dat_path, os.O_RDONLY), str(dat_path))])
+
+        with patch(
+            "onyx_cli.scanning.scanners.lynis_scanner.tempfile.mkstemp",
+            side_effect=lambda *a, **k: next(fake_fds),
+        ):
+            with pytest.raises(RuntimeError):
+                await scanner.scan(str(tmp_path), "scan-1", host_audit=True)
+
+        assert not log_path.exists()
+        assert not dat_path.exists()
+
+
+class TestDependencyGovernanceAudit:
+    def test_find_dependency_files_excludes_vendor_dirs(self, tmp_path):
+        (tmp_path / "package.json").write_text("{}")
+        (tmp_path / "yarn.lock").write_text("")
+        (tmp_path / "services").mkdir()
+        (tmp_path / "services" / "requirements.txt").write_text("requests\n")
+        (tmp_path / "node_modules" / "a").mkdir(parents=True)
+        (tmp_path / "node_modules" / "a" / "package.json").write_text("{}")
+        (tmp_path / ".venv" / "lib").mkdir(parents=True)
+        (tmp_path / ".venv" / "lib" / "requirements.txt").write_text("x\n")
+
+        scanner = DependencyGovernanceScanner(ScanConfig())
+        found = {p.relative_to(tmp_path).as_posix() for p in scanner._find_dependency_files(tmp_path)}
+        assert found == {"package.json", "services/requirements.txt", "yarn.lock"}
+
+    def test_requirements_parsing_handles_extras_markers_and_compatible_release(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+        content = (
+            "# comment\n"
+            "-r base.txt\n"
+            "lodash[extra]~=4.17.20\n"
+            "requests[security]>=2.0; python_version < '3.9'\n"
+            "event-stream[foo]==1.0.0 # pinned\n"
+        )
+        findings = scanner._scan_requirements(content, "scan-1", "requirements.txt")
+        titles = {(f.rule_id, f.location.get("package"), f.location.get("version")) for f in findings}
+        assert ("VULN-RANGE-lodash", "lodash", "4.17.20") in titles
+        assert any(
+            f.rule_id.startswith("BLOCKLIST-") and f.location["package"] == "event-stream"
+            for f in findings
+        )
+
+    def test_package_lock_scoped_names_and_per_package_license(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+        lock = {
+            "packages": {
+                "": {"name": "root", "license": "MIT"},
+                "node_modules/@scope/foo": {
+                    "version": "1.0.0",
+                    "license": "GPL-3.0-only",
+                },
+                "node_modules/lodash": {"version": "4.17.20"},
+            }
+        }
+        findings = scanner._scan_lockfile(
+            json.dumps(lock), "scan-1", "package-lock.json", "package-lock.json"
+        )
+        license_findings = [f for f in findings if "license" in f.rule_id.lower()]
+        assert license_findings
+        assert license_findings[0].location.get("package") == "@scope/foo"
+        assert any(f.location.get("package") == "lodash" for f in findings)
+
+    def test_yarn_lock_parsed(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+        content = (
+            'lodash@^4.17.20:\n'
+            '  version "4.17.20"\n'
+            '\n'
+            '"@scope/foo@npm:^1.0.0":\n'
+            '  version: 1.0.0\n'
+        )
+        findings = scanner._scan_lockfile(content, "scan-1", "yarn.lock", "yarn.lock")
+        assert any(f.location.get("package") == "lodash" for f in findings)
+
+    def test_license_spdx_expressions_and_dict_license(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+        assert scanner._check_license("MIT OR GPL-3.0-only", "scan-1", "package.json", "npm") == []
+        assert scanner._check_license("MIT AND GPL-3.0-only", "scan-1", "package.json", "npm")
+        assert scanner._check_license(
+            "GPL-3.0-only OR AGPL-3.0-only", "scan-1", "package.json", "npm"
+        )
+        assert scanner._check_license("mit", "scan-1", "package.json", "npm") == []
+
+        pkg = json.dumps({"name": "app", "license": {"type": "GPL-3.0-only"}})
+        assert scanner._scan_package_json(pkg, "scan-1", "package.json")
+
+    def test_pyproject_pep621_dependencies(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+        content = (
+            "[project]\n"
+            'name = "demo"\n'
+            "dependencies = [\n"
+            '  "lodash~=4.17.20",\n'
+            '  "event-stream[foo]==1.0.0; python_version < \'3.9\'",\n'
+            '  "requests>=2.0",\n'
+            "]\n"
+        )
+        findings = scanner._scan_pyproject_toml(content, "scan-1", "pyproject.toml")
+        assert any(f.location.get("package") == "lodash" for f in findings)
+        assert any(f.location.get("package") == "event-stream" for f in findings)
+
+    def test_version_range_comparison_and_unique_ids(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+        assert scanner._is_version_in_range("4.17.20", "<4.17.21")
+        assert not scanner._is_version_in_range("4.17.21", "<4.17.21")
+        assert scanner._is_version_in_range("4.17.21-beta", "<4.17.21")
+        assert not scanner._is_version_in_range("1.10.0", "<1.2.0")
+        assert scanner._is_version_in_range("2.6.0", "<2.6.7")
+
+        first = scanner._check_package("node-fetch", "2.6.0", "scan-1", "package.json", "npm")
+        second = scanner._check_package(
+            "node-fetch", "2.6.0", "scan-1", "frontend/package.json", "npm"
+        )
+        ids = [f.id for f in first + second]
+        assert len(ids) == len(set(ids))
+        assert len(first) >= 2  # matches both vulnerable ranges with distinct IDs
+
+
+class TestSemgrepIsolation:
+    def _scanner_with_help(self, tmp_path, help_text):
+        from onyx_cli.scanning.scanners.semgrep_scanner import SemgrepScanner
+
+        calls = []
+        observed = {}
+
+        async def fake_run_command(cmd, *args, **kwargs):
+            calls.append((list(cmd), dict(kwargs)))
+            if "scan" in cmd and "--help" in cmd:
+                return help_text, "", 0
+            env = kwargs.get("env") or {}
+            ignore_path = env.get(
+                "SEMGREP_R2C_INTERNAL_EXPLICIT_SEMGREPIGNORE"
+            )
+            if ignore_path:
+                candidate = Path(ignore_path)
+                observed["ignore_path"] = candidate
+                observed["ignore_during_scan"] = candidate.is_file()
+                observed["ignore_content"] = candidate.read_text(
+                    encoding="utf-8"
+                )
+            return '{"results": [], "errors": []}', "", 0
+
+        scanner = SemgrepScanner(ScanConfig(semgrep_path="semgrep"))
+        scanner.run_command = fake_run_command
+        return scanner, calls, observed
+
+    async def test_legacy_semgrep_uses_trusted_explicit_ignore_file(
+        self, tmp_path
+    ):
+        scanner, calls, observed = self._scanner_with_help(
+            tmp_path, "Usage: semgrep scan [OPTIONS]"
+        )
+
+        await scanner.scan(str(tmp_path), "scan-1", strict=True)
+
+        assert len(calls) == 2
+        help_cmd = calls[0][0]
+        scan_cmd, scan_kwargs = calls[1]
+        assert help_cmd[:3] == ["semgrep", "scan", "--help"]
+        assert "--x-ignore-semgrepignore-files" not in scan_cmd
+        ignore_path = observed["ignore_path"]
+        assert observed["ignore_during_scan"] is True
+        assert observed["ignore_content"] == ""
+        assert tmp_path.resolve() not in ignore_path.resolve().parents
+        assert not ignore_path.exists()
+
+    async def test_modern_semgrep_disables_semgrepignore_files(
+        self, tmp_path
+    ):
+        scanner, calls, _ = self._scanner_with_help(
+            tmp_path,
+            "Options:\n  --x-ignore-semgrepignore-files\n  --project-root PATH\n",
+        )
+
+        await scanner.scan(str(tmp_path), "scan-1", strict=True)
+
+        scan_cmd = calls[1][0]
+        assert "--x-ignore-semgrepignore-files" in scan_cmd
+
+    async def test_intermediate_semgrep_pins_project_root_and_novcs(
+        self, tmp_path
+    ):
+        scanner, calls, _ = self._scanner_with_help(
+            tmp_path,
+            "Options:\n  --project-root PATH\n  --novcs\n",
+        )
+
+        await scanner.scan(str(tmp_path), "scan-1", strict=True)
+
+        scan_cmd = calls[1][0]
+        index = scan_cmd.index("--project-root")
+        assert scan_cmd[index + 1] == str(tmp_path.resolve())
+        assert "--novcs" in scan_cmd
+
+    async def test_semgrep_removes_ignore_file_after_failure(self, tmp_path):
+        from onyx_cli.scanning.scanners.semgrep_scanner import SemgrepScanner
+
+        captured = []
+
+        async def fake_run_command(cmd, *args, **kwargs):
+            if "scan" in cmd and "--help" in cmd:
+                return "Usage: semgrep scan [OPTIONS]", "", 0
+            env = kwargs.get("env") or {}
+            captured.append(
+                Path(env["SEMGREP_R2C_INTERNAL_EXPLICIT_SEMGREPIGNORE"])
+            )
+            return "", "boom", 2
+
+        scanner = SemgrepScanner(ScanConfig(semgrep_path="semgrep"))
+        scanner.run_command = fake_run_command
+
+        with pytest.raises(RuntimeError, match="exited with code 2"):
+            await scanner.scan(str(tmp_path), "scan-1", strict=True)
+
+        assert captured and all(not path.exists() for path in captured)
+
+
+class TestRealSecurityScannerAudit:
+    async def test_missing_bandit_marks_stage_failed_and_omits_tool(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        (tmp_path / "app.py").write_text("print(1)\n")
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        scanner.failed_stages = []
+        bandit_missing = _completed(returncode=1, stderr="not found")
+        with patch(
+            "services.scanning.scanners.real_scanner.subprocess.run",
+            return_value=bandit_missing,
+        ):
+            findings = await scanner._run_sast_scan(str(tmp_path))
+        assert findings == []
+        assert "sast" in scanner.failed_stages
+        assert "bandit" in scanner.failed_tools
+
+    async def test_sast_scan_uses_trusted_ini_and_avoids_repo_cwd(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        (tmp_path / "app.py").write_text("print(1)\n", encoding="utf-8")
+        (tmp_path / ".bandit").write_text(
+            "[bandit]\nskips = B101\n", encoding="utf-8"
+        )
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        scanner.failed_stages = []
+        scanner.failed_tools = set()
+        calls = []
+        captured = {}
+
+        def fake_run(cmd, **kwargs):
+            calls.append((list(cmd), dict(kwargs)))
+            if "--version" in cmd:
+                return _completed(0, "bandit 1.9.4\n")
+            ini_path = Path(cmd[cmd.index("--ini") + 1])
+            captured["path"] = ini_path
+            captured["content"] = ini_path.read_text(encoding="utf-8")
+            return _completed(0, json.dumps({"results": []}))
+
+        with patch(
+            "services.scanning.scanners.real_scanner.subprocess.run",
+            side_effect=fake_run,
+        ):
+            findings = await scanner._run_sast_scan(str(tmp_path))
+
+        assert findings == []
+        scan_cmd, scan_kwargs = calls[1]
+        assert "--ini" in scan_cmd
+        assert captured["content"] == "[bandit]\n"
+        assert captured["path"] != tmp_path / ".bandit"
+        assert tmp_path not in captured["path"].parents
+        assert "cwd" not in scan_kwargs
+        assert not captured["path"].exists()
+
+    async def test_secrets_scan_does_not_run_from_repo_cwd(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        (tmp_path / "config.py").write_text(
+            'token = "example"\n', encoding="utf-8"
+        )
+        (tmp_path / ".secrets.baseline").write_text("{}", encoding="utf-8")
+        payload = {"version": "1.5.0", "results": {}}
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        scanner.failed_stages = []
+        scanner.failed_tools = set()
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append((list(cmd), dict(kwargs)))
+            if "--version" in cmd:
+                return _completed(0, "1.5.0\n")
+            return _completed(0, json.dumps(payload))
+
+        with patch(
+            "services.scanning.scanners.real_scanner.subprocess.run",
+            side_effect=fake_run,
+        ):
+            findings = await scanner._run_secrets_scan(str(tmp_path))
+
+        assert findings == []
+        scan_cmd, scan_kwargs = calls[1]
+        assert "--baseline" not in scan_cmd
+        assert "cwd" not in scan_kwargs
+
+    async def test_dependency_scan_parses_safety3_report(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        (tmp_path / "requirements.txt").write_text("requests==2.25.1\n")
+        report = {
+            "scan_results": {
+                "files": [
+                    {
+                        "location": str(tmp_path / "requirements.txt"),
+                        "type": "requirements.txt",
+                        "results": {
+                            "dependencies": [
+                                {
+                                    "name": "requests",
+                                    "found": "2.25.1",
+                                    "specifications": [
+                                        {
+                                            "raw": "requests==2.25.1",
+                                            "vulnerabilities": {
+                                                "known_vulnerabilities": [
+                                                    {
+                                                        "id": "SAFETY-1",
+                                                        "vulnerable_spec": "<2.31.0",
+                                                    }
+                                                ]
+                                            },
+                                        }
+                                    ],
+                                }
+                            ]
+                        },
+                    }
+                ]
+            }
+        }
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        scanner.failed_stages = []
+        scanner.failed_tools = set()
+        calls = []
+
+        def fake_run(cmd, **kwargs):
+            calls.append(cmd)
+            if "--version" in cmd:
+                return _completed(0, "Safety CLI 3.8.1\n")
+            return _completed(64, json.dumps(report))
+
+        with patch(
+            "services.scanning.scanners.real_scanner.subprocess.run",
+            side_effect=fake_run,
+        ):
+            findings = await scanner._run_dependency_scan(str(tmp_path))
+
+        assert len(findings) == 1
+        assert findings[0]["scanner"] == "Safety-SCA"
+        assert findings[0]["package_name"] == "requests"
+        scan_cmd = [c for c in calls if "scan" in c][0]
+        assert "--disable-optional-telemetry" in scan_cmd
+        assert "scan" in scan_cmd
+        assert scanner.failed_stages == []
+
+    async def test_dependency_scan_auth_failure_marks_stage_failed(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        (tmp_path / "requirements.txt").write_text("requests==2.25.1\n")
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        scanner.failed_stages = []
+        scanner.failed_tools = set()
+
+        def fake_run(cmd, **kwargs):
+            if "--version" in cmd:
+                return _completed(0, "Safety CLI 3.8.1\n")
+            return _completed(1, "", "Authentication required")
+
+        with patch(
+            "services.scanning.scanners.real_scanner.subprocess.run",
+            side_effect=fake_run,
+        ):
+            findings = await scanner._run_dependency_scan(str(tmp_path))
+
+        assert findings == []
+        assert "dependency" in scanner.failed_stages
+        assert "safety" in scanner.failed_tools
+
+    async def test_code_quality_skips_tests_comments_and_redacts_snippet(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        (tmp_path / "src").mkdir()
+        (tmp_path / "tests").mkdir()
+        (tmp_path / "src" / "app.py").write_text('password = "super-secret-value"\n')
+        (tmp_path / "tests" / "test_app.py").write_text('password = "test-secret"\n')
+        (tmp_path / "src" / "comment.py").write_text('# password = "comment-secret"\n')
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        findings = await scanner._run_code_quality_scan(str(tmp_path))
+
+        assert len(findings) == 1
+        assert findings[0]["file_path"] == "src/app.py"
+        serialized = json.dumps(findings)
+        assert "super-secret-value" not in serialized
+        assert "test-secret" not in serialized
+        assert "comment-secret" not in serialized
+
+    async def test_ai_app_failure_marks_stage_and_tool(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        scanner.failed_stages = []
+        scanner.failed_tools = set()
+        with patch(
+            "services.scanning.scanners.real_scanner.AIAppScanner.scan",
+            AsyncMock(side_effect=RuntimeError("ai failed")),
+        ):
+            findings = await scanner._run_ai_app_scan(str(tmp_path))
+
+        assert findings == []
+        assert "sast" in scanner.failed_stages
+        assert "ai-app" in scanner.failed_tools

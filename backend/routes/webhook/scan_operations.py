@@ -480,6 +480,18 @@ def _finding_metadata(finding_data: dict) -> dict:
     return metadata
 
 
+def _terminal_scan_status(scan_metadata: Optional[Dict]) -> ScanStatus:
+    """Map per-tool scanner failures to the terminal report status."""
+    metadata = scan_metadata or {}
+    failed_stages = list(metadata.get("failed_stages") or [])
+    failed_tools = list(metadata.get("failed_tools") or [])
+    if not failed_stages and not failed_tools:
+        return ScanStatus.COMPLETED
+    if "tools_used" in metadata and not (metadata.get("tools_used") or []):
+        return ScanStatus.FAILED
+    return ScanStatus.PARTIAL
+
+
 async def process_real_scan(
     scan_id: str,
     scan_request: ScanRequest,
@@ -588,6 +600,7 @@ async def process_real_scan(
         detailed_findings = scan_results['detailed_findings']
         repo_metadata = scan_results['repository_metadata']
         scan_metadata = scan_results['scan_metadata']
+        terminal_status = _terminal_scan_status(scan_metadata)
 
         if repo_metadata:
             git_metadata.commit_hash = repo_metadata.get('commit_hash', git_metadata.commit_hash)
@@ -691,6 +704,8 @@ async def process_real_scan(
                     'unsupported_scan_types', []
                 ),
                 "metadata.failed_stages": scan_metadata.get('failed_stages', []),
+                "metadata.failed_tools": scan_metadata.get('failed_tools', []),
+                "metadata.partial_scan": terminal_status == ScanStatus.PARTIAL,
                 "metadata.tools_used": scan_metadata.get('tools_used', []),
                 "metadata.scanned_files": scan_metadata.get('scanned_files', {}),
                 "metadata.real_scan": True
@@ -776,7 +791,7 @@ async def process_real_scan(
             return "cancelled"
 
         final_update = {
-            "status": ScanStatus.COMPLETED,
+            "status": terminal_status,
             "completed_at": completed_at,
             "progress": 100,
             "current_scanner": None,
@@ -785,6 +800,8 @@ async def process_real_scan(
                 "skipped" if settings.use_mock_scanners else "queued"
             ),
         }
+        if terminal_status == ScanStatus.FAILED:
+            final_update["error_message"] = "All requested scanners failed"
         if compliance_result:
             final_update["compliance_analysis"] = compliance_result
         if cve_enrichments:
@@ -802,6 +819,16 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             logger.info(f"Scan {scan_id} was cancelled before completion")
             return "cancelled"
+
+        if terminal_status == ScanStatus.FAILED:
+            if scan_id in active_scans:
+                del active_scans[scan_id]
+            failure_message = "All requested scanners failed"
+            await ws_manager.notify_scan_failed(
+                scan_id, project_name, failure_message, user_id=scan_user_id
+            )
+            add_scan_log(scan_id, "ERROR", f"Scan failed: {failure_message}")
+            return "failed"
 
         if "secrets" in (scan_metadata.get("scan_types") or []):
             try:
@@ -898,7 +925,7 @@ async def process_real_scan(
             logger.warning(f"Failed to send scan notification: {notify_err}")
 
         logger.info(f"Real scan {scan_id} completed successfully with {total_findings} findings")
-        return "completed"
+        return terminal_status.value
 
     except Exception as e:
         error_str = str(e)

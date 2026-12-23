@@ -3,18 +3,183 @@ from __future__ import annotations
 
 import importlib.metadata
 import json
+import os
 import subprocess
 import sys
 from dataclasses import asdict, dataclass
-from typing import Callable, List, Optional, Sequence
+from pathlib import Path
+from typing import Callable, Dict, List, Optional, Sequence
 
 from onyx_cli import __version__
 from onyx_cli.terminal import safe_text, style, supports_color, terminal_width, wrap_line
 from onyx_cli.tool_paths import resolve_tool
 
-_REINSTALL_REMEDY = "Reinstall ONYX: pipx reinstall onyx-security-cli"
-_SEMGREP_REMEDY = "Install the optional extra: pipx inject onyx-security-cli semgrep"
 _GITLEAKS_URL = "https://github.com/gitleaks/gitleaks#installing"
+
+# Scanner checks displayed by ``onyx doctor``. Gate coverage tracks the four
+# scanners always required by the membership gate; full coverage tracks every
+# scanner available to the local scan engine.
+GATE_SCANNER_CHECKS = ("Bandit", "detect-secrets", "Semgrep", "GitLeaks")
+FULL_SCANNER_CHECKS = (
+    "AI App Security",
+    "Bandit",
+    "Checkov",
+    "CodeQL",
+    "Dependency Governance",
+    "detect-secrets",
+    "GitLeaks",
+    "Lynis",
+    "Nuclei",
+    "OWASP ZAP",
+    "Safety",
+    "Semgrep",
+    "SOPS",
+    "Trivy",
+)
+
+
+_INSTALL_METHODS = {"npm", "pipx", "source", "venv", "pip"}
+
+
+def _is_relative_to(path: Path, root: Path) -> bool:
+    try:
+        path.relative_to(root)
+        return True
+    except ValueError:
+        return False
+
+
+def _is_pipx_install(
+    package_file: Path, prefix: str, pipx_home: str
+) -> bool:
+    candidates = [package_file]
+    if prefix:
+        candidates.append(Path(prefix))
+    if pipx_home:
+        try:
+            pipx_root = Path(pipx_home).expanduser().resolve()
+        except OSError:
+            pipx_root = None
+        if pipx_root is not None and any(
+            _is_relative_to(candidate.resolve(), pipx_root)
+            for candidate in candidates
+        ):
+            return True
+    for candidate in candidates:
+        parts = [part.lower() for part in candidate.parts]
+        if "pipx" in parts and "venvs" in parts:
+            return True
+    return False
+
+
+def _is_source_checkout(package_file: Path) -> bool:
+    package_dir = package_file.parent
+    if package_dir.name != "onyx_cli":
+        return False
+    pyproject = package_dir.parent / "pyproject.toml"
+    try:
+        if not pyproject.is_file():
+            return False
+        return "onyx-security-cli" in pyproject.read_text(encoding="utf-8")
+    except OSError:
+        return False
+
+
+def _is_venv_install(package_file: Path, prefix: str, base_prefix: str) -> bool:
+    if prefix and base_prefix and prefix != base_prefix:
+        return True
+    if prefix:
+        try:
+            if (Path(prefix) / "pyvenv.cfg").is_file():
+                return True
+        except OSError:
+            pass
+    for parent in package_file.parents:
+        if parent.name not in {"site-packages", "dist-packages"}:
+            continue
+        for root in (parent.parent, parent.parent.parent, parent.parent.parent.parent):
+            try:
+                if (root / "pyvenv.cfg").is_file():
+                    return True
+            except OSError:
+                continue
+    return False
+
+
+def _classify_install_method(
+    package_file: Path | str,
+    *,
+    frozen: bool,
+    prefix: str,
+    base_prefix: str,
+    pipx_home: str,
+) -> str:
+    """Classify the install layout from package path and Python prefixes."""
+    if frozen:
+        return "npm"
+    path = Path(package_file)
+    if _is_pipx_install(path, prefix, pipx_home):
+        return "pipx"
+    if _is_source_checkout(path):
+        return "source"
+    if _is_venv_install(path, prefix, base_prefix):
+        return "venv"
+    return "pip"
+
+
+def detect_install_method() -> str:
+    """Return how this CLI appears to be installed."""
+    override = os.environ.get("ONYX_INSTALL_METHOD", "").strip().lower()
+    if override in _INSTALL_METHODS:
+        return override
+    try:
+        import onyx_cli
+
+        package_file = os.path.abspath(onyx_cli.__file__ or __file__)
+    except Exception:
+        package_file = os.path.abspath(__file__)
+    return _classify_install_method(
+        package_file,
+        frozen=bool(getattr(sys, "frozen", False)),
+        prefix=getattr(sys, "prefix", "") or "",
+        base_prefix=getattr(sys, "base_prefix", "") or "",
+        pipx_home=os.environ.get("PIPX_HOME", "").strip(),
+    )
+
+
+def _reinstall_remedy(install_method: str) -> str:
+    if install_method == "npm":
+        return "Reinstall ONYX: npm install -g onyx-security-cli"
+    if install_method == "source":
+        return "Reinstall dependencies from the ONYX backend checkout."
+    if install_method == "pipx":
+        return "Reinstall ONYX: pipx reinstall onyx-security-cli"
+    if install_method == "venv":
+        return "Reinstall ONYX in the active virtual environment with pip from the backend checkout."
+    return "Reinstall ONYX with pip from the backend checkout."
+
+
+def _semgrep_remedy(install_method: str) -> str:
+    if install_method == "npm":
+        return "Install Semgrep separately and make it available on PATH (optional)."
+    if install_method == "source":
+        return "Install the optional extra: pip install -e '.[semgrep]'"
+    if install_method == "pipx":
+        return "Install the optional extra: pipx inject onyx-security-cli semgrep"
+    if install_method == "venv":
+        return "Install Semgrep in the active virtual environment: python -m pip install semgrep"
+    return "Install Semgrep: pip install semgrep"
+
+
+def _find_tool(
+    resolve_tool_fn: Callable[[str], Optional[str]],
+    names: Sequence[str],
+) -> Optional[tuple[str, str]]:
+    for name in names:
+        resolved = resolve_tool_fn(name)
+        if resolved:
+            return name, resolved
+    return None
 
 
 @dataclass(frozen=True)
@@ -62,7 +227,10 @@ def collect_doctor_checks(
     package_version: Callable[[str], Optional[str]] = _package_version,
     git_version: Callable[[], Optional[str]] = _git_version,
     python_version: Sequence[int] = sys.version_info[:3],
+    install_method: Optional[str] = None,
 ) -> List[DoctorCheck]:
+    method = install_method or detect_install_method()
+    reinstall_remedy = _reinstall_remedy(method)
     checks: List[DoctorCheck] = []
 
     py = tuple(python_version)
@@ -117,7 +285,7 @@ def collect_doctor_checks(
             if bandit_version
             else "package not installed"
         )
-        checks.append(DoctorCheck("Bandit", "FAIL", detail, True, _REINSTALL_REMEDY))
+        checks.append(DoctorCheck("Bandit", "FAIL", detail, True, reinstall_remedy))
 
     secrets_version = package_version("detect-secrets")
     if secrets_version:
@@ -131,7 +299,13 @@ def collect_doctor_checks(
         )
     else:
         checks.append(
-            DoctorCheck("detect-secrets", "FAIL", "package not installed", True, _REINSTALL_REMEDY)
+            DoctorCheck(
+                "detect-secrets",
+                "FAIL",
+                "package not installed",
+                True,
+                reinstall_remedy,
+            )
         )
 
     semgrep_path = resolve_tool("semgrep")
@@ -149,7 +323,9 @@ def collect_doctor_checks(
             if semgrep_version
             else "not installed (optional)"
         )
-        checks.append(DoctorCheck("Semgrep", "WARN", detail, False, _SEMGREP_REMEDY))
+        checks.append(
+            DoctorCheck("Semgrep", "WARN", detail, False, _semgrep_remedy(method))
+        )
 
     gitleaks_path = resolve_tool("gitleaks")
     if gitleaks_path:
@@ -166,11 +342,136 @@ def collect_doctor_checks(
                 f"Install GitLeaks and make it available on PATH: {_GITLEAKS_URL}",
             )
         )
+
+    safety_path = resolve_tool("safety")
+    safety_version = package_version("safety")
+    if safety_path:
+        detail = (
+            f"{safe_text(safety_version, 40)} ({safe_text(safety_path, 300)})"
+            if safety_version
+            else safe_text(safety_path, 300)
+        )
+        checks.append(DoctorCheck("Safety", "PASS", detail, False))
+    else:
+        detail = (
+            "package installed but executable not found"
+            if safety_version
+            else "not installed (optional SCA scanner)"
+        )
+        checks.append(
+            DoctorCheck(
+                "Safety",
+                "WARN",
+                detail,
+                False,
+                "Install Safety and make the safety executable available on PATH.",
+            )
+        )
+
+    external_tools = (
+        (
+            "CodeQL",
+            ("codeql",),
+            "Install the CodeQL CLI and make codeql available on PATH: "
+            "https://codeql.github.com/docs/codeql-cli/getting-started-with-the-codeql-cli/",
+        ),
+        (
+            "Checkov",
+            ("checkov",),
+            "Install Checkov (pip install checkov) and make checkov available on PATH.",
+        ),
+        (
+            "Trivy",
+            ("trivy",),
+            "Install Trivy and make trivy available on PATH: "
+            "https://trivy.dev/latest/getting-started/installation/",
+        ),
+        (
+            "OWASP ZAP",
+            ("zap.sh", "zap", "zap.bat", "zap.exe"),
+            "Install ZAP and make zap.sh or zap available on PATH "
+            "(DAST scans also require --target-url).",
+        ),
+        (
+            "Nuclei",
+            ("nuclei",),
+            "Install Nuclei and make nuclei available on PATH "
+            "(DAST scans also require --target-url): "
+            "https://docs.projectdiscovery.io/opensource/nuclei/install",
+        ),
+        (
+            "SOPS",
+            ("sops",),
+            "Install SOPS and make sops available on PATH: https://getsops.io/docs/",
+        ),
+        (
+            "Lynis",
+            ("lynis",),
+            "Install Lynis and make lynis available on PATH "
+            "(host audits also require --host-audit): https://cisofy.com/lynis/",
+        ),
+    )
+    for label, tool_names, remedy in external_tools:
+        found = _find_tool(resolve_tool, tool_names)
+        if found:
+            checks.append(
+                DoctorCheck(label, "PASS", safe_text(found[1], 300), False)
+            )
+        else:
+            note = (
+                "not found (optional host audit; requires --host-audit)"
+                if label == "Lynis"
+                else "not found (optional external tool)"
+            )
+            checks.append(DoctorCheck(label, "WARN", note, False, remedy))
+
+    checks.append(
+        DoctorCheck(
+            "AI App Security",
+            "PASS",
+            "built-in (no external tool required)",
+            False,
+        )
+    )
+    checks.append(
+        DoctorCheck(
+            "Dependency Governance",
+            "PASS",
+            "built-in (policy and manifest scanning)",
+            False,
+        )
+    )
     return checks
 
 
 def doctor_ready(checks: Sequence[DoctorCheck]) -> bool:
     return all(check.status != "FAIL" for check in checks if check.required)
+
+
+def doctor_coverage(checks: Sequence[DoctorCheck]) -> Dict[str, Dict[str, object]]:
+    """Summarize gate-profile and full-profile scanner availability."""
+    statuses = {check.name: check.status for check in checks}
+
+    def _summary(names: Sequence[str]) -> Dict[str, object]:
+        available = [name for name in names if statuses.get(name) == "PASS"]
+        missing = [name for name in names if name not in available]
+        return {
+            "total": len(names),
+            "available": len(available),
+            "missing": missing,
+            "available_names": available,
+        }
+
+    gate = _summary(GATE_SCANNER_CHECKS)
+    full = _summary(FULL_SCANNER_CHECKS)
+    return {
+        "gate": {
+            "total": gate["total"],
+            "available": gate["available"],
+            "missing": gate["missing"],
+        },
+        "full": full,
+    }
 
 
 def format_doctor_report(
@@ -208,7 +509,7 @@ def format_doctor_report(
                     width,
                 )
             )
-    gate_names = {"Bandit", "detect-secrets", "Semgrep", "GitLeaks"}
+    gate_names = set(GATE_SCANNER_CHECKS)
     available = sum(
         1 for check in checks if check.name in gate_names and check.status == "PASS"
     )
@@ -222,18 +523,31 @@ def format_doctor_report(
             )
     else:
         lines.append("Not ready. Fix the FAIL items above before scanning.")
+
+    coverage = doctor_coverage(checks)
+    full = coverage["full"]
+    full_line = (
+        f"Full profile: {full['available']} of {full['total']} scanners available."
+    )
+    if full["missing"]:
+        full_line += " Not available: " + ", ".join(full["missing"]) + "."
+    lines.extend(wrap_line("", full_line, width))
     return "\n".join(lines)
 
 
 def run_doctor_command(args) -> int:
     checks = collect_doctor_checks()
     ready = doctor_ready(checks)
+    install_method = detect_install_method()
+    coverage = doctor_coverage(checks)
     if getattr(args, "json_output", False):
         print(
             json.dumps(
                 {
                     "schema_version": 1,
                     "ready": ready,
+                    "install_method": install_method,
+                    "coverage": coverage,
                     "checks": [asdict(check) for check in checks],
                 },
                 indent=2,

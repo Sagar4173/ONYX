@@ -1,2 +1,6 @@
 """Compatibility shim: canonical hooks live in :mod:`onyx_cli.hooks`."""
-from onyx_cli.hooks import *  # noqa: F401,F403
+import sys
+
+import onyx_cli.hooks as _canonical
+
+sys.modules[__name__] = _canonical

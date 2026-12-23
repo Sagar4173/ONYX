@@ -1,2 +1,6 @@
 """Compatibility shim: canonical models live in :mod:`onyx_cli.models`."""
-from onyx_cli.models import *  # noqa: F401,F403
+import sys
+
+import onyx_cli.models as _canonical
+
+sys.modules[__name__] = _canonical

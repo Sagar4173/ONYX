@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -15,6 +16,10 @@ from typing import Any, Dict, List, Optional
 
 from git import Repo
 
+from onyx_cli.scanning.scanners.safety_scanner import (
+    parse_safety_output,
+    severity_from_safety,
+)
 from utils.repo_branches import list_remote_branches
 from utils.repo_clone import GitRepoCloner, validate_repo_url
 from utils.scan_selection import resolve_repository_scan_types
@@ -26,6 +31,85 @@ logger = logging.getLogger(__name__)
 
 # Thread pool for running blocking operations
 _executor = ThreadPoolExecutor(max_workers=4)
+
+_EXCLUDED_SCAN_DIRS = {
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    "env",
+    "node_modules",
+    "__pycache__",
+    ".tox",
+    ".nox",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "dist",
+    "build",
+    "vendor",
+    "target",
+    "coverage",
+    ".next",
+    ".nuxt",
+    ".terraform",
+    "bower_components",
+    "site-packages",
+}
+
+_TEST_DIR_NAMES = {
+    "test",
+    "tests",
+    "__tests__",
+    "spec",
+    "specs",
+    "testdata",
+    "fixtures",
+    "__mocks__",
+    "mocks",
+}
+
+_SOURCE_EXTENSIONS = {
+    ".py", ".js", ".jsx", ".ts", ".tsx", ".java", ".cs", ".php",
+}
+
+_SENSITIVE_PATTERNS = [
+    {
+        "pattern": r'(?i)(password|pwd|pass)\s*=\s*["\'][^"\']+["\']',
+        "title": "Hardcoded Password",
+        "severity": "high",
+        "description": "Password appears to be hardcoded in source code",
+    },
+    {
+        "pattern": r'(?i)(api[_-]?key|apikey|access[_-]?token)\s*=\s*["\'][^"\']+["\']',
+        "title": "Hardcoded API Key",
+        "severity": "high",
+        "description": "API key appears to be hardcoded in source code",
+    },
+    {
+        "pattern": r"eval\s*\(",
+        "title": "Use of eval()",
+        "severity": "medium",
+        "description": "Use of eval() function can lead to code injection vulnerabilities",
+    },
+    {
+        "pattern": r"exec\s*\(",
+        "title": "Use of exec()",
+        "severity": "medium",
+        "description": "Use of exec() function can lead to code injection vulnerabilities",
+    },
+]
+
+
+def _ascii_text(value: Any, limit: int = 500) -> str:
+    """Scrub and ASCII-safe text for logs and finding fields."""
+    scrubbed = str(value or "")
+    try:
+        scrubbed = scrub_text(scrubbed, limit=limit)
+    except Exception:
+        scrubbed = scrubbed[:limit]
+    return scrubbed.encode("ascii", "replace").decode("ascii")
 
 class RealSecurityScanner:
     """
@@ -47,6 +131,7 @@ class RealSecurityScanner:
         self.findings = []
         self.scan_metadata = {}
         self.failed_stages: List[str] = []
+        self.failed_tools: set[str] = set()
     
     async def scan_repository(
         self,
@@ -87,6 +172,7 @@ class RealSecurityScanner:
         try:
             # Clone repository
             self.failed_stages = []
+            self.failed_tools = set()
             repo_path = await self._clone_repository(
                 repository_url, branch, access_token
             )
@@ -96,29 +182,29 @@ class RealSecurityScanner:
             
             # 1. Static Application Security Testing (SAST)
             if "sast" in selected_types:
-                logger.info("🔍 Running SAST scan...")
+                logger.info("Running SAST scan...")
                 sast_findings = await self._run_sast_scan(repo_path)
                 findings.extend(sast_findings)
 
             # 2. Secrets Detection
             if "secrets" in selected_types:
-                logger.info("🔍 Running secrets detection...")
+                logger.info("Running secrets detection...")
                 secrets_findings = await self._run_secrets_scan(repo_path)
                 findings.extend(secrets_findings)
 
             # 3. Dependency Vulnerability Scan (SCA)
             if "dependency" in selected_types:
-                logger.info("🔍 Running dependency scan...")
+                logger.info("Running dependency scan...")
                 dependency_findings = await self._run_dependency_scan(repo_path)
                 findings.extend(dependency_findings)
 
             # 4. Code Quality and AI application checks are static analysis.
             if "sast" in selected_types:
-                logger.info("🔍 Running code quality scan...")
+                logger.info("Running code quality scan...")
                 quality_findings = await self._run_code_quality_scan(repo_path)
                 findings.extend(quality_findings)
 
-                logger.info("🔍 Running AI application security scan...")
+                logger.info("Running AI application security scan...")
                 ai_findings = await self._run_ai_app_scan(repo_path)
                 findings.extend(ai_findings)
             
@@ -128,13 +214,16 @@ class RealSecurityScanner:
             # Get repository metadata
             repo_metadata = await self._get_repo_metadata(repo_path)
 
-            tools_used = []
+            expected_tools = []
             if "sast" in selected_types:
-                tools_used.extend(["bandit", "custom", "ai-app"])
+                expected_tools.extend(["bandit", "custom", "ai-app"])
             if "secrets" in selected_types:
-                tools_used.append("detect-secrets")
+                expected_tools.append("detect-secrets")
             if "dependency" in selected_types:
-                tools_used.append("safety")
+                expected_tools.append("safety")
+            tools_used = [
+                tool for tool in expected_tools if tool not in self.failed_tools
+            ]
             
             result = {
                 'total_findings': len(findings),
@@ -146,13 +235,14 @@ class RealSecurityScanner:
                     'requested_scan_types': requested_types or selected_types,
                     'unsupported_scan_types': unsupported_types,
                     'failed_stages': list(self.failed_stages),
+                    'failed_tools': sorted(self.failed_tools),
                     'tools_used': tools_used,
                     'scanned_files': self._count_files(repo_path),
                     'scan_completed': True
                 }
             }
             
-            logger.info(f"✅ Scan completed: {len(findings)} findings found")
+            logger.info("Scan completed: %d findings found", len(findings))
             return result
             
         except Exception as e:
@@ -183,7 +273,7 @@ class RealSecurityScanner:
             clone_env = GitRepoCloner._clone_environment(
                 repository_url, access_token, follow_redirects=False
             )
-            logger.info(f"📥 Cloning repository to {clone_path}")
+            logger.info("Cloning repository to %s", clone_path)
             Repo.clone_from(
                 repository_url,
                 clone_path,
@@ -191,7 +281,7 @@ class RealSecurityScanner:
                 depth=1,
                 env=clone_env,
             )
-            logger.info("✅ Repository cloned successfully")
+            logger.info("Repository cloned successfully")
             return clone_path
         except Exception as e:
             if self._is_missing_branch_error(e):
@@ -223,7 +313,7 @@ class RealSecurityScanner:
                                 env=clone_env,
                             )
                             logger.info(
-                                "✅ Repository cloned successfully using default branch"
+                                "Repository cloned successfully using default branch"
                             )
                             return clone_path
                         except Exception as retry_error:
@@ -273,8 +363,10 @@ class RealSecurityScanner:
         except Exception as exc:
             logger.error(
                 "AI app scan error: %s",
-                scrub_text(str(exc), limit=500) or type(exc).__name__,
+                _ascii_text(str(exc) or type(exc).__name__),
             )
+            self._mark_stage_failed("sast")
+            self._mark_tool_failed("ai-app")
             return []
 
         findings = []
@@ -294,7 +386,7 @@ class RealSecurityScanner:
                     "rule_id": finding.rule_id,
                     "cwe_id": finding.cwe,
                     "confidence": finding.confidence,
-                    "code_snippet": str(raw.get("evidence", ""))[:200],
+                    "code_snippet": scrub_text(str(raw.get("evidence", "")), limit=200),
                     "owasp_category": raw.get("owasp", "LLM"),
                     "recommendation": finding.recommendation or "",
                 }
@@ -305,76 +397,155 @@ class RealSecurityScanner:
     async def _run_sast_scan(self, repo_path: str) -> List[Dict[str, Any]]:
         """Run Static Application Security Testing using Bandit (Python)"""
         findings = []
+        ini_path: Optional[Path] = None
         
         try:
             # Check if there are Python files to scan
-            python_files = list(Path(repo_path).rglob("*.py"))
+            root = Path(repo_path)
+            python_files = []
+            if root.is_dir():
+                for current_root, dirs, files in os.walk(root):
+                    dirs[:] = sorted(
+                        d for d in dirs if d.lower() not in _EXCLUDED_SCAN_DIRS
+                    )
+                    for name in files:
+                        if name.lower().endswith(".py"):
+                            python_files.append(Path(current_root) / name)
             if not python_files:
                 logger.info("No Python files found for SAST scan")
                 return findings
             
-            logger.info(f"Found {len(python_files)} Python files to scan")
+            logger.info("Found %d Python files to scan", len(python_files))
             
             # Check if Bandit is installed
-            bandit_check = await asyncio.to_thread(
-                subprocess.run,
-                ['bandit', '--version'],
-                capture_output=True,
-                text=True
-            )
-            
-            if bandit_check.returncode != 0:
-                logger.warning("⚠️ Bandit not installed. Install with: pip install bandit")
+            try:
+                bandit_check = await asyncio.to_thread(
+                    subprocess.run,
+                    ['bandit', '--version'],
+                    capture_output=True,
+                    text=True
+                )
+            except FileNotFoundError:
+                logger.warning("Bandit command not found. Install with: pip install bandit")
+                self._mark_stage_failed("sast")
+                self._mark_tool_failed("bandit")
+                return findings
+            except Exception as exc:
+                logger.warning("Bandit availability check failed: %s", _ascii_text(str(exc)))
+                self._mark_stage_failed("sast")
+                self._mark_tool_failed("bandit")
                 return findings
             
-            # Run Bandit scan (in thread to avoid blocking event loop)
+            if bandit_check.returncode != 0:
+                logger.warning("Bandit not installed. Install with: pip install bandit")
+                self._mark_stage_failed("sast")
+                self._mark_tool_failed("bandit")
+                return findings
+            
+            # Run Bandit scan (in thread to avoid blocking event loop).
+            # Bandit auto-discovers repository `.bandit` files, so pass a
+            # trusted empty INI outside the repository and avoid running from
+            # the repository working directory.
+            fd, ini_name = tempfile.mkstemp(
+                prefix="onyx-bandit-", suffix=".ini"
+            )
+            ini_path = Path(ini_name)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            ini_path.write_text("[bandit]\n", encoding="utf-8")
             bandit_cmd = [
-                'bandit', '-r', repo_path, '-f', 'json', '--quiet'
+                'bandit', '-r', repo_path, '-f', 'json', '--quiet',
+                '--ini', str(ini_path),
             ]
             
-            result = await asyncio.to_thread(
-                subprocess.run,
-                bandit_cmd,
-                capture_output=True,
-                text=True,
-                cwd=repo_path
-            )
-            
-            if result.stdout:
+            try:
+                result = await asyncio.to_thread(
+                    subprocess.run,
+                    bandit_cmd,
+                    capture_output=True,
+                    text=True,
+                )
+            except FileNotFoundError:
+                logger.warning("Bandit command not found. Install with: pip install bandit")
+                self._mark_stage_failed("sast")
+                self._mark_tool_failed("bandit")
+                return findings
+            except Exception as exc:
+                logger.error("SAST scan error: %s", _ascii_text(str(exc)))
+                self._mark_stage_failed("sast")
+                self._mark_tool_failed("bandit")
+                return findings
+
+            if not result.stdout:
+                if result.returncode not in (0, 1):
+                    logger.warning(
+                        "Bandit scan failed (exit %s): %s",
+                        result.returncode,
+                        _ascii_text(getattr(result, "stderr", "")),
+                    )
+                    self._mark_stage_failed("sast")
+                    self._mark_tool_failed("bandit")
+                return findings
+
+            try:
                 bandit_data = json.loads(result.stdout)
+            except json.JSONDecodeError as e:
+                logger.warning("Failed to parse Bandit output: %s", _ascii_text(str(e)))
+                self._mark_stage_failed("sast")
+                self._mark_tool_failed("bandit")
+                return findings
+
+            if not isinstance(bandit_data, dict):
+                logger.warning("Unexpected Bandit output structure")
+                self._mark_stage_failed("sast")
+                self._mark_tool_failed("bandit")
+                return findings
+
+            for issue in bandit_data.get('results', []) or []:
+                if not isinstance(issue, dict):
+                    continue
+                finding = {
+                    'title': issue.get('test_name', 'Unknown Security Issue'),
+                    'severity': self._map_bandit_severity(issue.get('issue_severity', 'LOW')),
+                    'scanner': 'Bandit-SAST',
+                    'description': issue.get('issue_text', 'Security issue detected'),
+                    'file_path': self._get_relative_path(issue.get('filename', ''), repo_path),
+                    'line_number': issue.get('line_number', 0),
+                    'rule_id': issue.get('test_id', 'UNKNOWN'),
+                    'cwe_id': issue.get('more_info', '').split('/')[-1] if issue.get('more_info') else None,
+                    'confidence': issue.get('issue_confidence', 'UNDEFINED'),
+                    'code_snippet': scrub_text(str(issue.get('code', '')).strip(), limit=200),
+                    'owasp_category': self._get_owasp_category(issue.get('test_id', ''))
+                }
+                findings.append(finding)
                 
-                for issue in bandit_data.get('results', []):
-                    finding = {
-                        'title': issue.get('test_name', 'Unknown Security Issue'),
-                        'severity': self._map_bandit_severity(issue.get('issue_severity', 'LOW')),
-                        'scanner': 'Bandit-SAST',
-                        'description': issue.get('issue_text', 'Security issue detected'),
-                        'file_path': self._get_relative_path(issue.get('filename', ''), repo_path),
-                        'line_number': issue.get('line_number', 0),
-                        'rule_id': issue.get('test_id', 'UNKNOWN'),
-                        'cwe_id': issue.get('more_info', '').split('/')[-1] if issue.get('more_info') else None,
-                        'confidence': issue.get('issue_confidence', 'UNDEFINED'),
-                        'code_snippet': issue.get('code', '').strip()[:200],
-                        'owasp_category': self._get_owasp_category(issue.get('test_id', ''))
-                    }
-                    findings.append(finding)
-                    
-            logger.info(f"🔍 Bandit found {len(findings)} security issues")
+            logger.info("Bandit found %d security issues", len(findings))
             
-        except subprocess.CalledProcessError as e:
-            logger.warning(f"⚠️ Bandit scan failed: {e}")
-        except json.JSONDecodeError as e:
-            logger.warning(f"⚠️ Failed to parse Bandit output: {e}")
-        except FileNotFoundError:
-            logger.warning("⚠️ Bandit command not found. Install with: pip install bandit")
         except Exception as e:
-            logger.error(f"❌ SAST scan error: {e}")
+            logger.error("SAST scan error: %s", _ascii_text(str(e)))
+            self._mark_stage_failed("sast")
+            self._mark_tool_failed("bandit")
+        finally:
+            if ini_path is not None:
+                try:
+                    ini_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         
         return findings
     
     def _mark_stage_failed(self, stage: str) -> None:
         if stage not in self.failed_stages:
             self.failed_stages.append(stage)
+
+    def _mark_tool_failed(self, tool: str) -> None:
+        failed_tools = getattr(self, "failed_tools", None)
+        if failed_tools is None:
+            failed_tools = set()
+            self.failed_tools = failed_tools
+        failed_tools.add(tool)
 
     async def _run_secrets_scan(self, repo_path: str) -> List[Dict[str, Any]]:
         """Run secrets detection using detect-secrets"""
@@ -390,11 +561,17 @@ class RealSecurityScanner:
             )
             
             if secrets_check.returncode != 0:
-                logger.warning("⚠️ detect-secrets not installed. Install with: pip install detect-secrets")
+                logger.warning("detect-secrets not installed. Install with: pip install detect-secrets")
                 self._mark_stage_failed("secrets")
+                self._mark_tool_failed("detect-secrets")
                 return findings
             
-            # Run detect-secrets scan (in thread to avoid blocking event loop)
+            # Run detect-secrets scan (in thread to avoid blocking event loop).
+            # `detect-secrets scan` only reads settings from an explicit
+            # `--baseline`; repository `.secrets.baseline` files are not
+            # loaded implicitly. Keep the trusted working directory so no
+            # repository-relative config can influence argument or plugin
+            # resolution.
             secrets_cmd = [
                 'detect-secrets', 'scan', '--all-files', '--force-use-all-plugins', repo_path
             ]
@@ -404,7 +581,6 @@ class RealSecurityScanner:
                 secrets_cmd,
                 capture_output=True,
                 text=True,
-                cwd=repo_path
             )
 
             if result.returncode != 0:
@@ -414,18 +590,21 @@ class RealSecurityScanner:
                 )
                 if not result.stdout:
                     self._mark_stage_failed("secrets")
+                    self._mark_tool_failed("detect-secrets")
                     return findings
 
             if not result.stdout:
                 logger.warning("detect-secrets scan produced no output")
                 self._mark_stage_failed("secrets")
+                self._mark_tool_failed("detect-secrets")
                 return findings
 
             try:
                 secrets_data = json.loads(result.stdout)
             except json.JSONDecodeError as e:
-                logger.warning(f"⚠️ Failed to parse secrets scan output: {e}")
+                logger.warning("Failed to parse secrets scan output: %s", _ascii_text(str(e)))
                 self._mark_stage_failed("secrets")
+                self._mark_tool_failed("detect-secrets")
                 return findings
 
             for file_path, secrets in secrets_data.get('results', {}).items():
@@ -450,179 +629,342 @@ class RealSecurityScanner:
                     }
                     findings.append(finding)
                         
-            logger.info(f"🔍 Secrets scan found {len(findings)} potential secrets")
+            logger.info("Secrets scan found %d potential secrets", len(findings))
             
         except subprocess.CalledProcessError as e:
-            logger.warning(f"⚠️ Secrets scan failed: {e}")
+            logger.warning("Secrets scan failed: %s", _ascii_text(str(e)))
             self._mark_stage_failed("secrets")
+            self._mark_tool_failed("detect-secrets")
         except json.JSONDecodeError as e:
-            logger.warning(f"⚠️ Failed to parse secrets scan output: {e}")
+            logger.warning("Failed to parse secrets scan output: %s", _ascii_text(str(e)))
             self._mark_stage_failed("secrets")
+            self._mark_tool_failed("detect-secrets")
         except FileNotFoundError:
-            logger.warning("⚠️ detect-secrets command not found. Install with: pip install detect-secrets")
+            logger.warning("detect-secrets command not found. Install with: pip install detect-secrets")
             self._mark_stage_failed("secrets")
+            self._mark_tool_failed("detect-secrets")
         except Exception as e:
-            logger.error(f"❌ Secrets scan error: {e}")
+            logger.error("Secrets scan error: %s", _ascii_text(str(e)))
             self._mark_stage_failed("secrets")
+            self._mark_tool_failed("detect-secrets")
         
         return findings
     
+    def _find_python_dependency_files(self, repo_path: str) -> List[Path]:
+        root = Path(repo_path)
+        if not root.is_dir():
+            return []
+        found: List[Path] = []
+        for current_root, dirs, files in os.walk(root):
+            dirs[:] = sorted(d for d in dirs if d.lower() not in _EXCLUDED_SCAN_DIRS)
+            for name in sorted(files):
+                lowered = name.lower()
+                if (
+                    lowered in {"pipfile", "pyproject.toml", "setup.py", "setup.cfg"}
+                    or (lowered.startswith("requirements") and lowered.endswith(".txt"))
+                    or (
+                        lowered.endswith("-requirements.txt")
+                        and lowered != "-requirements.txt"
+                    )
+                ):
+                    found.append(Path(current_root) / name)
+        return found
+
+    def _safety_entry_to_finding(
+        self, entry: Dict[str, Any], repo_path: str
+    ) -> Dict[str, Any]:
+        package = str(entry.get("package_name") or "Unknown")
+        file_value = str(entry.get("file") or "")
+        file_path = (
+            self._get_relative_path(file_value, repo_path)
+            if file_value
+            else "requirements.txt"
+        )
+        try:
+            severity = str(severity_from_safety(entry).value)
+        except Exception:
+            severity = "high"
+        advisory = str(
+            entry.get("advisory")
+            or entry.get("description")
+            or "Vulnerable dependency detected"
+        )
+        entry_id = str(entry.get("id") or "UNKNOWN")
+        return {
+            "title": f"Vulnerable Dependency: {package}",
+            "severity": severity,
+            "scanner": "Safety-SCA",
+            "description": scrub_text(advisory, limit=500),
+            "file_path": file_path,
+            "line_number": 1,
+            "rule_id": f"VULN_DEP_{entry_id}",
+            "cve_id": entry.get("cve"),
+            "package_name": package,
+            "vulnerable_spec": entry.get("vulnerable_spec", ""),
+            "owasp_category": "A06:2021 - Vulnerable and Outdated Components",
+        }
+
+    def _mark_dependency_failed(self) -> None:
+        self._mark_stage_failed("dependency")
+        self._mark_tool_failed("safety")
+
     async def _run_dependency_scan(self, repo_path: str) -> List[Dict[str, Any]]:
         """Run dependency vulnerability scan using Safety (Python)"""
-        findings = []
-        
+        findings: List[Dict[str, Any]] = []
+
         try:
-            # Check for requirements files
-            req_files = [
-                'requirements.txt', 'requirements-dev.txt', 'dev-requirements.txt',
-                'Pipfile', 'pyproject.toml', 'setup.py'
-            ]
-            
-            found_req_files = []
-            for req_file in req_files:
-                req_path = os.path.join(repo_path, req_file)
-                if os.path.exists(req_path):
-                    found_req_files.append(req_file)
-            
-            if not found_req_files:
+            dep_paths = self._find_python_dependency_files(repo_path)
+            if not dep_paths:
                 logger.info("No Python dependency files found for vulnerability scan")
                 return findings
-            
-            logger.info(f"Found dependency files: {found_req_files}")
-            
-            # Check if Safety is installed
-            safety_check = await asyncio.to_thread(
-                subprocess.run,
-                ['safety', '--version'],
-                capture_output=True,
-                text=True
-            )
-            
-            if safety_check.returncode != 0:
-                logger.warning("⚠️ Safety not installed. Install with: pip install safety")
+
+            logger.info("Found %d dependency files", len(dep_paths))
+
+            try:
+                safety_check = await asyncio.to_thread(
+                    subprocess.run,
+                    ['safety', '--version'],
+                    capture_output=True,
+                    text=True
+                )
+            except FileNotFoundError:
+                logger.warning("Safety command not found. Install with: pip install safety")
+                self._mark_dependency_failed()
                 return findings
-            
-            # Run Safety check (in thread to avoid blocking event loop)
-            for req_file in found_req_files:
-                if req_file == 'requirements.txt':
-                    safety_cmd = ['safety', 'check', '--json', '-r', req_file]
-                    
+            except Exception as exc:
+                logger.warning(
+                    "Safety availability check failed: %s",
+                    _ascii_text(str(exc)),
+                )
+                self._mark_dependency_failed()
+                return findings
+
+            if safety_check.returncode != 0:
+                logger.warning("Safety not installed. Install with: pip install safety")
+                self._mark_dependency_failed()
+                return findings
+
+            version_text = (
+                f"{getattr(safety_check, 'stdout', '') or ''}\n"
+                f"{getattr(safety_check, 'stderr', '') or ''}"
+            )
+            match = re.search(r"(\d+)\.(\d+)", version_text)
+            major = int(match.group(1)) if match else 3
+
+            if major >= 3:
+                safety_cmd = [
+                    'safety', '--disable-optional-telemetry',
+                    'scan', '--target', repo_path, '--output', 'json',
+                ]
+                try:
                     result = await asyncio.to_thread(
                         subprocess.run,
                         safety_cmd,
                         capture_output=True,
                         text=True,
-                        cwd=repo_path
+                        cwd=repo_path,
                     )
-                    
-                    if result.stdout:
-                        try:
-                            safety_data = json.loads(result.stdout)
-                            
-                            for vuln in safety_data:
-                                finding = {
-                                    'title': f"Vulnerable Dependency: {vuln.get('package_name', 'Unknown')}",
-                                    'severity': self._map_vulnerability_severity(vuln.get('advisory', '')),
-                                    'scanner': 'Safety-SCA',
-                                    'description': vuln.get('advisory', 'Vulnerable dependency detected'),
-                                    'file_path': req_file,
-                                    'line_number': 1,
-                                    'rule_id': f"VULN_DEP_{vuln.get('vulnerability_id', 'UNKNOWN')}",
-                                    'cve_id': vuln.get('cve', None),
-                                    'package_name': vuln.get('package_name', 'Unknown'),
-                                    'vulnerable_spec': vuln.get('vulnerable_spec', ''),
-                                    'owasp_category': 'A06:2021 - Vulnerable and Outdated Components'
-                                }
-                                findings.append(finding)
-                        except json.JSONDecodeError:
-                            logger.warning(f"⚠️ Failed to parse Safety output for {req_file}")
-                            
-            logger.info(f"🔍 Dependency scan found {len(findings)} vulnerable packages")
-            
-        except subprocess.CalledProcessError as e:
-            logger.warning(f"⚠️ Dependency scan failed: {e}")
-        except FileNotFoundError:
-            logger.warning("⚠️ Safety command not found. Install with: pip install safety")
+                except FileNotFoundError:
+                    logger.warning(
+                        "Safety command not found. Install with: pip install safety"
+                    )
+                    self._mark_dependency_failed()
+                    return findings
+                except Exception as exc:
+                    logger.warning(
+                        "Safety scan failed: %s", _ascii_text(str(exc))
+                    )
+                    self._mark_dependency_failed()
+                    return findings
+
+                stdout = result.stdout or ""
+                stderr = result.stderr or ""
+                if result.returncode not in (0, 64):
+                    logger.warning(
+                        "Safety scan failed (exit %s): %s",
+                        result.returncode,
+                        _ascii_text(stderr or stdout or "no output", 240),
+                    )
+                    self._mark_dependency_failed()
+                    return findings
+                if not stdout.strip():
+                    if result.returncode == 64:
+                        self._mark_dependency_failed()
+                    return findings
+                try:
+                    entries = parse_safety_output(stdout)
+                except Exception as exc:
+                    logger.warning(
+                        "Failed to parse Safety output: %s",
+                        _ascii_text(str(exc) or type(exc).__name__, 240),
+                    )
+                    self._mark_dependency_failed()
+                    return findings
+                for entry in entries:
+                    findings.append(self._safety_entry_to_finding(entry, repo_path))
+            else:
+                for dep_path in dep_paths:
+                    try:
+                        rel_path = self._get_relative_path(str(dep_path), repo_path)
+                    except Exception:
+                        rel_path = str(dep_path)
+                    safety_cmd = ['safety', 'check', '--json', '-r', rel_path]
+                    try:
+                        result = await asyncio.to_thread(
+                            subprocess.run,
+                            safety_cmd,
+                            capture_output=True,
+                            text=True,
+                            cwd=repo_path,
+                        )
+                    except FileNotFoundError:
+                        logger.warning(
+                            "Safety command not found. Install with: pip install safety"
+                        )
+                        self._mark_dependency_failed()
+                        return findings
+                    except Exception as exc:
+                        logger.warning(
+                            "Dependency scan failed: %s", _ascii_text(str(exc))
+                        )
+                        self._mark_dependency_failed()
+                        return findings
+
+                    stdout = result.stdout or ""
+                    if result.returncode not in (0, 1, 64):
+                        logger.warning(
+                            "Safety check failed for %s (exit %s): %s",
+                            rel_path,
+                            result.returncode,
+                            _ascii_text(result.stderr or stdout or "no output", 240),
+                        )
+                        self._mark_dependency_failed()
+                        return findings
+                    if not stdout.strip():
+                        if result.returncode not in (0, 1):
+                            self._mark_dependency_failed()
+                            return findings
+                        continue
+                    try:
+                        entries = parse_safety_output(stdout)
+                    except Exception as exc:
+                        logger.warning(
+                            "Failed to parse Safety output for %s: %s",
+                            rel_path,
+                            _ascii_text(str(exc) or type(exc).__name__, 240),
+                        )
+                        self._mark_dependency_failed()
+                        return findings
+                    for entry in entries:
+                        if not entry.get("file"):
+                            entry["file"] = rel_path
+                        findings.append(
+                            self._safety_entry_to_finding(entry, repo_path)
+                        )
+
+            logger.info("Dependency scan found %d vulnerable packages", len(findings))
+
         except Exception as e:
-            logger.error(f"❌ Dependency scan error: {e}")
-        
+            logger.error("Dependency scan error: %s", _ascii_text(str(e)))
+            self._mark_dependency_failed()
+
         return findings
-    
+
+    @staticmethod
+    def _redact_code_snippet(line: str, limit: int = 100) -> str:
+        text = line.strip()
+        text = re.sub(r'(["\'])(?:\\.|(?!\1).)*\1', r'\1[REDACTED]\1', text)
+        text = re.sub(
+            r'(?i)\b(password|passwd|pwd|pass|api[_-]?key|apikey|'
+            r'access[_-]?token|secret|token)\b(\s*[:=]\s*)'
+            r'(?!["\']?\[REDACTED\])(\S+)',
+            lambda m: f"{m.group(1)}{m.group(2)}[REDACTED]",
+            text,
+        )
+        return text[:limit]
+
     async def _run_code_quality_scan(self, repo_path: str) -> List[Dict[str, Any]]:
         """Run custom code quality and security checks"""
-        findings = []
-        
+        findings: List[Dict[str, Any]] = []
+
         try:
-            # Check for common security anti-patterns
-            security_patterns = [
-                {
-                    'pattern': r'(?i)(password|pwd|pass)\s*=\s*["\'][^"\']+["\']',
-                    'title': 'Hardcoded Password',
-                    'severity': 'high',
-                    'description': 'Password appears to be hardcoded in source code'
-                },
-                {
-                    'pattern': r'(?i)(api[_-]?key|apikey|access[_-]?token)\s*=\s*["\'][^"\']+["\']',
-                    'title': 'Hardcoded API Key',
-                    'severity': 'high',
-                    'description': 'API key appears to be hardcoded in source code'
-                },
-                {
-                    'pattern': r'eval\s*\(',
-                    'title': 'Use of eval()',
-                    'severity': 'medium',
-                    'description': 'Use of eval() function can lead to code injection vulnerabilities'
-                },
-                {
-                    'pattern': r'exec\s*\(',
-                    'title': 'Use of exec()',
-                    'severity': 'medium',
-                    'description': 'Use of exec() function can lead to code injection vulnerabilities'
-                }
+            compiled_patterns = [
+                (re.compile(pattern_info["pattern"]), pattern_info)
+                for pattern_info in _SENSITIVE_PATTERNS
             ]
-            
-            import re
-            
-            # Scan source files
-            source_extensions = ['.py', '.js', '.jsx', '.ts', '.tsx', '.java', '.cs', '.php']
-            
-            for ext in source_extensions:
-                files = list(Path(repo_path).rglob(f"*{ext}"))
-                
-                for file_path in files:
-                    try:
-                        with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
-                            content = f.read()
-                            lines = content.split('\n')
-                            
-                            for pattern_info in security_patterns:
-                                pattern = re.compile(pattern_info['pattern'])
-                                
-                                for line_num, line in enumerate(lines, 1):
-                                    if pattern.search(line):
-                                        finding = {
-                                            'title': pattern_info['title'],
-                                            'severity': pattern_info['severity'],
-                                            'scanner': 'Custom-CodeQuality',
-                                            'description': pattern_info['description'],
-                                            'file_path': self._get_relative_path(str(file_path), repo_path),
-                                            'line_number': line_num,
-                                            'rule_id': f"CUSTOM_{pattern_info['title'].upper().replace(' ', '_')}",
-                                            'code_snippet': line.strip()[:100],
-                                            'owasp_category': 'A02:2021 - Cryptographic Failures'
-                                        }
-                                        findings.append(finding)
-                    except Exception as e:
-                        logger.warning(f"Error scanning file {file_path}: {e}")
-                        continue
-            
-            logger.info(f"🔍 Code quality scan found {len(findings)} issues")
-            
+            root = Path(repo_path)
+            if root.is_dir():
+                for current_root, dirs, files in os.walk(root):
+                    dirs[:] = sorted(
+                        d for d in dirs
+                        if d.lower() not in _EXCLUDED_SCAN_DIRS
+                        and d.lower() not in _TEST_DIR_NAMES
+                    )
+                    for name in sorted(files):
+                        lowered = name.lower()
+                        if lowered.startswith("test_") or lowered == "conftest.py":
+                            continue
+                        if lowered.endswith((
+                            "_test.py",
+                            ".test.js",
+                            ".test.jsx",
+                            ".test.ts",
+                            ".test.tsx",
+                            ".spec.js",
+                            ".spec.jsx",
+                            ".spec.ts",
+                            ".spec.tsx",
+                        )):
+                            continue
+                        file_path = Path(current_root) / name
+                        if file_path.suffix.lower() not in _SOURCE_EXTENSIONS:
+                            continue
+                        try:
+                            content = file_path.read_text(
+                                encoding="utf-8", errors="ignore"
+                            )
+                        except OSError as exc:
+                            logger.warning(
+                                "Error reading file %s: %s",
+                                file_path,
+                                _ascii_text(str(exc)),
+                            )
+                            continue
+                        for line_num, line in enumerate(content.splitlines(), 1):
+                            stripped = line.strip()
+                            if not stripped or stripped.startswith(
+                                ("#", "//", "/*", "*", "<!--")
+                            ):
+                                continue
+                            for pattern, pattern_info in compiled_patterns:
+                                if pattern.search(line):
+                                    findings.append({
+                                        'title': pattern_info['title'],
+                                        'severity': pattern_info['severity'],
+                                        'scanner': 'Custom-CodeQuality',
+                                        'description': pattern_info['description'],
+                                        'file_path': self._get_relative_path(
+                                            str(file_path), repo_path
+                                        ),
+                                        'line_number': line_num,
+                                        'rule_id': (
+                                            "CUSTOM_"
+                                            + pattern_info['title']
+                                            .upper()
+                                            .replace(' ', '_')
+                                        ),
+                                        'code_snippet': self._redact_code_snippet(line),
+                                        'owasp_category': 'A02:2021 - Cryptographic Failures'
+                                    })
+            logger.info("Code quality scan found %d issues", len(findings))
+
         except Exception as e:
-            logger.error(f"Code quality scan error: {e}")
-        
+            logger.error("Code quality scan error: %s", _ascii_text(str(e)))
+            self._mark_stage_failed("sast")
+            self._mark_tool_failed("custom")
+
         return findings
-    
+
     def _categorize_findings(self, findings: List[Dict[str, Any]]) -> Dict[str, int]:
         """Categorize findings by severity"""
         severity_counts = {
@@ -674,9 +1016,11 @@ class RealSecurityScanner:
         return counts
     
     def _get_relative_path(self, full_path: str, repo_path: str) -> str:
-        """Get relative path from repository root"""
+        """Get relative path from repository root using forward slashes."""
+        if not full_path:
+            return ""
         try:
-            return os.path.relpath(full_path, repo_path)
+            return os.path.relpath(full_path, repo_path).replace("\\", "/")
         except Exception:
             return full_path
     

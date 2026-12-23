@@ -96,6 +96,7 @@ async def get_report(
                 "findings_by_severity": report.findings_by_severity,
                 "scanners_run": len(report.scan_results) if report.scan_results else 0,
                 "successful_scans": len([r for r in report.scan_results if r.status == ScanStatus.COMPLETED]) if report.scan_results else 0,
+                "partial_scans": len([r for r in report.scan_results if r.status == ScanStatus.PARTIAL]) if report.scan_results else 0,
                 "failed_scans": len([r for r in report.scan_results if r.status == ScanStatus.FAILED]) if report.scan_results else 0,
             },
             "scan_results": [],

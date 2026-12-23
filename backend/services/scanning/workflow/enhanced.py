@@ -7,7 +7,15 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
-from models.report import ScanReport, ScanResult, ScanStatus
+from models.report import (
+    ScanReport,
+    ScanResult,
+    ScanStatus,
+    ScannerType,
+    SeverityLevel,
+    VulnerabilityFinding,
+)
+from onyx_cli.scanning.base.models import _source_scanner
 from services.ai.ai_processor import get_ai_processor
 from services.notifications.notification_service import NotificationService
 from services.scanning.base import ScanConfig
@@ -18,6 +26,63 @@ from services.scanning.vulnerability.manager import VulnerabilityManager
 from utils.datetime_utils import elapsed_seconds
 
 logger = logging.getLogger(__name__)
+
+_SCANNER_KEY_ALIASES = {
+    "ai": "ai-app",
+    "ai_app": "ai-app",
+    "git_leaks": "gitleaks",
+    "owasp-zap": "zap",
+    "owasp_zap": "zap",
+    "detect_secrets": "detect-secrets",
+    "dependency_governance": "dependency-governance",
+}
+
+
+def _normalize_scanner_key(name: Any) -> str:
+    value = str(name or "").strip().lower().replace("_", "-")
+    return _SCANNER_KEY_ALIASES.get(value, value)
+
+
+def _default_finding_summary() -> Dict[str, int]:
+    return {
+        "critical": 0,
+        "high": 0,
+        "medium": 0,
+        "low": 0,
+        "info": 0,
+        "total": 0,
+    }
+
+
+def _summarize_findings(findings: List[VulnerabilityFinding]) -> Dict[str, int]:
+    summary = _default_finding_summary()
+    for finding in findings:
+        severity = getattr(finding.severity, "value", str(finding.severity))
+        if severity in summary:
+            summary[severity] += 1
+        summary["total"] += 1
+    return summary
+
+
+def _first_int_value(*values: Any) -> Optional[int]:
+    for value in values:
+        if value in (None, ""):
+            continue
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _strip_scanner_error_prefix(error: Any, scanner_name: str) -> Optional[str]:
+    text = str(error or "").strip()
+    if not text:
+        return None
+    prefix = f"{scanner_name}:"
+    if text.lower().startswith(prefix.lower()):
+        text = text[len(prefix):].strip()
+    return text or None
 
 
 class EnhancedScanningWorkflow:
@@ -112,7 +177,38 @@ class EnhancedScanningWorkflow:
             
             # Phase 6: Final Report Generation
             logger.info("Phase 6: Finalizing report...")
-            scan_report.status = ScanStatus.COMPLETED
+            failed_results = [
+                result
+                for result in scan_results
+                if result.status == ScanStatus.FAILED
+            ]
+            completed_results = [
+                result
+                for result in scan_results
+                if result.status == ScanStatus.COMPLETED
+            ]
+            if failed_results and completed_results:
+                scan_report.status = ScanStatus.PARTIAL
+            elif failed_results:
+                scan_report.status = ScanStatus.FAILED
+            else:
+                scan_report.status = ScanStatus.COMPLETED
+            if failed_results:
+                scan_report.metadata["scanner_failures"] = [
+                    {
+                        "scanner": getattr(
+                            result.scanner, "value", str(result.scanner)
+                        ),
+                        "error": result.error_message,
+                    }
+                    for result in failed_results
+                ]
+            else:
+                scan_report.metadata.pop("scanner_failures", None)
+            if scan_report.status == ScanStatus.PARTIAL:
+                scan_report.metadata["partial_scan"] = True
+            else:
+                scan_report.metadata.pop("partial_scan", None)
             scan_report.completed_at = datetime.now(timezone.utc)
             scan_report.duration_seconds = elapsed_seconds(
                 scan_report.started_at, scan_report.completed_at
@@ -258,45 +354,255 @@ class EnhancedScanningWorkflow:
         scan_config: ScanConfig,
         scan_id: str
     ) -> List[ScanResult]:
-        """Execute security scans with enhanced error handling"""
+        """Execute security scans and map orchestrator output to API results."""
         try:
             # Run comprehensive scan using advanced scanner engine
             scan_results_dict = await self.scanner_engine.scan_repository(
                 repository_path,
                 target_url
             )
-            
-            # Convert to ScanResult objects
-            scan_results = []
-            
-            for scanner_name, scanner_data in scan_results_dict.get("scanners", {}).items():
-                scan_result = ScanResult(
-                    scanner=scanner_name,
-                    status=ScanStatus.COMPLETED if scanner_data.get("status") == "completed" else ScanStatus.FAILED,
-                    started_at=datetime.now(timezone.utc),
-                    completed_at=datetime.now(timezone.utc),
-                    duration_seconds=scanner_data.get("duration", 0),
-                    findings=scanner_data.get("findings", []),
-                    summary=f"Scanner {scanner_name} found {scanner_data.get('findings_count', 0)} findings",
-                    error_message=scanner_data.get("error")
+            scan_results_dict = scan_results_dict or {}
+            findings_data = [
+                finding
+                for finding in (scan_results_dict.get("findings") or [])
+                if isinstance(finding, dict)
+            ]
+            raw_outcomes = scan_results_dict.get("scanner_outcomes")
+            outcomes: Dict[str, Dict[str, Any]] = {}
+            if isinstance(raw_outcomes, dict):
+                for name, data in raw_outcomes.items():
+                    if isinstance(data, dict):
+                        outcomes[str(name)] = data
+            scanners_used = [
+                str(name) for name in (scan_results_dict.get("scanners_used") or [])
+            ]
+            scanner_errors = [
+                str(error) for error in (scan_results_dict.get("scanner_errors") or [])
+            ]
+
+            errors_by_scanner: Dict[str, str] = {}
+            for error in scanner_errors:
+                prefix, separator, remainder = error.partition(":")
+                key = _normalize_scanner_key(prefix if separator else "")
+                if key and key not in errors_by_scanner:
+                    errors_by_scanner[key] = (
+                        remainder.strip() if separator else error
+                    )
+
+            ordered_names: List[str] = []
+            normalized_lookup: Dict[str, str] = {}
+
+            def _add_name(name: Any) -> None:
+                text = str(name or "").strip()
+                key = _normalize_scanner_key(text)
+                if not text or not key or key in normalized_lookup:
+                    return
+                normalized_lookup[key] = text
+                ordered_names.append(text)
+
+            for name in outcomes.keys():
+                _add_name(name)
+            for name in scanners_used:
+                _add_name(name)
+            for name in (scan_results_dict.get("scanners") or {}).keys():
+                _add_name(name)
+            for error in scanner_errors:
+                prefix, separator, _remainder = error.partition(":")
+                if separator:
+                    _add_name(prefix)
+            for finding in findings_data:
+                _add_name(finding.get("source"))
+
+            findings_by_scanner: Dict[str, List[Dict[str, Any]]] = {}
+            for finding in findings_data:
+                key = _normalize_scanner_key(finding.get("source"))
+                if key in normalized_lookup:
+                    findings_by_scanner.setdefault(key, []).append(finding)
+
+            normalized_used = {
+                _normalize_scanner_key(name) for name in scanners_used
+            }
+            normalized_errors = set(errors_by_scanner.keys())
+            scan_results: List[ScanResult] = []
+            now = datetime.now(timezone.utc)
+            for name in ordered_names:
+                key = _normalize_scanner_key(name)
+                outcome = outcomes.get(name)
+                if outcome is None:
+                    for out_name, out_data in outcomes.items():
+                        if _normalize_scanner_key(out_name) == key:
+                            outcome = out_data
+                            break
+                error = errors_by_scanner.get(key)
+                if error is None and outcome is not None and outcome.get("error"):
+                    error = str(outcome.get("error"))
+                if error is not None:
+                    error = _strip_scanner_error_prefix(error, name)
+
+                if outcome is not None:
+                    raw_status = str(outcome.get("status") or "").strip().lower()
+                    if raw_status == "completed" and error is None:
+                        status = ScanStatus.COMPLETED
+                    else:
+                        status = ScanStatus.FAILED
+                    try:
+                        duration = float(outcome.get("duration_seconds") or 0.0)
+                    except (TypeError, ValueError):
+                        duration = 0.0
+                else:
+                    if error is not None or key in normalized_errors:
+                        status = ScanStatus.FAILED
+                        if error is None:
+                            error = "Scanner failed"
+                    elif key in normalized_used:
+                        status = ScanStatus.COMPLETED
+                    else:
+                        status = ScanStatus.COMPLETED
+                    duration = 0.0
+
+                scanner_type = _source_scanner(
+                    name, scan_results_dict.get("scan_type") or ""
                 )
-                scan_results.append(scan_result)
-            
+                finding_objects: List[VulnerabilityFinding] = []
+                if status == ScanStatus.COMPLETED:
+                    for finding_dict in findings_by_scanner.get(key, []):
+                        converted = self._to_vulnerability_finding(
+                            finding_dict, scanner_type
+                        )
+                        if converted is not None:
+                            finding_objects.append(converted)
+
+                scan_results.append(
+                    ScanResult(
+                        scanner=scanner_type,
+                        status=status,
+                        started_at=now,
+                        completed_at=now,
+                        duration_seconds=duration,
+                        findings=finding_objects,
+                        error_message=(
+                            error if status == ScanStatus.FAILED else None
+                        ),
+                        summary=_summarize_findings(finding_objects),
+                    )
+                )
+
             return scan_results
-            
+
         except Exception as e:
             logger.error(f"Security scans failed: {e}")
-            # Return a failed scan result
+            now = datetime.now(timezone.utc)
             return [ScanResult(
-                scanner="comprehensive",
+                scanner=ScannerType.SEMGREP,
                 status=ScanStatus.FAILED,
-                started_at=datetime.now(timezone.utc),
-                completed_at=datetime.now(timezone.utc),
+                started_at=now,
+                completed_at=now,
                 duration_seconds=0,
                 findings=[],
-                summary="Security scanning failed",
+                summary=_default_finding_summary(),
                 error_message=str(e)
             )]
+
+    @staticmethod
+    def _to_vulnerability_finding(
+        finding_data: Dict[str, Any], scanner_type: ScannerType
+    ) -> Optional[VulnerabilityFinding]:
+        """Convert an orchestrator finding dict into a report finding."""
+        if not isinstance(finding_data, dict):
+            return None
+        try:
+            severity = SeverityLevel(
+                str(finding_data.get("severity") or "medium").strip().lower()
+            )
+        except ValueError:
+            severity = SeverityLevel.MEDIUM
+        location = finding_data.get("location")
+        if not isinstance(location, dict):
+            location = {}
+        file_path = (
+            location.get("file")
+            or location.get("file_path")
+            or location.get("target")
+            or finding_data.get("file_path")
+            or ""
+        )
+        line_start = _first_int_value(
+            location.get("line"),
+            location.get("line_start"),
+            location.get("line_number"),
+            finding_data.get("line_number"),
+        )
+        line_end = _first_int_value(
+            location.get("line_end"),
+            location.get("end_line"),
+            finding_data.get("line_end"),
+        )
+        column_start = _first_int_value(
+            location.get("column"),
+            location.get("column_start"),
+            location.get("col_start"),
+            location.get("col"),
+            finding_data.get("column_number"),
+        )
+        column_end = _first_int_value(
+            location.get("column_end"),
+            location.get("end_column"),
+            finding_data.get("column_end"),
+        )
+        references_raw = finding_data.get("references") or []
+        references = (
+            [str(item) for item in references_raw if isinstance(item, str)]
+            if isinstance(references_raw, (list, tuple))
+            else []
+        )
+        owasp_raw = finding_data.get("owasp") or []
+        if isinstance(owasp_raw, str):
+            owasp_category: Optional[str] = owasp_raw
+        elif isinstance(owasp_raw, (list, tuple)) and owasp_raw:
+            owasp_category = str(owasp_raw[0])
+        else:
+            owasp_category = finding_data.get("owasp_category")
+        metadata: Dict[str, Any] = {}
+        for key in (
+            "source",
+            "scan_type",
+            "confidence",
+            "suppressed",
+            "suppression_reason",
+        ):
+            value = finding_data.get(key)
+            if value not in (None, ""):
+                metadata[key] = value
+        raw_output = finding_data.get("raw_output")
+        if isinstance(raw_output, dict) and raw_output:
+            metadata["raw_output"] = raw_output
+        rule_id = str(
+            finding_data.get("rule_id") or finding_data.get("id") or ""
+        )
+        confidence = finding_data.get("confidence")
+        return VulnerabilityFinding(
+            id=str(finding_data.get("id") or rule_id or "finding"),
+            scanner=scanner_type,
+            rule_id=rule_id,
+            title=str(finding_data.get("title") or "Security Finding"),
+            description=str(finding_data.get("description") or ""),
+            severity=severity,
+            confidence=str(confidence) if confidence not in (None, "") else None,
+            file_path=str(file_path),
+            line_start=line_start,
+            line_end=line_end,
+            column_start=column_start,
+            column_end=column_end,
+            cwe_id=finding_data.get("cwe") or finding_data.get("cwe_id"),
+            cve_id=finding_data.get("cve") or finding_data.get("cve_id"),
+            owasp_category=owasp_category,
+            references=references,
+            metadata=metadata,
+            remediation=(
+                finding_data.get("recommendation")
+                or finding_data.get("remediation")
+            ),
+        )
     
     async def _generate_comprehensive_ai_analysis(
         self,

@@ -2,6 +2,7 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import {
   CheckCircleIcon,
+  ExclamationTriangleIcon,
   XCircleIcon,
   ArrowPathIcon,
   ClockIcon,
@@ -13,6 +14,11 @@ const statusConfig = {
     icon: CheckCircleIcon,
     bg: "border-green-500/20 bg-green-500/[0.07]",
     color: "text-green-400",
+  },
+  partial: {
+    icon: ExclamationTriangleIcon,
+    bg: "border-amber-500/20 bg-amber-500/[0.07]",
+    color: "text-amber-300",
   },
   failed: {
     icon: XCircleIcon,

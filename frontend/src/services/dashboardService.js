@@ -332,11 +332,13 @@ export const dashboardAPI = {
         type:
           r.status === "completed"
             ? "scan_completed"
-            : r.status === "failed"
-              ? "scan_error"
-              : r.status === "in_progress"
-                ? "scan_started"
-                : "scan_update",
+            : r.status === "partial"
+              ? "scan_partial"
+              : r.status === "failed"
+                ? "scan_error"
+                : r.status === "in_progress"
+                  ? "scan_started"
+                  : "scan_update",
         message: `${r.scan_type || "Security"} scan ${r.status} for ${r.project_name}`,
         timestamp: r.created_at,
         read: false,

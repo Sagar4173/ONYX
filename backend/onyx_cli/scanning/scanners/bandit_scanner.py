@@ -8,6 +8,8 @@ Static Application Security Testing for Python using Bandit.
 import asyncio
 import json
 import logging
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
@@ -64,9 +66,25 @@ class BanditScanner(BaseScanner):
         
         logger.info(f"Found {len(python_files)} Python files to scan")
         
+        ini_path: Optional[Path] = None
         try:
+            # Bandit auto-discovers `.bandit` files in recursive scans. Pass a
+            # trusted empty INI file so repository-controlled skips, tests, or
+            # exclude patterns cannot narrow the scan.
+            fd, ini_name = tempfile.mkstemp(
+                prefix="onyx-bandit-", suffix=".ini"
+            )
+            ini_path = Path(ini_name)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            ini_path.write_text("[bandit]\n", encoding="utf-8")
+
             # Build Bandit command
-            cmd = self._build_command(target, **kwargs)
+            cmd = self._build_command(
+                target, ini_path=str(ini_path), **kwargs
+            )
             
             # Run Bandit
             stdout, stderr, return_code = await self.run_command(cmd)
@@ -94,6 +112,12 @@ class BanditScanner(BaseScanner):
         except Exception as e:
             self.log_scan_error(scan_id, e)
             raise
+        finally:
+            if ini_path is not None:
+                try:
+                    ini_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         
         duration = asyncio.get_event_loop().time() - start_time
         self.log_scan_complete(scan_id, len(findings), duration)
@@ -145,6 +169,10 @@ class BanditScanner(BaseScanner):
         
         if kwargs.get("ignore_nosec"):
             cmd.append("--ignore-nosec")
+
+        ini_path = kwargs.get("ini_path")
+        if ini_path:
+            cmd.extend(["--ini", str(ini_path)])
 
         # Exclude patterns
         for pattern in self.config.sast_exclude_patterns:

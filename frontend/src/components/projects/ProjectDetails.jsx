@@ -96,6 +96,7 @@ const ProjectDetails = () => {
         }));
         if (
           status.status === "completed" ||
+          status.status === "partial" ||
           status.status === "failed" ||
           status.status === "cancelled"
         ) {
@@ -117,6 +118,11 @@ const ProjectDetails = () => {
                   { duration: 4000 }
                 );
               else toast.success("Scan completed! No security issues found.", { duration: 4000 });
+            } else if (status.status === "partial") {
+              toast(
+                "Scan finished partially: some scanners failed, so findings may be incomplete.",
+                { icon: "info", duration: 5000 }
+              );
             } else if (status.status === "cancelled") {
               toast("Scan was cancelled.", { icon: "info" });
             } else {
@@ -124,7 +130,10 @@ const ProjectDetails = () => {
             }
           }
           const completedTime = new Date().toISOString();
-          const finalProgress = status.status === "completed" ? 100 : status.progress || 0;
+          const finalProgress =
+            status.status === "completed" || status.status === "partial"
+              ? 100
+              : status.progress || 0;
           setActiveScan((prev) => ({
             ...prev,
             ...status,
@@ -316,6 +325,7 @@ const ProjectDetails = () => {
     !scanCompleted &&
     ((activeScan &&
       activeScan.status !== "completed" &&
+      activeScan.status !== "partial" &&
       activeScan.status !== "failed" &&
       activeScan.status !== "cancelled") ||
       runningScans.length > 0);

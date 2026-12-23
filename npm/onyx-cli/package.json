@@ -1,6 +1,6 @@
 {
   "name": "onyx-security-cli",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "description": "ONYX local security scanner for Python and secrets.",
   "license": "MIT",
   "bin": {
@@ -14,9 +14,9 @@
     "node": ">=18"
   },
   "optionalDependencies": {
-    "onyx-cli-darwin-arm64": "1.0.0",
-    "onyx-cli-darwin-x64": "1.0.0",
-    "onyx-cli-linux-x64": "1.0.0",
-    "onyx-cli-windows-x64": "1.0.0"
+    "onyx-cli-darwin-arm64": "1.1.0",
+    "onyx-cli-darwin-x64": "1.1.0",
+    "onyx-cli-linux-x64": "1.1.0",
+    "onyx-cli-windows-x64": "1.1.0"
   }
 }

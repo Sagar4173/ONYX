@@ -54,8 +54,21 @@ class ScanConfig:
     semgrep_path: str = "semgrep"
     trivy_path: str = "trivy"
     gitleaks_path: str = "gitleaks"
-    
+    safety_path: str = "safety"
+    sops_path: str = "sops"
+    lynis_path: str = "lynis"
+
+    # Host-audit and scanner selection controls
+    lynis_host_audit: bool = False
+    enabled_scanners: List[str] = None
+    disabled_scanners: List[str] = None
+    zap_port: int = 0
+
     def __post_init__(self):
+        if self.enabled_scanners is None:
+            self.enabled_scanners = []
+        if self.disabled_scanners is None:
+            self.disabled_scanners = []
         if self.dast_target_allowlist is None:
             self.dast_target_allowlist = []
         if self.sast_languages is None:

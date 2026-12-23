@@ -6,28 +6,51 @@ Secret detection using the detect-secrets Python library.
 Scans files for high-entropy strings, private keys, credentials, and tokens.
 """
 
+from __future__ import annotations
+
 import asyncio
+import importlib.metadata
+import importlib.util
 import logging
+import os
+import re
 import stat
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, List, Optional
-
-from detect_secrets import SecretsCollection
-from detect_secrets.settings import (
-    default_settings,
-    get_settings,
-    transient_settings,
-)
+from typing import Any, Dict, List, Optional, TYPE_CHECKING
 
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity
 from .base_scanner import BaseScanner
 
+if TYPE_CHECKING:  # pragma: no cover
+    from detect_secrets import SecretsCollection
+
 logger = logging.getLogger(__name__)
 
 _INLINE_ALLOWLIST_FILTER = "detect_secrets.filters.allowlist.is_line_allowlisted"
 _MAX_FILE_BYTES = 5 * 1024 * 1024
+_EXCLUDED_DIRS = {
+    ".git",
+    "node_modules",
+    "vendor",
+    "__pycache__",
+    ".venv",
+    "venv",
+    "dist",
+    "build",
+    ".tox",
+    "site-packages",
+    ".pytest_cache",
+    ".mypy_cache",
+    ".next",
+    "target",
+}
+_EXCLUDED_FILES = {".coverage", ".ds_store"}
+_SAMPLE_FILE_RE = re.compile(
+    r"^(?:\.env\.(?:example|sample|template|dist)|.+\.(?:example|sample|template|dist))$",
+    re.IGNORECASE,
+)
 
 
 class DetectSecretsScanner(BaseScanner):
@@ -65,7 +88,9 @@ class DetectSecretsScanner(BaseScanner):
                 bool(kwargs.get("disable_inline_allowlist", False)),
             )
 
-            findings = self._secrets_to_findings(secrets_collection, scan_id)
+            findings = self._secrets_to_findings(
+                secrets_collection, scan_id, root=scan_path
+            )
 
         except Exception as e:
             self.log_scan_error(scan_id, e)
@@ -77,15 +102,21 @@ class DetectSecretsScanner(BaseScanner):
 
     async def is_available(self) -> bool:
         try:
-            # detect_secrets is already imported at module level
-            return True
-        except ImportError:
+            return importlib.util.find_spec("detect_secrets") is not None
+        except (ImportError, ValueError):
             return False
 
     async def get_version(self) -> str:
         try:
+            return importlib.metadata.version("detect-secrets")
+        except importlib.metadata.PackageNotFoundError:
+            pass
+        except Exception:
+            pass
+        try:
             import detect_secrets
-            return getattr(detect_secrets, '__version__', '1.4.0+')
+            version = getattr(detect_secrets, "__version__", None)
+            return str(version) if version else "unknown"
         except ImportError:
             return "unknown"
 
@@ -94,6 +125,16 @@ class DetectSecretsScanner(BaseScanner):
         scan_path: Path,
         disable_inline_allowlist: bool = False,
     ) -> SecretsCollection:
+        try:
+            from detect_secrets import SecretsCollection
+            from detect_secrets.settings import (
+                default_settings,
+                get_settings,
+                transient_settings,
+            )
+        except ImportError as exc:  # pragma: no cover - depends on environment
+            raise RuntimeError("detect-secrets is not installed") from exc
+
         secrets = SecretsCollection()
         if disable_inline_allowlist:
             with default_settings():
@@ -108,15 +149,25 @@ class DetectSecretsScanner(BaseScanner):
             settings_context = default_settings()
 
         with settings_context:
-            for file_path in scan_path.rglob('*'):
-                if self._is_scannable_file(file_path):
+            for root, dirs, files in os.walk(scan_path, followlinks=False):
+                dirs[:] = [
+                    name
+                    for name in dirs
+                    if not self._is_excluded(Path(root) / name, root=scan_path)
+                ]
+                for name in files:
+                    file_path = Path(root) / name
+                    if not self._is_scannable_file(file_path, root=scan_path):
+                        continue
                     try:
                         secrets.scan_file(str(file_path))
                     except Exception as e:
                         logger.debug("Skipping %s: %s", file_path, e)
         return secrets
 
-    def _is_scannable_file(self, file_path: Path) -> bool:
+    def _is_scannable_file(
+        self, file_path: Path, root: Optional[Path] = None
+    ) -> bool:
         # Symlinks, FIFOs, sockets, and devices are attacker-controlled paths
         # that could block or exhaust a scanner thread.
         if file_path.is_symlink():
@@ -130,28 +181,63 @@ class DetectSecretsScanner(BaseScanner):
         if file_stat.st_size > _MAX_FILE_BYTES:
             logger.debug("Skipping oversized file: %s", file_path)
             return False
-        return not self._is_excluded(file_path)
+        if _SAMPLE_FILE_RE.match(file_path.name):
+            return False
+        return not self._is_excluded(file_path, root=root)
 
-    def _is_excluded(self, file_path: Path) -> bool:
-        excluded_patterns = [
-            '.git/', 'node_modules/', 'vendor/', '__pycache__/',
-            '.venv/', 'venv/', 'dist/', 'build/', '.tox/',
-            '.egg-info/', 'site-packages/', '.pytest_cache/',
-            '.mypy_cache/', '.next/', 'target/', '.coverage', '.DS_Store'
-        ]
-        str_path = str(file_path.as_posix())
-        return any(p in str_path for p in excluded_patterns)
+    def _is_excluded(
+        self, file_path: Path, root: Optional[Path] = None
+    ) -> bool:
+        candidate = file_path
+        if root is not None:
+            try:
+                candidate = file_path.relative_to(root)
+            except ValueError:
+                candidate = file_path
+        parts = [part.lower() for part in candidate.parts]
+        if any(
+            part in _EXCLUDED_DIRS or part.endswith(".egg-info")
+            for part in parts[:-1]
+        ):
+            return True
+        if any(part in _EXCLUDED_DIRS for part in parts):
+            # Directories are passed here while pruning the walk.
+            return True
+        name = candidate.name.lower()
+        if name in _EXCLUDED_FILES:
+            return True
+        return False
 
     def _secrets_to_findings(
-        self, secrets: SecretsCollection, scan_id: str
+        self,
+        secrets: SecretsCollection,
+        scan_id: str,
+        root: Optional[Path] = None,
     ) -> List[Finding]:
         findings = []
         index = 0
+        resolved_root: Optional[Path] = None
+        if root is not None:
+            try:
+                resolved_root = Path(root).resolve()
+            except OSError:
+                resolved_root = Path(root)
 
         for filename in secrets.files:
+            display_name = str(filename)
+            if resolved_root is not None:
+                try:
+                    display_name = (
+                        Path(filename)
+                        .resolve()
+                        .relative_to(resolved_root)
+                        .as_posix()
+                    )
+                except (ValueError, OSError):
+                    display_name = str(filename)
             for secret in secrets[filename]:
                 finding = self._secret_to_finding(
-                    secret, filename, scan_id, index
+                    secret, display_name, scan_id, index
                 )
                 if finding:
                     findings.append(finding)
@@ -199,7 +285,6 @@ class DetectSecretsScanner(BaseScanner):
                 location={
                     "file": filename,
                     "line": line_number,
-                    "line_number": line_number
                 },
                 recommendation=(
                     "Immediately rotate this secret. Check if it was "

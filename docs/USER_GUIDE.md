@@ -55,6 +55,31 @@ account lacks permission.
 Repository URLs must not contain embedded credentials. Use the configured SCM
 access token instead. A scan can be stopped while it is running.
 
+### Local CLI scan
+
+Install the CLI once with Node.js and npm (`npm install -g onyx-security-cli`)
+and run it from the project directory:
+
+```bash
+onyx doctor
+onyx scan
+onyx scan --profile full
+```
+
+`onyx scan` uses the four-scanner `gate` profile by default. `--profile full`
+runs all 14 local scanners: AI App Security, Bandit, Checkov, CodeQL,
+Dependency Governance, detect-secrets, GitLeaks, Lynis, Nuclei, OWASP ZAP,
+Safety, Semgrep, SOPS, and Trivy. DAST scanners (OWASP ZAP and Nuclei) need an
+explicit credential-free `--target-url http(s)://...`, and Lynis needs
+`--host-audit`; otherwise they are reported as skipped with reasons.
+`--scanners` selects a comma-separated subset. No ONYX account or API token is
+needed. External tools that are not installed are reported as skipped with
+reasons rather than faked. Local scans temporarily quarantine repository
+scanner config files (such as `.semgrepignore`, `.bandit`, `.checkov.yaml`, and
+Trivy config files) for the duration of the scan and restore them afterwards;
+use a writable checkout and avoid concurrent scans of the same tree. See the
+[CLI guide](../backend/README.md).
+
 ### Webhook-triggered scans
 
 Configure the repository provider to send push or merge-request events to:
@@ -235,6 +260,12 @@ Missing optional tools produce a degraded scan, not a failed application.
 Scanner health is available from the dashboard or
 `GET /api/scanners/health`. That endpoint checks Semgrep, Trivy, GitLeaks,
 Bandit, and Safety; other integrations may still be available.
+
+The local CLI uses the same 14 scanner integrations. Its default `gate` profile
+runs Semgrep, Bandit, GitLeaks, and detect-secrets; `onyx scan --profile full`
+adds the remaining local scanners and reports unavailable tools as skipped with
+reasons. `onyx doctor` shows gate and full-profile coverage for the current
+installation.
 
 ---
 

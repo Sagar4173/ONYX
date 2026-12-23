@@ -1,4 +1,5 @@
 """Tests for gate-profile scanner execution."""
+import os
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -318,6 +319,187 @@ class TestRunGateScan:
                 tmp_path.glob(f".onyx-gate-quarantine-*-{name.lstrip('.')}")
             )
 
+    async def test_restore_repo_config_keeps_dangling_symlink(self, tmp_path):
+        target = tmp_path / "missing-target"
+        link = tmp_path / ".semgrepignore"
+        try:
+            os.symlink(target, link)
+        except (OSError, NotImplementedError):
+            pytest.skip("symlinks are unavailable on this platform")
+        assert link.is_symlink() and not link.exists()
+
+        await run_gate_scan(tmp_path, {"semgrep": FakeScanner()})
+
+        assert os.path.lexists(link)
+        assert link.is_symlink()
+        assert Path(os.readlink(link)) == target
+        assert not list(tmp_path.glob(".onyx-gate-quarantine-*"))
+
+    def test_restore_repo_config_uses_lexists_for_dangling_entries(
+        self, monkeypatch, tmp_path
+    ):
+        from onyx_cli import gate_scanner
+
+        original = tmp_path / ".semgrepignore"
+        quarantined = tmp_path / ".onyx-gate-quarantine-abc-semgrepignore"
+        calls = []
+
+        def fake_lexists(path):
+            return Path(path) == quarantined
+
+        def fake_replace(source, destination):
+            calls.append((Path(source), Path(destination)))
+
+        monkeypatch.setattr(gate_scanner.os.path, "lexists", fake_lexists)
+        monkeypatch.setattr(gate_scanner.os, "replace", fake_replace)
+
+        gate_scanner._restore_repo_config([(original, quarantined)])
+
+        assert calls == [(quarantined, original)]
+
+    async def test_quarantines_full_profile_configs_without_touching_sops(
+        self, tmp_path
+    ):
+        names = (
+            ".bandit",
+            ".checkov.yaml",
+            ".checkov.yml",
+            ".trivyignore",
+            ".trivyignore.yaml",
+            "trivy.yaml",
+            "trivy-secret.yaml",
+        )
+        for name in names:
+            (tmp_path / name).write_text("", encoding="utf-8")
+        sops_content = "creation_rules: []\n"
+        (tmp_path / ".sops.yaml").write_text(sops_content, encoding="utf-8")
+        (tmp_path / ".sops.yml").write_text(sops_content, encoding="utf-8")
+        observed = {}
+
+        class ObservingScanner(FakeScanner):
+            async def scan(self, target, scan_id, **kwargs):
+                root = Path(target)
+                observed["present"] = [
+                    name for name in names if (root / name).exists()
+                ]
+                observed["sops_yaml"] = (root / ".sops.yaml").read_text(
+                    encoding="utf-8"
+                )
+                observed["sops_yml"] = (root / ".sops.yml").exists()
+                return await super().scan(target, scan_id, **kwargs)
+
+        await run_gate_scan(tmp_path, {"checkov": ObservingScanner()})
+
+        assert observed["present"] == []
+        assert observed["sops_yaml"] == sops_content
+        assert observed["sops_yml"] is True
+        for name in names:
+            assert (tmp_path / name).exists()
+            assert not list(
+                tmp_path.glob(f".onyx-gate-quarantine-*-{name.lstrip('.')}")
+            )
+
+    async def test_quarantines_nested_repo_scanner_config(self, tmp_path):
+        nested = tmp_path / "src"
+        nested.mkdir()
+        names = (".semgrepignore", ".bandit")
+        for name in names:
+            (nested / name).write_text("", encoding="utf-8")
+        observed = {}
+
+        class ObservingScanner(FakeScanner):
+            async def scan(self, target, scan_id, **kwargs):
+                root = Path(target)
+                observed["present"] = [
+                    name for name in names if (root / "src" / name).exists()
+                ]
+                return await super().scan(target, scan_id, **kwargs)
+
+        await run_gate_scan(tmp_path, {"semgrep": ObservingScanner()})
+
+        assert observed["present"] == []
+        for name in names:
+            assert (nested / name).exists()
+            assert not list(
+                nested.glob(f".onyx-gate-quarantine-*-{name.lstrip('.')}")
+            )
+
+    async def test_does_not_mutate_ancestor_semgrepignore_for_subdir_scan(
+        self, tmp_path
+    ):
+        (tmp_path / ".git").mkdir()
+        root_ignore = tmp_path / ".semgrepignore"
+        root_ignore.write_text("*.py\n", encoding="utf-8")
+        middle = tmp_path / "packages"
+        middle.mkdir()
+        middle_ignore = middle / ".semgrepignore"
+        middle_ignore.write_text("*.py\n", encoding="utf-8")
+        subdir = middle / "app"
+        subdir.mkdir()
+        (subdir / "main.py").write_text("print('hi')\n", encoding="utf-8")
+        observed = {}
+
+        class ObservingScanner(FakeScanner):
+            async def scan(self, target, scan_id, **kwargs):
+                observed["repo_present"] = root_ignore.is_file()
+                observed["repo_content"] = root_ignore.read_text(encoding="utf-8")
+                observed["middle_present"] = middle_ignore.is_file()
+                observed["quarantine_in_ancestors"] = [
+                    str(path)
+                    for directory in (tmp_path, middle)
+                    for path in directory.glob(".onyx-gate-quarantine-*")
+                ]
+                return await super().scan(target, scan_id, **kwargs)
+
+        await run_gate_scan(subdir, {"semgrep": ObservingScanner()})
+
+        assert observed == {
+            "repo_present": True,
+            "repo_content": "*.py\n",
+            "middle_present": True,
+            "quarantine_in_ancestors": [],
+        }
+        assert root_ignore.is_file()
+        assert middle_ignore.is_file()
+
+    async def test_quarantines_root_config_when_scanning_changed_files_mirror(
+        self, tmp_path
+    ):
+        (tmp_path / ".semgrepignore").write_text("", encoding="utf-8")
+        (tmp_path / ".bandit").write_text("[bandit]\nskips = B101\n")
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "app.py").write_text(
+            "print('changed')\n", encoding="utf-8"
+        )
+        observed = {}
+
+        class ObservingScanner(FakeScanner):
+            async def scan(self, target, scan_id, **kwargs):
+                root = Path(target)
+                observed["target_hidden"] = [
+                    name
+                    for name in (".semgrepignore", ".bandit")
+                    if (root / name).exists()
+                ]
+                observed["root_hidden"] = [
+                    name
+                    for name in (".semgrepignore", ".bandit")
+                    if (tmp_path / name).exists()
+                ]
+                return await super().scan(target, scan_id, **kwargs)
+
+        outcome = await run_gate_scan(
+            tmp_path,
+            {"semgrep": ObservingScanner()},
+            include_paths={"src/app.py"},
+        )
+
+        assert observed["target_hidden"] == []
+        assert observed["root_hidden"] == []
+        assert (tmp_path / ".semgrepignore").exists()
+        assert (tmp_path / ".bandit").exists()
+        assert Path(outcome.scan_root) != tmp_path
+
     async def test_repo_scanner_config_is_hidden_during_the_scan(
         self, tmp_path
     ):
@@ -337,8 +519,31 @@ class TestRunGateScan:
         await run_gate_scan(tmp_path, {"semgrep": ObservingScanner()})
 
         assert observed["hidden"] is True
-        assert observed["quarantined"]
+        assert observed["quarantined"] == []
         assert (tmp_path / ".semgrepignore").exists()
+
+    def test_quarantine_moves_config_outside_scanned_tree(self, tmp_path):
+        from onyx_cli import gate_scanner
+
+        config = tmp_path / ".semgrepignore"
+        config.write_text("*.py\n", encoding="utf-8")
+
+        moved = gate_scanner._quarantine_repo_config(tmp_path)
+        try:
+            assert len(moved) == 1
+            original, quarantined = moved[0]
+            assert original == config
+            assert not config.exists()
+            assert quarantined.is_file()
+            assert quarantined.read_text(encoding="utf-8") == "*.py\n"
+            assert tmp_path.resolve() not in quarantined.resolve().parents
+            assert not list(tmp_path.glob(".onyx-gate-quarantine-*"))
+        finally:
+            gate_scanner._restore_repo_config(moved)
+
+        assert config.read_text(encoding="utf-8") == "*.py\n"
+        assert not quarantined.exists()
+        assert not quarantined.parent.exists()
 
     async def test_dedupes_identical_findings(self, tmp_path):
         scanner = FakeScanner(findings=[_finding(), _finding()])

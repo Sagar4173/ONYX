@@ -16,6 +16,8 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
+from onyx_cli.scrub import scrub_text
+
 # Import canonical enums from models.base (single source of truth)
 from onyx_cli.models import ScannerType, ScanType, utc_now
 from onyx_cli.models import (
@@ -49,6 +51,7 @@ class ScanFinding(BaseModel):
     evidence: Dict[str, Any] = Field(default_factory=dict)
     remediation: Optional[str] = None
     references: List[str] = Field(default_factory=list)
+    owasp: List[str] = Field(default_factory=list)
     code_snippet: Optional[str] = None
     fingerprint: Optional[str] = None
     timestamp: datetime = Field(default_factory=utc_now)
@@ -94,6 +97,132 @@ class ScanResult(BaseModel):
 # Dataclass Models (for internal scanner use)
 # =============================================================================
 
+_REDACTED_KEYS = {
+    "secret",
+    "secret_value",
+    "raw_secret",
+    "match",
+    "lines",
+    "line_content",
+    "code_snippet",
+    "snippet",
+    "content",
+    "password",
+    "token",
+    "access_token",
+    "authorization",
+    "private_key",
+    "api_key",
+}
+_SAFE_OUTPUT_KEYS = {"hashed_secret", "secret_hash", "secret_type"}
+
+
+def sanitize_evidence(value: Any, _depth: int = 0) -> Any:
+    """Redact secret-bearing values before persisting raw scanner evidence."""
+    if _depth > 8:
+        return "[TRUNCATED]"
+    if isinstance(value, dict):
+        sanitized: Dict[str, Any] = {}
+        for key, item in value.items():
+            key_text = str(key)
+            lowered = key_text.lower()
+            if (
+                lowered in _REDACTED_KEYS
+                and lowered not in _SAFE_OUTPUT_KEYS
+                and item not in (None, "", [], {})
+            ):
+                sanitized[key_text] = "[REDACTED]"
+            else:
+                sanitized[key_text] = sanitize_evidence(item, _depth + 1)
+        return sanitized
+    if isinstance(value, list):
+        return [sanitize_evidence(item, _depth + 1) for item in value]
+    if isinstance(value, tuple):
+        return [sanitize_evidence(item, _depth + 1) for item in value]
+    if isinstance(value, str):
+        return scrub_text(value, limit=2000)
+    if isinstance(value, (int, float, bool)) or value is None:
+        return value
+    return scrub_text(str(value), limit=500)
+
+
+def _source_scanner(source: str, scan_type: Any) -> ScannerType:
+    raw = str(source or "").strip()
+    lowered = raw.lower()
+    aliases = {
+        "detect-secrets": ScannerType.DETECT_SECRETS,
+        "detect_secrets": ScannerType.DETECT_SECRETS,
+        "zap": ScannerType.OWASP_ZAP,
+        "owasp-zap": ScannerType.OWASP_ZAP,
+        "owasp_zap": ScannerType.OWASP_ZAP,
+        "dependency-governance": ScannerType.DEPENDENCY_GOVERNANCE,
+        "dependency_governance": ScannerType.DEPENDENCY_GOVERNANCE,
+        "ai-app": ScannerType.AI_APP,
+        "ai_app": ScannerType.AI_APP,
+        "ai": ScannerType.AI_APP,
+        "gitleaks": ScannerType.GITLEAKS,
+    }
+    if lowered in aliases:
+        return aliases[lowered]
+    for member in ScannerType:
+        if member.value.lower() == lowered or member.name.lower() == lowered:
+            return member
+    scan_type_value = getattr(scan_type, "value", str(scan_type or "")).lower()
+    fallback = {
+        "secrets": ScannerType.GITLEAKS,
+        "sca": ScannerType.SAFETY,
+        "dependencies": ScannerType.SAFETY,
+        "iac": ScannerType.CHECKOV,
+        "container": ScannerType.TRIVY,
+        "dast": ScannerType.NUCLEI,
+        "pentest": ScannerType.NUCLEI,
+        "sast": ScannerType.SEMGREP,
+    }
+    return fallback.get(scan_type_value, ScannerType.SEMGREP)
+
+
+def _first_int(location: Dict[str, Any], *keys: str) -> Optional[int]:
+    for key in keys:
+        value = location.get(key)
+        if value in (None, ""):
+            continue
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            continue
+    return None
+
+
+def _cvss_score(value: Any) -> Optional[float]:
+    if value in (None, "", {}, []):
+        return None
+    if isinstance(value, dict):
+        for entry in value.values():
+            score = _cvss_score(entry)
+            if score is not None:
+                return score
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return None
+    if isinstance(value, list):
+        for entry in value:
+            score = _cvss_score(entry)
+            if score is not None:
+                return score
+    return None
+
+
+def _clean_references(value: Any) -> List[str]:
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [str(item) for item in value if isinstance(item, str) and item.strip()]
+
+
 @dataclass
 class Finding:
     """
@@ -118,14 +247,19 @@ class Finding:
     timestamp: str = None
     suppressed: bool = False
     suppression_reason: Optional[str] = None
+    references: List[str] = field(default_factory=list)
+    owasp: List[str] = field(default_factory=list)
+    cvss: Optional[Any] = None
     
     def __post_init__(self):
         if self.timestamp is None:
             self.timestamp = utc_now().isoformat()
     
     def to_dict(self) -> Dict[str, Any]:
-        """Convert to dictionary for serialization."""
-        return asdict(self)
+        """Convert to dictionary for serialization with redacted evidence."""
+        data = asdict(self)
+        data["raw_output"] = sanitize_evidence(self.raw_output or {})
+        return data
     
     def to_scan_finding(self) -> ScanFinding:
         """Convert to ScanFinding Pydantic model for API responses."""
@@ -137,21 +271,35 @@ class Finding:
             Severity.LOW: ScanSeverity.LOW,
             Severity.INFO: ScanSeverity.INFO,
         }
-        
+        location = self.location or {}
+        line = _first_int(location, "line", "line_start", "line_number")
+        column = _first_int(location, "column", "col_start", "col")
+        raw_owasp = getattr(self, "owasp", []) or []
+        if isinstance(raw_owasp, str):
+            raw_owasp = [raw_owasp]
+        owasp = [str(item) for item in raw_owasp] if isinstance(raw_owasp, (list, tuple)) else []
+
         return ScanFinding(
             id=self.id,
             title=self.title,
             description=self.description,
             severity=severity_map.get(self.severity, ScanSeverity.MEDIUM),
-            scanner=ScannerType(self.source) if self.source in [s.value for s in ScannerType] else ScannerType.SEMGREP,
-            file_path=self.location.get("file"),
-            line_number=self.location.get("line"),
-            column=self.location.get("column"),
-            url=self.location.get("url"),
+            scanner=_source_scanner(self.source, self.scan_type),
+            file_path=(
+                location.get("file")
+                or location.get("file_path")
+                or location.get("target")
+            ),
+            line_number=line,
+            column=column,
+            url=location.get("url"),
             cwe_id=self.cwe,
             cve_id=self.cve,
+            cvss_score=_cvss_score(getattr(self, "cvss", None)),
+            evidence=sanitize_evidence(self.raw_output or {}),
             remediation=self.recommendation,
-            evidence=self.raw_output or {},
+            references=_clean_references(getattr(self, "references", [])),
+            owasp=owasp,
         )
 
 

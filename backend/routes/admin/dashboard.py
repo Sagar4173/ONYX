@@ -108,8 +108,9 @@ async def get_admin_dashboard_stats(
 
         active_user_ratio = active_users_24h / max(total_users, 1)
         completed_scans = scans_by_status.get('completed', 0)
+        partial_scans = scans_by_status.get('partial', 0)
         failed_scans = scans_by_status.get('failed', 0)
-        scan_success_rate = completed_scans / max(completed_scans + failed_scans, 1)
+        scan_success_rate = completed_scans / max(completed_scans + partial_scans + failed_scans, 1)
         critical_ratio = findings_by_severity['critical'] / max(total_findings, 1)
 
         health_score = min(100, max(0, int(
@@ -143,6 +144,7 @@ async def get_admin_dashboard_stats(
                 "last_7d": scans_7d,
                 "total_findings": total_findings,
                 "findings_by_severity": findings_by_severity,
+                "partial_scans": partial_scans,
                 "success_rate": round(scan_success_rate * 100, 1)
             },
             "system": {

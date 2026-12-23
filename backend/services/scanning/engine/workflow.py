@@ -263,6 +263,9 @@ class ScanWorkflow:
         
         if result.status == "failed":
             return False, ["Scan execution failed"]
+
+        if result.status == "partial":
+            failure_reasons.append("Partial scan execution: some scanners failed")
         
         metrics = result.metrics
         

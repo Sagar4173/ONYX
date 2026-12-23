@@ -123,6 +123,11 @@ backend/
 └── Dockerfile
 ```
 
+The standalone `onyx_cli/` package owns the installable CLI, local scan
+reporting, doctor diagnostics, hooks, MCP stdio server, and the canonical
+scanner implementations; `services/scanning/scanners/` re-exports those
+implementations for backend compatibility.
+
 All application routers are mounted with the `/api` prefix in `app.py`; health,
 WebSocket, OpenAPI, and metrics live outside that prefix.
 
@@ -252,7 +257,10 @@ GitHub pull requests. The gate:
 - builds a disposable mirror of the changed paths and scans only those files
   with a fixed `gate-v1` profile: Semgrep, Bandit, GitLeaks
   (`--no-git`), and detect-secrets, with inline suppressions disabled and
-  repository scanner ignore files quarantined for the duration of the scan
+  repository scanner config files (`.bandit`, `.checkov.yaml`/`.yml`, `.gitleaks.toml`,
+  `.gitleaksignore`, `.semgrepignore`, `.trivyignore`, `.trivyignore.yaml`, `trivy.yaml`, `trivy-secret.yaml`,
+  including nested files) quarantined for the duration of the scan; `.sops.yaml`/`.sops.yml`
+  remain available to the SOPS scanner
 - applies only suppression rules that exist identically in both
   `.security-suppressions.yaml` files, so a pull request cannot suppress its own
   findings
@@ -273,10 +281,29 @@ webhook/scheduled scan path. The stdlib-only `backend/cli/onyx.py gate` client
 polls the API, prints findings and GitHub annotations, writes a step summary
 when `GITHUB_STEP_SUMMARY` is set, optionally downloads a SARIF document with
 `--sarif`, and maps the terminal status to exit codes 0, 1, and 2. The same CLI
-exposes `scan` (local gate-profile scanning), `fix` (one-finding validated fix
-proposals with explicit apply and re-scan verification), `hooks` (managed
-pre-push), and `mcp` (stdio Model Context Protocol server) for developer
-workflows.
+exposes `scan`, `fix` (one-finding validated fix proposals with explicit apply
+and re-scan verification), `hooks` (managed pre-push), `mcp` (stdio Model
+Context Protocol server), and `doctor` for developer workflows.
+
+The installable CLI lives in `backend/onyx_cli/`. Canonical scanner
+implementations for all 14 integrations are in
+`onyx_cli/scanning/scanners/`; the server modules under
+`services/scanning/scanners/` are compatibility shims except for
+`RealSecurityScanner`, which remains the project/webhook scan path. Local
+`onyx scan` defaults to the `gate` profile (Bandit, detect-secrets, Semgrep,
+GitLeaks) and adds `--profile full` for all 14 scanners. The `--scanners` list
+normalizes aliases and overrides the profile. Full-profile DAST scanners
+(OWASP ZAP, Nuclei) are skipped with reasons unless `--target-url` supplies a
+credential-free HTTP(S) URL that becomes the shared target allowlist; Lynis is
+skipped unless `--host-audit` opts in. External tool paths are resolved
+explicitly and missing tools produce skipped entries with reasons rather than
+empty results. Reports expose `profile` and per-scanner `skip_reasons` in text
+and JSON, and `onyx doctor` summarizes gate and full-profile coverage.
+
+The scan orchestrator also accepts normalized `enabled_scanners` and
+`disabled_scanners` configuration, with disabled taking precedence, and records
+skip reasons for disabled, not-enabled, unavailable, and missing-DAST-target
+scanners in both `run_scan` and `scan_repository` results.
 
 `onyx fix` reuses the hosted fix-agent rather than a second code-generation
 path. It selects a finding from a fresh local scan, runs the bounded agent

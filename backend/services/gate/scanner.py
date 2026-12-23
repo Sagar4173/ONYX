@@ -40,6 +40,7 @@ async def run_gate_scan(
     suppression_root=None,
     include_paths=None,
     options=None,
+    scanner_targets=None,
 ):
     return await _run_gate_scan(
         root,
@@ -47,6 +48,7 @@ async def run_gate_scan(
         suppression_root=suppression_root,
         include_paths=include_paths,
         options=options or gate_scan_options_from_settings(),
+        scanner_targets=scanner_targets,
     )
 
 

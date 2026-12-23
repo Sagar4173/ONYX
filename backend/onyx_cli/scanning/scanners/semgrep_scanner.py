@@ -8,14 +8,21 @@ Static Application Security Testing using Semgrep for multi-language support.
 import asyncio
 import json
 import logging
+import os
+import tempfile
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from ..base.config import ScanConfig
-from ..base.models import Finding, ScanType, Severity
+from ..base.models import Finding, ScanType, Severity, sanitize_evidence
 from .base_scanner import BaseScanner
 
 logger = logging.getLogger(__name__)
+
+# Legacy pysemgrep (1.50.x) reads an explicit ignore file from this internal
+# environment variable instead of `.semgrepignore` in the current directory.
+# Newer releases ignore the variable and use `.semgrepignore` files directly.
+EXPLICIT_SEMGREPIGNORE_ENV = "SEMGREP_R2C_INTERNAL_EXPLICIT_SEMGREPIGNORE"
 
 
 class SemgrepScanner(BaseScanner):
@@ -38,6 +45,53 @@ class SemgrepScanner(BaseScanner):
         super().__init__(config)
         self.semgrep_path = getattr(config, 'semgrep_path', 'semgrep')
         self.custom_rules_path = getattr(config, 'custom_rules_path', None)
+        self._capabilities: Optional[Set[str]] = None
+
+    async def _detect_capabilities(self) -> Set[str]:
+        """Detect which Semgrepignore isolation flags this CLI supports."""
+        if self._capabilities is not None:
+            return self._capabilities
+        text = ""
+        try:
+            timeout = max(1, min(30, int(self.config.semgrep_timeout or 30)))
+            stdout, stderr, _ = await self.run_command(
+                [self.semgrep_path, "scan", "--help"],
+                timeout=timeout,
+            )
+            text = f"{stdout or ''}\n{stderr or ''}"
+        except Exception:
+            text = ""
+        capabilities: Set[str] = set()
+        if "--x-ignore-semgrepignore-files" in text:
+            capabilities.add("ignore-files")
+        if "--project-root" in text:
+            capabilities.add("project-root")
+        if "--novcs" in text:
+            capabilities.add("novcs")
+        self._capabilities = capabilities
+        return capabilities
+
+    async def _isolation_args(self, target: str) -> List[str]:
+        """Return CLI flags that keep repository ignore files from hiding source."""
+        capabilities = await self._detect_capabilities()
+        if "ignore-files" in capabilities:
+            return ["--x-ignore-semgrepignore-files"]
+        if (
+            "project-root" in capabilities
+            and target
+            and "://" not in target
+            and not target.startswith("-")
+        ):
+            try:
+                path = Path(target).resolve()
+                root = path.parent if path.is_file() else path
+            except OSError:
+                return []
+            args = ["--project-root", str(root)]
+            if "novcs" in capabilities:
+                args.append("--novcs")
+            return args
+        return []
     
     async def scan(self, target: str, scan_id: str, **kwargs) -> List[Finding]:
         """
@@ -56,15 +110,35 @@ class SemgrepScanner(BaseScanner):
         self.log_scan_start(target, scan_id)
         start_time = asyncio.get_event_loop().time()
         findings = []
+        ignore_path: Optional[Path] = None
         
         try:
             # Build Semgrep command
             cmd = self._build_command(target, **kwargs)
-            
+            isolation_args = await self._isolation_args(target)
+            if isolation_args:
+                cmd = cmd[:-1] + isolation_args + [cmd[-1]]
+
+            # Legacy pysemgrep versions only read ignore rules from the
+            # current directory or this explicit env var. Point it at an
+            # empty trusted temp file so repository config cannot narrow the
+            # scan; newer releases ignore the variable and use the CLI flags
+            # detected above instead.
+            fd, ignore_name = tempfile.mkstemp(
+                prefix="onyx-semgrepignore-", suffix=".ignore"
+            )
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+            ignore_path = Path(ignore_name)
+            extra_env = {EXPLICIT_SEMGREPIGNORE_ENV: str(ignore_path)}
+
             # Run Semgrep
             stdout, stderr, return_code = await self.run_command(
                 cmd, 
-                timeout=self.config.semgrep_timeout
+                timeout=self.config.semgrep_timeout,
+                env=extra_env,
             )
 
             if kwargs.get("strict"):
@@ -95,6 +169,12 @@ class SemgrepScanner(BaseScanner):
         except Exception as e:
             self.log_scan_error(scan_id, e)
             raise
+        finally:
+            if ignore_path is not None:
+                try:
+                    ignore_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         
         duration = asyncio.get_event_loop().time() - start_time
         self.log_scan_complete(scan_id, len(findings), duration)
@@ -128,7 +208,9 @@ class SemgrepScanner(BaseScanner):
         cmd = [
             self.semgrep_path,
             "--json",
-            "-q"  # Quiet mode
+            "-q",  # Quiet mode
+            "--metrics=off",
+            "--disable-version-check",
         ]
         
         # Rule configuration
@@ -200,8 +282,39 @@ class SemgrepScanner(BaseScanner):
                 pass
             
             # Get metadata
-            extra = result.get("extra", {})
-            metadata = extra.get("metadata", {})
+            extra = result.get("extra", {}) or {}
+            metadata = extra.get("metadata", {}) or {}
+            start = result.get("start", {}) or {}
+            end = result.get("end", {}) or {}
+
+            cwe_value = metadata.get("cwe", [])
+            if isinstance(cwe_value, list):
+                cwe = cwe_value[0] if cwe_value else None
+            elif cwe_value:
+                cwe = str(cwe_value)
+            else:
+                cwe = None
+
+            owasp_value = metadata.get("owasp", [])
+            if isinstance(owasp_value, str):
+                owasp = [owasp_value]
+            elif isinstance(owasp_value, list):
+                owasp = [str(item) for item in owasp_value]
+            else:
+                owasp = []
+
+            refs_value = metadata.get("references", [])
+            if isinstance(refs_value, str):
+                refs = [refs_value]
+            elif isinstance(refs_value, list):
+                refs = [str(item) for item in refs_value if item]
+            else:
+                refs = []
+
+            raw_output = dict(result)
+            raw_extra = dict(extra)
+            raw_extra.pop("lines", None)
+            raw_output["extra"] = sanitize_evidence(raw_extra)
             
             finding = Finding(
                 id=f"semgrep-{scan_id}-{index}",
@@ -212,33 +325,23 @@ class SemgrepScanner(BaseScanner):
                 severity=self._normalize_semgrep_severity(
                     extra.get("severity", "WARNING")
                 ),
-                confidence=metadata.get("confidence", "MEDIUM"),
+                confidence=str(metadata.get("confidence", "MEDIUM")),
                 location={
                     "file": file_path,
-                    "line_start": result.get("start", {}).get("line", 0),
-                    "line_end": result.get("end", {}).get("line", 0),
-                    "col_start": result.get("start", {}).get("col", 0),
-                    "col_end": result.get("end", {}).get("col", 0)
+                    "line": start.get("line", 0),
+                    "line_start": start.get("line", 0),
+                    "line_end": end.get("line", 0),
+                    "col_start": start.get("col", 0),
+                    "col_end": end.get("col", 0)
                 },
                 recommendation=self._get_fix(result),
                 scan_type=ScanType.SAST,
-                raw_output=result
+                raw_output=raw_output,
+                cwe=cwe,
+                references=refs,
+                owasp=owasp,
+                cvss=metadata.get("cvss"),
             )
-            
-            # Add CWE if available
-            cwe = metadata.get("cwe", [])
-            if cwe:
-                finding.cwe = cwe[0] if isinstance(cwe, list) else cwe
-            
-            # Add OWASP if available
-            owasp = metadata.get("owasp", [])
-            if owasp:
-                finding.owasp = owasp if isinstance(owasp, list) else [owasp]
-            
-            # Add references
-            refs = metadata.get("references", [])
-            if refs:
-                finding.references = refs
             
             return finding
             
@@ -277,8 +380,11 @@ class SemgrepScanner(BaseScanner):
     def _normalize_semgrep_severity(self, semgrep_severity: str) -> Severity:
         """Normalize Semgrep severity to standard levels."""
         severity_map = {
+            "CRITICAL": Severity.CRITICAL,
             "ERROR": Severity.HIGH,
             "WARNING": Severity.MEDIUM,
-            "INFO": Severity.LOW
+            "INFO": Severity.LOW,
         }
-        return severity_map.get(semgrep_severity.upper(), Severity.MEDIUM)
+        return severity_map.get(
+            str(semgrep_severity or "").upper(), Severity.MEDIUM
+        )

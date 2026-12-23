@@ -8,6 +8,7 @@ import {
   PlusIcon,
   ArrowPathIcon,
   ArrowRightIcon,
+  ExclamationTriangleIcon,
 } from "@heroicons/react/24/outline";
 import { reportsAPI } from "../services/api";
 import { dashboardAPI } from "../services/dashboardService";
@@ -250,17 +251,21 @@ const Dashboard = ({ notifications = [] }) => {
                   const tone =
                     notif.type === "scan_completed"
                       ? "text-emerald-400"
-                      : notif.type === "scan_error"
-                        ? "text-red-400"
-                        : notif.type === "scan_started"
-                          ? "text-brass-300"
-                          : "text-gray-400";
+                      : notif.type === "scan_partial"
+                        ? "text-amber-300"
+                        : notif.type === "scan_error"
+                          ? "text-red-400"
+                          : notif.type === "scan_started"
+                            ? "text-brass-300"
+                            : "text-gray-400";
                   const IconComponent =
                     notif.type === "scan_completed"
                       ? ShieldCheckIcon
-                      : notif.type === "scan_error"
-                        ? ArrowPathIcon
-                        : BoltIcon;
+                      : notif.type === "scan_partial"
+                        ? ExclamationTriangleIcon
+                        : notif.type === "scan_error"
+                          ? ArrowPathIcon
+                          : BoltIcon;
 
                   return (
                     <motion.div

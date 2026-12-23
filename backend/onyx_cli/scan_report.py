@@ -77,9 +77,13 @@ def format_scan_result(
     lines.append("")
     lines.extend(_info("Path", result.root, width))
     lines.extend(_info("Scope", scope, width))
+    lines.extend(_info("Profile", result.profile, width))
     lines.extend(_info("Scanners", scanners, width))
     if result.scanners_skipped:
-        lines.extend(_info("Skipped", ", ".join(result.scanners_skipped), width))
+        for index, name in enumerate(result.scanners_skipped):
+            reason = (getattr(result, "skip_reasons", {}) or {}).get(name)
+            value = f"{name} ({reason})" if reason else name
+            lines.extend(_info("Skipped" if index == 0 else "", value, width))
     lines.extend(_info("Policy", policy, width))
     lines.extend(_info("Duration", f"{result.duration_seconds:.2f}s", width))
 

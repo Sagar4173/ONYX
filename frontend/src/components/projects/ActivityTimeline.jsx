@@ -9,6 +9,7 @@ import {
 const EVENT_ICONS = {
   scan_started: ArrowPathIcon,
   scan_completed: CheckCircleIcon,
+  scan_partial: ExclamationTriangleIcon,
   scan_failed: XCircleIcon,
   finding_detected: ExclamationTriangleIcon,
 };
@@ -16,6 +17,7 @@ const EVENT_ICONS = {
 const EVENT_COLORS = {
   scan_started: "text-brass-300",
   scan_completed: "text-green-400",
+  scan_partial: "text-amber-300",
   scan_failed: "text-red-300",
   finding_detected: "text-amber-300",
 };

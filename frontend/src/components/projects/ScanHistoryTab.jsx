@@ -14,6 +14,7 @@ import { utils } from "../../services/api";
 
 const STATUS_TONES = {
   completed: "border-green-500/25 bg-green-500/[0.07] text-green-400",
+  partial: "border-amber-500/25 bg-amber-500/[0.07] text-amber-300",
   running: "border-brass-500/30 bg-brass-500/[0.08] text-brass-300",
   pending: "border-amber-500/25 bg-amber-500/[0.07] text-amber-300",
   failed: "border-red-500/25 bg-red-500/[0.07] text-red-300",
@@ -248,9 +249,11 @@ const ScanHistoryTab = ({ scanHistory, scanHistoryLoading, onStartScan, isStarti
                 className={`absolute left-0 z-10 mt-5 h-3 w-3 -translate-x-1/2 rounded-full border-2 ${
                   scan.status === "completed"
                     ? "border-green-400 bg-green-500"
-                    : scan.status === "failed"
-                      ? "border-red-400 bg-red-500"
-                      : "border-gray-600 bg-gray-800"
+                    : scan.status === "partial"
+                      ? "border-amber-400 bg-amber-500"
+                      : scan.status === "failed"
+                        ? "border-red-400 bg-red-500"
+                        : "border-gray-600 bg-gray-800"
                 }`}
               />
             )}
@@ -258,7 +261,7 @@ const ScanHistoryTab = ({ scanHistory, scanHistoryLoading, onStartScan, isStarti
               className={`flex-1 rounded-panel border bg-[#0e1011] p-4 transition-colors ${
                 viewMode === "timeline" ? "ml-8" : ""
               } ${
-                index === 0 && scan.status === "completed"
+                index === 0 && (scan.status === "completed" || scan.status === "partial")
                   ? "border-brass-500/30"
                   : "border-gray-800/80 hover:border-gray-700"
               }`}
@@ -268,7 +271,7 @@ const ScanHistoryTab = ({ scanHistory, scanHistoryLoading, onStartScan, isStarti
                   <div className="mb-2 flex flex-wrap items-center gap-2.5">
                     <h4 className="font-mono text-sm text-white">Scan #{scan.id?.slice(-8)}</h4>
                     <ScanStatusBadge status={scan.status} />
-                    {index === 0 && scan.status === "completed" && (
+                    {index === 0 && (scan.status === "completed" || scan.status === "partial") && (
                       <span className="rounded-full border border-brass-500/30 bg-brass-500/[0.08] px-2 py-0.5 font-mono text-[9px] uppercase tracking-eyebrow text-brass-300">
                         Latest
                       </span>
@@ -284,19 +287,20 @@ const ScanHistoryTab = ({ scanHistory, scanHistoryLoading, onStartScan, isStarti
                       <span>{utils.formatDuration(scan.duration_seconds)}</span>
                     )}
                   </div>
-                  {scan.status === "completed" && (
+                  {(scan.status === "completed" || scan.status === "partial") && (
                     <div className="flex flex-wrap items-center gap-3">
                       <MiniSeverityBar findings={scan.findings_by_severity} />
-                      {(scan.total_findings === 0 ||
-                        (!scan.findings_by_severity?.critical &&
-                          !scan.findings_by_severity?.high &&
-                          !scan.findings_by_severity?.medium &&
-                          !scan.findings_by_severity?.low)) && (
-                        <span className="flex items-center gap-1.5 rounded-full border border-green-500/25 bg-green-500/[0.07] px-2 py-1 font-mono text-[9px] uppercase tracking-eyebrow text-green-400">
-                          <CheckCircleIcon className="h-3 w-3" />
-                          No Issues Found
-                        </span>
-                      )}
+                      {scan.status === "completed" &&
+                        (scan.total_findings === 0 ||
+                          (!scan.findings_by_severity?.critical &&
+                            !scan.findings_by_severity?.high &&
+                            !scan.findings_by_severity?.medium &&
+                            !scan.findings_by_severity?.low)) && (
+                          <span className="flex items-center gap-1.5 rounded-full border border-green-500/25 bg-green-500/[0.07] px-2 py-1 font-mono text-[9px] uppercase tracking-eyebrow text-green-400">
+                            <CheckCircleIcon className="h-3 w-3" />
+                            No Issues Found
+                          </span>
+                        )}
                     </div>
                   )}
                 </div>
@@ -317,7 +321,7 @@ const ScanHistoryTab = ({ scanHistory, scanHistoryLoading, onStartScan, isStarti
                     />
                     <ArrowsRightLeftIcon className="h-4 w-4" />
                   </label>
-                  {scan.status === "completed" && (
+                  {(scan.status === "completed" || scan.status === "partial") && (
                     <Link
                       to={`/report/${scan.id}`}
                       className="rounded-onyx border border-transparent p-2 text-gray-600 transition-colors hover:border-gray-800 hover:text-white"

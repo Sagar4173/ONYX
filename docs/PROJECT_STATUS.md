@@ -133,9 +133,13 @@ here:
 - Gate SARIF 2.1.0 export and stale-run recovery: authenticated SARIF
   download and CLI `--sarif`, interrupted queued/running reconciliation,
   unpublished-check republishing, and bounded pending re-evaluation
-- Developer workflow: local `gate-v1` scan with changed-file scoping, a
-  marker-owned managed pre-push hook, and a stdio MCP server for local scans and
-  gate/report access
+- Developer workflow: installable npm/pipx CLI with a default `gate` profile
+  and a full 14-scanner local profile, normalized `--scanners` selection,
+  explicit DAST (`--target-url`) and host-audit (`--host-audit`) opt-ins,
+  per-scanner skip reasons, gate/full coverage in `onyx doctor`, changed-file
+  scoping, a marker-owned managed pre-push hook, and a stdio MCP server for
+  local scans and gate/report access. Canonical scanner implementations live in
+  `onyx_cli/scanning/scanners/` with backend compatibility shims.
 - Fix-first workflow: `onyx fix` selects one current local finding, asks the
   bounded fix-agent for a validated patch, prints the diff by default, and only
   writes with `--apply`; the patched file is re-scanned and the original bytes
@@ -147,9 +151,22 @@ here:
   the re-scan, with ONYX and provider credentials stripped from the child
   environment and output redacted. Also exposed as the `onyx_local_fix` MCP
   tool (single finding only).
-- Local scans quarantine repository scanner config only for the scan and
-  restore it afterwards; changed-file mirrors are removed before returning
-- Parallel scanner execution with graceful degradation
+- Local scans (gate and full profiles) quarantine repository scanner config
+  (`.bandit`, `.checkov.yaml`/`.yml`, `.gitleaks.toml`, `.gitleaksignore`,
+  `.semgrepignore`, `.trivyignore`, `.trivyignore.yaml`, `trivy.yaml`, `trivy-secret.yaml`, including
+  nested files) only for the scan and restore it afterwards; `.sops.yaml` and
+  `.sops.yml` stay in place for the SOPS scanner; changed-file mirrors are
+  removed before returning
+- The local CLI defaults to the four-scanner `gate` profile and supports
+  `--profile full` for all 14 scanners. The npm bundle ships Bandit,
+  detect-secrets, AI App Security, and Dependency Governance; other external
+  tools are used when present on PATH and are otherwise reported as skipped
+  with reasons. DAST scanners require `--target-url`; Lynis requires
+  `--host-audit`
+- Parallel scanner execution with graceful degradation: a scan where some
+  scanners fail but others succeed is recorded and displayed as `partial`
+  (distinct from `completed` and `failed`), with failed tool names carried in
+  report metadata and counted separately in analytics and admin dashboards
 - 14 integrations: Semgrep, Bandit, Safety, GitLeaks, Detect-Secrets, SOPS,
   Dependency Governance, AI App Security, Trivy, ZAP, Nuclei, CodeQL, Checkov,
   Lynis
@@ -310,6 +327,14 @@ here:
 - Missing gate scanner binaries reduce coverage without failing the run by
   themselves; `scanners_used` reports what ran. Install Semgrep, Bandit,
   GitLeaks, and detect-secrets for full coverage.
+- The npm CLI bundle carries four no-extra-tool scanners (Bandit,
+  detect-secrets, AI App Security, Dependency Governance); the other ten full
+  profile scanners require external tools on PATH and are reported as skipped
+  with reasons when absent. Semgrep's default rule pack can require network
+  access, and an installed Safety 3.x that requires authentication reports a
+  scanner error rather than a false-empty result. Full profile coverage is
+  incomplete when DAST (`--target-url`) or Lynis (`--host-audit`) is not
+  opted in.
 - DNS is validated before clone but not pinned for the later git resolution;
   use network egress restrictions for strong SSRF isolation.
 - Secret response guidance is static. ONYX records human evidence and never

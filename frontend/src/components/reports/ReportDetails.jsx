@@ -190,6 +190,14 @@ const ReportDetails = () => {
     report.scan_results?.reduce((a, sr) => a + (sr.findings?.length || 0), 0) ||
     0;
   const hasAiAnalysis = !!aiAnalysis;
+  const incompleteReasons = [
+    ...new Set(
+      [
+        ...(Array.isArray(report.metadata?.failed_tools) ? report.metadata.failed_tools : []),
+        ...(Array.isArray(report.metadata?.failed_stages) ? report.metadata.failed_stages : []),
+      ].filter(Boolean)
+    ),
+  ];
 
   return (
     <div className="relative min-h-screen">
@@ -274,6 +282,27 @@ const ReportDetails = () => {
                 </div>
               </div>
             </div>
+
+            {report.status === "partial" && (
+              <div className="mb-8 rounded-panel border border-amber-500/30 bg-amber-500/[0.07] p-4 print:border-amber-600 print:bg-amber-50">
+                <div className="flex items-start gap-3">
+                  <ExclamationTriangleIcon className="mt-0.5 h-5 w-5 flex-shrink-0 text-amber-300 print:text-amber-700" />
+                  <div className="min-w-0">
+                    <p className="font-mono text-[10px] uppercase tracking-eyebrow text-amber-300 print:text-amber-800">
+                      Partial scan
+                    </p>
+                    <p className="mt-1 text-sm text-amber-100 print:text-gray-800">
+                      Some scanners failed, so these findings may be incomplete.
+                    </p>
+                    {incompleteReasons.length > 0 && (
+                      <p className="mt-1 break-words text-xs text-amber-200/80 print:text-gray-700">
+                        Incomplete coverage: {incompleteReasons.join(", ")}
+                      </p>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
 
             <div className="no-print mb-8">
               <div className="overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">

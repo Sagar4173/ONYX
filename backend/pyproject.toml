@@ -11,6 +11,7 @@ requires-python = ">=3.10"
 dependencies = [
   "bandit>=1.7.5,<2",
   "detect-secrets>=1.4.0,<2",
+  "httpx>=0.25.2,<0.29",
   "pydantic>=2.5.0,<3",
   "PyYAML>=6.0.1,<7",
 ]

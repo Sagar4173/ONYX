@@ -5,6 +5,7 @@ import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
 const statusOptions = [
   { value: "", label: "All Statuses" },
   { value: "completed", label: "Completed" },
+  { value: "partial", label: "Partial" },
   { value: "running", label: "Running" },
   { value: "pending", label: "Pending" },
   { value: "failed", label: "Failed" },

@@ -188,6 +188,31 @@ browser is expected to reach a backend on its own machine.
 
 ---
 
+## ONYX CLI (optional)
+
+The standalone CLI does not need MongoDB, the backend process, or a backend
+`.env`:
+
+```sh
+npm install -g onyx-security-cli
+onyx doctor
+onyx scan
+onyx scan --profile full
+```
+
+The npm bundle includes Bandit, detect-secrets, AI App Security, and Dependency
+Governance. The default `gate` profile runs Bandit, detect-secrets, Semgrep, and
+GitLeaks; `--profile full` covers all 14 local scanners and reports unavailable
+external tools as skipped with reasons. OWASP ZAP and Nuclei require
+`--target-url`; Lynis requires `--host-audit`. External tools such as Semgrep,
+GitLeaks, Safety, Checkov, CodeQL, Trivy, SOPS, Nuclei, OWASP ZAP, and Lynis
+are discovered on PATH when installed. For a source checkout, install the
+backend package with pipx or pip instead; see
+[backend/README.md](../backend/README.md) for scanner setup, JSON fields, and
+exit codes.
+
+---
+
 ## Docker Compose
 
 ### 1. Configure the backend

@@ -1,6 +1,6 @@
 """Compatibility facade for the canonical :mod:`onyx_cli.cli` module."""
 from onyx_cli import cli as _cli
-from onyx_cli.cli import *  # noqa: F401,F403
+
 
 def __getattr__(name):
     return getattr(_cli, name)

@@ -61,9 +61,11 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   in-place re-evaluation, execution/publish claims, and fork-safe PR refs
 - Gate SARIF 2.1.0 export, CLI `--sarif`, stale-run reconciliation,
   unpublished-check republishing, and bounded pending re-evaluation
-- Developer workflow: local gate-profile scan with changed-file scoping, a
-  managed pre-push hook, and stdio MCP tools for local scans, reports, and gate
-  runs
+- Developer workflow: installable npm/pipx CLI with default gate-profile
+  scanning, a full 14-scanner local profile with normalized scanner selection,
+  explicit DAST/host-audit opt-ins, per-scanner skip reasons, doctor coverage
+  reporting, changed-file scoping, a managed pre-push hook, and stdio MCP tools
+  for local scans, reports, and gate runs
 - Fix-first developer workflow: one-finding `onyx fix` proposals from the
   bounded fix-agent, explicit `--apply`, atomic writes with restore, re-scan
   verification, optional detected or explicit repository test verification with

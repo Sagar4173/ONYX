@@ -73,13 +73,26 @@ async def get_recent_activity(
             scan_created_at = ensure_tz_aware(s.created_at)
             if scan_created_at:
                 scan_status = s.status.value if hasattr(s.status, 'value') else str(s.status)
-                icon = "check" if scan_status == "completed" else "x" if scan_status == "failed" else "clock"
+                if scan_status == "completed":
+                    icon = "check"
+                elif scan_status == "partial":
+                    icon = "warning"
+                elif scan_status == "failed":
+                    icon = "x"
+                else:
+                    icon = "clock"
 
                 activities.append({
                     "type": f"scan_{scan_status}",
                     "icon": icon,
                     "title": f"Scan {scan_status}: {s.project_name}",
-                    "description": f"{s.total_findings or 0} findings" if scan_status == "completed" else "",
+                    "description": (
+                        f"{s.total_findings or 0} findings"
+                        if scan_status == "completed"
+                        else f"{s.total_findings or 0} findings (incomplete)"
+                        if scan_status == "partial"
+                        else ""
+                    ),
                     "timestamp": scan_created_at.isoformat(),
                     "entity_id": str(s.id),
                     "entity_type": "scan"

@@ -1,6 +1,9 @@
 """Compatibility shim: canonical MCP server lives in :mod:`onyx_cli.mcp`."""
-from onyx_cli.mcp import *  # noqa: F401,F403
 from onyx_cli import mcp as _mcp
+
+
+def __getattr__(name):
+    return getattr(_mcp, name)
 
 
 def _load_fix():

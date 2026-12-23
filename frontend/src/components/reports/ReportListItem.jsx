@@ -1,6 +1,11 @@
 import { motion } from "framer-motion";
 import { useNavigate } from "react-router-dom";
-import { CheckCircleIcon, ClockIcon, XCircleIcon } from "@heroicons/react/24/outline";
+import {
+  CheckCircleIcon,
+  ClockIcon,
+  ExclamationTriangleIcon,
+  XCircleIcon,
+} from "@heroicons/react/24/outline";
 import { Badge } from "../ui/StyleComponents";
 
 const statusConfig = {
@@ -9,6 +14,12 @@ const statusConfig = {
     color: "text-green-400",
     bg: "border-green-500/25 bg-green-500/[0.06]",
     label: "Completed",
+  },
+  partial: {
+    icon: ExclamationTriangleIcon,
+    color: "text-amber-300",
+    bg: "border-amber-500/25 bg-amber-500/[0.06]",
+    label: "Partial",
   },
   running: {
     icon: ClockIcon,

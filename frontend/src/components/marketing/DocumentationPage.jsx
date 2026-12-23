@@ -660,7 +660,9 @@ console.log('Scan started:', scan.scan_id);`,
                         <>
                           <p className="text-sm leading-relaxed text-gray-400">
                             With Node.js and npm installed, run this once. Then scan from your
-                            project folder. For source installs or older setups, see the{" "}
+                            project folder. Use onyx scan --profile full for the full local scanner
+                            profile; missing external tools are reported as skipped with reasons.
+                            For source installs or older setups, see the{" "}
                             <a
                               className="text-brass-300 underline"
                               href="https://github.com/Sagar4173/ONYX/blob/master/backend/README.md"

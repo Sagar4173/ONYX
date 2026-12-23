@@ -1,2 +1,6 @@
-"""Compatibility shim: canonical utilities live in :mod:`onyx_cli`."""
-from onyx_cli.scrub import *  # noqa: F401,F403
+"""Compatibility shim: canonical utilities live in :mod:`onyx_cli.scrub`."""
+import sys
+
+import onyx_cli.scrub as _canonical
+
+sys.modules[__name__] = _canonical

@@ -449,7 +449,9 @@ export const reportsAPI = {
             completed_at: scanReport.completed_at,
             duration_seconds: scanReport.duration_seconds,
             error_message: scanReport.error_message,
-            progress: scanReport.progress || (scanReport.status === "completed" ? 100 : 0),
+            progress:
+              scanReport.progress ??
+              (scanReport.status === "completed" || scanReport.status === "partial" ? 100 : 0),
             current_scanner: scanReport.current_scanner || null,
           };
         }
@@ -1201,6 +1203,7 @@ export const utils = {
   getStatusColor: (status) => {
     const colors = {
       completed: "text-green-400 bg-green-400/10 border-green-400/30",
+      partial: "text-amber-300 bg-amber-400/10 border-amber-400/30",
       running: "text-cyan-400 bg-cyan-400/10 border-cyan-400/30",
       pending: "text-yellow-400 bg-yellow-400/10 border-yellow-400/30",
       failed: "text-red-400 bg-red-400/10 border-red-400/30",

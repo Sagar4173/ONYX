@@ -8,8 +8,12 @@ Secret detection in Git repositories using GitLeaks.
 import asyncio
 import json
 import logging
+import os
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+
+from onyx_cli.scrub import scrub_text
 
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity
@@ -57,42 +61,73 @@ class GitLeaksScanner(BaseScanner):
         self.log_scan_start(target, scan_id)
         start_time = asyncio.get_event_loop().time()
         findings = []
+        report_path: Optional[Path] = None
         
         try:
+            # GitLeaks on Windows cannot reliably write a report to /dev/stdout.
+            # Use a per-scan temporary file and never log the raw report.
+            fd, report_name = tempfile.mkstemp(
+                prefix="onyx-gitleaks-", suffix=".json"
+            )
+            report_path = Path(report_name)
+            try:
+                os.close(fd)
+            except OSError:
+                pass
+
             # Build GitLeaks command
-            cmd = self._build_command(target, **kwargs)
+            cmd = self._build_command(
+                target, report_path=str(report_path), **kwargs
+            )
             
             # Run GitLeaks (returns 1 if leaks found, 0 if clean)
             stdout, stderr, return_code = await self.run_command(cmd)
 
+            report_text = ""
+            try:
+                if report_path.is_file():
+                    report_text = report_path.read_text(
+                        encoding="utf-8", errors="replace"
+                    ).strip()
+            except OSError:
+                report_text = ""
+            if not report_text:
+                report_text = (stdout or "").strip()
+
             if kwargs.get("strict"):
                 if return_code not in (0, 1):
-                    detail = (stderr or "").strip()[:200]
+                    detail = scrub_text((stderr or "").strip(), limit=200)
                     raise RuntimeError(
                         f"GitLeaks exited with code {return_code}"
                         + (f": {detail}" if detail else "")
                     )
-                if return_code == 1 and not (stdout or "").strip():
+                if return_code == 1 and not report_text:
                     raise RuntimeError(
                         "GitLeaks reported leaks without a parseable report"
                     )
-                if (stdout or "").strip():
+                if report_text:
                     try:
-                        json.loads(stdout)
+                        json.loads(report_text)
                     except json.JSONDecodeError as exc:
                         raise RuntimeError(
                             "GitLeaks produced unparseable JSON output"
                         ) from exc
 
-            # Parse JSON output (gitleaks outputs to stdout)
-            if stdout and stdout.strip():
-                findings = self._parse_gitleaks_output(stdout, scan_id, target)
+            # Parse JSON output
+            if report_text:
+                findings = self._parse_gitleaks_output(report_text, scan_id, target)
             elif return_code == 0:
                 logger.info(f"GitLeaks found no secrets in {target}")
             
         except Exception as e:
             self.log_scan_error(scan_id, e)
             raise
+        finally:
+            if report_path is not None:
+                try:
+                    report_path.unlink(missing_ok=True)
+                except OSError:
+                    pass
         
         duration = asyncio.get_event_loop().time() - start_time
         self.log_scan_complete(scan_id, len(findings), duration)
@@ -107,10 +142,7 @@ class GitLeaksScanner(BaseScanner):
     async def is_available(self) -> bool:
         """Check if GitLeaks is available."""
         try:
-            stdout, stderr, code = await self.run_command(
-                [self.gitleaks_path, "version"],
-                timeout=30
-            )
+            stdout, stderr, code = await self._version_output()
             return code == 0
         except Exception:
             return False
@@ -118,13 +150,22 @@ class GitLeaksScanner(BaseScanner):
     async def get_version(self) -> str:
         """Get GitLeaks version."""
         try:
-            stdout, stderr, code = await self.run_command(
-                [self.gitleaks_path, "version"],
-                timeout=30
-            )
+            stdout, stderr, code = await self._version_output()
             return stdout.strip() if code == 0 else "unknown"
         except Exception:
             return "unknown"
+
+    async def _version_output(self):
+        stdout, stderr, code = await self.run_command(
+            [self.gitleaks_path, "version"],
+            timeout=30
+        )
+        if code != 0:
+            stdout, stderr, code = await self.run_command(
+                [self.gitleaks_path, "--version"],
+                timeout=30
+            )
+        return stdout, stderr, code
     
     def _build_command(self, target: str, **kwargs) -> List[str]:
         """Build GitLeaks command with options."""
@@ -132,7 +173,6 @@ class GitLeaksScanner(BaseScanner):
             self.gitleaks_path,
             "detect",
             "--report-format", "json",
-            "-v"  # Verbose for detailed output
         ]
         
         # Scan mode
@@ -154,9 +194,10 @@ class GitLeaksScanner(BaseScanner):
         baseline = kwargs.get('baseline')
         if baseline and Path(baseline).exists():
             cmd.extend(["--baseline-path", baseline])
-        
-        # Output to stdout (we capture it)
-        cmd.extend(["--report-path", "/dev/stdout"])
+
+        report_path = kwargs.get("report_path")
+        if report_path:
+            cmd.extend(["--report-path", str(report_path)])
         
         return cmd
     
@@ -204,10 +245,30 @@ class GitLeaksScanner(BaseScanner):
             except ValueError:
                 pass
             
-            # Mask the secret value
+            # Mask the secret value; never keep raw Match text around.
             secret_value = result.get("Secret", "")
             masked_secret = self._mask_secret(secret_value)
-            
+            safe_raw = {
+                key: result.get(key)
+                for key in (
+                    "RuleID",
+                    "File",
+                    "StartLine",
+                    "EndLine",
+                    "Commit",
+                    "Author",
+                    "Email",
+                    "Date",
+                    "Fingerprint",
+                    "Description",
+                )
+                if key in result
+            }
+            if secret_value:
+                safe_raw["Secret"] = masked_secret
+            if result.get("Match"):
+                safe_raw["Match"] = "[REDACTED]"
+
             finding = Finding(
                 id=f"gitleaks-{scan_id}-{index}",
                 source="gitleaks",
@@ -218,6 +279,7 @@ class GitLeaksScanner(BaseScanner):
                 confidence="HIGH",
                 location={
                     "file": file_path,
+                    "line": result.get("StartLine", 0),
                     "line_start": result.get("StartLine", 0),
                     "line_end": result.get("EndLine", 0),
                     "commit": result.get("Commit", ""),
@@ -228,10 +290,7 @@ class GitLeaksScanner(BaseScanner):
                 },
                 recommendation=self._get_remediation(result),
                 scan_type=ScanType.SECRETS,
-                raw_output={
-                    **result,
-                    "Secret": masked_secret  # Never store raw secrets
-                }
+                raw_output=safe_raw,
             )
             
             return finding
@@ -241,12 +300,10 @@ class GitLeaksScanner(BaseScanner):
             return None
     
     def _mask_secret(self, secret: str) -> str:
-        """Mask secret value for safe storage."""
+        """Mask secret value for safe storage without exposing any characters."""
         if not secret:
             return ""
-        if len(secret) <= 8:
-            return "*" * len(secret)
-        return secret[:4] + "*" * (len(secret) - 8) + secret[-4:]
+        return "[REDACTED]"
     
     def _get_secret_description(self, result: Dict[str, Any]) -> str:
         """Generate description for secret finding."""

@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import {
   CheckCircleIcon,
   ClockIcon,
+  ExclamationTriangleIcon,
   XCircleIcon,
   ArrowRightIcon,
   DocumentChartBarIcon,
@@ -15,6 +16,12 @@ const statusConfig = {
     color: "text-emerald-400",
     bg: "bg-emerald-500/10",
     label: "Completed",
+  },
+  partial: {
+    icon: ExclamationTriangleIcon,
+    color: "text-amber-300",
+    bg: "bg-amber-500/10",
+    label: "Partial",
   },
   in_progress: {
     icon: ClockIcon,

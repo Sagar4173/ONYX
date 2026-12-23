@@ -1,2 +1,6 @@
-"""Compatibility shim: canonical exceptions live in :mod:`onyx_cli.scanning.base`."""
-from onyx_cli.scanning.base.exceptions import *  # noqa: F401,F403
+"""Compatibility shim: canonical exceptions live in :mod:`onyx_cli.scanning.base.exceptions`."""
+import sys
+
+import onyx_cli.scanning.base.exceptions as _canonical
+
+sys.modules[__name__] = _canonical

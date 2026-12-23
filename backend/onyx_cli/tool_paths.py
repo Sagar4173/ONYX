@@ -7,7 +7,7 @@ import sysconfig
 from pathlib import Path
 from typing import Optional
 
-_WINDOWS_EXTENSIONS = (".exe",)
+_WINDOWS_EXTENSIONS = (".exe", ".cmd", ".bat")
 
 
 def _executable_names(name: str) -> tuple[str, ...]:
@@ -15,7 +15,7 @@ def _executable_names(name: str) -> tuple[str, ...]:
         lower = name.lower()
         if lower.endswith(_WINDOWS_EXTENSIONS):
             return (name,)
-        return (name + ext for ext in _WINDOWS_EXTENSIONS)
+        return tuple(name + ext for ext in _WINDOWS_EXTENSIONS)
     return (name,)
 
 

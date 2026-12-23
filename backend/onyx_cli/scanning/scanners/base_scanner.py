@@ -7,14 +7,81 @@ Defines the interface that all scanners must implement.
 
 import asyncio
 import logging
+import os
+import signal
+import subprocess
 from abc import ABC, abstractmethod
 from typing import Any, Dict, List
 
 from ..base.config import ScanConfig
-from ..base.exceptions import ScanTimeoutError
+from ..base.exceptions import ScannerError, ScanTimeoutError
 from ..base.models import Finding, ScanType, Severity
 
 logger = logging.getLogger(__name__)
+
+
+def decode_output(data: bytes | str | None) -> str:
+    """Decode subprocess output without crashing on non-UTF-8 bytes."""
+    if data is None:
+        return ""
+    if isinstance(data, str):
+        return data
+    return data.decode("utf-8", errors="replace")
+
+
+async def _terminate_process_tree(
+    process: asyncio.subprocess.Process,
+    grace_period: float = 0.0,
+) -> None:
+    """Stop a scan subprocess and any children it may have spawned."""
+    if process.returncode is not None:
+        return
+    pid = process.pid
+    pgid = None
+    if os.name != "nt":
+        try:
+            pgid = os.getpgid(pid)
+        except ProcessLookupError:
+            pgid = None
+    if grace_period > 0 and os.name != "nt":
+        try:
+            if pgid is not None:
+                os.killpg(pgid, signal.SIGTERM)
+            else:
+                process.terminate()
+            await asyncio.wait_for(process.wait(), timeout=grace_period)
+        except (asyncio.TimeoutError, ProcessLookupError):
+            pass
+        except Exception:
+            pass
+    try:
+        if os.name == "nt":
+            killer = await asyncio.create_subprocess_exec(
+                "taskkill",
+                "/F",
+                "/T",
+                "/PID",
+                str(pid),
+                stdout=asyncio.subprocess.DEVNULL,
+                stderr=asyncio.subprocess.DEVNULL,
+            )
+            await asyncio.wait_for(killer.wait(), timeout=5)
+        elif pgid is not None:
+            os.killpg(pgid, signal.SIGKILL)
+    except Exception:
+        pass
+    try:
+        await asyncio.wait_for(process.wait(), timeout=5)
+    except Exception:
+        if process.returncode is None:
+            try:
+                process.kill()
+            except ProcessLookupError:
+                pass
+            try:
+                await asyncio.wait_for(process.wait(), timeout=5)
+            except Exception:
+                pass
 
 
 class BaseScanner(ABC):
@@ -138,7 +205,8 @@ class BaseScanner(ABC):
         self,
         cmd: List[str],
         cwd: str = None,
-        timeout: int = None
+        timeout: int = None,
+        env: dict | None = None,
     ) -> tuple:
         """
         Run a command asynchronously.
@@ -147,6 +215,8 @@ class BaseScanner(ABC):
             cmd: Command and arguments as a list
             cwd: Working directory for the command
             timeout: Timeout in seconds
+            env: Extra environment variables merged over the current process
+                environment
             
         Returns:
             Tuple of (stdout, stderr, return_code)
@@ -160,13 +230,29 @@ class BaseScanner(ABC):
             self.SCANNER_NAME,
             len(cmd),
         )
+
+        process_env = None
+        if env:
+            process_env = os.environ.copy()
+            process_env.update({str(k): str(v) for k, v in env.items()})
         
+        process = None
         try:
             process = await asyncio.create_subprocess_exec(
                 *cmd,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
-                cwd=cwd
+                cwd=cwd,
+                env=process_env,
+                **(
+                    {
+                        "creationflags": getattr(
+                            subprocess, "CREATE_NEW_PROCESS_GROUP", 0
+                        )
+                    }
+                    if os.name == "nt"
+                    else {"start_new_session": True}
+                ),
             )
             
             stdout, stderr = await asyncio.wait_for(
@@ -174,17 +260,26 @@ class BaseScanner(ABC):
                 timeout=timeout
             )
             
-            return stdout.decode(), stderr.decode(), process.returncode
+            return decode_output(stdout), decode_output(stderr), process.returncode
             
         except asyncio.TimeoutError:
-            if 'process' in locals():
-                process.kill()
-                await process.wait()
+            if process is not None:
+                await _terminate_process_tree(process)
             raise ScanTimeoutError(
                 scanner_name=self.SCANNER_NAME,
                 timeout_seconds=timeout
             )
-    
+        except asyncio.CancelledError:
+            if process is not None:
+                await _terminate_process_tree(process)
+            raise
+        except OSError as exc:
+            detail = getattr(exc, "strerror", None) or type(exc).__name__
+            raise ScannerError(
+                f"Could not start {self.SCANNER_NAME}: {detail}",
+                scanner_name=self.SCANNER_NAME,
+            ) from exc
+
     def normalize_severity(self, raw_severity: str) -> Severity:
         """
         Normalize severity string to Severity enum.
@@ -208,20 +303,28 @@ class BaseScanner(ABC):
             "warning": Severity.MEDIUM,
         }
         
-        normalized = raw_severity.lower().strip()
+        normalized = str(raw_severity or "").lower().strip()
         return severity_map.get(normalized, Severity.MEDIUM)
     
     def log_scan_start(self, target: str, scan_id: str):
         """Log the start of a scan."""
-        self.logger.info(f"🔍 Starting {self.SCANNER_NAME} scan [{scan_id}] on {target}")
+        self.logger.info("[scan] Starting %s scan [%s] on %s", self.SCANNER_NAME, scan_id, target)
     
     def log_scan_complete(self, scan_id: str, findings_count: int, duration: float):
         """Log the completion of a scan."""
         self.logger.info(
-            f"✅ {self.SCANNER_NAME} scan [{scan_id}] completed: "
-            f"{findings_count} findings in {duration:.2f}s"
+            "[scan] %s scan [%s] completed: %d findings in %.2fs",
+            self.SCANNER_NAME,
+            scan_id,
+            findings_count,
+            duration,
         )
     
     def log_scan_error(self, scan_id: str, error: Exception):
         """Log a scan error."""
-        self.logger.error(f"❌ {self.SCANNER_NAME} scan [{scan_id}] failed: {error}")
+        self.logger.error(
+            "[scan] %s scan [%s] failed: %s",
+            self.SCANNER_NAME,
+            scan_id,
+            error,
+        )

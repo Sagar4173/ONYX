@@ -5,6 +5,7 @@ import {
   FolderIcon,
   CheckCircleIcon,
   XCircleIcon,
+  ExclamationTriangleIcon,
   ClockIcon,
   BoltIcon,
 } from "@heroicons/react/24/outline";
@@ -14,6 +15,7 @@ const iconMap = {
   login: KeyIcon,
   folder: FolderIcon,
   check: CheckCircleIcon,
+  warning: ExclamationTriangleIcon,
   x: XCircleIcon,
   clock: ClockIcon,
 };
@@ -24,6 +26,8 @@ const ActivityItem = ({ activity }) => {
   const getColor = () => {
     if (activity.type?.includes("completed"))
       return "border-green-500/25 bg-green-500/10 text-green-300";
+    if (activity.type?.includes("partial"))
+      return "border-amber-500/25 bg-amber-500/10 text-amber-300";
     if (activity.type?.includes("failed")) return "border-red-500/25 bg-red-500/10 text-red-300";
     if (activity.type?.includes("user"))
       return "border-brass-500/25 bg-brass-500/10 text-brass-300";

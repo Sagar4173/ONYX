@@ -45,6 +45,7 @@ async def get_analytics_overview(
 
         total_scans = len(reports)
         completed_scans = len([r for r in reports if r.status == ScanStatus.COMPLETED])
+        partial_scans = len([r for r in reports if r.status == ScanStatus.PARTIAL])
         failed_scans = len([r for r in reports if r.status == ScanStatus.FAILED])
 
         total_findings = {
@@ -95,6 +96,7 @@ async def get_analytics_overview(
             "scan_summary": {
                 "total_scans": total_scans,
                 "completed_scans": completed_scans,
+                "partial_scans": partial_scans,
                 "failed_scans": failed_scans,
                 "success_rate": (completed_scans / total_scans * 100) if total_scans > 0 else 0,
             },

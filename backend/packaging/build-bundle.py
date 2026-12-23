@@ -81,6 +81,35 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
     if "bandit" not in used or "detect-secrets" not in used:
         raise RuntimeError(f"Built-in scanners did not run: {used}")
 
+    code, stdout, stderr = run_scan(
+        executable,
+        fixture,
+        empty_bin,
+        "scan",
+        "--profile",
+        "full",
+        "--fail-on",
+        "none",
+        "--json",
+    )
+    report = json.loads(stdout)
+    full_used = report.get("scanners_used", [])
+    skip_reasons = report.get("skip_reasons", {})
+    expected_builtin = {
+        "ai-app",
+        "bandit",
+        "dependency-governance",
+        "detect-secrets",
+    }
+    if code != 0 or report.get("profile") != "full":
+        raise RuntimeError(f"Full profile failed: {code} {stderr} {stdout}")
+    if not expected_builtin.issubset(set(full_used)):
+        raise RuntimeError(f"Bundled full-profile scanners missing: {full_used}")
+    if "--target-url" not in skip_reasons.get("zap", ""):
+        raise RuntimeError(f"Expected ZAP target URL skip reason: {skip_reasons}")
+    if "--host-audit" not in skip_reasons.get("lynis", ""):
+        raise RuntimeError(f"Expected Lynis host-audit skip reason: {skip_reasons}")
+
     (fixture / "hello.py").write_text("assert 1 == 1\n", encoding="utf-8")
     (fixture / "fixture-secret.py").write_text(
         'API_KEY = "9f8e7d6c5b4a3210fedcba9876543210"\n', encoding="utf-8"

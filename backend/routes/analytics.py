@@ -23,6 +23,7 @@ async def get_analytics_overview(days_back: int = 30):
 
         total_scans = len(reports)
         completed_scans = len([r for r in reports if r.status == ScanStatus.COMPLETED])
+        partial_scans = len([r for r in reports if r.status == ScanStatus.PARTIAL])
         failed_scans = len([r for r in reports if r.status == ScanStatus.FAILED])
 
         vulnerability_summary = {
@@ -90,6 +91,7 @@ async def get_analytics_overview(days_back: int = 30):
             "scan_summary": {
                 "total_scans": total_scans,
                 "completed_scans": completed_scans,
+                "partial_scans": partial_scans,
                 "failed_scans": failed_scans,
                 "success_rate": (completed_scans / total_scans * 100) if total_scans > 0 else 0,
             },
@@ -106,6 +108,7 @@ async def get_analytics_overview(days_back: int = 30):
             "scan_summary": {
                 "total_scans": 0,
                 "completed_scans": 0,
+                "partial_scans": 0,
                 "failed_scans": 0,
                 "success_rate": 0,
             },
