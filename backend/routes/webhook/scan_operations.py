@@ -39,6 +39,11 @@ from services.scanning.cancellation import (
     is_scan_cancelled,
     mark_scan_cancelled,
 )
+from services.scanning.progress import (
+    ScanProgressTracker,
+    build_scan_state,
+    clamp_progress,
+)
 from services.scanning.scanners import get_security_scanner
 from services.scanning.secrets.secret_history_service import SecretHistoryService
 from services.service_registry import ServiceRegistry
@@ -243,19 +248,43 @@ async def _resolve_scan_credential(
     return resolved.token
 
 
+def _report_metadata(scan_report) -> Dict:
+    metadata = getattr(scan_report, "metadata", None)
+    return metadata if isinstance(metadata, dict) else {}
+
+
+def _progress_update_fields(update) -> Dict[str, object]:
+    """Fields persisted for every monotonic progress update."""
+    return {
+        "progress": update.progress,
+        "current_scanner": update.current_scanner,
+        "metadata.scan_state": update.scan_state,
+    }
+
+
+_SCAN_CANCEL_ERROR = "Scan cancelled by user"
+
+
+def _cancellation_update_fields(now: datetime) -> Dict[str, object]:
+    """Terminal cancellation fields; deliberately leaves progress untouched."""
+    return {
+        "status": ScanStatus.CANCELLED,
+        "error_message": _SCAN_CANCEL_ERROR,
+        "completed_at": now,
+        "current_scanner": None,
+        "updated_at": now,
+        "metadata.scan_state.phase": "cancelled",
+        "metadata.scan_state.message": _SCAN_CANCEL_ERROR,
+        "metadata.scan_state.current_scanner": None,
+        "metadata.scan_state.updated_at": now.isoformat(),
+    }
+
+
 async def _persist_cancelled(scan_id: str) -> None:
     """Make the cancellation terminal even if the stop route's write failed."""
     try:
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-            {
-                "$set": {
-                    "status": ScanStatus.FAILED,
-                    "error_message": "Scan cancelled by user",
-                    "completed_at": datetime.now(timezone.utc),
-                    "current_scanner": None,
-                    "updated_at": datetime.now(timezone.utc),
-                }
-            }
+            {"$set": _cancellation_update_fields(datetime.now(timezone.utc))}
         )
     except Exception as exc:
         logger.warning(
@@ -286,26 +315,55 @@ async def get_scan_status(
             scan_id,
             local=scan_id in active_scans and not active_scans[scan_id],
         )
-        report_metadata = getattr(scan_report, "metadata", None)
-        if not isinstance(report_metadata, dict):
-            report_metadata = {}
+        report_metadata = _report_metadata(scan_report)
+        status_value = (
+            scan_report.status.value
+            if hasattr(scan_report.status, 'value')
+            else str(scan_report.status)
+        )
+        report_progress = clamp_progress(
+            getattr(scan_report, 'progress', 0) or 0
+        )
+        error_message = getattr(scan_report, 'error_message', None)
+        legacy_cancelled = (
+            status_value == "failed"
+            and error_message == _SCAN_CANCEL_ERROR
+        )
+        if status_value == "cancelled" or legacy_cancelled:
+            cancelled = True
+        state_status = (
+            "cancelled"
+            if cancelled and status_value in ("failed", "cancelled")
+            else status_value
+        )
+        scan_state = build_scan_state(
+            report_metadata.get("scan_state"),
+            progress=report_progress,
+            status=state_status,
+            current_scanner=getattr(scan_report, 'current_scanner', None),
+            message=error_message if status_value in ("failed", "cancelled") else None,
+            tools_used=report_metadata.get("tools_used", []),
+            failed_tools=report_metadata.get("failed_tools", []),
+            selected_scanners=report_metadata.get("selected_scanners", []),
+        )
 
         return JSONResponse(
             status_code=200,
             content={
                 "id": str(scan_report.id),
                 "scan_id": scan_id,
-                "status": scan_report.status.value if hasattr(scan_report.status, 'value') else str(scan_report.status),
+                "status": status_value,
                 "project_name": scan_report.project_name,
                 "total_findings": scan_report.total_findings,
                 "findings_by_severity": scan_report.findings_by_severity,
                 "created_at": scan_report.created_at.isoformat() if scan_report.created_at else None,
                 "started_at": scan_report.started_at.isoformat() if hasattr(scan_report, 'started_at') and scan_report.started_at else None,
                 "completed_at": scan_report.completed_at.isoformat() if scan_report.completed_at else None,
-                "progress": getattr(scan_report, 'progress', 0),
-                "current_scanner": getattr(scan_report, 'current_scanner', None),
-                "error_message": getattr(scan_report, 'error_message', None),
+                "progress": scan_state["progress"],
+                "current_scanner": scan_state["current_scanner"],
+                "error_message": error_message,
                 "is_cancelled": cancelled,
+                "scan_state": scan_state,
                 "log": get_scan_log(scan_id),
                 "scan_types": report_metadata.get("scan_types", []),
                 "tools_used": report_metadata.get("tools_used", []),
@@ -352,22 +410,52 @@ async def stop_scan(
         active_scans[scan_id] = False
         await mark_scan_cancelled(scan_id)
 
+        now = datetime.now(timezone.utc)
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({
-            "$set": {
-                "status": ScanStatus.FAILED,
-                "error_message": "Scan cancelled by user",
-                "completed_at": datetime.now(timezone.utc)
-            }
+            "$set": _cancellation_update_fields(now)
         })
 
         logger.info(f"Scan {scan_id} cancelled by user")
+
+        metadata = _report_metadata(scan_report)
+        cancel_progress = clamp_progress(
+            getattr(scan_report, "progress", 0) or 0
+        )
+        cancel_state = build_scan_state(
+            metadata.get("scan_state"),
+            progress=cancel_progress,
+            status="cancelled",
+            message=_SCAN_CANCEL_ERROR,
+            tools_used=metadata.get("tools_used", []),
+            failed_tools=metadata.get("failed_tools", []),
+            selected_scanners=metadata.get("selected_scanners", []),
+        )
+        project_name = getattr(scan_report, "project_name", None)
+        report_user_id = getattr(scan_report, "user_id", None)
+        try:
+            await ws_manager.notify_scan_cancelled(
+                scan_id,
+                project_name if isinstance(project_name, str) and project_name else "Project",
+                user_id=report_user_id if isinstance(report_user_id, str) else None,
+                progress=cancel_state["progress"],
+                scan_state=cancel_state,
+            )
+        except Exception as notify_error:
+            logger.debug(
+                "Failed to broadcast scan cancellation for %s: %s",
+                scan_id,
+                type(notify_error).__name__,
+            )
 
         return JSONResponse(
             status_code=200,
             content={
                 "message": "Scan cancelled successfully",
                 "scan_id": scan_id,
-                "status": "cancelled"
+                "status": "cancelled",
+                "progress": cancel_state["progress"],
+                "scan_state": cancel_state,
+                "error_message": _SCAN_CANCEL_ERROR,
             }
         )
     except HTTPException:
@@ -532,6 +620,8 @@ async def process_real_scan(
 ) -> str:
     project_name = str(scan_request.repository_url).split('/')[-1].replace('.git', '')
     scan_user_id = None
+    scan_report = None
+    tracker: Optional[ScanProgressTracker] = None
 
     try:
         # A stop request may arrive before this task starts. Preserve that
@@ -549,16 +639,30 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
+        tracker = ScanProgressTracker(
+            progress=5,
+            phase="initializing",
+            message="Initializing security scan environment...",
+            current_scanner="Initializing security scan environment...",
+        )
+        start_state = tracker.snapshot()
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {
                 "status": ScanStatus.RUNNING,
                 "started_at": scan_started_at,
-                "progress": 5,
-                "current_scanner": "Initializing security scan environment..."
+                "progress": start_state["progress"],
+                "current_scanner": start_state["current_scanner"],
+                "metadata.scan_state": start_state,
             }}
         )
 
-        await ws_manager.notify_scan_started(scan_id, project_name, user_id=scan_user_id)
+        await ws_manager.notify_scan_started(
+            scan_id,
+            project_name,
+            user_id=scan_user_id,
+            progress=start_state["progress"],
+            scan_state=start_state,
+        )
         add_scan_log(scan_id, "INFO", f"Security scan started for {project_name}")
 
         logger.info(f"Starting real security scan for {scan_id}")
@@ -570,11 +674,22 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
+        clone_update = tracker.set_checkpoint(
+            10,
+            "cloning",
+            "Cloning repository and preparing codebase...",
+            current_scanner="Cloning repository",
+        )
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-            {"$set": {"progress": 10, "current_scanner": "Cloning repository and preparing codebase..."}}
+            {"$set": _progress_update_fields(clone_update)}
         )
         await ws_manager.notify_scan_progress(
-            scan_id, project_name, 10, "Cloning repository", user_id=scan_user_id
+            scan_id,
+            project_name,
+            clone_update.progress,
+            clone_update.current_scanner or "Cloning repository",
+            user_id=scan_user_id,
+            scan_state=clone_update.scan_state,
         )
         add_scan_log(scan_id, "SCAN", "Cloning repository")
 
@@ -599,50 +714,57 @@ async def process_real_scan(
             f"Scan stages: {', '.join(requested_labels)}",
         )
 
+        progress_lock = asyncio.Lock()
+
         async def forward_progress(event: Dict) -> None:
             """Persist scanner progress events, console logs, and websocket updates."""
-            if not isinstance(event, dict):
+            if not isinstance(event, dict) or tracker is None:
                 return
             if await is_scan_cancelled(
                 scan_id, local=not active_scans.get(scan_id, True)
             ):
                 return
-            progress_value = event.get("progress")
-            try:
-                numeric_progress = (
-                    max(0, min(100, int(progress_value)))
-                    if progress_value is not None
-                    else None
-                )
-            except (TypeError, ValueError):
-                numeric_progress = None
-            message = scrub_text(str(event.get("message") or "").strip(), limit=500)
-            current = scrub_text(
-                str(event.get("current_scanner") or message or "").strip(),
-                limit=120,
-            )
-            update_fields = {}
-            if numeric_progress is not None:
-                update_fields["progress"] = numeric_progress
-            if current:
-                update_fields["current_scanner"] = current
-            if update_fields:
+            safe_event = dict(event)
+            for key, limit in (
+                ("message", 500),
+                ("error", 300),
+                ("current_scanner", 120),
+            ):
+                if safe_event.get(key) is not None:
+                    safe_event[key] = scrub_text(
+                        str(safe_event.get(key) or "").strip(), limit=limit
+                    )
+            scanners = safe_event.get("scanners")
+            if isinstance(scanners, list):
+                safe_scanners = []
+                for item in scanners[:64]:
+                    if not isinstance(item, dict):
+                        continue
+                    safe_item = dict(item)
+                    for key, limit in (("message", 300), ("error", 300)):
+                        if safe_item.get(key) is not None:
+                            safe_item[key] = scrub_text(
+                                str(safe_item.get(key) or "").strip(), limit=limit
+                            )
+                    safe_scanners.append(safe_item)
+                safe_event["scanners"] = safe_scanners
+
+            async with progress_lock:
+                update = tracker.apply_event(safe_event)
+                if not update.changed:
+                    return
                 await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-                    {"$set": update_fields}
+                    {"$set": _progress_update_fields(update)}
                 )
-            if message:
-                add_scan_log(
-                    scan_id,
-                    str(event.get("level") or "SCAN"),
-                    message,
-                )
-            if numeric_progress is not None and (message or current):
+                if update.message:
+                    add_scan_log(scan_id, update.level or "SCAN", update.message)
                 await ws_manager.notify_scan_progress(
                     scan_id,
                     project_name,
-                    numeric_progress,
-                    message or current,
+                    update.progress,
+                    update.current_scanner or update.message or "Scanning",
                     user_id=scan_user_id,
+                    scan_state=update.scan_state,
                 )
 
         scan_kwargs = {"scan_types": list(scan_request.scan_types or [])}
@@ -677,12 +799,24 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
-        await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-            {"$set": {"progress": 70, "current_scanner": "Processing and categorizing findings..."}}
+        processing_update = tracker.set_checkpoint(
+            70,
+            "processing",
+            "Processing and categorizing findings...",
+            current_scanner="Processing Results",
         )
-        await ws_manager.notify_scan_progress(
-            scan_id, project_name, 70, "Processing Results", user_id=scan_user_id
-        )
+        async with progress_lock:
+            await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
+                {"$set": _progress_update_fields(processing_update)}
+            )
+            await ws_manager.notify_scan_progress(
+                scan_id,
+                project_name,
+                processing_update.progress,
+                processing_update.current_scanner or "Processing Results",
+                user_id=scan_user_id,
+                scan_state=processing_update.scan_state,
+            )
         add_scan_log(scan_id, "SCAN", "Processing Results")
 
         total_findings = scan_results['total_findings']
@@ -691,6 +825,7 @@ async def process_real_scan(
         repo_metadata = scan_results['repository_metadata']
         scan_metadata = scan_results['scan_metadata']
         terminal_status = _terminal_scan_status(scan_metadata)
+        tracker.reconcile_result(scan_metadata)
         security_score = calculate_security_score(findings_by_severity)
         compliance_score = calculate_compliance_score(findings_by_severity)
         stage_coverage = scan_metadata.get('stage_coverage')
@@ -795,18 +930,32 @@ async def process_real_scan(
             )
             scan_results_list.append(scan_result)
 
-        await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-            {"$set": {"progress": 80, "current_scanner": "Saving scan results to database..."}}
-        )
-        await ws_manager.notify_scan_progress(
-            scan_id,
-            project_name,
+        save_update = tracker.set_checkpoint(
             80,
-            "Saving scan results",
-            user_id=scan_user_id,
+            "processing",
+            "Saving scan results to database...",
+            current_scanner="Saving scan results",
         )
+        async with progress_lock:
+            await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
+                {"$set": _progress_update_fields(save_update)}
+            )
+            await ws_manager.notify_scan_progress(
+                scan_id,
+                project_name,
+                save_update.progress,
+                save_update.current_scanner or "Saving scan results",
+                user_id=scan_user_id,
+                scan_state=save_update.scan_state,
+            )
         add_scan_log(scan_id, "SCAN", "Saving scan results to database")
 
+        finalizing_update = tracker.set_checkpoint(
+            85,
+            "processing",
+            "Finalizing scan results...",
+            current_scanner="Finalizing scan results",
+        )
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({
             "$set": {
                 "duration_seconds": scan_duration,
@@ -817,7 +966,9 @@ async def process_real_scan(
                 "git_metadata.commit_message": git_metadata.commit_message,
                 "git_metadata.commit_author": git_metadata.commit_author,
                 "updated_at": datetime.now(timezone.utc),
-                "progress": 85,
+                "progress": finalizing_update.progress,
+                "current_scanner": finalizing_update.current_scanner,
+                "metadata.scan_state": finalizing_update.scan_state,
                 "metadata.findings": detailed_findings,
                 "metadata.scan_completed": True,
                 "metadata.scan_types": scan_metadata.get(
@@ -919,18 +1070,31 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
+        failure_message = "All requested scanners failed"
+        if terminal_status == ScanStatus.FAILED:
+            finish_update = tracker.finish("failed", message=failure_message)
+        elif terminal_status == ScanStatus.PARTIAL:
+            finish_update = tracker.finish(
+                "partial", message=f"Scan partially completed for {project_name}"
+            )
+        else:
+            finish_update = tracker.finish(
+                "completed", message=f"Scan completed for {project_name}"
+            )
+
         final_update = {
             "status": terminal_status,
             "completed_at": completed_at,
-            "progress": 100,
+            "progress": finish_update.progress,
             "current_scanner": None,
+            "metadata.scan_state": finish_update.scan_state,
             "updated_at": datetime.now(timezone.utc),
             "metadata.ai_status": (
                 "skipped" if settings.use_mock_scanners else "queued"
             ),
         }
         if terminal_status == ScanStatus.FAILED:
-            final_update["error_message"] = "All requested scanners failed"
+            final_update["error_message"] = failure_message
         if compliance_result:
             final_update["compliance_analysis"] = compliance_result
         if cve_enrichments:
@@ -952,9 +1116,13 @@ async def process_real_scan(
         if terminal_status == ScanStatus.FAILED:
             if scan_id in active_scans:
                 del active_scans[scan_id]
-            failure_message = "All requested scanners failed"
             await ws_manager.notify_scan_failed(
-                scan_id, project_name, failure_message, user_id=scan_user_id
+                scan_id,
+                project_name,
+                failure_message,
+                user_id=scan_user_id,
+                progress=finish_update.progress,
+                scan_state=finish_update.scan_state,
             )
             add_scan_log(scan_id, "ERROR", f"Scan failed: {failure_message}")
             return "failed"
@@ -1015,8 +1183,13 @@ async def process_real_scan(
             del active_scans[scan_id]
 
         await ws_manager.notify_scan_completed(
-            scan_id, project_name, total_findings, findings_by_severity,
-            user_id=scan_user_id
+            scan_id,
+            project_name,
+            total_findings,
+            findings_by_severity,
+            user_id=scan_user_id,
+            status=terminal_status.value,
+            scan_state=finish_update.scan_state,
         )
         add_scan_log(
             scan_id, "INFO",
@@ -1091,21 +1264,42 @@ async def process_real_scan(
         if scan_id in active_scans:
             del active_scans[scan_id]
 
+        if tracker is not None:
+            failure_update = tracker.finish("failed", message=user_error)
+            failed_progress = failure_update.progress
+            failed_state = failure_update.scan_state
+        else:
+            failed_progress = clamp_progress(
+                getattr(scan_report, "progress", 0) or 0
+            )
+            failed_state = build_scan_state(
+                _report_metadata(scan_report) if scan_report is not None else None,
+                progress=failed_progress,
+                status="failed",
+                message=user_error,
+            )
+        failure_time = datetime.now(timezone.utc)
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {
                 "$set": {
                     "status": ScanStatus.FAILED,
-                    "completed_at": datetime.now(timezone.utc),
+                    "completed_at": failure_time,
                     "error_message": user_error,
-                    "progress": 0,
+                    "progress": failed_progress,
                     "current_scanner": None,
-                    "updated_at": datetime.now(timezone.utc)
+                    "updated_at": failure_time,
+                    "metadata.scan_state": failed_state,
                 }
             }
         )
 
         await ws_manager.notify_scan_failed(
-            scan_id, project_name, user_error, user_id=scan_user_id
+            scan_id,
+            project_name,
+            user_error,
+            user_id=scan_user_id,
+            progress=failed_progress,
+            scan_state=failed_state,
         )
         add_scan_log(scan_id, "ERROR", f"Scan failed: {user_error}")
         return "failed"

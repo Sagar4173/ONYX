@@ -14,8 +14,8 @@ from typing import Any, Dict, List, Optional, Set, Tuple
 
 import yaml
 
-from onyx_cli.gate_diff import normalize_relative_path
 from onyx_cli.finding_keys import dedupe_findings
+from onyx_cli.gate_diff import normalize_relative_path
 from onyx_cli.scanning.base.config import ScanConfig
 from onyx_cli.scanning.base.models import Finding
 from onyx_cli.scanning.engine.suppression import SuppressionEngine
@@ -522,11 +522,9 @@ async def _scan_tree(
 
     if not available:
         outcome.scanner_errors.append("No gate scanners are available")
-        return outcome
 
     scan_id = f"gate-{uuid.uuid4().hex[:12]}"
     targets = scanner_targets or {}
-    step_span = 54.0 / max(len(available), 1)
 
     async def emit_progress(payload: Dict[str, Any]) -> None:
         if progress_callback is None:
@@ -538,18 +536,86 @@ async def _scan_tree(
         except Exception:
             logger.debug("Gate scanner progress callback failed")
 
-    async def _run_one(name: str, scanner: BaseScanner, index: int = 0):
-        step_start = int(round(20 + index * step_span))
-        step_end = int(round(20 + (index + 1) * step_span))
-        await emit_progress(
-            {
-                "event": "tool_started",
+    plan_entries: List[Dict[str, Any]] = []
+    for (name, _scanner), (is_available, error) in zip(
+        scanner_map.items(), availability
+    ):
+        if error:
+            plan_entries.append(
+                {"name": name, "state": "failed", "message": error}
+            )
+        elif is_available:
+            plan_entries.append(
+                {"name": name, "state": "pending", "message": "Queued"}
+            )
+        else:
+            plan_entries.append(
+                {
+                    "name": name,
+                    "state": "skipped",
+                    "message": outcome.skip_reasons.get(name)
+                    or "not installed or not available on PATH",
+                }
+            )
+
+    await emit_progress(
+        {
+            "event": "scanner_plan",
+            "scanners": plan_entries,
+            "progress": 20,
+            "message": (
+                f"Prepared {len(available)} of {len(scanner_map)} scanner(s)"
+            ),
+            "current_scanner": "Preparing scanners",
+            "level": "INFO",
+        }
+    )
+
+    if not available:
+        return outcome
+
+    total_available = len(available)
+    completed_count = 0
+    progress_lock = asyncio.Lock()
+
+    def _scan_progress() -> int:
+        return 20 + int(round(50 * completed_count / max(total_available, 1)))
+
+    async def emit_tool_event(
+        event_type: str,
+        name: str,
+        *,
+        message: str,
+        current_scanner: str,
+        level: str = "SCAN",
+        findings: Optional[int] = None,
+        error: Optional[str] = None,
+        count_completion: bool = False,
+    ) -> None:
+        nonlocal completed_count
+        async with progress_lock:
+            if count_completion:
+                completed_count = min(total_available, completed_count + 1)
+            payload: Dict[str, Any] = {
+                "event": event_type,
                 "tool": name,
-                "progress": step_start,
-                "message": f"Running {name}...",
-                "current_scanner": f"Running {name}",
-                "level": "SCAN",
+                "progress": _scan_progress(),
+                "message": message,
+                "current_scanner": current_scanner,
+                "level": level,
             }
+            if findings is not None:
+                payload["findings"] = findings
+            if error:
+                payload["error"] = error
+            await emit_progress(payload)
+
+    async def _run_one(name: str, scanner: BaseScanner):
+        await emit_tool_event(
+            "tool_started",
+            name,
+            message=f"Running {name}...",
+            current_scanner=f"Running {name}",
         )
         try:
             findings = await asyncio.wait_for(
@@ -560,37 +626,31 @@ async def _scan_tree(
                 ),
                 timeout=options.timeout_seconds,
             )
-            await emit_progress(
-                {
-                    "event": "tool_completed",
-                    "tool": name,
-                    "progress": step_end,
-                    "message": f"{name} completed: {len(findings)} finding(s)",
-                    "current_scanner": f"{name} completed",
-                    "level": "SCAN",
-                }
+            await emit_tool_event(
+                "tool_completed",
+                name,
+                message=f"{name} completed: {len(findings)} finding(s)",
+                current_scanner=f"{name} completed",
+                findings=len(findings),
+                count_completion=True,
             )
             return name, list(findings), None
         except Exception as exc:
             safe_error = scrub_text(str(exc), limit=300) or type(exc).__name__
             logger.warning("Gate scanner %s failed: %s", name, safe_error)
-            await emit_progress(
-                {
-                    "event": "tool_failed",
-                    "tool": name,
-                    "progress": step_end,
-                    "message": f"{name} failed; continuing with remaining scanners",
-                    "current_scanner": f"{name} failed",
-                    "level": "WARN",
-                }
+            await emit_tool_event(
+                "tool_failed",
+                name,
+                message=f"{name} failed: {safe_error}",
+                current_scanner=f"{name} failed",
+                level="WARN",
+                error=safe_error,
+                count_completion=True,
             )
             return name, [], f"{name}: {safe_error}"
 
     results = await asyncio.gather(
-        *(
-            _run_one(name, scanner, index)
-            for index, (name, scanner) in enumerate(available)
-        )
+        *(_run_one(name, scanner) for name, scanner in available)
     )
 
     findings: List[Finding] = []

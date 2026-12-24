@@ -75,23 +75,23 @@ export const MainLayout = () => {
       websocketService.connect();
     }, 1000);
 
-    websocketService.on("connected", (connected) => {
+    const handleConnected = (connected) => {
       if (connected) {
         if (wasConnectedRef.current) {
           toast.success("Real-time connection restored");
         }
         wasConnectedRef.current = true;
       }
-    });
+    };
 
-    websocketService.on("disconnected", () => {
+    const handleDisconnected = () => {
       if (wasConnectedRef.current) {
         toast.error("Connection lost");
       }
       wasConnectedRef.current = false;
-    });
+    };
 
-    websocketService.on("scan_update", (data) => {
+    const handleScanUpdate = (data) => {
       const scanData = data.data || data;
       const projectName = scanData.project_name || scanData.projectName;
       const scanStatus = scanData.status;
@@ -111,6 +111,10 @@ export const MainLayout = () => {
         } else if (scanStatus === "completed") {
           const findings = scanData.total_findings || 0;
           notificationMessage = `Scan completed for ${projectName} — ${findings} findings`;
+        } else if (scanStatus === "partial") {
+          notificationMessage = `Scan partially completed for ${projectName}`;
+        } else if (scanStatus === "cancelled") {
+          notificationMessage = `Scan cancelled for ${projectName}`;
         } else if (scanStatus === "failed") {
           notificationMessage = `Scan failed for ${projectName}`;
         } else {
@@ -135,7 +139,7 @@ export const MainLayout = () => {
 
       // Keep reports, dashboards, and project screens fresh the moment a scan
       // changes state, without polling every page constantly.
-      if (["started", "completed", "failed"].includes(scanStatus)) {
+      if (["started", "completed", "partial", "failed", "cancelled"].includes(scanStatus)) {
         queryClient.invalidateQueries({ queryKey: ["reports"] });
         queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
         queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
@@ -161,15 +165,24 @@ export const MainLayout = () => {
         } else {
           toast.success(`Scan completed for ${projectName}`);
         }
+      } else if (scanStatus === "partial" && projectName && !onProjectPage) {
+        toast(customMessage || `Scan finished partially for ${projectName}`, {
+          icon: "info",
+          duration: 5000,
+        });
+      } else if (scanStatus === "cancelled" && projectName && !onProjectPage) {
+        toast(customMessage || `Scan cancelled for ${projectName}`, {
+          icon: "info",
+        });
       } else if (scanStatus === "failed" && projectName && !onProjectPage) {
         toast.error(`Scan failed for ${projectName}`);
       } else if (scanStatus === "started" && projectName && !onProjectPage) {
         toast(`Security scan started for ${projectName}`);
       }
-    });
+    };
 
     // Handle security alerts (critical vulnerabilities, new logins, etc.)
-    websocketService.on("security_alert", (data) => {
+    const handleSecurityAlert = (data) => {
       const alertData = data.data || data;
       const alertType = alertData.alert_type;
       const severity = alertData.severity;
@@ -195,14 +208,19 @@ export const MainLayout = () => {
       } else {
         toast(message);
       }
-    });
+    };
+
+    websocketService.on("connected", handleConnected);
+    websocketService.on("disconnected", handleDisconnected);
+    websocketService.on("scan_update", handleScanUpdate);
+    websocketService.on("security_alert", handleSecurityAlert);
 
     return () => {
       clearTimeout(timeoutId);
-      websocketService.off("connected");
-      websocketService.off("disconnected");
-      websocketService.off("scan_update");
-      websocketService.off("security_alert");
+      websocketService.off("connected", handleConnected);
+      websocketService.off("disconnected", handleDisconnected);
+      websocketService.off("scan_update", handleScanUpdate);
+      websocketService.off("security_alert", handleSecurityAlert);
       websocketService.disconnect();
     };
   }, [queryClient]);

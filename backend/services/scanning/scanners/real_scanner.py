@@ -186,12 +186,15 @@ class RealSecurityScanner:
         event: str = "info",
         stage: Optional[str] = None,
         tool: Optional[str] = None,
+        findings: Optional[int] = None,
+        error: Optional[str] = None,
+        scanners: Optional[List[Dict[str, Any]]] = None,
     ) -> None:
         """Send a bounded progress event to the scan orchestrator, if attached."""
         callback = self._progress_callback
         if callback is None:
             return
-        payload = {
+        payload: Dict[str, Any] = {
             "event": event,
             "progress": progress,
             "level": level,
@@ -200,6 +203,12 @@ class RealSecurityScanner:
             "stage": stage,
             "tool": tool,
         }
+        if findings is not None:
+            payload["findings"] = findings
+        if error is not None:
+            payload["error"] = error
+        if scanners is not None:
+            payload["scanners"] = scanners
         try:
             result = callback(payload)
             if inspect.isawaitable(result):
@@ -479,9 +488,14 @@ class RealSecurityScanner:
                 event.get("progress"),
                 event.get("message"),
                 level=str(event.get("level") or "SCAN"),
-                current_scanner=event.get("current_scanner") or event.get("message"),
+                current_scanner=event.get("current_scanner")
+                or event.get("message"),
                 event=str(event.get("event") or "info"),
+                stage=event.get("stage"),
                 tool=event.get("tool"),
+                findings=event.get("findings"),
+                error=event.get("error"),
+                scanners=event.get("scanners"),
             )
 
         scanner_targets = (

@@ -478,20 +478,51 @@ export const reportsAPI = {
         const reports = await api.get("/reports/");
         const scanReport = reports.data.reports?.find((report) => report.scan_id === scanId);
         if (scanReport) {
+          const status = scanReport.status;
+          const terminalSuccess = status === "completed" || status === "partial";
+          const progress = scanReport.progress ?? (terminalSuccess ? 100 : 0);
+          const legacyCancelled =
+            status === "failed" && scanReport.error_message === "Scan cancelled by user";
+          const scanState = scanReport.scan_state ||
+            scanReport.metadata?.scan_state || {
+              version: 1,
+              phase: legacyCancelled ? "cancelled" : status || "initializing",
+              progress,
+              message: scanReport.error_message || "",
+              current_scanner: scanReport.current_scanner || null,
+              scanners: [],
+              counts: {
+                total: 0,
+                pending: 0,
+                running: 0,
+                completed: 0,
+                failed: 0,
+                skipped: 0,
+              },
+            };
           return {
+            id: scanReport.id,
             scan_id: scanReport.scan_id,
-            status: scanReport.status,
+            status,
             project_name: scanReport.project_name,
             total_findings: scanReport.total_findings,
             findings_by_severity: scanReport.findings_by_severity,
             created_at: scanReport.created_at,
+            started_at: scanReport.started_at,
             completed_at: scanReport.completed_at,
             duration_seconds: scanReport.duration_seconds,
             error_message: scanReport.error_message,
-            progress:
-              scanReport.progress ??
-              (scanReport.status === "completed" || scanReport.status === "partial" ? 100 : 0),
+            is_cancelled: Boolean(scanReport.is_cancelled || legacyCancelled),
+            progress,
             current_scanner: scanReport.current_scanner || null,
+            scan_state: scanState,
+            scan_types: scanReport.scan_types || [],
+            tools_used: scanReport.tools_used || [],
+            failed_tools: scanReport.failed_tools || [],
+            failed_stages: scanReport.failed_stages || [],
+            partial_scan: Boolean(scanReport.partial_scan),
+            stage_coverage: scanReport.stage_coverage || {},
+            log: Array.isArray(scanReport.log) ? scanReport.log : [],
           };
         }
       }
@@ -923,7 +954,26 @@ export class WebSocketService {
     this.reconnectAttempts = 0;
     this.maxReconnectAttempts = 5;
     this.reconnectInterval = 5000; // 5 seconds
+    // Each event type keeps a set of callbacks so multiple components can
+    // subscribe without silently replacing one another.
     this.listeners = new Map();
+    this.status = "disconnected";
+  }
+
+  getStatus() {
+    return this.status;
+  }
+
+  _emit(type, payload) {
+    const callbacks = this.listeners.get(type);
+    if (!callbacks) return;
+    for (const callback of Array.from(callbacks)) {
+      try {
+        callback(payload);
+      } catch (error) {
+        console.error("WebSocket listener error:", error);
+      }
+    }
   }
 
   connect() {
@@ -950,33 +1000,29 @@ export class WebSocketService {
         wsUrl += `?token=${encodeURIComponent(token)}`;
       }
 
+      this.status = "connecting";
       this.ws = new WebSocket(wsUrl);
 
       this.ws.onopen = () => {
         this.reconnectAttempts = 0;
+        this.status = "connected";
 
         // Emit connected event
-        this.listeners.forEach((callback, type) => {
-          if (type === "connected") {
-            try {
-              callback(true);
-            } catch (error) {
-              console.error("WebSocket listener error:", error);
-            }
-          }
-        });
+        this._emit("connected", true);
       };
 
       this.ws.onmessage = (event) => {
         try {
           const data = JSON.parse(event.data);
-          // Notify all listeners
-          this.listeners.forEach((callback, type) => {
+          // Notify all listeners registered for this type (or catch-alls).
+          this.listeners.forEach((callbacks, type) => {
             if (!type || data.type === type || type === "message") {
-              try {
-                callback(data);
-              } catch (error) {
-                console.error("WebSocket listener error:", error);
+              for (const callback of Array.from(callbacks)) {
+                try {
+                  callback(data);
+                } catch (error) {
+                  console.error("WebSocket listener error:", error);
+                }
               }
             }
           });
@@ -986,16 +1032,9 @@ export class WebSocketService {
       };
 
       this.ws.onclose = (event) => {
+        this.status = "disconnected";
         // Emit disconnected event
-        this.listeners.forEach((callback, type) => {
-          if (type === "disconnected") {
-            try {
-              callback();
-            } catch (error) {
-              console.error("WebSocket listener error:", error);
-            }
-          }
-        });
+        this._emit("disconnected");
 
         // Attempt to reconnect if not intentionally closed
         if (
@@ -1020,11 +1059,13 @@ export class WebSocketService {
         }
       };
     } catch (error) {
+      this.status = "disconnected";
       console.error("Failed to connect WebSocket:", error);
     }
   }
 
   disconnect() {
+    this.status = "disconnected";
     if (this.ws) {
       this.ws.close(1000, "Client disconnecting");
       this.ws = null;
@@ -1033,7 +1074,13 @@ export class WebSocketService {
 
   // Add event listener
   addEventListener(type, callback) {
-    this.listeners.set(type, callback);
+    if (typeof callback !== "function") return;
+    let callbacks = this.listeners.get(type);
+    if (!callbacks) {
+      callbacks = new Set();
+      this.listeners.set(type, callbacks);
+    }
+    callbacks.add(callback);
   }
 
   // Add event listener (alias for addEventListener)
@@ -1041,14 +1088,23 @@ export class WebSocketService {
     this.addEventListener(type, callback);
   }
 
-  // Remove event listener
-  removeEventListener(type) {
-    this.listeners.delete(type);
+  // Remove one listener, or every listener for the type when no callback is given
+  removeEventListener(type, callback) {
+    if (callback === undefined) {
+      this.listeners.delete(type);
+      return;
+    }
+    const callbacks = this.listeners.get(type);
+    if (!callbacks) return;
+    callbacks.delete(callback);
+    if (callbacks.size === 0) {
+      this.listeners.delete(type);
+    }
   }
 
   // Remove event listener (alias for removeEventListener)
-  off(type) {
-    this.removeEventListener(type);
+  off(type, callback) {
+    this.removeEventListener(type, callback);
   }
 
   // Send message

@@ -12,7 +12,7 @@ import {
   Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
-import { projectsAPI, reportsAPI } from "../../services/api";
+import { projectsAPI, reportsAPI, websocketService } from "../../services/api";
 import { normalizeProjectScanners } from "../../utils/scanTypes";
 import { PageContainer, PageHeader } from "../../layouts";
 import ProjectSidebar from "./ProjectSidebar";
@@ -31,6 +31,30 @@ const TABS = [
   { key: "settings", label: "Settings", icon: Cog6ToothIcon },
 ];
 
+const TERMINAL_SCAN_STATUSES = new Set(["completed", "partial", "failed", "cancelled"]);
+
+const clampPercentage = (value, fallback = 0) => {
+  const numeric = Number(value);
+  if (Number.isFinite(numeric)) {
+    return Math.max(0, Math.min(100, Math.round(numeric)));
+  }
+  const fallbackNumeric = Number(fallback);
+  if (Number.isFinite(fallbackNumeric)) {
+    return Math.max(0, Math.min(100, Math.round(fallbackNumeric)));
+  }
+  return 0;
+};
+
+const normalizeScanStatus = (status, payload = {}) => {
+  const raw = typeof status === "string" ? status.toLowerCase() : "pending";
+  if (payload?.is_cancelled) return "cancelled";
+  if (raw === "failed" && payload?.error_message === "Scan cancelled by user") {
+    return "cancelled";
+  }
+  if (raw === "started" || raw === "in_progress") return "running";
+  return raw;
+};
+
 const ProjectDetails = () => {
   const { projectId } = useParams();
   const navigate = useNavigate();
@@ -45,7 +69,12 @@ const ProjectDetails = () => {
   const [isPolling, setIsPolling] = useState(false);
   const [scanCompleted, setScanCompleted] = useState(false);
   const [scanLog, setScanLog] = useState([]);
+  const [connectionState, setConnectionState] = useState(
+    () => websocketService.getStatus?.() || "disconnected"
+  );
   const hasShownCompletionToast = useRef(false);
+  const activeScanRef = useRef(null);
+  const invalidationTimerRef = useRef(null);
 
   const {
     data: project,
@@ -74,24 +103,27 @@ const ProjectDetails = () => {
   // When returning to a project while a scan is still running, reattach the
   // live console/polling loop instead of stranding it in the history list.
   useEffect(() => {
-    if (activeScan || isPolling) return;
+    if (activeScanRef.current || isPolling) return;
     const reports = scanHistory?.reports || [];
     const active = reports.find((report) =>
       ["running", "pending", "in_progress"].includes(report.status)
     );
     if (!active?.scan_id) return;
-    setActiveScan({
+    const progress = clampPercentage(active.progress, 0);
+    const reattachedScan = {
       scan_id: active.scan_id,
-      status: active.status,
+      status: normalizeScanStatus(active.status, active),
       project_name: active.project_name || project?.name,
       started_at: active.created_at,
       current_scanner: active.current_scanner || "Reattaching to active scan...",
-      progress: active.progress || 0,
+      progress,
       scan_types: active.scan_types,
-    });
-    setScanProgress(active.progress || 0);
+    };
+    activeScanRef.current = reattachedScan;
+    setActiveScan(reattachedScan);
+    setScanProgress((prev) => Math.max(clampPercentage(prev, 0), progress));
     setIsPolling(true);
-  }, [scanHistory, activeScan, isPolling, project?.name]);
+  }, [scanHistory, isPolling, project?.name]);
 
   const { data: projectAnalytics, refetch: refetchAnalytics } = useQuery({
     queryKey: ["projectAnalytics", projectId],
@@ -105,132 +137,197 @@ const ProjectDetails = () => {
     return () => document.removeEventListener("open-delete-modal", handler);
   }, []);
 
-  const pollScanStatus = useCallback(async () => {
-    if (!activeScan?.scan_id || !isPolling) return;
-    try {
-      const status = await reportsAPI.getScanStatus(activeScan.scan_id);
-      if (status) {
-        setScanProgress(status.progress || 0);
-        if (Array.isArray(status.log) && status.log.length > 0) setScanLog(status.log);
-        setActiveScan((prev) => ({
-          ...prev,
-          status: status.status || prev?.status,
-          progress: status.progress || prev?.progress,
-          current_scanner: status.current_scanner || prev?.current_scanner,
-          total_findings: status.total_findings,
-          findings_by_severity: status.findings_by_severity,
-          scan_types: status.scan_types ?? prev?.scan_types,
-          tools_used: status.tools_used ?? prev?.tools_used,
-          failed_tools: status.failed_tools ?? prev?.failed_tools,
-          failed_stages: status.failed_stages ?? prev?.failed_stages,
-          stage_coverage: status.stage_coverage ?? prev?.stage_coverage,
-        }));
-        if (
-          status.status === "completed" ||
-          status.status === "partial" ||
-          status.status === "failed" ||
-          status.status === "cancelled"
-        ) {
-          setIsPolling(false);
-          if (!hasShownCompletionToast.current) {
-            hasShownCompletionToast.current = true;
-            if (status.status === "completed") {
-              const criticalHigh =
-                (status.findings_by_severity?.critical || 0) +
-                (status.findings_by_severity?.high || 0);
-              if (criticalHigh > 0)
-                toast.error(
-                  `Scan completed with ${criticalHigh} critical/high severity issues! Total: ${status.total_findings || 0} findings.`,
-                  { duration: 5000 }
-                );
-              else if (status.total_findings > 0)
-                toast.success(
-                  `Scan completed! Found ${status.total_findings} findings (no critical/high issues).`,
-                  { duration: 4000 }
-                );
-              else toast.success("Scan completed! No security issues found.", { duration: 4000 });
-            } else if (status.status === "partial") {
-              toast(
-                "Scan finished partially: some scanners failed, so findings may be incomplete.",
-                { icon: "info", duration: 5000 }
-              );
-            } else if (status.status === "cancelled") {
-              toast("Scan was cancelled.", { icon: "info" });
-            } else {
-              toast.error(status.error_message || "Scan failed.");
-            }
-          }
-          const completedTime = new Date().toISOString();
-          const finalProgress =
-            status.status === "completed" || status.status === "partial"
-              ? 100
-              : status.progress || 0;
-          setActiveScan((prev) => ({
-            ...prev,
-            ...status,
-            started_at: prev?.started_at,
-            report_id: status.id || prev?.scan_id,
-            status: status.status,
-            progress: finalProgress,
-            total_findings: status.total_findings || 0,
-            findings_by_severity: status.findings_by_severity || {},
-            error_message: status.error_message || null,
-            completed_at: completedTime,
-          }));
-          setScanProgress(finalProgress);
-          setScanCompleted(true);
-          setTimeout(() => {
-            queryClient.invalidateQueries({ queryKey: ["projectScans", projectId] });
-            queryClient.invalidateQueries({ queryKey: ["project", projectId] });
-            queryClient.invalidateQueries({ queryKey: ["projectAnalytics", projectId] });
-            queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
-            queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
-            refetchProject();
-            refetchScanHistory();
-            refetchAnalytics();
-          }, 1000);
+  useEffect(
+    () => () => {
+      if (invalidationTimerRef.current) clearTimeout(invalidationTimerRef.current);
+    },
+    []
+  );
+
+  const applyScanUpdate = useCallback(
+    (update, { expectedScanId } = {}) => {
+      if (!update || typeof update !== "object") return;
+      const current = activeScanRef.current;
+      if (!current) return;
+      if (expectedScanId && current.scan_id !== expectedScanId) return;
+      if (update.scan_id && update.scan_id !== current.scan_id) return;
+      if (TERMINAL_SCAN_STATUSES.has(current.status)) return;
+
+      const nextStatus = normalizeScanStatus(update.status || current.status, update);
+      const nextTerminal = TERMINAL_SCAN_STATUSES.has(nextStatus);
+      const incomingProgress = update.progress ?? update.scan_state?.progress;
+      let nextProgress = clampPercentage(current.progress, 0);
+      if (nextStatus === "completed" || nextStatus === "partial") {
+        nextProgress = 100;
+      } else {
+        if (incomingProgress !== undefined && incomingProgress !== null) {
+          nextProgress = Math.max(nextProgress, clampPercentage(incomingProgress, nextProgress));
+        }
+        if (update.scan_state?.progress !== undefined && update.scan_state?.progress !== null) {
+          nextProgress = Math.max(
+            nextProgress,
+            clampPercentage(update.scan_state.progress, nextProgress)
+          );
         }
       }
-    } catch (error) {
-      console.error("Error polling scan status:", error);
-    }
-  }, [
-    activeScan?.scan_id,
-    isPolling,
-    projectId,
-    queryClient,
-    refetchAnalytics,
-    refetchProject,
-    refetchScanHistory,
-  ]);
+
+      const nextScan = {
+        ...current,
+        status: nextStatus,
+        progress: nextProgress,
+        current_scanner: nextTerminal ? null : (update.current_scanner ?? current.current_scanner),
+        scan_state: update.scan_state ?? current.scan_state,
+        total_findings: update.total_findings ?? current.total_findings,
+        findings_by_severity: update.findings_by_severity ?? current.findings_by_severity,
+        scan_types: update.scan_types ?? current.scan_types,
+        tools_used: update.tools_used ?? current.tools_used,
+        failed_tools: update.failed_tools ?? current.failed_tools,
+        failed_stages: update.failed_stages ?? current.failed_stages,
+        stage_coverage: update.stage_coverage ?? current.stage_coverage,
+        error_message: update.error_message ?? update.error ?? current.error_message ?? null,
+        message: update.message ?? current.message,
+        started_at: current.started_at,
+        report_id: update.id || current.report_id || current.scan_id,
+        completed_at: nextTerminal
+          ? update.completed_at || new Date().toISOString()
+          : current.completed_at,
+      };
+
+      activeScanRef.current = nextScan;
+      setActiveScan(nextScan);
+      setScanProgress((prev) => Math.max(clampPercentage(prev, 0), nextProgress));
+      if (Array.isArray(update.log) && update.log.length > 0) {
+        setScanLog(update.log);
+      }
+
+      if (nextTerminal) {
+        setIsPolling(false);
+        setScanCompleted(true);
+        if (!hasShownCompletionToast.current) {
+          hasShownCompletionToast.current = true;
+          if (nextStatus === "completed") {
+            const criticalHigh =
+              (nextScan.findings_by_severity?.critical || 0) +
+              (nextScan.findings_by_severity?.high || 0);
+            const totalFindings = nextScan.total_findings || 0;
+            if (criticalHigh > 0)
+              toast.error(
+                `Scan completed with ${criticalHigh} critical/high severity issues! Total: ${totalFindings} findings.`,
+                { duration: 5000 }
+              );
+            else if (totalFindings > 0)
+              toast.success(
+                `Scan completed! Found ${totalFindings} findings (no critical/high issues).`,
+                { duration: 4000 }
+              );
+            else
+              toast.success("Scan completed! No security issues found.", {
+                duration: 4000,
+              });
+          } else if (nextStatus === "partial") {
+            toast("Scan finished partially: some scanners failed, so findings may be incomplete.", {
+              icon: "info",
+              duration: 5000,
+            });
+          } else if (nextStatus === "cancelled") {
+            toast("Scan was cancelled.", { icon: "info" });
+          } else {
+            toast.error(nextScan.error_message || "Scan failed.");
+          }
+        }
+        if (invalidationTimerRef.current) {
+          clearTimeout(invalidationTimerRef.current);
+        }
+        invalidationTimerRef.current = setTimeout(() => {
+          queryClient.invalidateQueries({ queryKey: ["projectScans", projectId] });
+          queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+          queryClient.invalidateQueries({
+            queryKey: ["projectAnalytics", projectId],
+          });
+          queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+          queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
+          refetchProject();
+          refetchScanHistory();
+          refetchAnalytics();
+        }, 1000);
+      }
+    },
+    [projectId, queryClient, refetchAnalytics, refetchProject, refetchScanHistory]
+  );
+
+  const pollScanStatus = useCallback(
+    async (scanId) => {
+      if (!scanId) return;
+      try {
+        const status = await reportsAPI.getScanStatus(scanId);
+        if (status) {
+          applyScanUpdate(status, { expectedScanId: scanId });
+        }
+      } catch (error) {
+        if (activeScanRef.current?.scan_id === scanId) {
+          console.error("Error polling scan status:", error);
+        }
+      }
+    },
+    [applyScanUpdate]
+  );
 
   useEffect(() => {
-    let interval;
-    if (isPolling && activeScan?.scan_id) {
-      pollScanStatus();
-      interval = setInterval(pollScanStatus, 2000);
-    }
-    return () => {
-      if (interval) clearInterval(interval);
-    };
+    const scanId = activeScan?.scan_id;
+    if (!isPolling || !scanId) return undefined;
+    pollScanStatus(scanId);
+    const interval = setInterval(() => pollScanStatus(scanId), 2000);
+    return () => clearInterval(interval);
   }, [isPolling, activeScan?.scan_id, pollScanStatus]);
+
+  // Merge real-time scan updates for this project's scan with polling. Both
+  // paths funnel through applyScanUpdate so progress stays monotonic.
+  useEffect(() => {
+    const handleScanUpdate = (payload) => {
+      const update = payload?.data || payload;
+      if (!update || typeof update !== "object") return;
+      const current = activeScanRef.current;
+      if (!current || !update.scan_id || update.scan_id !== current.scan_id) {
+        return;
+      }
+      applyScanUpdate(update, { expectedScanId: current.scan_id });
+    };
+    const handleConnected = () => setConnectionState("connected");
+    const handleDisconnected = () => setConnectionState("disconnected");
+
+    websocketService.on("scan_update", handleScanUpdate);
+    websocketService.on("connected", handleConnected);
+    websocketService.on("disconnected", handleDisconnected);
+    setConnectionState(websocketService.getStatus?.() || "disconnected");
+    return () => {
+      websocketService.off("scan_update", handleScanUpdate);
+      websocketService.off("connected", handleConnected);
+      websocketService.off("disconnected", handleDisconnected);
+    };
+  }, [applyScanUpdate]);
 
   const startScanMutation = useMutation({
     mutationFn: (scanData) => reportsAPI.startScan(scanData),
     onSuccess: (data) => {
       toast.success("Security scan started! Monitoring progress...");
+      if (invalidationTimerRef.current) {
+        clearTimeout(invalidationTimerRef.current);
+        invalidationTimerRef.current = null;
+      }
       hasShownCompletionToast.current = false;
       setScanCompleted(false);
       setScanLog([]);
-      setActiveScan({
+      const nextScan = {
         scan_id: data.scan_id,
-        status: data.status || "pending",
+        status: normalizeScanStatus(data.status || "pending"),
         project_name: data.project_name,
         started_at: new Date().toISOString(),
         current_scanner: "Initializing...",
         progress: 0,
         scan_types: data.scan_types,
-      });
+      };
+      activeScanRef.current = nextScan;
+      setActiveScan(nextScan);
       setScanProgress(0);
       setIsPolling(true);
       queryClient.invalidateQueries({ queryKey: ["projectScans", projectId] });
@@ -240,13 +337,59 @@ const ProjectDetails = () => {
 
   const stopScanMutation = useMutation({
     mutationFn: (scanId) => reportsAPI.stopScan(scanId),
-    onSuccess: () => {
-      toast("Scan stopped.", { icon: "info" });
-      setActiveScan(null);
-      setScanProgress(0);
+    onSuccess: (data, scanId) => {
+      const current = activeScanRef.current;
+      const targetScanId = data?.scan_id || scanId;
+      const cancelledProgress = Math.max(
+        clampPercentage(current?.progress, 0),
+        clampPercentage(data?.progress, current?.progress ?? 0)
+      );
+      const previousState = current?.scan_state;
+      const fallbackScanners = Array.isArray(previousState?.scanners)
+        ? previousState.scanners.map((scanner) =>
+            scanner?.state === "pending" || scanner?.state === "running"
+              ? {
+                  ...scanner,
+                  state: "skipped",
+                  message: "Cancelled before completion",
+                }
+              : scanner
+          )
+        : [];
+      const cancelledState = data?.scan_state || {
+        ...(previousState && typeof previousState === "object" ? previousState : {}),
+        version: 1,
+        phase: "cancelled",
+        progress: cancelledProgress,
+        message: data?.error_message || "Scan cancelled by user",
+        current_scanner: null,
+        scanners: fallbackScanners,
+      };
+
+      if (
+        current &&
+        current.scan_id === targetScanId &&
+        !TERMINAL_SCAN_STATUSES.has(current.status)
+      ) {
+        const nextScan = {
+          ...current,
+          status: "cancelled",
+          progress: cancelledProgress,
+          current_scanner: null,
+          scan_state: cancelledState,
+          error_message: data?.error_message || current.error_message || "Scan cancelled by user",
+          completed_at: data?.completed_at || new Date().toISOString(),
+        };
+        activeScanRef.current = nextScan;
+        setActiveScan(nextScan);
+        setScanProgress((prev) => Math.max(clampPercentage(prev, 0), cancelledProgress));
+      }
+      setScanCompleted(true);
       setIsPolling(false);
-      hasShownCompletionToast.current = false;
+      hasShownCompletionToast.current = true;
+      toast("Scan cancelled.", { icon: "info" });
       queryClient.invalidateQueries({ queryKey: ["projectScans", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["project", projectId] });
     },
     onError: (error) => toast.error(error.message || "Failed to stop scan"),
   });
@@ -265,7 +408,9 @@ const ProjectDetails = () => {
   });
 
   const handleStartScan = () => {
-    if (!project || activeScan) return;
+    const current = activeScanRef.current;
+    const hasActiveScan = current && !TERMINAL_SCAN_STATUSES.has(current.status);
+    if (!project || hasActiveScan) return;
     startScanMutation.mutate({
       repository_url: project.repository?.url,
       branch: project.repository?.branch || "main",
@@ -277,7 +422,10 @@ const ProjectDetails = () => {
   };
 
   const handleStopScan = () => {
-    if (activeScan?.scan_id) stopScanMutation.mutate(activeScan.scan_id);
+    const current = activeScanRef.current;
+    if (current?.scan_id && !TERMINAL_SCAN_STATUSES.has(current.status)) {
+      stopScanMutation.mutate(current.scan_id);
+    }
   };
 
   const handleDeleteProject = () => {
@@ -383,15 +531,14 @@ const ProjectDetails = () => {
 
   const runningScans =
     scanHistory?.reports?.filter(
-      (r) => (r.status === "running" || r.status === "pending") && r.scan_id !== activeScan?.scan_id
+      (r) =>
+        ["running", "pending", "in_progress"].includes(r.status) &&
+        r.scan_id !== activeScan?.scan_id
     ) || [];
   const isScanActive =
     !scanCompleted &&
     ((activeScan &&
-      activeScan.status !== "completed" &&
-      activeScan.status !== "partial" &&
-      activeScan.status !== "failed" &&
-      activeScan.status !== "cancelled") ||
+      !TERMINAL_SCAN_STATUSES.has(normalizeScanStatus(activeScan.status, activeScan))) ||
       runningScans.length > 0);
   const showScanWorkspace = Boolean(
     activeScan || isScanActive || scanCompleted || scanLog.length > 0
@@ -402,18 +549,21 @@ const ProjectDetails = () => {
     scanProgress,
     scanCompleted,
     isScanActive,
+    connectionState,
     isStopping: stopScanMutation.isPending,
     isStarting: startScanMutation.isPending,
     onStopScan: handleStopScan,
     onStartScan: handleStartScan,
     scanLog,
     onDismiss: () => {
+      activeScanRef.current = null;
       setActiveScan(null);
       setScanCompleted(false);
       setScanProgress(0);
       setScanLog([]);
     },
     onRunNewScan: () => {
+      activeScanRef.current = null;
       setActiveScan(null);
       setScanCompleted(false);
       setScanProgress(0);

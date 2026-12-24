@@ -68,6 +68,102 @@ class TestLocalDelivery:
         assert sender.scan_updates()[0]["data"]["scan_id"] == "scan-1"
         assert other.scan_updates() == []
 
+    async def test_scan_started_defaults_to_nonzero_progress(self):
+        manager = ConnectionManager()
+        sender = FakeWebSocket()
+        await manager.connect(sender, "user-1")
+
+        await manager.notify_scan_started("scan-1", "Project", user_id="user-1")
+
+        data = sender.scan_updates()[0]["data"]
+        assert data["status"] == "started"
+        assert data["progress"] == 5
+
+    async def test_progress_includes_scan_state(self):
+        manager = ConnectionManager()
+        sender = FakeWebSocket()
+        await manager.connect(sender, "user-1")
+        state = {
+            "phase": "scanning",
+            "progress": 45,
+            "scanners": [{"name": "semgrep", "state": "completed"}],
+        }
+
+        await manager.notify_scan_progress(
+            "scan-1",
+            "Project",
+            45,
+            "Running bandit",
+            user_id="user-1",
+            scan_state=state,
+        )
+
+        data = sender.scan_updates()[0]["data"]
+        assert data["status"] == "running"
+        assert data["progress"] == 45
+        assert data["scan_state"] == state
+
+    async def test_failure_preserves_progress_and_scan_state(self):
+        manager = ConnectionManager()
+        sender = FakeWebSocket()
+        await manager.connect(sender, "user-1")
+        state = {"phase": "failed", "progress": 62}
+
+        await manager.notify_scan_failed(
+            "scan-1",
+            "Project",
+            "boom",
+            user_id="user-1",
+            progress=62,
+            scan_state=state,
+        )
+
+        data = sender.scan_updates()[0]["data"]
+        assert data["status"] == "failed"
+        assert data["progress"] == 62
+        assert data["error"] == "boom"
+        assert data["error_message"] == "boom"
+        assert data["scan_state"] == state
+
+    async def test_cancellation_preserves_progress(self):
+        manager = ConnectionManager()
+        sender = FakeWebSocket()
+        await manager.connect(sender, "user-1")
+        state = {"phase": "cancelled", "progress": 37}
+
+        await manager.notify_scan_cancelled(
+            "scan-1",
+            "Project",
+            user_id="user-1",
+            progress=37,
+            scan_state=state,
+        )
+
+        data = sender.scan_updates()[0]["data"]
+        assert data["status"] == "cancelled"
+        assert data["progress"] == 37
+        assert data["scan_state"] == state
+
+    async def test_partial_completion_uses_partial_status(self):
+        manager = ConnectionManager()
+        sender = FakeWebSocket()
+        await manager.connect(sender, "user-1")
+
+        await manager.notify_scan_completed(
+            "scan-1",
+            "Project",
+            1,
+            {"high": 1},
+            user_id="user-1",
+            status="partial",
+            scan_state={"phase": "partial", "progress": 100},
+        )
+
+        data = sender.scan_updates()[0]["data"]
+        assert data["status"] == "partial"
+        assert data["progress"] == 100
+        assert "partially" in data["message"]
+
     async def test_broadcast_reaches_all_without_user_id(self):
         manager = ConnectionManager()
         first = FakeWebSocket()

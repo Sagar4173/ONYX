@@ -1,3 +1,4 @@
+import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -382,6 +383,16 @@ class TestScanCancellationOperations:
             assert scan_operations.active_scans["scan-1"] is False
             mark.assert_awaited_once_with("scan-1")
             query.update.assert_awaited_once()
+            fields = query.update.await_args.args[0]["$set"]
+            assert fields["status"].value == "cancelled"
+            assert fields["error_message"] == "Scan cancelled by user"
+            assert "progress" not in fields
+            assert fields["metadata.scan_state.phase"] == "cancelled"
+            body = json.loads(response.body)
+            assert body["status"] == "cancelled"
+            assert body["progress"] == 45
+            assert body["scan_state"]["phase"] == "cancelled"
+            assert body["scan_state"]["progress"] == 45
         finally:
             scan_operations.active_scans.pop("scan-1", None)
 

@@ -322,9 +322,12 @@ class TestMockScanPipeline:
             "secrets",
             "dependency",
         ]
-        ws.notify_scan_started.assert_awaited_once_with(
-            "scan-mock-1", "demo-app", user_id="user-1"
-        )
+        ws.notify_scan_started.assert_awaited_once()
+        started = ws.notify_scan_started.await_args
+        assert started.args == ("scan-mock-1", "demo-app")
+        assert started.kwargs["user_id"] == "user-1"
+        assert started.kwargs["progress"] == 5
+        assert started.kwargs["scan_state"]["phase"] == "initializing"
         ws.notify_scan_completed.assert_awaited_once()
         assert ws.notify_scan_completed.await_args.kwargs["user_id"] == "user-1"
         enrich.assert_not_awaited()
@@ -386,7 +389,7 @@ class TestMockScanPipeline:
         scanner.scan_repository.assert_not_awaited()
         ws.notify_scan_completed.assert_not_awaited()
 
-    async def test_stop_after_completion_write_restores_failed_status(self):
+    async def test_stop_after_completion_write_restores_cancelled_status(self):
         from routes.webhook import scan_operations
 
         scanner = MagicMock()
@@ -481,7 +484,7 @@ class TestMockScanPipeline:
             if isinstance(entry, dict) and "$set" in entry
         ]
         assert ScanStatus.COMPLETED in statuses
-        assert statuses[-1] == ScanStatus.FAILED
+        assert statuses[-1] == ScanStatus.CANCELLED
         assert updates[-1]["$set"]["error_message"] == "Scan cancelled by user"
         ws.notify_scan_completed.assert_not_awaited()
 
@@ -555,7 +558,7 @@ class TestMockScanPipeline:
             if isinstance(entry, dict) and "$set" in entry
         ]
         assert ScanStatus.RUNNING not in statuses
-        assert statuses[-1] == ScanStatus.FAILED
+        assert statuses[-1] == ScanStatus.CANCELLED
         assert updates[-1]["$set"]["error_message"] == "Scan cancelled by user"
         scanner.scan_repository.assert_not_awaited()
         ws.notify_scan_started.assert_not_awaited()

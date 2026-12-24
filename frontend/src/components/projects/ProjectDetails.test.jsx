@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -28,8 +28,22 @@ vi.mock("../../services/api", async (importOriginal) => {
   };
 });
 
-vi.mock("./ScanPipeline", () => ({ default: () => <div data-testid="scan-pipeline" /> }));
-vi.mock("./LiveConsole", () => ({ default: () => <div data-testid="live-console" /> }));
+vi.mock("./ScanPipeline", () => ({
+  default: ({ activeScan, scanProgress, liveScanData }) => (
+    <div
+      data-testid="scan-pipeline"
+      data-status={activeScan?.status || liveScanData?.activeScan?.status || ""}
+      data-progress={String(scanProgress ?? liveScanData?.scanProgress ?? "")}
+    >
+      {activeScan?.current_scanner || liveScanData?.activeScan?.current_scanner || ""}
+    </div>
+  ),
+}));
+vi.mock("./LiveConsole", () => ({
+  default: ({ liveScanData }) => (
+    <div data-testid="live-console" data-connection={liveScanData?.connectionState || ""} />
+  ),
+}));
 vi.mock("./MetricsDashboard", () => ({
   default: () => <div data-testid="metrics-dashboard" />,
 }));
@@ -45,7 +59,8 @@ vi.mock("./ProjectSetupForm", () => ({
   ),
 }));
 
-const { projectsAPI, reportsAPI } = await import("../../services/api");
+const { projectsAPI, reportsAPI, websocketService } = await import("../../services/api");
+const { default: toast } = await import("react-hot-toast");
 const { default: ProjectDetails } = await import("./ProjectDetails");
 
 const PROJECT = {
@@ -161,6 +176,93 @@ describe("ProjectDetails settings routing and shared form", () => {
       within(dialog).getByRole("heading", { level: 2, name: "Delete Project" })
     ).toBeInTheDocument();
     expect(within(dialog).getByText("Payments Service")).toBeInTheDocument();
+  });
+
+  it("keeps reattached progress monotonic across websocket and stop updates", async () => {
+    reportsAPI.getReports.mockResolvedValue({
+      reports: [
+        {
+          id: "rep-1",
+          scan_id: "scan-live-1",
+          status: "running",
+          progress: 45,
+          project_name: "Payments Service",
+          current_scanner: "Running semgrep",
+          created_at: "2026-12-24T10:00:00Z",
+          scan_types: ["sast"],
+        },
+      ],
+    });
+    reportsAPI.getScanStatus.mockReturnValue(new Promise(() => {}));
+    reportsAPI.stopScan.mockResolvedValue({
+      message: "Scan cancelled successfully",
+      scan_id: "scan-live-1",
+      status: "cancelled",
+      progress: 62,
+      error_message: "Scan cancelled by user",
+      scan_state: {
+        phase: "cancelled",
+        progress: 62,
+        message: "Scan cancelled by user",
+        current_scanner: null,
+        scanners: [
+          {
+            name: "semgrep",
+            state: "skipped",
+            message: "Cancelled before completion",
+          },
+        ],
+      },
+    });
+    reportsAPI.startScan.mockResolvedValue({
+      scan_id: "scan-live-2",
+      status: "pending",
+      project_name: "Payments Service",
+      scan_types: ["sast"],
+    });
+
+    renderProjectDetails();
+
+    const pipeline = await screen.findByTestId("scan-pipeline");
+    await waitFor(() => expect(pipeline).toHaveAttribute("data-status", "running"));
+    expect(pipeline).toHaveAttribute("data-progress", "45");
+
+    const emitScanUpdate = (data) => {
+      act(() => {
+        const listeners = websocketService.listeners.get("scan_update");
+        for (const listener of listeners || []) {
+          listener({ type: "scan_update", data });
+        }
+      });
+    };
+
+    emitScanUpdate({
+      scan_id: "scan-live-1",
+      status: "running",
+      progress: 62,
+      current_scanner: "Running bandit",
+      scan_state: { phase: "scanning", progress: 62, scanners: [] },
+    });
+    await waitFor(() => expect(pipeline).toHaveAttribute("data-progress", "62"));
+
+    // A late, lower-progress websocket update must not move the UI backward.
+    emitScanUpdate({
+      scan_id: "scan-live-1",
+      status: "running",
+      progress: 38,
+      current_scanner: "Running semgrep",
+    });
+    expect(pipeline).toHaveAttribute("data-progress", "62");
+
+    fireEvent.click(screen.getByRole("button", { name: /Stop Scan/ }));
+    await waitFor(() => expect(reportsAPI.stopScan).toHaveBeenCalledWith("scan-live-1"));
+    await waitFor(() => expect(pipeline).toHaveAttribute("data-status", "cancelled"));
+    expect(pipeline).toHaveAttribute("data-progress", "62");
+    expect(toast).toHaveBeenCalledWith("Scan cancelled.", { icon: "info" });
+
+    // A terminal scan stays visible and can still start a fresh scan.
+    fireEvent.click(screen.getByRole("button", { name: /Start Scan/ }));
+    await waitFor(() => expect(reportsAPI.startScan).toHaveBeenCalledTimes(1));
   });
 
   it("opens the delete dialog from the Settings Danger Zone without a legacy edit modal", async () => {

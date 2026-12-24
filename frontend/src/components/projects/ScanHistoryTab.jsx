@@ -18,6 +18,7 @@ const STATUS_TONES = {
   running: "border-brass-500/30 bg-brass-500/[0.08] text-brass-300",
   pending: "border-amber-500/25 bg-amber-500/[0.07] text-amber-300",
   failed: "border-red-500/25 bg-red-500/[0.07] text-red-300",
+  cancelled: "border-gray-700 bg-gray-800/40 text-gray-400",
 };
 
 const ScanStatusBadge = ({ status }) => (
@@ -253,7 +254,9 @@ const ScanHistoryTab = ({ scanHistory, scanHistoryLoading, onStartScan, isStarti
                       ? "border-amber-400 bg-amber-500"
                       : scan.status === "failed"
                         ? "border-red-400 bg-red-500"
-                        : "border-gray-600 bg-gray-800"
+                        : scan.status === "cancelled"
+                          ? "border-gray-500 bg-gray-600"
+                          : "border-gray-600 bg-gray-800"
                 }`}
               />
             )}

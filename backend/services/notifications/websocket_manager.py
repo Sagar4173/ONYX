@@ -12,6 +12,7 @@ from typing import Any, Dict, Optional, Set
 from fastapi import WebSocket
 
 from services.infrastructure.shared_state import get_redis, shared_key
+from services.scanning.progress import clamp_progress
 
 logger = logging.getLogger(__name__)
 
@@ -279,81 +280,146 @@ class ConnectionManager:
     
     # ===== Notification Helper Methods =====
     
-    async def notify_scan_started(self, scan_id: str, project_name: str, user_id: Optional[str] = None):
-        """Notify about scan start"""
-        message = {
-            "type": "scan_update",
-            "data": {
-                "scan_id": scan_id,
-                "project_name": project_name,
-                "status": "started",
-                "message": f"Security scan started for {project_name}",
-                "progress": 0,
-                "timestamp": datetime.now(timezone.utc).isoformat()
-            }
+    async def notify_scan_started(
+        self,
+        scan_id: str,
+        project_name: str,
+        user_id: Optional[str] = None,
+        progress: int = 5,
+        scan_state: Optional[dict] = None,
+    ):
+        """Notify about scan start without lowering persisted progress."""
+        data = {
+            "scan_id": scan_id,
+            "project_name": project_name,
+            "status": "started",
+            "message": f"Security scan started for {project_name}",
+            "progress": clamp_progress(progress),
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
+        if isinstance(scan_state, dict):
+            data["scan_state"] = scan_state
+        message = {"type": "scan_update", "data": data}
         await self._emit(user_id, message)
-    
-    async def notify_scan_progress(self, scan_id: str, project_name: str, progress: int, 
-                                    current_scanner: str, user_id: Optional[str] = None):
+
+    async def notify_scan_progress(
+        self,
+        scan_id: str,
+        project_name: str,
+        progress: int,
+        current_scanner: str,
+        user_id: Optional[str] = None,
+        scan_state: Optional[dict] = None,
+    ):
         """Notify about scan progress"""
-        message = {
-            "type": "scan_update",
-            "data": {
-                "scan_id": scan_id,
-                "project_name": project_name,
-                "status": "running",
-                "progress": progress,
-                "current_scanner": current_scanner,
-                "message": f"Scanning: {current_scanner}",
-                "timestamp": datetime.now(timezone.utc).isoformat()
-            }
+        data = {
+            "scan_id": scan_id,
+            "project_name": project_name,
+            "status": "running",
+            "progress": clamp_progress(progress),
+            "current_scanner": current_scanner,
+            "message": f"Scanning: {current_scanner}",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
+        if isinstance(scan_state, dict):
+            data["scan_state"] = scan_state
+        message = {"type": "scan_update", "data": data}
         await self._emit(user_id, message)
-    
-    async def notify_scan_completed(self, scan_id: str, project_name: str, 
-                                     total_findings: int, findings_by_severity: dict,
-                                     user_id: Optional[str] = None):
-        """Notify about scan completion"""
-        critical = findings_by_severity.get("critical", 0)
-        high = findings_by_severity.get("high", 0)
-        
+
+    async def notify_scan_completed(
+        self,
+        scan_id: str,
+        project_name: str,
+        total_findings: int,
+        findings_by_severity: dict,
+        user_id: Optional[str] = None,
+        status: str = "completed",
+        scan_state: Optional[dict] = None,
+        message: Optional[str] = None,
+    ):
+        """Notify about scan completion, including partial completions."""
+        status = "partial" if status == "partial" else "completed"
+        severity_counts = findings_by_severity or {}
+        critical = severity_counts.get("critical", 0)
+        high = severity_counts.get("high", 0)
+
         severity_text = ""
         if critical > 0:
             severity_text = f" - {critical} critical issues found!"
         elif high > 0:
             severity_text = f" - {high} high severity issues found"
-        
-        message = {
-            "type": "scan_update",
-            "data": {
-                "scan_id": scan_id,
-                "project_name": project_name,
-                "status": "completed",
-                "progress": 100,
-                "total_findings": total_findings,
-                "findings_by_severity": findings_by_severity,
-                "message": f"Scan completed for {project_name}{severity_text}",
-                "timestamp": datetime.now(timezone.utc).isoformat()
-            }
+
+        if not message:
+            if status == "partial":
+                message = (
+                    f"Scan finished partially for {project_name}"
+                    f"{severity_text or '; some scanners did not complete'}"
+                )
+            else:
+                message = f"Scan completed for {project_name}{severity_text}"
+
+        data = {
+            "scan_id": scan_id,
+            "project_name": project_name,
+            "status": status,
+            "progress": 100,
+            "total_findings": total_findings,
+            "findings_by_severity": findings_by_severity,
+            "message": message,
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
+        if isinstance(scan_state, dict):
+            data["scan_state"] = scan_state
+        message_payload = {"type": "scan_update", "data": data}
+        await self._emit(user_id, message_payload)
+
+    async def notify_scan_failed(
+        self,
+        scan_id: str,
+        project_name: str,
+        error_message: str,
+        user_id: Optional[str] = None,
+        progress: int = 0,
+        scan_state: Optional[dict] = None,
+    ):
+        """Notify about scan failure while preserving its last progress."""
+        data = {
+            "scan_id": scan_id,
+            "project_name": project_name,
+            "status": "failed",
+            "progress": clamp_progress(progress),
+            "error": error_message,
+            "error_message": error_message,
+            "message": f"Scan failed for {project_name}",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
+        }
+        if isinstance(scan_state, dict):
+            data["scan_state"] = scan_state
+        message = {"type": "scan_update", "data": data}
         await self._emit(user_id, message)
-    
-    async def notify_scan_failed(self, scan_id: str, project_name: str, 
-                                  error_message: str, user_id: Optional[str] = None):
-        """Notify about scan failure"""
-        message = {
-            "type": "scan_update",
-            "data": {
-                "scan_id": scan_id,
-                "project_name": project_name,
-                "status": "failed",
-                "progress": 0,
-                "error": error_message,
-                "message": f"Scan failed for {project_name}",
-                "timestamp": datetime.now(timezone.utc).isoformat()
-            }
+
+    async def notify_scan_cancelled(
+        self,
+        scan_id: str,
+        project_name: str,
+        user_id: Optional[str] = None,
+        progress: int = 0,
+        scan_state: Optional[dict] = None,
+        error_message: str = "Scan cancelled by user",
+    ):
+        """Notify about user cancellation without resetting progress."""
+        data = {
+            "scan_id": scan_id,
+            "project_name": project_name,
+            "status": "cancelled",
+            "progress": clamp_progress(progress),
+            "error_message": error_message,
+            "message": f"Scan cancelled for {project_name}",
+            "timestamp": datetime.now(timezone.utc).isoformat(),
         }
+        if isinstance(scan_state, dict):
+            data["scan_state"] = scan_state
+        message = {"type": "scan_update", "data": data}
         await self._emit(user_id, message)
     
     async def notify_critical_vulnerability(self, project_name: str, vulnerability_title: str,
