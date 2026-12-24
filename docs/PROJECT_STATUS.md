@@ -5,7 +5,8 @@
 - **Status:** Active development; `https://onyx.ajuna.website` is live. The
   verified operations release is `1337834`, which bundles and activates all 14
   scanners in the Oracle stack (including Checkov, CodeQL, Lynis, Nuclei, and
-  OWASP ZAP). Host-side Oracle backup, in-place restore, automatic deploy
+  OWASP ZAP). Local CLI scanner provisioning hardening was verified and deployed
+  at `01469b5`. Host-side Oracle backup, in-place restore, automatic deploy
   rollback, and manual rollback drills were verified at `b788880`.
   Off-instance backup copy, scratch-environment restore, authenticated
   post-restore checks, the live GitHub App flow, and live Atlas/SCM integration
@@ -39,16 +40,30 @@ externally hosted instance.
   scanners with 0 errors; managed ZAP wrapper `-version`, Nuclei `-version`, and
   Temurin Java passed on the fresh cache; standalone bundle build and Windows
   x64 npm package launcher smoke tests passed.
-- Linux x64 (Oracle): `onyx scanners install --all` installed all 10 pinned
-  tools (release assets SHA-256 verified); `scanners list --json` and
-  `doctor --json` reported 10/10
-  managed tools and 14/14 coverage; full fixture scan ran all 11 non-DAST
-  scanners; managed Lynis `--host-audit` passed with 37 findings; bounded
-  managed Nuclei+ZAP DAST fixture run passed in 54.5s with 406 findings (12
-  Nuclei, 394 ZAP) and no scanner errors.
+- Linux x64 (Oracle): fresh-cache `onyx scanners install --all` installed all
+  10 pinned tools through the hardened extraction and dependency paths and
+  `scanners list --json` reported 10/10 installed; previously validated
+  `scanners list --json` and `doctor --json` reported 10/10 managed tools and
+  14/14 coverage; full fixture scan ran all 11 non-DAST scanners; managed Lynis
+  `--host-audit` passed with 37 findings; bounded managed Nuclei+ZAP DAST
+  fixture run passed in 54.5s with 406 findings (12 Nuclei, 394 ZAP) and no
+  scanner errors.
 
 ### Live deployment checks (read-only)
 
+- `GET https://onyx.ajuna.website/health` at commit `01469b5` reported
+  `healthy`, a connected database, running API, and the canonical 14-scanner
+  inventory with **14 active and 0 disabled**. `GET
+  https://onyx.ajuna.website/api/scanners/health` reported
+  `overall_status=healthy`, `total_count=14`, `enabled_count=14`,
+  `available_count=14`, `disabled_count=0`, with Bandit `1.9.4`, Checkov
+  `3.4.15`, CodeQL `2.27.7`, detect-secrets `1.5.0`, GitLeaks `8.30.1`, Lynis
+  `3.1.7`, Nuclei `3.11.1`, Safety `3.8.1`, Semgrep `1.182.1`, SOPS `3.13.3`,
+  Trivy `0.77.0`, ZAP `2.17.1`, and built-ins `1.0.0`. GitHub Actions run
+  `51551491754` passed all 12 jobs at `01469b5`, including `Backend Tests`,
+  `Real Scanner Fixtures`, `Docker Build`, `Compose Smoke Test`, all four CLI
+  package builds, and `Promote Production`; Oracle auto-deploy completed and
+  the promoted commit is live on `production`.
 - `GET https://onyx.ajuna.website/health` at commit `1337834` reported
   `healthy` with a connected database and the canonical 14-scanner inventory
   with **14 active and 0 disabled**. `GET https://onyx.ajuna.website/api/scanners/health`
@@ -209,6 +224,7 @@ operator checklist:
 
 | Date | Commit | Drill | Result | Operator |
 |---|---|---|---|---|
+| 2026-12-24 | `01469b5` | CLI scanner provisioning hardening deployed | Fresh-cache Windows/Linux 9/9 and 10/10 managed tools installed; Windows full non-DAST fixture 11/11 scanners, 0 errors; bundle/npm smoke passed; CI run `51551491754` passed all 12 jobs; live `/health` healthy with scanners active 14/14, disabled 0; `/api/scanners/health` available 14/14 with pinned versions | OpenCode |
 | 2026-12-23 | `1337834` | All five remaining scanners activated in Oracle stack | Image verification 14/14 healthy; live `/health` scanners `active=14/14`, disabled 0; `/api/scanners/health` `available=14/14` with pinned versions; smoke 0 failures, 0 warnings; CI run `51416100778` passed all 12 jobs | OpenCode |
 | 2026-12-23 | `b788880` | Trivy activation on persisted host config | `/health` healthy, scanners `active=9/14`, Trivy active; `/api/scanners/health` Trivy `0.77.0`; smoke 0 failures, 0 warnings | OpenCode |
 | 2026-12-23 | `b788880` | In-place Oracle backup and restore | Stamp `20261223T131557Z`; checksums/gzip OK; backup 40s, restore 76s; Atlas 27 collections / 4 users before and after; post-restore smoke 0/0 and healthy `/health` | OpenCode |
