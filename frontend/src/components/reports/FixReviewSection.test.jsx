@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
 vi.mock("../../services/aiClient", () => ({
@@ -40,12 +41,18 @@ const AWAITING = {
   model_used: "groq/openai/gpt-oss-120b",
 };
 
-function Harness({ findingId = "f-1" }) {
+function Harness({ findingId = "f-1", projectId = undefined }) {
   const fix = useFixRun({ scanId: "s1", findingId });
   return (
     <>
-      <FixTriggerCard fix={fix} scanId="s1" findingId={findingId} />
-      <FixReviewSection fix={fix} scanId="s1" findingId={findingId} filePath="src/app.py" />
+      <FixTriggerCard fix={fix} scanId="s1" findingId={findingId} projectId={projectId} />
+      <FixReviewSection
+        fix={fix}
+        scanId="s1"
+        findingId={findingId}
+        filePath="src/app.py"
+        projectId={projectId}
+      />
     </>
   );
 }
@@ -54,7 +61,9 @@ function renderHarness(props) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={client}>
-      <Harness {...props} />
+      <MemoryRouter>
+        <Harness {...props} />
+      </MemoryRouter>
     </QueryClientProvider>
   );
 }
@@ -141,6 +150,31 @@ describe("fix-PR flow", () => {
     await screen.findByText("Auto-fix not permitted");
     expect(screen.getByText(/need scan permission on this project/)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /Propose again/ })).toBeNull();
+  });
+
+  it("guides read-only GitHub connection errors to project settings without a retry loop", async () => {
+    const user = userEvent.setup();
+    autoFixPropose.mockRejectedValue({
+      response: {
+        status: 400,
+        data: {
+          detail:
+            "Connect GitHub is read-only. Add a project access token to enable this operation.",
+        },
+      },
+    });
+    renderHarness({ projectId: "proj-9" });
+
+    await user.click(await screen.findByRole("button", { name: /Propose fix/ }));
+
+    await screen.findByText("GitHub connection is read-only");
+    expect(screen.getAllByText(/Add a project access token/).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: /Propose again/ })).toBeNull();
+    expect(screen.getByText("Read-only credentials")).toBeInTheDocument();
+    const links = screen.getAllByRole("link", { name: /project settings/i });
+    expect(links.some((link) => link.getAttribute("href") === "/project/proj-9?tab=settings")).toBe(
+      true
+    );
   });
 
   it("shows gate/agent 400s inline with a propose-again retry", async () => {

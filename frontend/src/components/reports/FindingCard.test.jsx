@@ -3,11 +3,12 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { labelsAPI } from "../../services/api";
+import { reportsAPI, labelsAPI } from "../../services/api";
 import FindingCard from "./FindingCard";
 
 vi.mock("../../services/api", () => ({
   labelsAPI: { setFindingLabel: vi.fn() },
+  reportsAPI: { getFindingCode: vi.fn() },
 }));
 
 vi.mock("react-hot-toast", () => {
@@ -41,6 +42,18 @@ function renderCard(props = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
+  reportsAPI.getFindingCode.mockResolvedValue({
+    available: true,
+    source: "captured_context",
+    file_path: "app.py",
+    line_number: 12,
+    start_line: 11,
+    end_line: 13,
+    lines: [
+      { number: 11, text: "def query(user_id):" },
+      { number: 12, text: 'cursor.execute(f"SELECT * FROM t WHERE id={user_id}")' },
+    ],
+  });
 });
 
 describe("FindingCard", () => {
@@ -79,5 +92,16 @@ describe("FindingCard", () => {
     expect(container.querySelector("[data-finding-card]")).toHaveClass("ring-1");
     await user.click(screen.getByRole("heading", { name: /SQL Injection/ }));
     expect(onSelect).toHaveBeenCalled();
+  });
+
+  it("opens the captured code context when the path is clicked", async () => {
+    const user = userEvent.setup();
+    renderCard();
+    await user.click(screen.getByRole("button", { name: "View code for app.py:12" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("app.py:12");
+    expect(await screen.findByText(/SELECT \* FROM t/)).toBeInTheDocument();
+    expect(reportsAPI.getFindingCode).toHaveBeenCalledWith("r1", "f-1");
   });
 });

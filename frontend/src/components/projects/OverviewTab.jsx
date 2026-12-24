@@ -6,14 +6,15 @@ import SecurityRadar from "./SecurityRadar";
 import VulnerabilityMatrix from "./VulnerabilityMatrix";
 import ActivityTimeline from "./ActivityTimeline";
 
-const OverviewTab = ({ project, vulnCounts, events = [] }) => {
+const OverviewTab = ({ project, stats: statsProp, vulnCounts, events = [] }) => {
+  const stats = statsProp || project.stats || {};
   const radarData = [
-    { label: "SAST", value: project.stats?.sast_coverage || 0 },
-    { label: "Secrets", value: project.stats?.secrets_coverage || 0 },
-    { label: "Dependencies", value: project.stats?.deps_coverage || 0 },
-    { label: "Container", value: project.stats?.container_coverage || 0 },
-    { label: "IaC", value: project.stats?.iac_coverage || 0 },
-    { label: "DAST", value: project.stats?.dast_coverage || 0 },
+    { label: "SAST", value: stats.sast_coverage || 0 },
+    { label: "Secrets", value: stats.secrets_coverage || 0 },
+    { label: "Dependencies", value: stats.deps_coverage || 0 },
+    { label: "Container", value: stats.container_coverage || 0 },
+    { label: "IaC", value: stats.iac_coverage || 0 },
+    { label: "DAST", value: stats.dast_coverage || 0 },
   ];
 
   return (
@@ -39,7 +40,7 @@ const OverviewTab = ({ project, vulnCounts, events = [] }) => {
               <h3 className="mt-1 font-display text-xl text-white">Attack surface</h3>
             </div>
             <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
-              6 engines
+              latest scan coverage
             </span>
           </div>
           <div className="flex items-center justify-center rounded-onyx border border-gray-800/60 bg-[#0b0c0d] py-2">
@@ -124,7 +125,7 @@ const OverviewTab = ({ project, vulnCounts, events = [] }) => {
 
         <ActivityTimeline events={events} />
 
-        {project.stats?.vulnerable_deps > 0 && (
+        {stats.vulnerable_deps > 0 && (
           <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-5">
             <p className="eyebrow">Supply chain</p>
             <h3 className="mt-1 font-display text-xl text-white">Dependencies</h3>
@@ -134,16 +135,14 @@ const OverviewTab = ({ project, vulnCounts, events = [] }) => {
                   Vulnerable
                 </span>
                 <span className="font-display text-xl leading-none text-red-300">
-                  {project.stats.vulnerable_deps}
+                  {stats.vulnerable_deps}
                 </span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
                   Total packages
                 </span>
-                <span className="font-mono text-sm text-gray-300">
-                  {project.stats.total_deps || "—"}
-                </span>
+                <span className="font-mono text-sm text-gray-300">{stats.total_deps || "—"}</span>
               </div>
             </div>
           </div>

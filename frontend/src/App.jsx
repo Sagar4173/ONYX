@@ -45,7 +45,7 @@ const LoadingScreen = () => (
 /**
  * App Content - Handles authentication routing
  */
-function AppContent() {
+export function AppContent() {
   const { isAuthenticated, isLoading } = useAuth();
   const [authModalOpen, setAuthModalOpen] = useState(false);
   const location = useLocation();
@@ -55,10 +55,22 @@ function AppContent() {
     return <LoadingScreen />;
   }
 
+  // Normalize trailing slashes so `/verify-email/` and `/verify-email` match
+  // the same public route.
+  const pathname = location.pathname.replace(/\/+$/, "") || "/";
+
+  // Pages that always render standalone, even when an account is signed in
+  // (email verification links and password reset links arrive from email in
+  // whatever browser session the recipient happens to have).
+  const standaloneAuthRoutes = ["/verify-email", "/reset-password"];
+  if (standaloneAuthRoutes.includes(pathname)) {
+    return <AuthRoutingHandler authModalOpen={authModalOpen} setAuthModalOpen={setAuthModalOpen} />;
+  }
+
   // Auth routes - redirect to dashboard if already logged in
   const authRoutes = ["/login", "/register"];
   const isAuthRoute = authRoutes.some(
-    (route) => location.pathname === route || location.pathname.startsWith(route)
+    (route) => pathname === route || pathname.startsWith(route + "/")
   );
 
   // Public routes that don't require authentication

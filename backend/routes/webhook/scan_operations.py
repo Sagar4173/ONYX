@@ -1,4 +1,5 @@
 import asyncio
+import inspect
 import logging
 import re
 import traceback
@@ -43,6 +44,11 @@ from services.scanning.secrets.secret_history_service import SecretHistoryServic
 from services.service_registry import ServiceRegistry
 from utils.error_handling import get_safe_error_detail
 from utils.rate_limit import limiter
+from utils.scan_scoring import (
+    calculate_compliance_score,
+    calculate_security_score,
+    calculate_stage_coverage,
+)
 from utils.scan_selection import (
     REPOSITORY_SCAN_TYPES,
     resolve_repository_scan_types,
@@ -269,6 +275,9 @@ async def get_scan_status(
             scan_id,
             local=scan_id in active_scans and not active_scans[scan_id],
         )
+        report_metadata = getattr(scan_report, "metadata", None)
+        if not isinstance(report_metadata, dict):
+            report_metadata = {}
 
         return JSONResponse(
             status_code=200,
@@ -286,7 +295,13 @@ async def get_scan_status(
                 "current_scanner": getattr(scan_report, 'current_scanner', None),
                 "error_message": getattr(scan_report, 'error_message', None),
                 "is_cancelled": cancelled,
-                "log": get_scan_log(scan_id)
+                "log": get_scan_log(scan_id),
+                "scan_types": report_metadata.get("scan_types", []),
+                "tools_used": report_metadata.get("tools_used", []),
+                "failed_tools": report_metadata.get("failed_tools", []),
+                "failed_stages": report_metadata.get("failed_stages", []),
+                "partial_scan": report_metadata.get("partial_scan", False),
+                "stage_coverage": report_metadata.get("stage_coverage", {}),
             }
         )
     except HTTPException:
@@ -463,7 +478,7 @@ async def submit_scan(
 
 
 def _finding_metadata(finding_data: dict) -> dict:
-    """Preserve fields the API, auto-fix, and secret history need."""
+    """Preserve fields the API, auto-fix, code viewer, and secret history need."""
     metadata = {}
     for key in (
         "package_name",
@@ -477,6 +492,9 @@ def _finding_metadata(finding_data: dict) -> dict:
         value = finding_data.get(key)
         if value is not None and value != "":
             metadata[key] = value
+    code_context = finding_data.get("code_context")
+    if isinstance(code_context, dict) and code_context.get("lines"):
+        metadata["code_context"] = code_context
     return metadata
 
 
@@ -557,21 +575,75 @@ async def process_real_scan(
 
         resolved_token = await _resolve_scan_credential(scan_request)
 
-        stage_progress = _scan_stage_progress(scan_request.scan_types)
-        for index, (progress, current_scanner, label) in enumerate(stage_progress):
-            await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
-                {"$set": {"progress": progress, "current_scanner": current_scanner}}
+        _, upstream_selected, _ = resolve_repository_scan_types(
+            scan_request.scan_types
+        )
+        requested_labels = upstream_selected or list(REPOSITORY_SCAN_TYPES)
+        add_scan_log(
+            scan_id,
+            "INFO",
+            f"Scan stages: {', '.join(requested_labels)}",
+        )
+
+        async def forward_progress(event: Dict) -> None:
+            """Persist scanner progress events, console logs, and websocket updates."""
+            if not isinstance(event, dict):
+                return
+            if await is_scan_cancelled(
+                scan_id, local=not active_scans.get(scan_id, True)
+            ):
+                return
+            progress_value = event.get("progress")
+            try:
+                numeric_progress = (
+                    max(0, min(100, int(progress_value)))
+                    if progress_value is not None
+                    else None
+                )
+            except (TypeError, ValueError):
+                numeric_progress = None
+            message = scrub_text(str(event.get("message") or "").strip(), limit=500)
+            current = scrub_text(
+                str(event.get("current_scanner") or message or "").strip(),
+                limit=120,
             )
-            await ws_manager.notify_scan_progress(
-                scan_id, project_name, progress, label, user_id=scan_user_id
-            )
-            add_scan_log(scan_id, "SCAN", label)
-            if index < len(stage_progress) - 1:
-                await asyncio.sleep(0.5)
+            update_fields = {}
+            if numeric_progress is not None:
+                update_fields["progress"] = numeric_progress
+            if current:
+                update_fields["current_scanner"] = current
+            if update_fields:
+                await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
+                    {"$set": update_fields}
+                )
+            if message:
+                add_scan_log(
+                    scan_id,
+                    str(event.get("level") or "SCAN"),
+                    message,
+                )
+            if numeric_progress is not None and (message or current):
+                await ws_manager.notify_scan_progress(
+                    scan_id,
+                    project_name,
+                    numeric_progress,
+                    message or current,
+                    user_id=scan_user_id,
+                )
 
         scan_kwargs = {"scan_types": list(scan_request.scan_types or [])}
         if resolved_token:
             scan_kwargs["access_token"] = resolved_token
+        try:
+            scanner_params = inspect.signature(scanner.scan_repository).parameters
+            accepts_progress = "progress_callback" in scanner_params or any(
+                param.kind == inspect.Parameter.VAR_KEYWORD
+                for param in scanner_params.values()
+            )
+        except (TypeError, ValueError):
+            accepts_progress = True
+        if accepts_progress:
+            scan_kwargs["progress_callback"] = forward_progress
         scan_results = await _scan_with_timeout(
             scanner,
             str(scan_request.repository_url),
@@ -601,6 +673,29 @@ async def process_real_scan(
         repo_metadata = scan_results['repository_metadata']
         scan_metadata = scan_results['scan_metadata']
         terminal_status = _terminal_scan_status(scan_metadata)
+        security_score = calculate_security_score(findings_by_severity)
+        compliance_score = calculate_compliance_score(findings_by_severity)
+        stage_coverage = scan_metadata.get('stage_coverage')
+        if not isinstance(stage_coverage, dict):
+            selected_for_coverage = (
+                scan_metadata.get('scan_types')
+                or list(scan_request.scan_types or [])
+            )
+            tools_used_value = (
+                scan_metadata.get('tools_used')
+                if 'tools_used' in scan_metadata
+                else None
+            )
+            stage_coverage = calculate_stage_coverage(
+                selected_for_coverage,
+                tools_used_value,
+                scan_metadata.get('failed_tools'),
+            )
+        add_scan_log(
+            scan_id,
+            "SCAN",
+            f"Processed {total_findings} finding(s); security score {round(security_score)}",
+        )
 
         if repo_metadata:
             git_metadata.commit_hash = repo_metadata.get('commit_hash', git_metadata.commit_hash)
@@ -621,6 +716,11 @@ async def process_real_scan(
 
         for scanner_name, scanner_findings in findings_by_scanner.items():
             scanner_type = _scanner_type_for_name(scanner_name)
+            add_scan_log(
+                scan_id,
+                "INFO",
+                f"{scanner_name}: {len(scanner_findings)} finding(s)",
+            )
 
             finding_objects = []
             for finding_data in scanner_findings:
@@ -680,6 +780,14 @@ async def process_real_scan(
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": {"progress": 80, "current_scanner": "Saving scan results to database..."}}
         )
+        await ws_manager.notify_scan_progress(
+            scan_id,
+            project_name,
+            80,
+            "Saving scan results",
+            user_id=scan_user_id,
+        )
+        add_scan_log(scan_id, "SCAN", "Saving scan results to database")
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({
             "$set": {
@@ -707,6 +815,9 @@ async def process_real_scan(
                 "metadata.failed_tools": scan_metadata.get('failed_tools', []),
                 "metadata.partial_scan": terminal_status == ScanStatus.PARTIAL,
                 "metadata.tools_used": scan_metadata.get('tools_used', []),
+                "metadata.stage_coverage": stage_coverage,
+                "metadata.security_score": security_score,
+                "metadata.compliance_score": compliance_score,
                 "metadata.scanned_files": scan_metadata.get('scanned_files', {}),
                 "metadata.real_scan": True
             }
@@ -850,15 +961,19 @@ async def process_real_scan(
         try:
             scan_results_for_project = {
                 "severity_distribution": findings_by_severity,
-                "security_score": 100 - (findings_by_severity.get('critical', 0) * 25 +
-                                        findings_by_severity.get('high', 0) * 15 +
-                                        findings_by_severity.get('medium', 0) * 5 +
-                                        findings_by_severity.get('low', 0) * 1),
-                "compliance_score": 100 - (findings_by_severity.get('critical', 0) * 20 +
-                                          findings_by_severity.get('high', 0) * 10)
+                "security_score": security_score,
+                "compliance_score": compliance_score,
+                "coverage": {
+                    "sast": stage_coverage.get("sast", 0.0),
+                    "secrets": stage_coverage.get("secrets", 0.0),
+                    "deps": stage_coverage.get("deps", stage_coverage.get("dependency", 0.0)),
+                    "container": stage_coverage.get("container", 0.0),
+                    "iac": stage_coverage.get("iac", 0.0),
+                    "dast": stage_coverage.get("dast", 0.0),
+                },
+                "scan_id": scan_id,
+                "scan_status": terminal_status.value,
             }
-            scan_results_for_project["security_score"] = max(0, scan_results_for_project["security_score"])
-            scan_results_for_project["compliance_score"] = max(0, scan_results_for_project["compliance_score"])
 
             updated_project = await project_service.update_project_from_scan(
                 project_name=scan_request.project_id or "",

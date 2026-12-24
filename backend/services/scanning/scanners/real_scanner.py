@@ -3,6 +3,7 @@ Real Security Scanner Implementation
 Integrates actual security tools to perform genuine vulnerability scanning
 """
 import asyncio
+import inspect
 import json
 import logging
 import os
@@ -22,6 +23,7 @@ from onyx_cli.scanning.scanners.safety_scanner import (
 )
 from utils.repo_branches import list_remote_branches
 from utils.repo_clone import GitRepoCloner, validate_repo_url
+from utils.scan_scoring import calculate_stage_coverage
 from utils.scan_selection import resolve_repository_scan_types
 from utils.scrub import scrub_text
 
@@ -111,6 +113,28 @@ def _ascii_text(value: Any, limit: int = 500) -> str:
         scrubbed = scrubbed[:limit]
     return scrubbed.encode("ascii", "replace").decode("ascii")
 
+
+_SECRET_ASSIGNMENT_RE = re.compile(
+    r"(?i)\b(password|passwd|pwd|secret|token|api[_-]?key|apikey|"
+    r"access[_-]?token)\b(\s*[:=]\s*)([\"'])([^\"']{1,200})\3"
+)
+_MAX_CODE_CONTEXT_FILE_BYTES = 1_000_000
+_MAX_CODE_CONTEXT_LINES = 25
+
+
+def _scrub_code_line(line: str, limit: int = 400) -> str:
+    """Redact credential-looking values while keeping code readable."""
+    text = _SECRET_ASSIGNMENT_RE.sub(
+        lambda m: f"{m.group(1)}{m.group(2)}{m.group(3)}[REDACTED]{m.group(3)}",
+        line.rstrip("\r\n"),
+    )
+    try:
+        text = scrub_text(text, limit=limit)
+    except Exception:
+        text = text[:limit]
+    return text
+
+
 class RealSecurityScanner:
     """
     Real security scanner that uses actual security tools to scan repositories
@@ -132,6 +156,103 @@ class RealSecurityScanner:
         self.scan_metadata = {}
         self.failed_stages: List[str] = []
         self.failed_tools: set[str] = set()
+        self._progress_callback = None
+
+    async def _emit_progress(
+        self,
+        progress: Optional[int] = None,
+        message: Optional[str] = None,
+        *,
+        level: str = "SCAN",
+        current_scanner: Optional[str] = None,
+        event: str = "info",
+        stage: Optional[str] = None,
+        tool: Optional[str] = None,
+    ) -> None:
+        """Send a bounded progress event to the scan orchestrator, if attached."""
+        callback = self._progress_callback
+        if callback is None:
+            return
+        payload = {
+            "event": event,
+            "progress": progress,
+            "level": level,
+            "message": message,
+            "current_scanner": current_scanner or message,
+            "stage": stage,
+            "tool": tool,
+        }
+        try:
+            result = callback(payload)
+            if inspect.isawaitable(result):
+                await result
+        except Exception as exc:
+            logger.debug(
+                "Scan progress callback failed: %s",
+                _ascii_text(str(exc) or type(exc).__name__),
+            )
+
+    @staticmethod
+    def _attach_code_context(findings: List[Dict[str, Any]], repo_path: str) -> None:
+        """Attach a small, secret-scrubbed code excerpt to findings before cleanup."""
+        if not findings or not repo_path:
+            return
+        root = Path(repo_path).resolve()
+        cache: Dict[str, Optional[List[str]]] = {}
+
+        def read_lines(candidate: Path) -> Optional[List[str]]:
+            key = str(candidate)
+            if key in cache:
+                return cache[key]
+            lines: Optional[List[str]] = None
+            try:
+                if (
+                    candidate.is_file()
+                    and candidate.stat().st_size <= _MAX_CODE_CONTEXT_FILE_BYTES
+                ):
+                    text = candidate.read_text(encoding="utf-8", errors="ignore")
+                    if "\x00" not in text[:4096]:
+                        lines = text.splitlines()
+            except OSError:
+                lines = None
+            cache[key] = lines
+            return lines
+
+        for finding in findings:
+            if not isinstance(finding, dict) or finding.get("code_context"):
+                continue
+            file_path = str(finding.get("file_path") or "").strip()
+            if not file_path:
+                continue
+            try:
+                raw = Path(file_path)
+                candidate = (raw if raw.is_absolute() else root / raw).resolve()
+                if not candidate.is_relative_to(root):
+                    continue
+                lines = read_lines(candidate)
+                if not lines:
+                    continue
+                try:
+                    line_number = max(1, int(finding.get("line_number") or 1))
+                except (TypeError, ValueError):
+                    line_number = 1
+                line_number = min(line_number, len(lines))
+                start = max(1, line_number - 5)
+                end = min(len(lines), line_number + 10, start + _MAX_CODE_CONTEXT_LINES - 1)
+                finding["code_context"] = {
+                    "start_line": start,
+                    "end_line": end,
+                    "language": candidate.suffix.lower().lstrip(".") or "text",
+                    "lines": [
+                        {
+                            "number": number,
+                            "text": _scrub_code_line(lines[number - 1]),
+                        }
+                        for number in range(start, end + 1)
+                    ],
+                }
+            except (OSError, ValueError):
+                continue
     
     async def scan_repository(
         self,
@@ -139,6 +260,7 @@ class RealSecurityScanner:
         branch: str = "main",
         scan_types: Optional[List[str]] = None,
         access_token: Optional[str] = None,
+        progress_callback=None,
     ) -> Dict[str, Any]:
         """
         Perform comprehensive security scan of a repository
@@ -150,6 +272,8 @@ class RealSecurityScanner:
                 When omitted, every implemented repository stage runs.
             access_token: Optional read credential used only for clone and
                 default-branch lookup; never written to results or logs.
+            progress_callback: Optional callable/async callable receiving
+                bounded progress events while the scan runs.
             
         Returns:
             Dictionary containing scan results and findings
@@ -168,46 +292,96 @@ class RealSecurityScanner:
                 "Requested scan types are not supported by the repository "
                 f"scanner: {requested_label}"
             )
-        
+
+        self._progress_callback = progress_callback
+        repo_path = None
         try:
             # Clone repository
             self.failed_stages = []
             self.failed_tools = set()
+            await self._emit_progress(
+                10,
+                "Cloning repository and checking out branch...",
+                current_scanner="Cloning repository",
+                event="clone_started",
+            )
             repo_path = await self._clone_repository(
                 repository_url, branch, access_token
             )
-            
-            # Perform the requested scan stages
+            await self._emit_progress(
+                18,
+                "Repository cloned; preparing scanner workspace",
+                current_scanner="Repository ready",
+                event="clone_completed",
+            )
+
+            tool_specs = {
+                "sast": (
+                    ("bandit", "SAST analysis (Bandit)", self._run_sast_scan),
+                    ("custom", "Code quality checks", self._run_code_quality_scan),
+                    ("ai-app", "AI application scan", self._run_ai_app_scan),
+                ),
+                "secrets": (
+                    ("detect-secrets", "Secrets detection (detect-secrets)", self._run_secrets_scan),
+                ),
+                "dependency": (
+                    ("safety", "Dependency scan (Safety)", self._run_dependency_scan),
+                ),
+            }
+            tool_steps = []
+            for stage in ("sast", "secrets", "dependency"):
+                if stage in selected_types:
+                    for tool, label, runner in tool_specs[stage]:
+                        tool_steps.append((stage, tool, label, runner))
+
             findings = []
+            step_span = 54.0 / max(len(tool_steps), 1)
+            for index, (stage, tool, label, runner) in enumerate(tool_steps):
+                step_start = int(round(20 + index * step_span))
+                step_end = int(round(20 + (index + 1) * step_span))
+                already_failed = tool in self.failed_tools
+                await self._emit_progress(
+                    step_start,
+                    f"Running {label}...",
+                    current_scanner=label,
+                    event="tool_started",
+                    stage=stage,
+                    tool=tool,
+                )
+                try:
+                    tool_findings = await runner(repo_path)
+                except Exception as exc:
+                    logger.warning(
+                        "%s crashed: %s",
+                        label,
+                        _ascii_text(str(exc) or type(exc).__name__),
+                    )
+                    self._mark_stage_failed(stage)
+                    self._mark_tool_failed(tool)
+                    tool_findings = []
+                findings.extend(tool_findings)
+                if not already_failed and tool in self.failed_tools:
+                    await self._emit_progress(
+                        step_end,
+                        f"{label} failed; continuing with remaining scanners",
+                        level="WARN",
+                        current_scanner=f"{label} failed",
+                        event="tool_failed",
+                        stage=stage,
+                        tool=tool,
+                    )
+                else:
+                    await self._emit_progress(
+                        step_end,
+                        f"{label} completed: {len(tool_findings)} finding(s)",
+                        current_scanner=f"{label} completed",
+                        event="tool_completed",
+                        stage=stage,
+                        tool=tool,
+                    )
             
-            # 1. Static Application Security Testing (SAST)
-            if "sast" in selected_types:
-                logger.info("Running SAST scan...")
-                sast_findings = await self._run_sast_scan(repo_path)
-                findings.extend(sast_findings)
+            self._attach_code_context(findings, repo_path)
 
-            # 2. Secrets Detection
-            if "secrets" in selected_types:
-                logger.info("Running secrets detection...")
-                secrets_findings = await self._run_secrets_scan(repo_path)
-                findings.extend(secrets_findings)
-
-            # 3. Dependency Vulnerability Scan (SCA)
-            if "dependency" in selected_types:
-                logger.info("Running dependency scan...")
-                dependency_findings = await self._run_dependency_scan(repo_path)
-                findings.extend(dependency_findings)
-
-            # 4. Code Quality and AI application checks are static analysis.
-            if "sast" in selected_types:
-                logger.info("Running code quality scan...")
-                quality_findings = await self._run_code_quality_scan(repo_path)
-                findings.extend(quality_findings)
-
-                logger.info("Running AI application security scan...")
-                ai_findings = await self._run_ai_app_scan(repo_path)
-                findings.extend(ai_findings)
-            
             # Categorize findings by severity
             findings_by_severity = self._categorize_findings(findings)
             
@@ -224,6 +398,16 @@ class RealSecurityScanner:
             tools_used = [
                 tool for tool in expected_tools if tool not in self.failed_tools
             ]
+            stage_coverage = calculate_stage_coverage(
+                selected_types, tools_used, sorted(self.failed_tools)
+            )
+
+            await self._emit_progress(
+                78,
+                "All requested scanners finished; preparing results",
+                current_scanner="Preparing results",
+                event="scan_finalizing",
+            )
             
             result = {
                 'total_findings': len(findings),
@@ -237,6 +421,7 @@ class RealSecurityScanner:
                     'failed_stages': list(self.failed_stages),
                     'failed_tools': sorted(self.failed_tools),
                     'tools_used': tools_used,
+                    'stage_coverage': stage_coverage,
                     'scanned_files': self._count_files(repo_path),
                     'scan_completed': True
                 }
@@ -249,8 +434,9 @@ class RealSecurityScanner:
             logger.error("Scan failed: %s", scrub_text(str(e), limit=500))
             raise
         finally:
+            self._progress_callback = None
             # Cleanup
-            await self._cleanup(repo_path if 'repo_path' in locals() else None)
+            await self._cleanup(repo_path)
     
     @staticmethod
     def _is_missing_branch_error(error: Exception) -> bool:

@@ -171,6 +171,8 @@ const ProjectSetupForm = ({ mode = "create", project = null, onSaved = null }) =
       queryClient.invalidateQueries({ queryKey: ["project"] });
       queryClient.invalidateQueries({ queryKey: ["projectAnalytics"] });
       queryClient.invalidateQueries({ queryKey: ["projectTemplates"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
       if (mode === "edit") {
         toast.success("Project updated successfully!");
         dispatch({ type: "MARK_SAVED", project: saved || {} });

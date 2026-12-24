@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useMemo } from "react";
 import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { generateViewPDF } from "../../utils/pdfReportGenerator";
@@ -62,12 +62,16 @@ const SEVERITY_PILLS = [
 ];
 
 const tabAnim = { hidden: { opacity: 0, y: -5 }, show: { opacity: 1, y: 0 } };
+const FINDINGS_PER_PAGE = 25;
 
 const ReportDetails = () => {
   const { reportId } = useParams();
   const reportRef = useRef();
   const [activeTab, setActiveTab] = useState("overview");
   const [severityFilter, setSeverityFilter] = useState("all");
+  const [searchInput, setSearchInput] = useState("");
+  const [findingSearch, setFindingSearch] = useState("");
+  const [findingsPage, setFindingsPage] = useState(1);
   const [isGenerating, setIsGenerating] = useState(false);
   const [selectedStandards, setSelectedStandards] = useState(["OWASP", "NIST"]);
 
@@ -86,6 +90,40 @@ const ReportDetails = () => {
     retry: false,
   });
 
+  const hasFindingsEndpoint = typeof reportsAPI?.getFindings === "function";
+  const {
+    data: findingsPageData,
+    isLoading: findingsLoading,
+    isError: findingsError,
+    refetch: refetchFindings,
+    isFetching: findingsFetching,
+  } = useQuery({
+    queryKey: ["report-findings", reportId, severityFilter, findingSearch, findingsPage],
+    queryFn: () =>
+      reportsAPI.getFindings(reportId, {
+        limit: FINDINGS_PER_PAGE,
+        offset: (findingsPage - 1) * FINDINGS_PER_PAGE,
+        severity: severityFilter === "all" ? undefined : severityFilter,
+        search: findingSearch || undefined,
+      }),
+    enabled: isValidReportId && !!report && activeTab === "findings" && hasFindingsEndpoint,
+    retry: false,
+  });
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const next = searchInput.trim();
+      setFindingSearch((prev) => (prev === next ? prev : next));
+      setFindingsPage(1);
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [searchInput]);
+
+  const [focusIndex, setFocusIndex] = useState(null);
+  useEffect(() => {
+    setFocusIndex(null);
+  }, [severityFilter, findingSearch, findingsPage, activeTab]);
+
   const {
     data: aiAnalysis,
     isLoading: aiLoading,
@@ -97,26 +135,56 @@ const ReportDetails = () => {
     retry: false,
   });
 
-  const [focusIndex, setFocusIndex] = useState(null);
   const [helpOpen, setHelpOpen] = useState(false);
   const { labelFinding } = useLabelFinding({
     reportId,
     scanId: report?.scan_id,
   });
 
-  const getFilteredFindings = () => {
-    let allFindings = [];
-    if (report.findings) allFindings = allFindings.concat(report.findings);
-    else if (report.scan_results)
-      report.scan_results.forEach((sr) => {
-        if (sr.findings) allFindings = allFindings.concat(sr.findings);
-      });
-    return severityFilter === "all"
-      ? allFindings
-      : allFindings.filter((f) => f.severity === severityFilter);
-  };
+  const nestedFindings = useMemo(() => {
+    if (!report) return [];
+    if (Array.isArray(report.findings) && report.findings.length > 0) {
+      return [...report.findings];
+    }
+    const allFindings = [];
+    (report.scan_results || []).forEach((sr) => {
+      if (Array.isArray(sr.findings)) allFindings.push(...sr.findings);
+    });
+    return allFindings;
+  }, [report]);
 
-  const filteredFindings = report ? getFilteredFindings() : [];
+  const fallbackFilteredFindings = useMemo(() => {
+    let allFindings = nestedFindings;
+    if (severityFilter !== "all") {
+      allFindings = allFindings.filter(
+        (f) => String(f.severity || "").toLowerCase() === severityFilter
+      );
+    }
+    if (findingSearch) {
+      const needle = findingSearch.toLowerCase();
+      allFindings = allFindings.filter((f) =>
+        [f.title, f.description, f.file_path, f.scanner]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(needle))
+      );
+    }
+    return allFindings;
+  }, [nestedFindings, severityFilter, findingSearch]);
+
+  const usingServerFindings = hasFindingsEndpoint && Array.isArray(findingsPageData?.findings);
+  const filteredFindings = report
+    ? usingServerFindings
+      ? findingsPageData.findings
+      : fallbackFilteredFindings.slice(
+          (findingsPage - 1) * FINDINGS_PER_PAGE,
+          findingsPage * FINDINGS_PER_PAGE
+        )
+    : [];
+  const findingsTotal = usingServerFindings
+    ? (findingsPageData.total ?? filteredFindings.length)
+    : fallbackFilteredFindings.length;
+  const findingsTotalPages = Math.max(1, Math.ceil(findingsTotal / FINDINGS_PER_PAGE));
+  const getFilteredFindings = () => filteredFindings;
 
   const moveFocus = (delta) => {
     setFocusIndex((prev) => {
@@ -186,9 +254,7 @@ const ReportDetails = () => {
   }
 
   const totalFindings =
-    report.findings?.length ||
-    report.scan_results?.reduce((a, sr) => a + (sr.findings?.length || 0), 0) ||
-    0;
+    report.summary?.total_findings ?? report.total_findings ?? nestedFindings.length;
   const hasAiAnalysis = !!aiAnalysis;
   const incompleteReasons = [
     ...new Set(
@@ -417,65 +483,138 @@ const ReportDetails = () => {
 
                   <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-4">
                     <div className="flex flex-wrap items-center justify-between gap-3">
-                      <h3 className="font-display text-xl text-white">Security Findings</h3>
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        {SEVERITY_PILLS.map((pill) => (
-                          <button
-                            key={pill.value}
-                            onClick={() => setSeverityFilter(pill.value)}
-                            className={`rounded-onyx border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
-                              severityFilter === pill.value
-                                ? pill.color || "border-brass-500/40 bg-brass-500/10 text-brass-300"
-                                : "border-transparent text-gray-500 hover:bg-white/[0.03] hover:text-gray-200"
-                            }`}
-                          >
-                            {pill.label}
-                          </button>
-                        ))}
+                      <div>
+                        <h3 className="font-display text-xl text-white">Security Findings</h3>
+                        {severityFilter !== "all" || findingSearch ? (
+                          <p className="mt-1 font-mono text-[10px] uppercase tracking-wider text-gray-600">
+                            {findingsTotal} matching finding{findingsTotal === 1 ? "" : "s"}
+                          </p>
+                        ) : null}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <input
+                          type="text"
+                          value={searchInput}
+                          onChange={(event) => setSearchInput(event.target.value)}
+                          placeholder="Search findings..."
+                          aria-label="Search findings"
+                          className="h-9 w-48 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 text-xs text-white placeholder:text-gray-600 focus:border-brass-400/50 focus:outline-none focus:ring-1 focus:ring-brass-400/30"
+                        />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {SEVERITY_PILLS.map((pill) => (
+                            <button
+                              key={pill.value}
+                              onClick={() => {
+                                setSeverityFilter(pill.value);
+                                setFindingsPage(1);
+                              }}
+                              className={`rounded-onyx border px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
+                                severityFilter === pill.value
+                                  ? pill.color ||
+                                    "border-brass-500/40 bg-brass-500/10 text-brass-300"
+                                  : "border-transparent text-gray-500 hover:bg-white/[0.03] hover:text-gray-200"
+                              }`}
+                            >
+                              {pill.label}
+                            </button>
+                          ))}
+                        </div>
                       </div>
                     </div>
                   </div>
 
-                  <motion.div
-                    className="space-y-4"
-                    initial="hidden"
-                    animate="show"
-                    variants={{
-                      hidden: {},
-                      show: { transition: { staggerChildren: 0.04 } },
-                    }}
-                  >
-                    {filteredFindings.length > 0 ? (
-                      filteredFindings.map((finding, i) => (
-                        <motion.div
-                          key={finding.id || i}
-                          variants={{
-                            hidden: { opacity: 0, x: -10 },
-                            show: { opacity: 1, x: 0 },
-                          }}
+                  {findingsError && (
+                    <div className="rounded-panel border border-red-500/25 bg-red-500/[0.06] p-4 text-sm text-red-200">
+                      Could not load findings.{" "}
+                      <button
+                        type="button"
+                        onClick={() => refetchFindings()}
+                        className="underline decoration-dotted underline-offset-2 hover:text-white"
+                      >
+                        Try again
+                      </button>
+                    </div>
+                  )}
+
+                  {findingsLoading || findingsFetching ? (
+                    <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-8 text-center font-mono text-xs text-gray-500">
+                      Loading findings…
+                    </div>
+                  ) : (
+                    <motion.div
+                      className="space-y-4"
+                      initial="hidden"
+                      animate="show"
+                      variants={{
+                        hidden: {},
+                        show: { transition: { staggerChildren: 0.04 } },
+                      }}
+                    >
+                      {filteredFindings.length > 0 ? (
+                        filteredFindings.map((finding, i) => (
+                          <motion.div
+                            key={finding.id || i}
+                            variants={{
+                              hidden: { opacity: 0, x: -10 },
+                              show: { opacity: 1, x: 0 },
+                            }}
+                          >
+                            <FindingCard
+                              finding={finding}
+                              index={i}
+                              reportId={reportId}
+                              scanId={report.scan_id}
+                              focused={focusIndex === i}
+                              onSelect={() => setFocusIndex(i)}
+                            />
+                          </motion.div>
+                        ))
+                      ) : (
+                        <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-8 text-center">
+                          <CheckCircleIcon className="mx-auto mb-4 h-12 w-12 text-green-400" />
+                          <h3 className="mb-2 font-display text-xl text-white">No Findings</h3>
+                          <p className="text-sm text-gray-500">
+                            {severityFilter === "all" && !findingSearch
+                              ? "No security findings were detected in this scan."
+                              : "No findings match the current filters."}
+                          </p>
+                        </div>
+                      )}
+                    </motion.div>
+                  )}
+
+                  {findingsTotal > FINDINGS_PER_PAGE && (
+                    <div className="flex flex-wrap items-center justify-between gap-3 border-t border-gray-800/70 pt-4">
+                      <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600">
+                        Showing {(findingsPage - 1) * FINDINGS_PER_PAGE + 1}–
+                        {Math.min(findingsPage * FINDINGS_PER_PAGE, findingsTotal)} of{" "}
+                        {findingsTotal}
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setFindingsPage((p) => Math.max(1, p - 1))}
+                          disabled={findingsPage <= 1}
+                          className="rounded-onyx border border-gray-800 px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-gray-400 transition-colors hover:border-gray-700 hover:text-white disabled:opacity-30"
                         >
-                          <FindingCard
-                            finding={finding}
-                            index={i}
-                            reportId={reportId}
-                            scanId={report.scan_id}
-                            focused={focusIndex === i}
-                            onSelect={() => setFocusIndex(i)}
-                          />
-                        </motion.div>
-                      ))
-                    ) : (
-                      <div className="rounded-panel border border-gray-800/80 bg-[#0e1011] p-8 text-center">
-                        <CheckCircleIcon className="mx-auto mb-4 h-12 w-12 text-green-400" />
-                        <h3 className="mb-2 font-display text-xl text-white">No Findings</h3>
-                        <p className="text-sm text-gray-500">
-                          {severityFilter === "all"
-                            ? "No security findings were detected in this scan."
-                            : `No ${severityFilter} severity findings found.`}
-                        </p>
+                          Previous
+                        </button>
+                        <span className="font-mono text-[10px] text-gray-500">
+                          Page {findingsPage} / {findingsTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFindingsPage((p) => Math.min(findingsTotalPages, p + 1))
+                          }
+                          disabled={findingsPage >= findingsTotalPages}
+                          className="rounded-onyx border border-gray-800 px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-gray-400 transition-colors hover:border-gray-700 hover:text-white disabled:opacity-30"
+                        >
+                          Next
+                        </button>
                       </div>
-                    )}
-                  </motion.div>
+                    </div>
+                  )}
 
                   <KeyboardHintStrip />
                   <ShortcutOverlay isOpen={helpOpen} onClose={() => setHelpOpen(false)} />

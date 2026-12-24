@@ -18,6 +18,7 @@ export function classifyFixError(error) {
   const rawDetail = error?.response?.data?.detail;
   const detail =
     typeof rawDetail === "string" && rawDetail ? rawDetail : error?.message || "Request failed.";
+  const readOnlyCredential = /connect github is read-only|add a project access token/i.test(detail);
   const kind =
     status === 0
       ? "network"
@@ -25,12 +26,14 @@ export function classifyFixError(error) {
         ? "not_found"
         : status === 403
           ? "forbidden"
-          : (status === 400 || status === 409) &&
-              /no pending fix|already (approved|in progress)/i.test(detail)
-            ? "race"
-            : status === 400
-              ? "rejected"
-              : "server";
+          : (status === 400 || status === 409) && readOnlyCredential
+            ? "read_only"
+            : (status === 400 || status === 409) &&
+                /no pending fix|already (approved|in progress)/i.test(detail)
+              ? "race"
+              : status === 400
+                ? "rejected"
+                : "server";
   return { status, detail, kind };
 }
 

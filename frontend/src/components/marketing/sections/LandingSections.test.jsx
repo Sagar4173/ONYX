@@ -42,6 +42,7 @@ describe("pricing, closing CTA, and footer", () => {
         <ClosingCtaSection />
       </MemoryRouter>
     );
+    expect(screen.getByRole("img", { name: "ONYX" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Make every merge provable." })).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Create account" })).toHaveAttribute(
       "href",

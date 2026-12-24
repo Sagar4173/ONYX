@@ -20,7 +20,9 @@ const panelClass =
 export const EmailVerification = ({ token, onSuccess, onError }) => {
   const [isVerifying, setIsVerifying] = useState(false);
   const [verificationStatus, setVerificationStatus] = useState(null);
-  const [errorMessage, setErrorMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState(
+    token ? "" : "This verification link is missing its token. Request a new link below."
+  );
   const [email, setEmail] = useState("");
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
@@ -241,13 +243,15 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
     <AnimatePresence mode="wait">
       {isVerifying
         ? loadingView
-        : verificationStatus === "success"
-          ? successView
-          : alreadyVerified
-            ? alreadyVerifiedView
-            : verificationStatus === "error"
-              ? errorView
-              : null}
+        : !token
+          ? errorView
+          : verificationStatus === "success"
+            ? successView
+            : alreadyVerified
+              ? alreadyVerifiedView
+              : verificationStatus === "error"
+                ? errorView
+                : null}
     </AnimatePresence>
   );
 };

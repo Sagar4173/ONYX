@@ -27,6 +27,11 @@ from models.report import ScanReport, WebhookEvent
 from models.user import User
 from services.infrastructure.repository_credentials import is_canonical_github_url
 from services.integrations.github_oauth_service import get_github_oauth_service
+from utils.scan_scoring import (
+    calculate_stage_coverage,
+    coverage_fields,
+    report_security_score,
+)
 from utils.secret_storage import SecretStorageError, encrypt_secret, is_encrypted_secret
 
 logger = logging.getLogger(__name__)
@@ -480,39 +485,90 @@ class ProjectService:
         return project
     
     async def get_project_stats(self, project_id: str, user_id: str) -> Dict[str, Any]:
-        """Get detailed project statistics"""
+        """Get detailed project statistics
+        """
         project = await self.get_project_by_id(project_id, user_id)
         if not project:
             raise HTTPException(
                 status_code=status.HTTP_404_NOT_FOUND,
                 detail="Project not found"
             )
-        
-        # Get recent scan reports
-        recent_reports = await ScanReport.find(
-            ScanReport.project_name == project.name
-        ).sort(-ScanReport.started_at).limit(10).to_list()
-        
+
+        report_filter = {
+            "$or": [
+                {"project_id": str(project.id)},
+                {"project_id": None, "project_name": project.name},
+            ]
+        }
+        # Get recent scan reports for this project
+        recent_reports = await ScanReport.find(report_filter).sort(
+            [("started_at", -1), ("created_at", -1)]
+        ).limit(10).to_list()
+
         # Calculate trends
         vulnerability_trend = []
         score_trend = []
-        
+
         for report in reversed(recent_reports):
             severity_dist = report.findings_by_severity or {}
             total_vulns = sum(severity_dist.values())
             vulnerability_trend.append({
-                "date": report.started_at,
+                "date": report.started_at or report.created_at,
                 "count": total_vulns
             })
-            # Calculate a score from findings - use project-level security_score if available
-            score = project.stats.security_score if project.stats.security_score > 0 else 0
+            score = report_security_score(report)
+            if score is None:
+                score = project.stats.security_score if project.stats.total_scans > 0 else 0
             score_trend.append({
-                "date": report.started_at,
+                "date": report.started_at or report.created_at,
                 "score": score
             })
-        
+
+        basic_stats = project.stats.model_dump()
+        if recent_reports:
+            latest = recent_reports[0]
+            latest_severity = latest.findings_by_severity or {}
+            if latest_severity:
+                basic_stats["critical_vulnerabilities"] = int(latest_severity.get("critical", 0) or 0)
+                basic_stats["high_vulnerabilities"] = int(latest_severity.get("high", 0) or 0)
+                basic_stats["medium_vulnerabilities"] = int(latest_severity.get("medium", 0) or 0)
+                basic_stats["low_vulnerabilities"] = int(latest_severity.get("low", 0) or 0)
+            latest_score = report_security_score(latest)
+            if latest_score is not None:
+                basic_stats["security_score"] = latest_score
+            latest_status = getattr(latest, "status", None)
+            basic_stats["last_scan_status"] = (
+                latest_status.value if hasattr(latest_status, "value") else latest_status
+            )
+            basic_stats["last_scan_id"] = getattr(latest, "scan_id", None)
+            basic_stats["last_scan_date"] = (
+                getattr(latest, "completed_at", None)
+                or getattr(latest, "started_at", None)
+                or getattr(latest, "created_at", None)
+            )
+
+            latest_metadata = getattr(latest, "metadata", None)
+            if not isinstance(latest_metadata, dict):
+                latest_metadata = {}
+            latest_coverage = None
+            if isinstance(latest_metadata.get("stage_coverage"), dict):
+                latest_coverage = latest_metadata["stage_coverage"]
+            elif any(
+                key in latest_metadata
+                for key in ("scan_types", "tools_used", "failed_tools")
+            ):
+                latest_coverage = calculate_stage_coverage(
+                    latest_metadata.get("scan_types"),
+                    latest_metadata.get("tools_used")
+                    if "tools_used" in latest_metadata
+                    else None,
+                    latest_metadata.get("failed_tools"),
+                )
+            if latest_coverage is not None:
+                basic_stats.update(coverage_fields(latest_coverage))
+
         return {
-            "basic_stats": project.stats.model_dump(),
+            "basic_stats": basic_stats,
             "recent_scans": len(recent_reports),
             "vulnerability_trend": vulnerability_trend,
             "security_score_trend": score_trend,
@@ -544,8 +600,13 @@ class ProjectService:
     
     async def get_project_analytics(self, user_id: str) -> Dict[str, Any]:
         """Get user's project analytics overview"""
-        # Get user's projects
-        projects, total = await self.get_user_projects(user_id)
+        # Get all accessible, non-deleted projects (no pagination cap).
+        query = And(
+            Or(Project.owner_id == user_id, Project.team_members.user_id == user_id),
+            Project.status != ProjectStatus.DELETED,
+        )
+        projects = await Project.find(query).to_list()
+        total = len(projects)
         
         # Calculate analytics
         stats = {
@@ -576,8 +637,8 @@ class ProjectService:
                 project.stats.low_vulnerabilities
             )
             
-            # Security scores
-            if project.stats.security_score > 0:
+            # Security scores (only scored projects count toward the average)
+            if project.stats.total_scans > 0:
                 total_scores += project.stats.security_score
                 project_with_scores += 1
             

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
 import { DocumentIcon, LightBulbIcon } from "@heroicons/react/24/outline";
@@ -5,9 +6,11 @@ import { SeverityBadge } from "./ReportBadges";
 import { SecretFindingChips } from "./SecretFindingChips";
 import { LabelControls } from "../triage/LabelControls";
 import { useLabelFinding } from "../../hooks/useLabelFinding";
+import CodeViewerModal from "./CodeViewerModal";
 
 const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSelect }) => {
   const { labelFinding, isPending } = useLabelFinding({ reportId, scanId });
+  const [codeOpen, setCodeOpen] = useState(false);
   const isExampleFile = finding.metadata?.is_example_file;
   const isLikelyReal = finding.metadata?.is_likely_real !== false;
   const isSecretFinding =
@@ -101,8 +104,20 @@ const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSele
           {finding.file_path && (
             <div className="mb-2 flex items-center gap-1.5 break-all font-mono text-[10px] text-gray-500">
               <DocumentIcon className="h-3.5 w-3.5 shrink-0" />
-              <span className="min-w-0">{finding.file_path}</span>
-              {finding.line_number && `:${finding.line_number}`}
+              <button
+                type="button"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setCodeOpen(true);
+                }}
+                onMouseDown={(event) => event.stopPropagation()}
+                aria-label={`View code for ${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ""}`}
+                title="Open code context"
+                className="min-w-0 break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+              >
+                <span>{finding.file_path}</span>
+                {finding.line_number ? `:${finding.line_number}` : ""}
+              </button>
             </div>
           )}
 
@@ -129,6 +144,16 @@ const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSele
           )}
         </div>
       </div>
+      <CodeViewerModal
+        open={codeOpen}
+        onClose={() => setCodeOpen(false)}
+        reportId={reportId}
+        findingId={finding.id}
+        filePath={finding.file_path}
+        lineNumber={finding.line_number}
+        fallbackSnippet={finding.code_snippet}
+        fallbackContext={finding.code_context}
+      />
     </motion.div>
   );
 };

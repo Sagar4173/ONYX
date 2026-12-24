@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, Link } from "react-router-dom";
@@ -14,7 +14,7 @@ import {
 import FindingDetail from "./FindingDetail";
 
 vi.mock("../services/api", () => ({
-  reportsAPI: { getReport: vi.fn() },
+  reportsAPI: { getReport: vi.fn(), getFindingCode: vi.fn() },
   labelsAPI: { setFindingLabel: vi.fn() },
   jiraAPI: {
     getConnection: vi.fn(),
@@ -123,13 +123,30 @@ function renderPage() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  delete reportsAPI.getFinding;
   reportsAPI.getReport.mockResolvedValue(REPORT);
+  reportsAPI.getFindingCode.mockResolvedValue({
+    available: true,
+    source: "captured_context",
+    file_path: "app.py",
+    line_number: 42,
+    start_line: 41,
+    end_line: 43,
+    lines: [
+      { number: 41, text: "def handler(uid):" },
+      { number: 42, text: 'query = f"SELECT * FROM t WHERE id={uid}"' },
+    ],
+  });
   labelsAPI.setFindingLabel.mockResolvedValue({ triage_label: "accepted" });
   getAIFeatures.mockResolvedValue({ investigate_agent_enabled: true });
   runInvestigate.mockResolvedValue(INVESTIGATE_ENVELOPE);
   autoFixPropose.mockResolvedValue(FIX_AWAITING);
   autoFixApprove.mockResolvedValue({ ...FIX_AWAITING, status: "verified" });
   autoFixGetState.mockResolvedValue({ status: "none", finding_id: "f-1" });
+});
+
+afterEach(() => {
+  delete reportsAPI.getFinding;
 });
 
 describe("FindingDetail", () => {
@@ -328,5 +345,42 @@ describe("FindingDetail", () => {
     await screen.findByText("Fix-PR review");
     expect(screen.getByRole("button", { name: /Approve & open PR/ })).toBeInTheDocument();
     expect(autoFixPropose).not.toHaveBeenCalled();
+  });
+
+  it("opens the captured code context from the finding location", async () => {
+    const user = userEvent.setup();
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "SQL Injection" })).toBeInTheDocument()
+    );
+    await user.click(screen.getByRole("button", { name: "View code for app.py:42" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("app.py:42");
+    await waitFor(() =>
+      expect(dialog.textContent).toContain('query = f"SELECT * FROM t WHERE id={uid}"')
+    );
+    expect(reportsAPI.getFindingCode).toHaveBeenCalledWith("r1", "f-1");
+  });
+
+  it("loads a single finding from the bounded endpoint when available", async () => {
+    const finding = REPORT.scan_results[0].findings[0];
+    reportsAPI.getFinding = vi.fn().mockResolvedValue({
+      report_id: "r1",
+      scan_id: "scan-1",
+      project_id: "proj-1",
+      total_findings: 1,
+      finding_ids: ["f-1"],
+      finding,
+    });
+    renderPage();
+
+    await waitFor(() =>
+      expect(screen.getByRole("heading", { name: "SQL Injection" })).toBeInTheDocument()
+    );
+    expect(reportsAPI.getFinding).toHaveBeenCalledWith("r1", "f-1");
+    expect(reportsAPI.getReport).not.toHaveBeenCalled();
+    expect(screen.getByText("app.py:42")).toBeInTheDocument();
   });
 });

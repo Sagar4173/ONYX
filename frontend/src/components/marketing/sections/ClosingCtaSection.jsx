@@ -1,5 +1,6 @@
 import { Link } from "react-router-dom";
 import { ArrowRightIcon } from "@heroicons/react/24/outline";
+import { OnyxLockup } from "../../common";
 import { scrollToLandingSection } from "../scrollToLandingSection";
 
 const ClosingCtaSection = () => {
@@ -14,14 +15,11 @@ const ClosingCtaSection = () => {
       className="border-b border-[var(--onyx-line)] py-24 md:py-32"
     >
       <div className="mx-auto max-w-3xl px-6 text-center">
-        <div
-          aria-hidden="true"
-          className="mx-auto mb-8 flex h-20 w-20 items-center justify-center rounded-full border border-[var(--onyx-brass)]/40"
-        >
-          <div className="flex h-12 w-12 items-center justify-center rounded-full border border-[var(--onyx-line-strong)]">
-            <div className="h-4 w-4 rotate-45 border border-[var(--onyx-brass)]" />
-          </div>
-        </div>
+        <OnyxLockup
+          size={56}
+          tagline={false}
+          className="mx-auto mb-8 items-center text-[var(--onyx-bone)]"
+        />
         <p className="font-mono text-[10px] uppercase tracking-[0.18em] text-[var(--onyx-brass)]">
           START HERE
         </p>

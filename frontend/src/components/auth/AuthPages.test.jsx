@@ -1,14 +1,30 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { render, waitFor } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthRoutingHandler } from "./AuthPages";
+import { authAPI } from "../../services/api";
 
-// These pages only touch the API client on submit, so keep the module cheap.
+// These pages only touch the API client on mount/submit, so keep the module cheap.
 vi.mock("../../services/api", () => ({
-  api: { post: vi.fn(), get: vi.fn() },
+  api: { post: vi.fn(), get: vi.fn(), interceptors: { request: { use: vi.fn() } } },
+  authAPI: { verifyEmail: vi.fn(), resendVerificationEmail: vi.fn() },
   getApiErrorMessage: (_error, fallback) => fallback,
 }));
+
+// No real auth session in these tests; only the public page shell is exercised.
+vi.mock("./AuthContext", async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    useAuth: () => ({
+      isAuthenticated: false,
+      user: null,
+      resendVerificationEmail: vi.fn(),
+      resetPassword: vi.fn(),
+    }),
+  };
+});
 
 const renderAt = (path) => {
   const queryClient = new QueryClient({
@@ -55,6 +71,7 @@ describe("AuthRoutingHandler public routes", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.clearAllMocks();
   });
 
   it.each([
@@ -72,5 +89,49 @@ describe("AuthRoutingHandler public routes", () => {
     // Landing content animates in, and the full suite runs in parallel, so give
     // the lazy chunk room to resolve.
     await waitFor(() => expect(bodyText()).toMatch(copy), { timeout: 5000 });
+  });
+
+  it("renders the verification failure page for an invalid token instead of a 404", async () => {
+    authAPI.verifyEmail.mockRejectedValueOnce({
+      response: { data: { detail: "Invalid or expired verification link" } },
+    });
+    renderAt("/verify-email?token=expired-token");
+
+    await waitFor(() => expect(bodyText()).toMatch(/Verification failed/i), {
+      timeout: 5000,
+    });
+    expect(bodyText()).toMatch(/That link didn't work/i);
+    expect(bodyText()).toMatch(/Invalid or expired verification link/i);
+  });
+
+  it("renders the verification error when the token is missing", async () => {
+    renderAt("/verify-email");
+
+    await waitFor(() => expect(bodyText()).toMatch(/Verification failed/i), {
+      timeout: 5000,
+    });
+    expect(bodyText()).toMatch(/missing its token/i);
+  });
+
+  it("works with a trailing slash on the verification route", async () => {
+    authAPI.verifyEmail.mockResolvedValueOnce({ message: "Email verified" });
+    renderAt("/verify-email/?token=valid-token");
+
+    await waitFor(() => expect(bodyText()).toMatch(/Email confirmed/i), {
+      timeout: 5000,
+    });
+  });
+
+  it("renders the password reset form for a token and an error without one", async () => {
+    const { unmount } = renderAt("/reset-password?token=reset-token");
+    await waitFor(() => expect(bodyText()).toMatch(/Choose a new password/i), {
+      timeout: 5000,
+    });
+    unmount();
+
+    renderAt("/reset-password/");
+    await waitFor(() => expect(bodyText()).toMatch(/Invalid reset link/i), {
+      timeout: 5000,
+    });
   });
 });

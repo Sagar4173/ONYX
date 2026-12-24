@@ -127,12 +127,20 @@ class ProjectStats(BaseModel):
     """Project statistics"""
     total_scans: int = Field(default=0, description="Total number of scans")
     last_scan_date: Optional[datetime] = Field(default=None, description="Last scan date")
+    last_scan_id: Optional[str] = Field(default=None, description="Scan ID of latest scan")
+    last_scan_status: Optional[str] = Field(default=None, description="Status of latest scan")
     critical_vulnerabilities: int = Field(default=0, description="Current critical vulnerabilities")
     high_vulnerabilities: int = Field(default=0, description="Current high vulnerabilities")
     medium_vulnerabilities: int = Field(default=0, description="Current medium vulnerabilities")
     low_vulnerabilities: int = Field(default=0, description="Current low vulnerabilities")
     security_score: float = Field(default=0.0, description="Current security score")
     compliance_score: float = Field(default=0.0, description="Compliance score")
+    sast_coverage: float = Field(default=0.0, ge=0, le=100, description="SAST scanner coverage %")
+    secrets_coverage: float = Field(default=0.0, ge=0, le=100, description="Secrets scanner coverage %")
+    deps_coverage: float = Field(default=0.0, ge=0, le=100, description="Dependency scanner coverage %")
+    container_coverage: float = Field(default=0.0, ge=0, le=100, description="Container scanner coverage %")
+    iac_coverage: float = Field(default=0.0, ge=0, le=100, description="IaC scanner coverage %")
+    dast_coverage: float = Field(default=0.0, ge=0, le=100, description="DAST scanner coverage %")
     last_updated: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
@@ -182,6 +190,10 @@ class Project(Document):
         """Update project statistics from scan results"""
         self.stats.total_scans += 1
         self.stats.last_scan_date = datetime.now(timezone.utc)
+        if scan_results.get("scan_id"):
+            self.stats.last_scan_id = str(scan_results["scan_id"])
+        if scan_results.get("scan_status"):
+            self.stats.last_scan_status = str(scan_results["scan_status"])
         
         # Update vulnerability counts
         severity_counts = scan_results.get("severity_distribution", {})
@@ -193,6 +205,17 @@ class Project(Document):
         # Update security score
         self.stats.security_score = scan_results.get("security_score", 0.0)
         self.stats.compliance_score = scan_results.get("compliance_score", 0.0)
+
+        # Update scanner coverage (0-100 per stage)
+        coverage = scan_results.get("coverage")
+        if not isinstance(coverage, dict):
+            coverage = {}
+        self.stats.sast_coverage = float(coverage.get("sast", 0.0) or 0.0)
+        self.stats.secrets_coverage = float(coverage.get("secrets", 0.0) or 0.0)
+        self.stats.deps_coverage = float(coverage.get("deps", 0.0) or 0.0)
+        self.stats.container_coverage = float(coverage.get("container", 0.0) or 0.0)
+        self.stats.iac_coverage = float(coverage.get("iac", 0.0) or 0.0)
+        self.stats.dast_coverage = float(coverage.get("dast", 0.0) or 0.0)
         self.stats.last_updated = datetime.now(timezone.utc)
 
     def add_team_member(self, user_id: str, email: str, role: str, permissions: List[str], added_by: str) -> bool:

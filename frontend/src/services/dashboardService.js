@@ -2,154 +2,51 @@
  * Dashboard & Stats API Service
  * Provides real-time data for header, sidebar, and footer components
  */
-import { projectsAPI, reportsAPI } from "./api";
+import api, { projectsAPI, reportsAPI } from "./api";
+
+const EMPTY_QUICK_STATS = {
+  totalProjects: 0,
+  totalScans: 0,
+  openIssues: 0,
+  avgSecurityScore: null,
+  projectsTrend: null,
+  scansTrend: null,
+  issuesTrend: null,
+  scoreTrend: null,
+  severityDistribution: { critical: 0, high: 0, medium: 0, low: 0, info: 0 },
+  projects: 0,
+  scansToday: 0,
+  issuesFixed: 0,
+  criticalIssues: 0,
+};
+
+const normalizeQuickStats = (payload) => ({
+  ...EMPTY_QUICK_STATS,
+  ...(payload || {}),
+  severityDistribution: {
+    ...EMPTY_QUICK_STATS.severityDistribution,
+    ...(payload?.severityDistribution || {}),
+  },
+});
 
 /**
  * Dashboard Stats API
  */
 export const dashboardAPI = {
   /**
-   * Get quick stats for sidebar/header display
-   * Returns: totalProjects, totalScans, openIssues, avgSecurityScore with trends
+   * Get quick stats for sidebar/header display.
+   * The backend aggregates every accessible project/report in MongoDB, so the
+   * numbers are not limited to the first page of projects/reports.
    */
   getQuickStats: async () => {
     try {
-      const [projectsRes, reportsRes] = await Promise.allSettled([
-        projectsAPI.getProjects({ limit: 100 }),
-        reportsAPI.getReports({ limit: 100 }),
-      ]);
-
-      const projects =
-        projectsRes.status === "fulfilled" ? projectsRes.value : { projects: [], total: 0 };
-      const reports =
-        reportsRes.status === "fulfilled" ? reportsRes.value : { reports: [], total: 0 };
-
-      // Calculate stats
-      const projectCount = projects.total || projects.projects?.length || 0;
-      const reportCount = reports.total || reports.reports?.length || 0;
-
-      // Calculate open issues (critical + high from all reports)
-      const openIssues =
-        reports.reports?.reduce((acc, r) => {
-          return (
-            acc + (r.findings_by_severity?.critical || 0) + (r.findings_by_severity?.high || 0)
-          );
-        }, 0) || 0;
-
-      // Calculate average security score from reports
-      const scoresArray =
-        reports.reports
-          ?.filter((r) => r.security_score !== undefined && r.security_score !== null)
-          .map((r) => r.security_score) || [];
-
-      const avgSecurityScore =
-        scoresArray.length > 0
-          ? scoresArray.reduce((sum, score) => sum + score, 0) / scoresArray.length
-          : null; // No scan data available yet
-
-      // Calculate real trends based on actual data
-      // Get reports from last 7 days and compare with previous 7 days
-      const now = new Date();
-      const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
-      const fourteenDaysAgo = new Date(now.getTime() - 14 * 24 * 60 * 60 * 1000);
-
-      const recentReports =
-        reports.reports?.filter((r) => new Date(r.created_at) >= sevenDaysAgo) || [];
-      const previousReports =
-        reports.reports?.filter(
-          (r) => new Date(r.created_at) >= fourteenDaysAgo && new Date(r.created_at) < sevenDaysAgo
-        ) || [];
-
-      // Calculate scan trend (percentage change in scans)
-      const recentScanCount = recentReports.length;
-      const previousScanCount = previousReports.length || 1;
-      const scansTrend =
-        previousScanCount > 0
-          ? Math.round(((recentScanCount - previousScanCount) / previousScanCount) * 100)
-          : recentScanCount > 0
-            ? 100
-            : 0;
-
-      // Calculate issues trend (negative is good - means fewer issues)
-      const recentIssues = recentReports.reduce(
-        (acc, r) =>
-          acc + (r.findings_by_severity?.critical || 0) + (r.findings_by_severity?.high || 0),
-        0
-      );
-      const previousIssues =
-        previousReports.reduce(
-          (acc, r) =>
-            acc + (r.findings_by_severity?.critical || 0) + (r.findings_by_severity?.high || 0),
-          0
-        ) || 1;
-      const issuesTrend =
-        previousIssues > 0
-          ? Math.round(((recentIssues - previousIssues) / previousIssues) * 100)
-          : recentIssues > 0
-            ? 100
-            : 0;
-
-      // Projects trend based on creation date if available
-      const projectsTrend =
-        projectCount > 0 ? Math.round((projectCount / Math.max(projectCount - 1, 1) - 1) * 100) : 0;
-
-      // Score trend: compare average of recent vs previous
-      const recentScores = recentReports
-        .filter((r) => r.security_score != null)
-        .map((r) => r.security_score);
-      const previousScores = previousReports
-        .filter((r) => r.security_score != null)
-        .map((r) => r.security_score);
-      const recentAvgScore =
-        recentScores.length > 0
-          ? recentScores.reduce((a, b) => a + b, 0) / recentScores.length
-          : avgSecurityScore;
-      const previousAvgScore =
-        previousScores.length > 0
-          ? previousScores.reduce((a, b) => a + b, 0) / previousScores.length
-          : avgSecurityScore;
-      const scoreTrend =
-        previousAvgScore > 0
-          ? Math.round(((recentAvgScore - previousAvgScore) / previousAvgScore) * 100)
-          : 0;
-
-      return {
-        totalProjects: projectCount,
-        totalScans: reportCount,
-        openIssues,
-        avgSecurityScore,
-        projectsTrend,
-        scansTrend,
-        issuesTrend,
-        scoreTrend,
-        // Legacy format support
-        projects: projectCount,
-        scansToday:
-          reports.reports?.filter((r) => {
-            const today = new Date();
-            today.setHours(0, 0, 0, 0);
-            return new Date(r.created_at) >= today;
-          }).length || 0,
-        issuesFixed: reports.reports?.filter((r) => r.status === "completed").length || 0,
-        criticalIssues:
-          reports.reports?.reduce((acc, r) => acc + (r.findings_by_severity?.critical || 0), 0) ||
-          0,
-      };
+      const response = await api.get("/dashboard/quick-stats");
+      return normalizeQuickStats(response.data);
     } catch (error) {
       console.error("Error fetching quick stats:", error);
       return {
-        totalProjects: 0,
-        totalScans: 0,
-        openIssues: 0,
-        avgSecurityScore: 0,
-        projectsTrend: null,
-        scansTrend: null,
-        issuesTrend: null,
-        scoreTrend: null,
-        projects: 0,
-        scansToday: 0,
-        issuesFixed: 0,
-        criticalIssues: 0,
+        ...EMPTY_QUICK_STATS,
+        severityDistribution: { ...EMPTY_QUICK_STATS.severityDistribution },
       };
     }
   },

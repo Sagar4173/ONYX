@@ -70,6 +70,17 @@ describe("classifyFixError", () => {
       classifyFixError(axiosError(403, "Auto-fix requires scan permission on this project")).kind
     ).toBe("forbidden");
   });
+
+  it("classifies read-only GitHub connection errors with actionable guidance", () => {
+    const classified = classifyFixError(
+      axiosError(
+        400,
+        "Connect GitHub is read-only. Add a project access token to enable this operation."
+      )
+    );
+    expect(classified.kind).toBe("read_only");
+    expect(classified.detail).toContain("project access token");
+  });
 });
 
 describe("useFixRun", () => {

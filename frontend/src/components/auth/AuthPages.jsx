@@ -86,7 +86,9 @@ export const PasswordResetPage = () => {
   const token = searchParams.get("token");
 
   const _handleResetSuccess = () => {
-    navigate("/dashboard", {
+    // The account is not signed in from a reset link; send them to sign in
+    // with the new password instead of a protected route that would bounce.
+    navigate("/login", {
       state: {
         message: "Password reset successfully! Please log in with your new password.",
       },
@@ -162,11 +164,11 @@ export const AuthRoutingHandler = ({
     "/status",
   ];
 
+  const pathname = location.pathname.replace(/\/+$/, "") || "/";
+
   const isPublicRoute =
-    location.pathname === "/" ||
-    publicRoutes.some(
-      (route) => location.pathname === route || location.pathname.startsWith(route + "/")
-    );
+    pathname === "/" ||
+    publicRoutes.some((route) => pathname === route || pathname.startsWith(route + "/"));
 
   if (isPublicRoute) {
     return (
@@ -179,37 +181,37 @@ export const AuthRoutingHandler = ({
               </div>
             }
           >
-            {location.pathname === "/" || location.pathname === "/landing" ? (
+            {pathname === "/" || pathname === "/landing" ? (
               <LandingPage />
-            ) : location.pathname === "/login" ? (
+            ) : pathname === "/login" ? (
               <div className="min-h-screen flex items-center justify-center p-4">
                 <AuthModal isOpen={true} onClose={() => navigate("/")} initialView="login" />
               </div>
-            ) : location.pathname === "/register" ? (
+            ) : pathname === "/register" ? (
               <div className="min-h-screen flex items-center justify-center p-4">
                 <AuthModal isOpen={true} onClose={() => navigate("/")} initialView="register" />
               </div>
-            ) : location.pathname === "/verify-email" ? (
+            ) : pathname === "/verify-email" ? (
               <div className="min-h-screen flex items-center justify-center p-4">
                 <EmailVerificationPage />
               </div>
-            ) : location.pathname === "/reset-password" ? (
+            ) : pathname === "/reset-password" ? (
               <div className="min-h-screen flex items-center justify-center p-4">
                 <PasswordResetPage />
               </div>
-            ) : location.pathname === "/legal" ? (
+            ) : pathname === "/legal" ? (
               <DataPolicy />
-            ) : location.pathname === "/terms" ? (
+            ) : pathname === "/terms" ? (
               <TermsOfService />
-            ) : location.pathname === "/about" ? (
+            ) : pathname === "/about" ? (
               <AboutPage />
-            ) : location.pathname === "/documentation" || location.pathname === "/docs" ? (
+            ) : pathname === "/documentation" || pathname === "/docs" ? (
               <DocumentationPage />
-            ) : location.pathname === "/privacy" ? (
+            ) : pathname === "/privacy" ? (
               <PrivacyPolicy />
-            ) : location.pathname === "/contact" ? (
+            ) : pathname === "/contact" ? (
               <ContactPage />
-            ) : location.pathname === "/status" ? (
+            ) : pathname === "/status" ? (
               <StatusPage />
             ) : null}
           </React.Suspense>

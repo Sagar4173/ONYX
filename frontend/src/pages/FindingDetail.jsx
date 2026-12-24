@@ -1,7 +1,7 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftIcon } from "@heroicons/react/24/outline";
+import { ArrowLeftIcon, DocumentIcon } from "@heroicons/react/24/outline";
 import { reportsAPI } from "../services/api";
 import { Badge, Button, EmptyState, Skeleton } from "../components/ui/StyleComponents";
 import { SeverityBadge } from "../components/reports/ReportBadges";
@@ -11,6 +11,7 @@ import { InvestigatePanel } from "../components/reports/InvestigatePanel";
 import { FixTriggerCard } from "../components/reports/FixTriggerCard";
 import { JiraIssueCard } from "../components/reports/JiraIssueCard";
 import { FixReviewSection } from "../components/reports/FixReviewSection";
+import CodeViewerModal from "../components/reports/CodeViewerModal";
 import { useLabelFinding } from "../hooks/useLabelFinding";
 import { useFixRun } from "../hooks/useFixRun";
 import { displayLabel } from "../utils/labels";
@@ -56,21 +57,45 @@ function Section({ title, children }) {
 export default function FindingDetail() {
   const { reportId, findingId } = useParams();
   const navigate = useNavigate();
+  const [codeOpen, setCodeOpen] = useState(false);
+  // Prefer the single-finding endpoint (bounded payload for large reports).
+  // Fall back to the report detail endpoint for older mocks/clients.
+  const hasFindingEndpoint = typeof reportsAPI?.getFinding === "function";
 
-  const {
-    data: report,
-    isLoading,
-    isError,
-  } = useQuery({
-    queryKey: ["report", reportId],
-    queryFn: () => reportsAPI.getReport(reportId),
+  const findingQuery = useQuery({
+    queryKey: ["finding", reportId, findingId],
+    queryFn: () => reportsAPI.getFinding(reportId, findingId),
+    enabled: hasFindingEndpoint && Boolean(reportId && findingId),
     retry: false,
   });
 
-  const finding = useMemo(() => findFinding(report, findingId), [report, findingId]);
-  const findingIds = useMemo(() => allFindingIds(report), [report]);
-  const { labelFinding, isPending } = useLabelFinding({ reportId, scanId: report?.scan_id });
-  const fix = useFixRun({ scanId: report?.scan_id, findingId, filePath: finding?.file_path });
+  const reportQuery = useQuery({
+    queryKey: ["report", reportId],
+    queryFn: () => reportsAPI.getReport(reportId),
+    enabled: !hasFindingEndpoint && Boolean(reportId),
+    retry: false,
+  });
+
+  const finding = useMemo(
+    () =>
+      hasFindingEndpoint
+        ? (findingQuery.data?.finding ?? null)
+        : findFinding(reportQuery.data, findingId),
+    [hasFindingEndpoint, findingQuery.data, reportQuery.data, findingId]
+  );
+  const findingIds = useMemo(
+    () =>
+      hasFindingEndpoint ? (findingQuery.data?.finding_ids ?? []) : allFindingIds(reportQuery.data),
+    [hasFindingEndpoint, findingQuery.data, reportQuery.data]
+  );
+  const scanId = hasFindingEndpoint ? findingQuery.data?.scan_id : reportQuery.data?.scan_id;
+  const projectId = hasFindingEndpoint
+    ? findingQuery.data?.project_id
+    : reportQuery.data?.project_id;
+  const isLoading = hasFindingEndpoint ? findingQuery.isLoading : reportQuery.isLoading;
+  const isError = hasFindingEndpoint ? findingQuery.isError : reportQuery.isError;
+  const { labelFinding, isPending } = useLabelFinding({ reportId, scanId });
+  const fix = useFixRun({ scanId, findingId, filePath: finding?.file_path });
 
   if (isLoading) {
     return (
@@ -147,7 +172,18 @@ export default function FindingDetail() {
                   {cvss.vector_string ? ` (${cvss.vector_string})` : ""}
                 </span>
               )}
-              {location && <span className="break-all">{location}</span>}
+              {location && (
+                <button
+                  type="button"
+                  onClick={() => setCodeOpen(true)}
+                  aria-label={`View code for ${location}`}
+                  title="Open code context"
+                  className="inline-flex items-center gap-1.5 break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                >
+                  <DocumentIcon className="h-3.5 w-3.5 flex-shrink-0" />
+                  <span className="break-all">{location}</span>
+                </button>
+              )}
             </div>
           </div>
 
@@ -189,7 +225,7 @@ export default function FindingDetail() {
           <InvestigatePanel
             key={`${reportId}:${findingId}`}
             reportId={reportId}
-            scanId={report.scan_id}
+            scanId={scanId}
             findingId={findingId}
             findingIds={findingIds}
             currentLabel={finding.triage_label}
@@ -197,12 +233,13 @@ export default function FindingDetail() {
           <FixTriggerCard
             key={`fix:${reportId}:${findingId}`}
             fix={fix}
-            scanId={report.scan_id}
+            scanId={scanId}
             findingId={findingId}
+            projectId={projectId}
           />
           <JiraIssueCard
             key={`jira:${reportId}:${findingId}`}
-            scanId={report.scan_id}
+            scanId={scanId}
             findingId={findingId}
           />
         </aside>
@@ -211,9 +248,20 @@ export default function FindingDetail() {
       <FixReviewSection
         key={`fix:${reportId}:${findingId}`}
         fix={fix}
-        scanId={report.scan_id}
+        scanId={scanId}
         findingId={findingId}
         filePath={finding.file_path}
+        projectId={projectId}
+      />
+      <CodeViewerModal
+        open={codeOpen}
+        onClose={() => setCodeOpen(false)}
+        reportId={reportId}
+        findingId={findingId}
+        filePath={finding.file_path}
+        lineNumber={finding.line_number}
+        fallbackSnippet={finding.code_snippet}
+        fallbackContext={finding.code_context}
       />
     </div>
   );

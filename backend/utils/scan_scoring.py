@@ -1,0 +1,151 @@
+"""Shared security scoring and scan coverage helpers.
+
+Scores and coverage are derived deterministically from stored findings and
+scanner metadata so report listings, project statistics, and the dashboard
+agree on the same numbers.
+"""
+from typing import Any, Dict, Iterable, Mapping, Optional
+
+SEVERITY_WEIGHTS: Dict[str, int] = {
+    "critical": 25,
+    "high": 15,
+    "medium": 5,
+    "low": 1,
+}
+
+COMPLIANCE_WEIGHTS: Dict[str, int] = {
+    "critical": 20,
+    "high": 10,
+}
+
+# Tools implemented by the repository scanner for each stage.
+STAGE_EXPECTED_TOOLS: Dict[str, tuple] = {
+    "sast": ("bandit", "custom", "ai-app"),
+    "secrets": ("detect-secrets",),
+    "dependency": ("safety",),
+}
+
+# Stages exposed by the Attack Surface radar. Container, IaC, and DAST are
+# reported as 0 until those engines are wired into the repository scan path.
+COVERAGE_STAGES = ("sast", "secrets", "deps", "container", "iac", "dast")
+
+_STAGE_TO_COVERAGE_KEY = {
+    "sast": "sast",
+    "secrets": "secrets",
+    "dependency": "deps",
+    "deps": "deps",
+    "container": "container",
+    "iac": "iac",
+    "dast": "dast",
+}
+
+
+def _number(value: Any) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return 0.0
+    if number != number or number in (float("inf"), float("-inf")):
+        return 0.0
+    return number
+
+
+def _severity_map(findings_by_severity: Any) -> Mapping[str, Any]:
+    return findings_by_severity if isinstance(findings_by_severity, Mapping) else {}
+
+
+def calculate_security_score(findings_by_severity: Any) -> float:
+    """Return a 0-100 security score using the shared severity weights."""
+    severity = _severity_map(findings_by_severity)
+    penalty = sum(
+        _number(severity.get(key)) * weight
+        for key, weight in SEVERITY_WEIGHTS.items()
+    )
+    return max(0.0, min(100.0, 100.0 - penalty))
+
+
+def calculate_compliance_score(findings_by_severity: Any) -> float:
+    """Return a 0-100 compliance score focused on critical/high findings."""
+    severity = _severity_map(findings_by_severity)
+    penalty = sum(
+        _number(severity.get(key)) * weight
+        for key, weight in COMPLIANCE_WEIGHTS.items()
+    )
+    return max(0.0, min(100.0, 100.0 - penalty))
+
+
+def _metadata_for(report: Any) -> Mapping[str, Any]:
+    if isinstance(report, Mapping):
+        metadata = report.get("metadata")
+    else:
+        metadata = getattr(report, "metadata", None)
+    return metadata if isinstance(metadata, Mapping) else {}
+
+
+def _severities_for(report: Any) -> Mapping[str, Any]:
+    if isinstance(report, Mapping):
+        severities = report.get("findings_by_severity")
+    else:
+        severities = getattr(report, "findings_by_severity", None)
+    return _severity_map(severities)
+
+
+def report_security_score(report: Any) -> Optional[float]:
+    """Return the stored score or derive it from the report's severity counts."""
+    metadata = _metadata_for(report)
+    stored = metadata.get("security_score")
+    if isinstance(stored, (int, float)) and not isinstance(stored, bool):
+        return max(0.0, min(100.0, float(stored)))
+    severities = _severities_for(report)
+    if severities:
+        return calculate_security_score(severities)
+    return None
+
+
+def calculate_stage_coverage(
+    scan_types: Optional[Iterable[str]],
+    tools_used: Optional[Iterable[str]] = None,
+    failed_tools: Optional[Iterable[str]] = None,
+) -> Dict[str, float]:
+    """Return per-stage tool coverage percentages (0-100).
+
+    A stage that was not selected reports 0. When the scanner reports
+    ``tools_used`` explicitly, only those tools count as completed; otherwise
+    every expected tool that is not in ``failed_tools`` counts.
+    """
+    selected = set(scan_types or STAGE_EXPECTED_TOOLS.keys())
+    used_set = set(tools_used) if tools_used is not None else None
+    failed_set = set(failed_tools or [])
+
+    coverage: Dict[str, float] = {
+        "sast": 0.0,
+        "secrets": 0.0,
+        "deps": 0.0,
+        "container": 0.0,
+        "iac": 0.0,
+        "dast": 0.0,
+    }
+    for stage, expected_tools in STAGE_EXPECTED_TOOLS.items():
+        if stage not in selected or not expected_tools:
+            continue
+        if used_set is not None:
+            completed = sum(1 for tool in expected_tools if tool in used_set)
+        else:
+            completed = sum(1 for tool in expected_tools if tool not in failed_set)
+        key = _STAGE_TO_COVERAGE_KEY.get(stage, stage)
+        coverage[key] = round(100.0 * completed / len(expected_tools), 1)
+    return coverage
+
+
+def coverage_fields(coverage: Optional[Mapping[str, Any]]) -> Dict[str, float]:
+    """Normalize a coverage mapping into ProjectStats field names."""
+    source = coverage if isinstance(coverage, Mapping) else {}
+    fields: Dict[str, float] = {}
+    for stage in COVERAGE_STAGES:
+        value = source.get(stage)
+        if value is None:
+            value = source.get(f"{stage}_coverage")
+        if value is None and stage == "deps":
+            value = source.get("dependency")
+        fields[f"{stage}_coverage"] = max(0.0, min(100.0, _number(value)))
+    return fields

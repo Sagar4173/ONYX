@@ -25,6 +25,7 @@ class MockSecurityScanner:
         branch: str = "main",
         scan_types: Optional[List[str]] = None,
         access_token: Optional[str] = None,
+        progress_callback=None,
     ) -> Dict[str, Any]:
         requested_types, selected_types, unsupported_types = (
             resolve_repository_scan_types(scan_types)
@@ -108,6 +109,14 @@ class MockSecurityScanner:
                 "requested_scan_types": requested_types or selected_types,
                 "unsupported_scan_types": unsupported_types,
                 "tools_used": ["mock-scanner"],
+                "stage_coverage": {
+                    "sast": 100.0 if "sast" in selected_types else 0.0,
+                    "secrets": 100.0 if "secrets" in selected_types else 0.0,
+                    "deps": 100.0 if "dependency" in selected_types else 0.0,
+                    "container": 0.0,
+                    "iac": 0.0,
+                    "dast": 0.0,
+                },
                 "scanned_files": {"files_scanned": 3, "total_files": 3},
                 "scan_completed": True,
             },

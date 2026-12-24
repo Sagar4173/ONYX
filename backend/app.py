@@ -57,6 +57,7 @@ from routes.auto_fix import router as auto_fix_router
 from routes.ci_gate import router as ci_gate_router
 from routes.compliance import router as compliance_router
 from routes.contact import router as contact_router
+from routes.dashboard import router as dashboard_router
 from routes.enterprise import router as enterprise_router
 from routes.enterprise_security import router as enterprise_security_router
 from routes.github_app import router as github_app_router
@@ -297,6 +298,7 @@ app.include_router(ai_chat_router, prefix="/api")
 app.include_router(ai_investigate_router, prefix="/api")
 app.include_router(ai_features_router, prefix="/api")
 app.include_router(analytics_router, prefix="/api")
+app.include_router(dashboard_router, prefix="/api")
 app.include_router(scanners_router, prefix="/api")
 app.include_router(stats_router, prefix="/api")
 app.include_router(triage_router, prefix="/api")

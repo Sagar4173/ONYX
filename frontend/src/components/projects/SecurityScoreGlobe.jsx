@@ -12,9 +12,16 @@ const clamp = (value) => Math.max(0, Math.min(100, Number(value) || 0));
  * The old rotating wireframe and orbiting particles are gone; the score is now
  * read as a single engraved ring, which keeps attention on the number itself.
  */
-const SecurityScoreGlobe = ({ score = 0, isScanActive = false, size = 140, className = "" }) => {
-  const value = clamp(score);
-  const tone = value >= 80 ? TONES.strong : value >= 60 ? TONES.fair : TONES.weak;
+const SecurityScoreGlobe = ({ score = null, isScanActive = false, size = 140, className = "" }) => {
+  const hasScore = score !== null && score !== undefined;
+  const value = hasScore ? clamp(score) : 0;
+  const tone = hasScore
+    ? value >= 80
+      ? TONES.strong
+      : value >= 60
+        ? TONES.fair
+        : TONES.weak
+    : "#74716a";
   const stroke = 2;
   const radius = size / 2 - 10;
   const circumference = 2 * Math.PI * radius;
@@ -25,7 +32,9 @@ const SecurityScoreGlobe = ({ score = 0, isScanActive = false, size = 140, class
       className={`relative ${className}`}
       style={{ width: size, height: size }}
       role="img"
-      aria-label={`Security score ${Math.round(value)} out of 100`}
+      aria-label={
+        hasScore ? `Security score ${Math.round(value)} out of 100` : "Security score unavailable"
+      }
     >
       <svg width={size} height={size} className="block" aria-hidden="true">
         <circle
@@ -75,7 +84,7 @@ const SecurityScoreGlobe = ({ score = 0, isScanActive = false, size = 140, class
 
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <span className="font-display text-[2.4rem] leading-none tracking-tight text-white">
-          {Math.round(value)}
+          {hasScore ? Math.round(value) : "—"}
         </span>
         <span className="mt-1 font-mono text-[9px] uppercase tracking-eyebrow text-gray-600">
           / 100

@@ -81,6 +81,17 @@ const ReportList = ({
     );
   }
 
+  const effectivePagination = pagination
+    ? {
+        ...pagination,
+        totalPages:
+          pagination.totalPages ??
+          (pagination.total > 0
+            ? Math.max(1, Math.ceil(pagination.total / Math.max(pagination.perPage || 1, 1)))
+            : 0),
+      }
+    : null;
+
   return (
     <div>
       {viewMode === "grid" ? (
@@ -102,16 +113,19 @@ const ReportList = ({
         </motion.div>
       )}
 
-      {pagination && pagination.totalPages > 1 && (
+      {effectivePagination && effectivePagination.totalPages > 1 && (
         <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-gray-800/70 pt-4">
           <div className="flex items-center gap-2">
             <span className="font-mono text-[10px] uppercase tracking-wider text-gray-600">
-              Showing {(pagination.page - 1) * pagination.perPage + 1}–
-              {Math.min(pagination.page * pagination.perPage, pagination.total)} of{" "}
-              {pagination.total}
+              Showing {(effectivePagination.page - 1) * effectivePagination.perPage + 1}–
+              {Math.min(
+                effectivePagination.page * effectivePagination.perPage,
+                effectivePagination.total
+              )}{" "}
+              of {effectivePagination.total}
             </span>
             <select
-              value={pagination.perPage}
+              value={effectivePagination.perPage}
               onChange={(e) => onPerPageChange?.(Number(e.target.value))}
               className="cursor-pointer rounded-onyx border border-gray-800 bg-[#0b0c0d] px-2 py-1 font-mono text-[10px] text-gray-400 focus:border-brass-400/50 focus:outline-none [&>option]:bg-[#0e1011]"
             >
@@ -123,16 +137,19 @@ const ReportList = ({
 
           <div className="flex items-center gap-1">
             <button
-              onClick={() => onPageChange?.(pagination.page - 1)}
-              disabled={pagination.page <= 1}
+              onClick={() => onPageChange?.(effectivePagination.page - 1)}
+              disabled={effectivePagination.page <= 1}
               aria-label="Previous page"
               className="rounded-onyx p-2 text-gray-500 transition-colors hover:bg-white/[0.04] hover:text-white disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
             >
               <ChevronLeftIcon className="h-4 w-4" />
             </button>
-            {Array.from({ length: pagination.totalPages }, (_, i) => i + 1)
+            {Array.from({ length: effectivePagination.totalPages }, (_, i) => i + 1)
               .filter(
-                (p) => p === 1 || p === pagination.totalPages || Math.abs(p - pagination.page) <= 1
+                (p) =>
+                  p === 1 ||
+                  p === effectivePagination.totalPages ||
+                  Math.abs(p - effectivePagination.page) <= 1
               )
               .map((p, idx, arr) => (
                 <span key={p} className="flex items-center">
@@ -142,7 +159,7 @@ const ReportList = ({
                   <button
                     onClick={() => onPageChange?.(p)}
                     className={`h-8 w-8 rounded-onyx font-mono text-xs transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
-                      p === pagination.page
+                      p === effectivePagination.page
                         ? "border border-brass-500/30 bg-brass-500/10 text-brass-300"
                         : "text-gray-500 hover:bg-white/[0.04] hover:text-white"
                     }`}
@@ -152,8 +169,8 @@ const ReportList = ({
                 </span>
               ))}
             <button
-              onClick={() => onPageChange?.(pagination.page + 1)}
-              disabled={pagination.page >= pagination.totalPages}
+              onClick={() => onPageChange?.(effectivePagination.page + 1)}
+              disabled={effectivePagination.page >= effectivePagination.totalPages}
               aria-label="Next page"
               className="rounded-onyx p-2 text-gray-500 transition-colors hover:bg-white/[0.04] hover:text-white disabled:opacity-30 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
             >

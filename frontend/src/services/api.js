@@ -347,6 +347,45 @@ export const reportsAPI = {
     }
   },
 
+  // Get a bounded page of findings for a report
+  getFindings: async (reportId, params = {}) => {
+    try {
+      const response = await api.get(`/reports/${reportId}/findings`, {
+        params: cleanParams(params),
+      });
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching report findings:", error);
+      throw error;
+    }
+  },
+
+  // Get one finding plus report navigation context
+  getFinding: async (reportId, findingId) => {
+    try {
+      const response = await api.get(
+        `/reports/${reportId}/findings/${encodeURIComponent(findingId)}`
+      );
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching finding:", error);
+      throw error;
+    }
+  },
+
+  // Get captured code context for a finding
+  getFindingCode: async (reportId, findingId) => {
+    try {
+      const response = await api.get(
+        `/reports/${reportId}/findings/${encodeURIComponent(findingId)}/code`
+      );
+      return response.data;
+    } catch (error) {
+      console.error("Error fetching finding code context:", error);
+      throw error;
+    }
+  },
+
   // Get AI analysis for a report
   getAIAnalysis: async (reportId) => {
     try {

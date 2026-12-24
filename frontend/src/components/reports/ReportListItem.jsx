@@ -84,7 +84,9 @@ const ReportListItem = ({ report }) => {
   const high = sev.high || 0;
   const medium = sev.medium || 0;
   const low = sev.low || 0;
-  const total = critical + high + medium + low;
+  const info = sev.info || 0;
+  const total = report.total_findings ?? critical + high + medium + low + info;
+  const scanType = report.scan_types?.[0] || report.scan_type || report.type;
 
   const scoreTone =
     report.security_score >= 80
@@ -127,7 +129,7 @@ const ReportListItem = ({ report }) => {
               report.repository_url?.replace(/^https?:\/\//, "") ||
               "Untitled"}
           </h3>
-          <ScanTypeBadge type={report.scan_type || report.type} />
+          <ScanTypeBadge type={scanType} />
           {report.security_score != null && (
             <span className={`font-mono text-[10px] ${scoreTone}`}>{report.security_score}</span>
           )}

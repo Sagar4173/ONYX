@@ -8,24 +8,10 @@ import {
   SparklesIcon,
 } from "@heroicons/react/24/outline";
 
-const STAGE_ICONS = [
-  ShieldCheckIcon,
-  CodeBracketIcon,
-  KeyIcon,
-  CubeIcon,
-  CloudIcon,
-  BeakerIcon,
-  SparklesIcon,
-];
-
-const STAGES = [
-  { label: "Initialize", min: 0, max: 10 },
-  { label: "Clone", min: 10, max: 20 },
-  { label: "SAST", min: 20, max: 35 },
-  { label: "Secrets", min: 35, max: 50 },
-  { label: "Dependencies", min: 50, max: 70 },
-  { label: "Container", min: 70, max: 90 },
-  { label: "AI Analysis", min: 90, max: 100 },
+const REPOSITORY_STAGES = [
+  { key: "sast", label: "SAST", icon: ShieldCheckIcon },
+  { key: "secrets", label: "Secrets", icon: KeyIcon },
+  { key: "dependency", label: "Dependencies", icon: CubeIcon },
 ];
 
 const STATUS_TONES = {
@@ -35,10 +21,10 @@ const STATUS_TONES = {
   cancelled: "border-gray-700 bg-gray-800/40 text-gray-400",
 };
 
-const NodeState = ({ stage, idx, progress }) => {
+const NodeState = ({ stage, progress }) => {
   const isActive = progress >= stage.min && progress < stage.max;
   const isComplete = progress >= stage.max;
-  const Icon = STAGE_ICONS[idx];
+  const Icon = stage.icon;
 
   const frame = isComplete
     ? "border-green-500/50 bg-green-500/10 text-green-300"
@@ -84,6 +70,24 @@ const ScanPipeline = ({ liveScanData, scanProgress, activeScan, projectName }) =
   const name = projectName ?? scan?.project_name ?? "Repository";
 
   if (!scan) return null;
+
+  const requestedTypes = Array.isArray(scan.scan_types) ? scan.scan_types : [];
+  const selectedStages = REPOSITORY_STAGES.filter((stage) =>
+    requestedTypes.length > 0 ? requestedTypes.includes(stage.key) : true
+  );
+  const activeStages = selectedStages.length > 0 ? selectedStages : REPOSITORY_STAGES;
+  const stageSpan = 58 / activeStages.length;
+  const stages = [
+    { key: "initialize", label: "Initialize", min: 0, max: 10, icon: SparklesIcon },
+    { key: "clone", label: "Clone", min: 10, max: 20, icon: CodeBracketIcon },
+    ...activeStages.map((stage, index) => ({
+      ...stage,
+      min: 20 + index * stageSpan,
+      max: 20 + (index + 1) * stageSpan,
+    })),
+    { key: "process", label: "Process", min: 78, max: 92, icon: BeakerIcon },
+    { key: "finalize", label: "Finalize", min: 92, max: 100, icon: CloudIcon },
+  ];
 
   const status = scan.status || "running";
   const tone = STATUS_TONES[status] || "border-brass-500/30 bg-brass-500/[0.08] text-brass-300";
@@ -134,8 +138,8 @@ const ScanPipeline = ({ liveScanData, scanProgress, activeScan, projectName }) =
         </svg>
 
         <div className="relative flex justify-between">
-          {STAGES.map((stage, idx) => (
-            <NodeState key={stage.label} stage={stage} idx={idx} progress={progress} />
+          {stages.map((stage) => (
+            <NodeState key={stage.key} stage={stage} progress={progress} />
           ))}
         </div>
       </div>

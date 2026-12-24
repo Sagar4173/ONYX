@@ -51,20 +51,16 @@ const Dashboard = ({ notifications = [] }) => {
   });
 
   const { recentReports, severityDistribution } = useMemo(() => {
-    const reports = reportsData?.reports || reportsData?.data || [];
-    const dist = reports.reduce(
-      (acc, r) => {
-        const sev = r.findings_by_severity || {};
-        acc.critical += sev.critical || 0;
-        acc.high += sev.high || 0;
-        acc.medium += sev.medium || 0;
-        acc.low += sev.low || 0;
-        return acc;
-      },
-      { critical: 0, high: 0, medium: 0, low: 0 }
-    );
-    return { recentReports: reports, severityDistribution: dist };
-  }, [reportsData]);
+    const reports = reportsData?.reports || [];
+    const distribution = stats?.severityDistribution || {
+      critical: 0,
+      high: 0,
+      medium: 0,
+      low: 0,
+      info: 0,
+    };
+    return { recentReports: reports, severityDistribution: distribution };
+  }, [reportsData, stats]);
 
   const score = stats?.avgSecurityScore != null ? Math.round(stats.avgSecurityScore) : null;
   const scoreTrend = stats?.scoreTrend ?? null;
@@ -180,7 +176,7 @@ const Dashboard = ({ notifications = [] }) => {
                 <h3 className="font-mono text-[9px] uppercase tracking-eyebrow text-gray-500">
                   Vulnerability distribution
                 </h3>
-                <span className="font-mono text-[10px] text-gray-600">latest reports</span>
+                <span className="font-mono text-[10px] text-gray-600">latest scan per project</span>
               </div>
               <div className="space-y-3">
                 {SEVERITIES.map(({ key, label, color }) => {

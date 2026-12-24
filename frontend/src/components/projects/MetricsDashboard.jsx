@@ -10,18 +10,17 @@ import MetricCard from "./MetricCard";
 const MetricsDashboard = ({
   stats = {},
   totalVulns,
-  liveSecurityScore,
+  securityScore,
   scanCompleted,
   lastScanDate,
 }) => {
+  const hasScore = securityScore !== null && securityScore !== undefined;
   const metrics = [
     {
       icon: ChartBarIcon,
       label: "Total Scans",
       color: "#d3a747",
-      value:
-        (scanCompleted ? (stats.total_scans || 0) + 1 : stats.total_scans) ||
-        (scanCompleted ? 1 : 0),
+      value: stats.total_scans || 0,
     },
     {
       icon: ExclamationTriangleIcon,
@@ -32,8 +31,8 @@ const MetricsDashboard = ({
     {
       icon: ShieldCheckIcon,
       label: "Security Score",
-      color: "#5daf78",
-      value: Math.round(liveSecurityScore ?? stats.security_score ?? 0),
+      color: hasScore ? "#5daf78" : "#74716a",
+      value: hasScore ? Math.round(securityScore) : "—",
     },
     {
       icon: ClockIcon,

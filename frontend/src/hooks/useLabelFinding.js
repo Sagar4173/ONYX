@@ -83,6 +83,8 @@ export function useLabelFinding({ reportId, scanId }) {
 
     onSettled: () => {
       queryClient.invalidateQueries({ queryKey: ["report", reportId] });
+      queryClient.invalidateQueries({ queryKey: ["report-findings", reportId] });
+      queryClient.invalidateQueries({ queryKey: ["finding", reportId] });
       queryClient.invalidateQueries({ queryKey: ["triage", scanId] });
     },
   });

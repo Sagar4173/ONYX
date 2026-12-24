@@ -28,6 +28,8 @@ export function useBulkLabel({ reportId, scanId }) {
 
   const invalidate = useCallback(() => {
     queryClient.invalidateQueries({ queryKey: ["report", reportId] });
+    queryClient.invalidateQueries({ queryKey: ["report-findings", reportId] });
+    queryClient.invalidateQueries({ queryKey: ["finding", reportId] });
     queryClient.invalidateQueries({ queryKey: ["triage", scanId] });
   }, [queryClient, reportId, scanId]);
 

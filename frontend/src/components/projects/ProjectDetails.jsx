@@ -67,7 +67,7 @@ const ProjectDetails = () => {
     refetchInterval: isPolling ? 3000 : false,
   });
 
-  const { refetch: refetchAnalytics } = useQuery({
+  const { data: projectAnalytics, refetch: refetchAnalytics } = useQuery({
     queryKey: ["projectAnalytics", projectId],
     queryFn: () => projectsAPI.getProjectAnalytics(projectId),
     enabled: !!projectId,
@@ -93,6 +93,11 @@ const ProjectDetails = () => {
           current_scanner: status.current_scanner || prev?.current_scanner,
           total_findings: status.total_findings,
           findings_by_severity: status.findings_by_severity,
+          scan_types: status.scan_types ?? prev?.scan_types,
+          tools_used: status.tools_used ?? prev?.tools_used,
+          failed_tools: status.failed_tools ?? prev?.failed_tools,
+          failed_stages: status.failed_stages ?? prev?.failed_stages,
+          stage_coverage: status.stage_coverage ?? prev?.stage_coverage,
         }));
         if (
           status.status === "completed" ||
@@ -152,6 +157,8 @@ const ProjectDetails = () => {
             queryClient.invalidateQueries({ queryKey: ["projectScans", projectId] });
             queryClient.invalidateQueries({ queryKey: ["project", projectId] });
             queryClient.invalidateQueries({ queryKey: ["projectAnalytics", projectId] });
+            queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+            queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
             refetchProject();
             refetchScanHistory();
             refetchAnalytics();
@@ -196,6 +203,7 @@ const ProjectDetails = () => {
         started_at: new Date().toISOString(),
         current_scanner: "Initializing...",
         progress: 0,
+        scan_types: data.scan_types,
       });
       setScanProgress(0);
       setIsPolling(true);
@@ -223,6 +231,8 @@ const ProjectDetails = () => {
       toast.success("Project deleted successfully!");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["userProjects"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
       navigate("/projects");
     },
     onError: (error) => toast.error(error.message || "Failed to delete project"),
@@ -295,7 +305,32 @@ const ProjectDetails = () => {
     );
   }
 
-  const stats = project.stats || {};
+  const rawStats = project.stats || {};
+  const analyticsStats =
+    projectAnalytics?.basic_stats && typeof projectAnalytics.basic_stats === "object"
+      ? projectAnalytics.basic_stats
+      : {};
+  const stats = { ...rawStats };
+  for (const key of [
+    "total_scans",
+    "last_scan_date",
+    "security_score",
+    "compliance_score",
+    "sast_coverage",
+    "secrets_coverage",
+    "deps_coverage",
+    "container_coverage",
+    "iac_coverage",
+    "dast_coverage",
+  ]) {
+    if (
+      (stats[key] === undefined || stats[key] === null || stats[key] === 0) &&
+      analyticsStats[key] !== undefined &&
+      analyticsStats[key] !== null
+    ) {
+      stats[key] = analyticsStats[key];
+    }
+  }
   const liveFindings =
     scanCompleted && activeScan?.findings_by_severity ? activeScan.findings_by_severity : null;
   const vulnCounts = {
@@ -315,7 +350,8 @@ const ProjectDetails = () => {
             vulnCounts.low * 1)
       )
     : null;
-  const securityScore = liveSecurityScore ?? stats.security_score ?? 85;
+  const hasScanData = (stats.total_scans || 0) > 0 || liveSecurityScore !== null;
+  const securityScore = liveSecurityScore ?? (hasScanData ? stats.security_score : null);
 
   const runningScans =
     scanHistory?.reports?.filter(
@@ -428,6 +464,7 @@ const ProjectDetails = () => {
                 liveSecurityScore={liveSecurityScore}
                 securityScore={securityScore}
                 scanCompleted={scanCompleted}
+                lastScanDate={stats.last_scan_date}
               />
             </motion.div>
 
@@ -478,6 +515,7 @@ const ProjectDetails = () => {
                       {activeTab === "overview" && (
                         <OverviewTab
                           project={project}
+                          stats={stats}
                           vulnCounts={vulnCounts}
                           totalVulns={totalVulns}
                           securityScore={securityScore}

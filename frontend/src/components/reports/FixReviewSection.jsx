@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import {
   Alert,
@@ -29,6 +30,11 @@ const ERROR_COPY = {
   forbidden: {
     title: "Auto-fix not permitted",
     description: "You need scan permission on this project to run auto-fix.",
+  },
+  read_only: {
+    title: "GitHub connection is read-only",
+    description:
+      "Fix-PR must open a pull request, so it needs write access. Add a project access token in Project Settings → Repository and propose the fix again. Your GitHub connection remains read-only.",
   },
   rejected: {
     title: "Auto-fix could not run",
@@ -85,16 +91,27 @@ function VerificationNotice({ verification }) {
   );
 }
 
-export function FixReviewSection({ fix, scanId, findingId, filePath }) {
+export function FixReviewSection({ fix, scanId, findingId, filePath, projectId }) {
   const { data: features } = useAIFeatures();
   const [dialog, setDialog] = useState(null);
   const approvalRequired = features?.auto_fix_requires_approval !== false;
   const { run, error, isProposing, isApproving } = fix;
+  const settingsPath = projectId ? `/project/${projectId}?tab=settings` : "/projects";
 
   if (!isProposing && !run && !error) return null;
 
-  const retryable = error && !["race", "not_found", "forbidden"].includes(error.kind);
+  const retryable = error && !["race", "not_found", "forbidden", "read_only"].includes(error.kind);
   const proposeAgain = () => fix.propose({ scanId, findingId });
+  const readOnlyAction =
+    error?.kind === "read_only" ? (
+      <Link
+        to={settingsPath}
+        className="mt-2 inline-flex items-center gap-1.5 rounded-onyx border border-brass-500/30 bg-brass-500/[0.08] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-brass-300 transition-colors hover:bg-brass-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+      >
+        Open project settings
+        <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
+      </Link>
+    ) : null;
 
   return (
     <Card>
@@ -113,10 +130,19 @@ export function FixReviewSection({ fix, scanId, findingId, filePath }) {
           >
             {ERROR_COPY[error.kind]?.description}{" "}
             <span className="block mt-1 font-mono text-xs opacity-75">{error.detail}</span>
+            {readOnlyAction}
           </Alert>
         )}
 
-        {!run && error && (
+        {!run && error && error.kind === "read_only" ? (
+          <div role="alert">
+            <Alert variant="warning" title={ERROR_COPY.read_only.title}>
+              {ERROR_COPY.read_only.description}
+              <span className="block mt-1 font-mono text-xs opacity-75">{error.detail}</span>
+              {readOnlyAction}
+            </Alert>
+          </div>
+        ) : !run && error ? (
           <AIStateBlock
             variant="error"
             title={ERROR_COPY[error.kind]?.title ?? "Auto-fix failed"}
@@ -125,7 +151,7 @@ export function FixReviewSection({ fix, scanId, findingId, filePath }) {
             onRetry={retryable ? proposeAgain : undefined}
             retryLabel="Propose again"
           />
-        )}
+        ) : null}
 
         {isProposing && (
           <AIStateBlock

@@ -18,8 +18,9 @@ const getScoreTone = (score) => {
 };
 
 const MiniDonut = ({ score, size = 64 }) => {
-  const value = Math.max(0, Math.min(100, Number(score) || 0));
-  const tone = getScoreTone(value);
+  const hasScore = score !== null && score !== undefined && score !== "";
+  const value = hasScore ? Math.max(0, Math.min(100, Number(score) || 0)) : 0;
+  const tone = hasScore ? getScoreTone(value) : { stroke: "#74716a", text: "text-gray-500" };
   const radius = (size - 12) / 2;
   const circumference = 2 * Math.PI * radius;
 
@@ -34,21 +35,23 @@ const MiniDonut = ({ score, size = 64 }) => {
           stroke="rgba(244, 241, 234, 0.08)"
           strokeWidth="5"
         />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          fill="none"
-          stroke={tone.stroke}
-          strokeWidth="5"
-          strokeLinecap="round"
-          strokeDasharray={`${(value / 100) * circumference} ${circumference}`}
-        />
+        {hasScore && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke={tone.stroke}
+            strokeWidth="5"
+            strokeLinecap="round"
+            strokeDasharray={`${(value / 100) * circumference} ${circumference}`}
+          />
+        )}
       </svg>
       <span
         className={`absolute inset-0 flex items-center justify-center font-display text-lg leading-none ${tone.text}`}
       >
-        {Math.round(value)}
+        {hasScore ? Math.round(value) : "—"}
       </span>
     </div>
   );
@@ -62,10 +65,14 @@ const ReportGridCard = ({ report }) => {
   const critical = sev.critical || 0;
   const high = sev.high || 0;
   const medium = sev.medium || 0;
-  const total = critical + high + medium + (sev.low || 0);
-  const scanType = report.scan_type || report.type || "sast";
+  const total =
+    report.total_findings ?? critical + high + medium + (sev.low || 0) + (sev.info || 0);
+  const scanType = report.scan_types?.[0] || report.scan_type || report.type || "sast";
   const typeTone = scanTypeTones[scanType] || scanTypeTones.sast;
-  const scoreTone = getScoreTone(report.security_score || 0);
+  const hasScore = report.security_score !== null && report.security_score !== undefined;
+  const scoreTone = hasScore
+    ? getScoreTone(report.security_score)
+    : { stroke: "#74716a", text: "text-gray-500" };
 
   return (
     <motion.div
@@ -79,7 +86,7 @@ const ReportGridCard = ({ report }) => {
       }}
     >
       <div className="mb-4 flex items-center justify-between">
-        <MiniDonut score={report.security_score || 0} size={64} />
+        <MiniDonut score={report.security_score} size={64} />
         <div className="flex flex-col items-end gap-1.5">
           <span
             className={`rounded-full border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider ${typeTone}`}

@@ -1,5 +1,5 @@
 import { motion } from "framer-motion";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   ArrowPathIcon,
@@ -20,26 +20,28 @@ const Reports = () => {
   const [pagination, setPagination] = useState({ page: 1, perPage: 24 });
 
   const { data, isLoading, error, refetch, isFetching } = useQuery({
-    queryKey: ["reports", filters, sort, pagination],
+    queryKey: ["reports", filters, sort, pagination.page, pagination.perPage],
     queryFn: () =>
-      reportsAPI
-        .getReports({
-          ...filters,
-          sort_by: "created_at",
-          sort_order: sort === "newest" ? "desc" : "asc",
-          page: pagination.page,
-          per_page: pagination.perPage,
-        })
-        .then((res) => res.data || res),
+      reportsAPI.getReports({
+        ...filters,
+        sort_by: "created_at",
+        sort_order: sort === "newest" ? "desc" : "asc",
+        page: pagination.page,
+        per_page: pagination.perPage,
+      }),
   });
 
-  const reports = data?.reports ?? data ?? [];
-  const paginationInfo = data?.pagination || {
-    page: 1,
-    perPage: 24,
-    total: reports.length,
-    totalPages: 1,
-  };
+  const reports = data?.reports ?? (Array.isArray(data) ? data : []);
+  const paginationInfo = useMemo(() => {
+    const p = data?.pagination || {};
+    const perPage = p.per_page ?? p.limit ?? pagination.perPage;
+    const total = p.total ?? reports.length;
+    const totalPages =
+      p.total_pages ?? (total > 0 ? Math.max(1, Math.ceil(total / Math.max(perPage, 1))) : 0);
+    const page =
+      p.page ?? (p.skip != null && perPage ? Math.floor(p.skip / perPage) + 1 : pagination.page);
+    return { page, perPage, total, totalPages };
+  }, [data, pagination.page, pagination.perPage, reports.length]);
 
   const handleFilterChange = (next) => {
     setFilters(next);

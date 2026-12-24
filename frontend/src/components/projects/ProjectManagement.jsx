@@ -70,6 +70,8 @@ const ProjectManagement = () => {
       toast.success("Project deleted");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
       queryClient.invalidateQueries({ queryKey: ["projectAnalytics"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+      queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
       setDeletingProject(null);
     },
     onError: (err) => toast.error(err.message || "Failed to delete project"),
@@ -81,6 +83,7 @@ const ProjectManagement = () => {
     onSuccess: () => {
       toast.success("Projects archived");
       queryClient.invalidateQueries({ queryKey: ["projects"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       setSelectedIds(new Set());
     },
     onError: (err) => toast.error(err.message || "Failed to archive projects"),
@@ -132,6 +135,8 @@ const ProjectManagement = () => {
           toast.success(`Deleted ${ids.size} projects`);
           queryClient.invalidateQueries({ queryKey: ["projects"] });
           queryClient.invalidateQueries({ queryKey: ["projectAnalytics"] });
+          queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+          queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
           setSelectedIds(new Set());
         })
         .catch((err) => toast.error(err.message || "Failed to delete projects"));
