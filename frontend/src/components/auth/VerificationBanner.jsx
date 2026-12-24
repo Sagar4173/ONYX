@@ -30,11 +30,13 @@ export const VerificationBanner = () => {
 
     setIsResending(true);
     try {
-      await resendVerificationEmail(user.email);
+      const response = await resendVerificationEmail(user.email);
       setEmailSent(true);
-      toast.success("Verification email sent! Check your inbox.");
+      toast.success(response?.message || "Verification email sent! Check your inbox.");
     } catch (error) {
-      toast.error("Failed to send verification email. Please try again.");
+      toast.error(
+        error?.response?.data?.detail || "Failed to send verification email. Please try again."
+      );
     } finally {
       setIsResending(false);
     }

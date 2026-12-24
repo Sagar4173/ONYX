@@ -146,9 +146,12 @@ export const UserProfile = ({ onClose }) => {
 
   const handleResendVerification = async () => {
     try {
-      await resendVerificationEmail(user?.email);
+      const response = await resendVerificationEmail(user?.email);
+      toast.success(response?.message || "Verification email sent! Check your inbox.");
     } catch (error) {
-      // Error handled in AuthContext
+      toast.error(
+        error?.response?.data?.detail || "Failed to send verification email. Please try again."
+      );
     }
   };
 

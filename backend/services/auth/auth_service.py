@@ -267,6 +267,14 @@ class AuthService:
         user.failed_login_attempts = 0
         user.locked_until = None
         user.last_login = utc_now()
+        if (
+            not settings.require_email_verification
+            and user.status == UserStatus.ACTIVE
+            and not user.is_email_verified
+        ):
+            # Self-heal accounts created before verification was disabled (or
+            # by older builds) so they are not stuck unverified.
+            user.is_email_verified = True
         await user.save()
         
         return user
@@ -605,6 +613,12 @@ class AuthService:
         user.failed_login_attempts = 0
         user.locked_until = None
         user.last_login = utc_now()
+        if (
+            not settings.require_email_verification
+            and user.status == UserStatus.ACTIVE
+            and not user.is_email_verified
+        ):
+            user.is_email_verified = True
         await user.save()
 
         await self.consume_sso_nonce(nonce or "")
@@ -752,6 +766,9 @@ class AuthService:
                 if verification_required
                 else UserStatus.ACTIVE
             ),
+            # When verification is disabled, accounts are immediately usable
+            # and should not be shown as "email not verified" in the UI.
+            is_email_verified=not verification_required,
             email_verification_token=(
                 secrets.token_urlsafe(32) if verification_required else None
             ),
@@ -973,6 +990,13 @@ class AuthService:
         # Update last activity
         session.last_activity = utc_now()
         await session.save()
+        if (
+            not settings.require_email_verification
+            and user.status == UserStatus.ACTIVE
+            and not user.is_email_verified
+        ):
+            user.is_email_verified = True
+            await user.save()
         
         return user
     
@@ -1204,20 +1228,24 @@ class AuthService:
 
     # Email Services
     
-    async def send_verification_email(self, email: str, verification_token: str):
-        """Send email verification link"""
+    async def send_verification_email(self, email: str, verification_token: str) -> bool:
+        """Send email verification link and report whether delivery succeeded."""
         try:
             from services.notifications.service import email_service
-            success = await email_service.send_verification_email(email, verification_token)
+            success = bool(
+                await email_service.send_verification_email(email, verification_token)
+            )
             
             if success:
                 logger.info(f"Verification email sent to {email}")
             else:
                 logger.error(f"Failed to send verification email to {email}")
+            return success
             
         except Exception as e:
             logger.error(f"Failed to send verification email to {email}: {str(e)}")
             # Don't raise exception - user registration should still succeed
+            return False
     
     async def send_password_reset_email(self, email: str, reset_token: str):
         """Send password reset link"""

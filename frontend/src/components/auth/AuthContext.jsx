@@ -39,6 +39,7 @@ export const AuthProvider = ({ children }) => {
       try {
         const userData = await authAPI.getProfile();
         setUser(userData);
+        localStorage.setItem("user_data", JSON.stringify(userData));
       } catch (error) {
         logout();
       }
@@ -97,14 +98,15 @@ export const AuthProvider = ({ children }) => {
     setIsAuthenticated(true);
 
     // Immediately refresh user profile to get latest verification status
-    try {
-      authAPI.getProfile().then((updatedUser) => {
+    authAPI
+      .getProfile()
+      .then((updatedUser) => {
         setUser(updatedUser);
         localStorage.setItem("user_data", JSON.stringify(updatedUser));
+      })
+      .catch(() => {
+        // Don't block login on a profile refresh failure; keep login user data.
       });
-    } catch (profileError) {
-      // Don't throw error, use the data from login response
-    }
 
     toast.success(`Welcome back, ${data.user.full_name}!`);
   };
@@ -188,8 +190,8 @@ export const AuthProvider = ({ children }) => {
 
   const register = async (userData) => {
     try {
-      const response = await authAPI.register(userData);
-      const user = response.data;
+      // authAPI.register already returns the created user payload.
+      const user = await authAPI.register(userData);
       if (user?.status === "active") {
         toast.success("Account created. You can sign in now.");
       } else {
@@ -352,14 +354,20 @@ export const AuthProvider = ({ children }) => {
   };
 
   const resendVerificationEmail = async (email) => {
-    try {
-      await authAPI.resendVerificationEmail(email);
-      toast.success("Verification email sent! Check your inbox.");
-    } catch (error) {
-      const errorMessage = error.response?.data?.detail || "Failed to send verification email.";
-      toast.error(errorMessage);
-      throw error;
+    const response = await authAPI.resendVerificationEmail(email);
+    const message = response?.message || "";
+    if (
+      isAuthenticated &&
+      /already verified|not required/i.test(message) &&
+      typeof refreshUserProfile === "function"
+    ) {
+      try {
+        await refreshUserProfile();
+      } catch {
+        // Profile refresh is best-effort; the resend response is still valid.
+      }
     }
+    return response;
   };
 
   const verifyEmail = async (token) => {

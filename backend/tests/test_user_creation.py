@@ -46,6 +46,7 @@ async def test_create_user_status_follows_verification_setting(
         assert result is instance
         kwargs = mock_user_cls.call_args.kwargs
         assert kwargs["status"] == expected_status
+        assert kwargs["is_email_verified"] is (not require_verification)
         if expects_token:
             assert kwargs["email_verification_token"]
             assert kwargs["email_verification_expires"] is not None

@@ -28,6 +28,16 @@ async def register_user(
             detail="Registration is disabled. Please contact an administrator."
         )
 
+    if not current_user and settings.require_email_verification and not settings.email_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Registration is unavailable because email verification is "
+                "enabled but email delivery is not configured. Contact an "
+                "administrator."
+            ),
+        )
+
     if current_user:
         if current_user.role != UserRole.ADMIN and user_data.role != UserRole.VIEWER:
             raise HTTPException(

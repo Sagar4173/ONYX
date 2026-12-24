@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     
     # Authentication
     allow_registration: bool = Field(default=True, env="ALLOW_REGISTRATION")
-    require_email_verification: bool = Field(default=True, env="REQUIRE_EMAIL_VERIFICATION")
+    require_email_verification: bool = Field(default=False, env="REQUIRE_EMAIL_VERIFICATION")
     max_failed_login_attempts: int = Field(default=5, env="MAX_FAILED_LOGIN_ATTEMPTS")
     account_lockout_duration_minutes: int = Field(default=30, env="ACCOUNT_LOCKOUT_DURATION_MINUTES")
 
@@ -457,6 +457,11 @@ def validate_settings_on_startup():
     if settings.email_enabled:
         if not settings.smtp_server:
             logger.warning("⚠️ EMAIL_ENABLED=true but SMTP_SERVER not configured")
+    if settings.require_email_verification and not settings.email_enabled:
+        logger.warning(
+            "⚠️ REQUIRE_EMAIL_VERIFICATION=true but EMAIL_ENABLED=false; "
+            "new users will not receive verification links"
+        )
     
     # Check webhook authentication (fails closed when unset)
     if not settings.webhook_secret:

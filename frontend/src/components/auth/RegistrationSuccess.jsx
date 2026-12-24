@@ -30,8 +30,8 @@ export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerificati
       setResendSuccess(true);
       setCooldownSeconds(60);
       toast.success("Verification email resent. Check your inbox.");
-    } catch {
-      toast.error("Failed to resend verification email");
+    } catch (error) {
+      toast.error(error?.response?.data?.detail || "Failed to resend verification email");
     } finally {
       setIsResending(false);
     }
@@ -132,7 +132,7 @@ export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerificati
           <>
             <p className="text-xs leading-relaxed text-gray-400">
               Open the verification link in the email to activate your account. The link remains
-              valid for 24 hours.
+              valid for 2 hours.
             </p>
             <p className="mt-2 text-[11px] text-gray-600">
               Nothing after a few minutes? Check spam, then resend below.

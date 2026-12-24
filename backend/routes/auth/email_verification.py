@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
+from config import settings
 from models.user import EmailVerificationRequest, User, UserRole, UserStatus
 from services.auth.auth_service import auth_service
 from services.notifications.templates.base_template import get_base_template
@@ -41,26 +42,29 @@ async def verify_email(request: EmailVerificationRequest) -> Dict[str, Any]:
                     detail="Verification link has expired. Please request a new verification email."
                 )
 
-        if user.status == UserStatus.PENDING_VERIFICATION and not user.is_email_verified:
-            user.is_email_verified = True
-            user.email_verification_token = None
-            user.email_verification_expires = None
-            user.status = UserStatus.ACTIVE
-            user.updated_at = utc_now()
-            await user.save()
-            return {"message": "Email verified successfully. Your account is now active."}
-
-        elif user.is_email_verified:
+        if user.is_email_verified:
             user.email_verification_token = None
             user.email_verification_expires = None
             await user.save()
             return {"message": "Email is already verified. Your account is active."}
 
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Account verification failed. Please contact support."
-            )
+        if user.status in (UserStatus.PENDING_VERIFICATION, UserStatus.ACTIVE):
+            user.is_email_verified = True
+            user.email_verification_token = None
+            user.email_verification_expires = None
+            if user.status == UserStatus.PENDING_VERIFICATION:
+                user.status = UserStatus.ACTIVE
+                message = "Email verified successfully. Your account is now active."
+            else:
+                message = "Email verified successfully."
+            user.updated_at = utc_now()
+            await user.save()
+            return {"message": message}
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account verification failed. Please contact support."
+        )
 
     raise HTTPException(
         status_code=status.HTTP_400_BAD_REQUEST,
@@ -99,14 +103,40 @@ async def resend_verification_email(
     if user.is_email_verified:
         return {"message": "Email is already verified"}
 
+    if not settings.require_email_verification and user.status == UserStatus.ACTIVE:
+        # Verification is disabled for this workspace; heal legacy accounts
+        # that were created before is_email_verified was set automatically.
+        user.is_email_verified = True
+        user.email_verification_token = None
+        user.email_verification_expires = None
+        await user.save()
+        return {"message": "Email is already verified"}
+
+    if not settings.email_enabled:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Email delivery is not configured on this server. Ask an "
+                "administrator to configure SMTP or disable email verification."
+            ),
+        )
+
     user.email_verification_token = secrets.token_urlsafe(32)
     user.email_verification_expires = utc_now() + timedelta(hours=2)
     await user.save()
 
-    await auth_service.send_verification_email(
+    sent = await auth_service.send_verification_email(
         user.email,
         user.email_verification_token
     )
+    if not sent:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=(
+                "Verification email could not be sent. Check the server's "
+                "email configuration or try again later."
+            ),
+        )
 
     return {"message": "Verification email sent successfully"}
 
