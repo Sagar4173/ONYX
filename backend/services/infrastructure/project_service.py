@@ -21,6 +21,7 @@ from models.project import (
     ProjectUpdateRequest,
     ScanConfiguration,
     TeamMemberRequest,
+    _validated_scan_configuration,
     clean_custom_category,
 )
 from models.report import ScanReport, WebhookEvent
@@ -329,7 +330,7 @@ class ProjectService:
             merged_scan = project.scan_config.model_copy(deep=True)
             for field in update_data.scan_config.model_fields_set:
                 setattr(merged_scan, field, getattr(update_data.scan_config, field))
-            project.scan_config = merged_scan
+            project.scan_config = _validated_scan_configuration(merged_scan)
 
         project.updated_at = datetime.now(timezone.utc)
         project.updated_by = user_id

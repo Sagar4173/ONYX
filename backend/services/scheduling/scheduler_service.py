@@ -484,11 +484,20 @@ class ScanSchedulerService:
                     for scan_type in (schedule.scan_types or [])
                 ]
             )
+            dast_target = getattr(scan_config, "dast_target_url", None)
             scan_request = ScanRequest(
                 repository_url=repository_url,
                 branch=branch,
                 scan_types=scan_types,
                 project_id=schedule.project_id,
+                dast_target_url=(
+                    dast_target
+                    if isinstance(dast_target, str) and dast_target.strip()
+                    else None
+                ),
+                host_audit_enabled=(
+                    getattr(scan_config, "host_audit_enabled", False) is True
+                ),
             )
 
             # Scheduled scans share the manual/webhook runner so reports,

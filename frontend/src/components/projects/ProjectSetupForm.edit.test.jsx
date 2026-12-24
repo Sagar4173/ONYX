@@ -179,6 +179,8 @@ describe("ProjectSetupForm edit mode", () => {
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
+        dast_target_url: null,
+        host_audit_enabled: false,
       },
       status: "inactive",
     });
@@ -461,6 +463,8 @@ describe("ProjectSetupForm edit mode", () => {
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
+        dast_target_url: null,
+        host_audit_enabled: false,
       },
       status: "active",
       repository: { url: NEXT_QUERY, branch: "develop" },

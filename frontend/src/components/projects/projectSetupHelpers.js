@@ -17,9 +17,32 @@ export const MISSING_REQUIREMENTS = {
   CATEGORY: "Choose a category.",
   SCANNERS: "Enable at least one scanner.",
   TIMEOUT: "Scan timeout must be between 5 and 180 minutes.",
+  DAST_TARGET: "DAST scanners require a valid http(s) target URL.",
+  HOST_AUDIT: "Enable the Lynis host audit opt-in to run Lynis.",
   TOKEN_REQUIRED: "Enter an access token.",
   TOKEN_CHECK: "Check the access token before saving.",
 };
+
+export function isValidDastTargetUrl(value) {
+  const raw = String(value || "").trim();
+  if (!raw) return false;
+  for (const ch of raw) {
+    const code = ch.charCodeAt(0);
+    if (/\s/.test(ch) || code < 0x20 || code === 0x7f) return false;
+  }
+  let parsed;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return false;
+  }
+  return (
+    ["http:", "https:"].includes(parsed.protocol) &&
+    Boolean(parsed.hostname) &&
+    !parsed.username &&
+    !parsed.password
+  );
+}
 
 const SCAN_TIMEOUT_MIN = 5;
 const SCAN_TIMEOUT_MAX = 180;
@@ -106,6 +129,8 @@ export function createSetupState(project = null) {
         typeof project?.scan_config?.scan_timeout_minutes === "number"
           ? project.scan_config.scan_timeout_minutes
           : 60,
+      dast_target_url: project?.scan_config?.dast_target_url || "",
+      host_audit_enabled: Boolean(project?.scan_config?.host_audit_enabled),
     },
     name_pristine: !project,
     description_pristine: !project,
@@ -227,7 +252,11 @@ export function setupFormReducer(state, action) {
       const enabled_scanners = selected.includes(action.scanner)
         ? selected.filter((scanner) => scanner !== action.scanner)
         : [...selected, action.scanner];
-      return { ...state, scan_config: { ...state.scan_config, enabled_scanners } };
+      const scan_config = { ...state.scan_config, enabled_scanners };
+      if (action.scanner === "lynis" && !enabled_scanners.includes("lynis")) {
+        scan_config.host_audit_enabled = false;
+      }
+      return { ...state, scan_config };
     }
     case "SET_SCAN_FIELD":
       return {
@@ -399,6 +428,18 @@ export function getSetupMissingRequirements(
   if (!Number.isFinite(timeout) || timeout < SCAN_TIMEOUT_MIN || timeout > SCAN_TIMEOUT_MAX) {
     missing.push(MISSING_REQUIREMENTS.TIMEOUT);
   }
+  const selectedScanners = Array.isArray(state.scan_config.enabled_scanners)
+    ? state.scan_config.enabled_scanners
+    : [];
+  if (
+    (selectedScanners.includes("nuclei") || selectedScanners.includes("zap")) &&
+    !isValidDastTargetUrl(state.scan_config.dast_target_url)
+  ) {
+    missing.push(MISSING_REQUIREMENTS.DAST_TARGET);
+  }
+  if (selectedScanners.includes("lynis") && !state.scan_config.host_audit_enabled) {
+    missing.push(MISSING_REQUIREMENTS.HOST_AUDIT);
+  }
   return missing;
 }
 
@@ -418,6 +459,8 @@ export function buildProjectPayload(
     enabled_scanners: [...state.scan_config.enabled_scanners],
     auto_scan_on_push: Boolean(state.scan_config.auto_scan_on_push),
     scan_timeout_minutes: Number(state.scan_config.scan_timeout_minutes),
+    dast_target_url: String(state.scan_config.dast_target_url || "").trim() || null,
+    host_audit_enabled: Boolean(state.scan_config.host_audit_enabled),
   };
   const metadata = {
     name: state.name.trim(),

@@ -10,7 +10,10 @@ from beanie import Document
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pymongo import IndexModel
 
+from utils.dast_targets import normalize_dast_target_url
 from utils.scan_selection import (
+    DAST_SCANNER_NAMES,
+    HOST_AUDIT_SCANNER_NAMES,
     PROJECT_SCANNER_NAMES,
     REPOSITORY_SCAN_TYPES,
     resolve_canonical_scanner_selection,
@@ -91,6 +94,15 @@ class ScanConfiguration(BaseModel):
         ge=5,
         le=180,
         description="Scan timeout in minutes",
+    )
+    dast_target_url: Optional[str] = Field(
+        default=None,
+        max_length=2048,
+        description="Target URL for DAST scanners (ZAP, Nuclei)",
+    )
+    host_audit_enabled: bool = Field(
+        default=False,
+        description="Explicit opt-in for the Lynis host audit scanner",
     )
     
     class Config:
@@ -316,10 +328,13 @@ class Project(Document):
 
 def _validated_scan_configuration(
     value: Optional[ScanConfiguration],
+    *,
+    check_prerequisites: bool = True,
 ) -> Optional[ScanConfiguration]:
     """Reject unsupported project scanners and store the canonical selection."""
     if value is None:
         return None
+    original_fields_set = set(value.model_fields_set)
     requested, selected, unsupported = resolve_repository_scan_types(
         value.enabled_scanners
     )
@@ -335,6 +350,37 @@ def _validated_scan_configuration(
         value.enabled_scanners = resolved or list(PROJECT_SCANNER_NAMES)
     else:
         value.enabled_scanners = selected or list(REPOSITORY_SCAN_TYPES)
+
+    final_scanners, _ = resolve_canonical_scanner_selection(
+        value.enabled_scanners
+    )
+    if value.dast_target_url:
+        try:
+            value.dast_target_url = normalize_dast_target_url(
+                value.dast_target_url
+            )
+        except ValueError:
+            if any(name in DAST_SCANNER_NAMES for name in final_scanners):
+                raise
+            value.dast_target_url = None
+    if check_prerequisites:
+        if any(name in DAST_SCANNER_NAMES for name in final_scanners):
+            if not value.dast_target_url:
+                raise ValueError(
+                    "DAST scanners (Nuclei, ZAP) require a target URL."
+                )
+            value.dast_target_url = normalize_dast_target_url(
+                value.dast_target_url
+            )
+        if any(name in HOST_AUDIT_SCANNER_NAMES for name in final_scanners):
+            if not value.host_audit_enabled:
+                raise ValueError(
+                    "Lynis requires explicit host audit opt-in for this project."
+                )
+    # Validation normalizes values but must not make defaults look like
+    # explicitly submitted fields on partial project updates.
+    value.model_fields_set.clear()
+    value.model_fields_set.update(original_fields_set)
     return value
 
 
@@ -435,7 +481,10 @@ class ProjectUpdateRequest(BaseModel):
     def _validate_scan_config(
         cls, value: Optional[ScanConfiguration]
     ) -> Optional[ScanConfiguration]:
-        return _validated_scan_configuration(value)
+        # Partial updates are validated against the merged project config in
+        # ProjectService.update_project; here we only reject bad selectors or
+        # malformed URLs before merging.
+        return _validated_scan_configuration(value, check_prerequisites=False)
 
     @model_validator(mode="after")
     def _validate_credential_choice(self) -> "ProjectUpdateRequest":

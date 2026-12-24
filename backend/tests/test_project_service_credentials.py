@@ -411,6 +411,42 @@ async def test_update_preserves_hidden_repository_and_scan_fields(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_update_partial_scan_config_preserves_dast_and_lynis_settings(
+    monkeypatch,
+):
+    from config import settings
+
+    monkeypatch.setattr(settings, "dast_target_allowlist", "")
+    service = ProjectService()
+    project = _project()
+    project.scan_config = ScanConfiguration(
+        enabled_scanners=["nuclei", "lynis"],
+        dast_target_url="https://staging.example.com/app",
+        host_audit_enabled=True,
+        scan_timeout_minutes=60,
+    )
+    _patch_lookup(service, project, monkeypatch)
+    await service.update_project(
+        "project-1",
+        ProjectUpdateRequest(scan_config={"scan_timeout_minutes": 45}),
+        "owner-1",
+    )
+
+    assert project.scan_config.scan_timeout_minutes == 45
+    assert project.scan_config.enabled_scanners == ["nuclei", "lynis"]
+    assert project.scan_config.dast_target_url == "https://staging.example.com/app"
+    assert project.scan_config.host_audit_enabled is True
+
+    with pytest.raises(ValueError, match="host audit"):
+        await service.update_project(
+            "project-1",
+            ProjectUpdateRequest(scan_config={"host_audit_enabled": False}),
+            "owner-1",
+        )
+    assert project.scan_config.host_audit_enabled is True
+
+
+@pytest.mark.asyncio
 async def test_update_custom_category_rules(monkeypatch):
     service = ProjectService()
     project = _project(category=ProjectCategory.OTHER, custom_category="Old Tools")

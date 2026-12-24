@@ -150,7 +150,9 @@ describe("ProjectSetupForm details and scanning", () => {
       expect(screen.getByRole("checkbox", { name: scanner })).toBeChecked();
     }
     for (const scanner of ["Nuclei", "OWASP ZAP", "Lynis"]) {
-      expect(screen.getByRole("checkbox", { name: scanner })).toBeDisabled();
+      const checkbox = screen.getByRole("checkbox", { name: scanner });
+      expect(checkbox).toBeEnabled();
+      expect(checkbox).not.toBeChecked();
     }
     expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
     const missing = document.getElementById("setup-missing-requirements");
@@ -159,7 +161,7 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(missing).toHaveTextContent("Repository URL is required.");
     expect(missing).toHaveTextContent("Choose a category.");
     expect(within(summary()).getAllByText("Not selected").length).toBeGreaterThanOrEqual(4);
-    expect(within(summary()).getByText("4 of 11 enabled")).toBeInTheDocument();
+    expect(within(summary()).getByText("4 of 14 enabled")).toBeInTheDocument();
 
     const text = document.body.textContent;
     expect(text).not.toContain("scan_paths");
@@ -336,26 +338,26 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(bandit).toBeChecked();
     expect(secrets).toBeChecked();
     expect(safety).toBeChecked();
-    expect(within(summary()).getByText("4 of 11 enabled")).toBeInTheDocument();
+    expect(within(summary()).getByText("4 of 14 enabled")).toBeInTheDocument();
 
     fireEvent.click(secrets);
     expect(bandit).toBeChecked();
     expect(secrets).not.toBeChecked();
     expect(safety).toBeChecked();
-    expect(within(summary()).getByText("3 of 11 enabled")).toBeInTheDocument();
+    expect(within(summary()).getByText("3 of 14 enabled")).toBeInTheDocument();
 
     fireEvent.click(bandit);
     fireEvent.click(safety);
     // AI App Security remains checked after removing the other three defaults.
     fireEvent.click(screen.getByRole("checkbox", { name: "AI App Security" }));
-    expect(within(summary()).getByText("0 of 11 enabled")).toBeInTheDocument();
+    expect(within(summary()).getByText("0 of 14 enabled")).toBeInTheDocument();
     expect(
       within(document.getElementById("setup-missing-requirements")).getByText(
         "Enable at least one scanner."
       )
     ).toBeInTheDocument();
     fireEvent.click(screen.getByRole("checkbox", { name: "Bandit" }));
-    expect(within(summary()).getByText("1 of 11 enabled")).toBeInTheDocument();
+    expect(within(summary()).getByText("1 of 14 enabled")).toBeInTheDocument();
 
     expect(screen.queryByLabelText("Auto-scan on push")).toBeNull();
     expect(screen.queryByLabelText("Scan timeout (minutes)")).toBeNull();
@@ -461,6 +463,8 @@ describe("ProjectSetupForm details and scanning", () => {
         enabled_scanners: ["ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: true,
         scan_timeout_minutes: 45,
+        dast_target_url: null,
+        host_audit_enabled: false,
       },
       repository: { url: QUERY, branch: "release" },
     });
@@ -473,6 +477,68 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["project"] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["projectAnalytics"] });
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["projectTemplates"] });
+  });
+
+  it("requires a valid DAST target URL and explicit host-audit opt-in before saving", async () => {
+    projectsAPI.inspectRepository.mockResolvedValue(makeReady());
+    projectsAPI.createProject.mockResolvedValue({ id: "proj-advanced" });
+    renderForm();
+
+    await inspectUrl();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Project name")).toHaveValue("Payments Service")
+    );
+    const createButton = screen.getByRole("button", { name: "Create project" });
+    await waitFor(() => expect(createButton).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Nuclei" }));
+    const targetInput = screen.getByLabelText("DAST target URL");
+    expect(createButton).toBeDisabled();
+    expect(
+      within(document.getElementById("setup-missing-requirements")).getByText(
+        "DAST scanners require a valid http(s) target URL."
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.change(targetInput, { target: { value: "ftp://staging.example.com" } });
+    expect(createButton).toBeDisabled();
+    fireEvent.change(targetInput, { target: { value: "https://user:secret@staging.example.com" } });
+    expect(createButton).toBeDisabled();
+
+    fireEvent.change(targetInput, { target: { value: "https://staging.example.com/app" } });
+    await waitFor(() => expect(createButton).toBeEnabled());
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lynis" }));
+    const hostAudit = screen.getByRole("checkbox", { name: "Allow Lynis host audit" });
+    expect(hostAudit).not.toBeChecked();
+    expect(createButton).toBeDisabled();
+    expect(
+      within(document.getElementById("setup-missing-requirements")).getByText(
+        "Enable the Lynis host audit opt-in to run Lynis."
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(hostAudit);
+    await waitFor(() => expect(createButton).toBeEnabled());
+
+    // Removing Lynis clears the explicit host-audit opt-in and requires re-opting in.
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lynis" }));
+    expect(screen.queryByRole("checkbox", { name: "Allow Lynis host audit" })).toBeNull();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Lynis" }));
+    expect(screen.getByRole("checkbox", { name: "Allow Lynis host audit" })).not.toBeChecked();
+    expect(createButton).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Allow Lynis host audit" }));
+    await waitFor(() => expect(createButton).toBeEnabled());
+    fireEvent.click(createButton);
+
+    await waitFor(() => expect(projectsAPI.createProject).toHaveBeenCalledTimes(1));
+    expect(projectsAPI.createProject.mock.calls[0][0].scan_config).toEqual({
+      enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety", "nuclei", "lynis"],
+      auto_scan_on_push: false,
+      scan_timeout_minutes: 60,
+      dast_target_url: "https://staging.example.com/app",
+      host_audit_enabled: true,
+    });
   });
 
   it("shows a safe API error and stays on the form when creation fails", async () => {

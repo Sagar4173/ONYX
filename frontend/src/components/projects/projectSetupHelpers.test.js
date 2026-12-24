@@ -15,6 +15,7 @@ import {
   getSummaryAccessLabel,
   getSummaryRepositoryName,
   getSummaryCategoryLabel,
+  isValidDastTargetUrl,
 } from "./projectSetupHelpers";
 
 const READY_PUBLIC = {
@@ -112,6 +113,71 @@ describe("projectSetupHelpers state", () => {
     expect(state.category_touched).toBe(true);
     expect(state.scan_config.auto_scan_on_push).toBe(true);
     expect(state.scan_config.scan_timeout_minutes).toBe(45);
+    expect(state.scan_config.dast_target_url).toBe("");
+    expect(state.scan_config.host_audit_enabled).toBe(false);
+  });
+
+  it("validates DAST target URL syntax without credentials or control characters", () => {
+    expect(isValidDastTargetUrl("https://staging.example.com/app?x=1")).toBe(true);
+    expect(isValidDastTargetUrl("http://192.0.2.10:8080")).toBe(true);
+    expect(isValidDastTargetUrl("")).toBe(false);
+    expect(isValidDastTargetUrl("ftp://example.com")).toBe(false);
+    expect(isValidDastTargetUrl("https://user:secret@example.com")).toBe(false);
+    expect(isValidDastTargetUrl("https://example.com/a b")).toBe(false);
+    expect(isValidDastTargetUrl("https://example.com/\u0001")).toBe(false);
+  });
+
+  it("requires DAST target URL and Lynis host-audit opt-in and resets opt-in on removal", () => {
+    const base = {
+      ...createSetupState(),
+      name: "Billing",
+      category: "web_application",
+      repository: {
+        url: "https://github.com/acme/billing-api",
+        branch: "main",
+        access_token: "",
+      },
+    };
+    let state = reduce(base, { type: "TOGGLE_SCANNER", scanner: "nuclei" });
+    const options = { mode: "create", inspectionState: READY_PUBLIC };
+    expect(getSetupMissingRequirements(state, options)).toContain(MISSING_REQUIREMENTS.DAST_TARGET);
+
+    state = reduce(state, {
+      type: "SET_SCAN_FIELD",
+      field: "dast_target_url",
+      value: "https://user:secret@staging.example.com",
+    });
+    expect(getSetupMissingRequirements(state, options)).toContain(MISSING_REQUIREMENTS.DAST_TARGET);
+
+    state = reduce(state, {
+      type: "SET_SCAN_FIELD",
+      field: "dast_target_url",
+      value: "https://staging.example.com/app",
+    });
+    expect(getSetupMissingRequirements(state, options)).not.toContain(
+      MISSING_REQUIREMENTS.DAST_TARGET
+    );
+
+    state = reduce(state, { type: "TOGGLE_SCANNER", scanner: "lynis" });
+    expect(getSetupMissingRequirements(state, options)).toContain(MISSING_REQUIREMENTS.HOST_AUDIT);
+    state = reduce(state, {
+      type: "SET_SCAN_FIELD",
+      field: "host_audit_enabled",
+      value: true,
+    });
+    expect(getSetupMissingRequirements(state, options)).not.toContain(
+      MISSING_REQUIREMENTS.HOST_AUDIT
+    );
+
+    const payload = buildProjectPayload(state, options);
+    expect(payload.scan_config).toMatchObject({
+      enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety", "nuclei", "lynis"],
+      dast_target_url: "https://staging.example.com/app",
+      host_audit_enabled: true,
+    });
+
+    state = reduce(state, { type: "TOGGLE_SCANNER", scanner: "lynis" });
+    expect(state.scan_config.host_audit_enabled).toBe(false);
   });
 
   it("hydrates a custom category as an active custom input", () => {
@@ -452,6 +518,8 @@ describe("projectSetupHelpers requirements and payloads", () => {
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
+        dast_target_url: null,
+        host_audit_enabled: false,
       },
     });
     expect(payload.repository.access_token).toBeUndefined();
@@ -501,6 +569,8 @@ describe("projectSetupHelpers requirements and payloads", () => {
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: true,
         scan_timeout_minutes: 45,
+        dast_target_url: null,
+        host_audit_enabled: false,
       },
     });
     expect(payload).not.toHaveProperty("repository");

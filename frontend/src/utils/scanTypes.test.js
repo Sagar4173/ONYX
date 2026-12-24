@@ -28,12 +28,24 @@ describe("normalizeProjectScanners", () => {
     expect(normalizeProjectScanners(["comprehensive"])).toEqual(CORE);
   });
 
-  it("falls back to defaults when only unavailable or unknown scanners are selected", () => {
-    expect(normalizeProjectScanners(["zap", "lynis", "unknown"])).toEqual(CORE);
+  it("treats formerly unavailable scanners as selectable canonical integrations", () => {
+    expect(normalizeProjectScanners(["zap", "lynis", "unknown"])).toEqual(["zap", "lynis"]);
   });
 
   it("keeps supported scanners when unsupported ones are mixed in", () => {
     expect(normalizeProjectScanners(["dependency", "dast"])).toEqual(["safety"]);
+  });
+
+  it("offers all 14 scanner integrations with prerequisite metadata", async () => {
+    const { PROJECT_AVAILABLE_SCANNERS, PROJECT_SCANNER_OPTIONS } = await import("./scanTypes");
+    expect(PROJECT_AVAILABLE_SCANNERS).toHaveLength(14);
+    expect(PROJECT_SCANNER_OPTIONS.every((scanner) => scanner.available)).toBe(true);
+    const byValue = Object.fromEntries(
+      PROJECT_SCANNER_OPTIONS.map((scanner) => [scanner.value, scanner])
+    );
+    expect(byValue.nuclei.requires).toBe("dast");
+    expect(byValue.zap.requires).toBe("dast");
+    expect(byValue.lynis.requires).toBe("host_audit");
   });
 });
 

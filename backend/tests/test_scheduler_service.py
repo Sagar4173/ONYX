@@ -330,7 +330,10 @@ async def test_execute_scan_falls_back_for_legacy_scan_types():
 
 
 @pytest.mark.asyncio
-async def test_execute_scan_uses_the_project_branch_and_timeout():
+async def test_execute_scan_uses_the_project_branch_and_timeout(monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(settings, "dast_target_allowlist", "")
     mock_schedule = _make_mock_schedule()
     mock_schedule.project_id = "proj-1"
     project = MagicMock()
@@ -339,6 +342,8 @@ async def test_execute_scan_uses_the_project_branch_and_timeout():
     project.owner_id = "owner-1"
     project.repository.branch = "develop"
     project.scan_config.scan_timeout_minutes = 30
+    project.scan_config.dast_target_url = "https://staging.example.com/app"
+    project.scan_config.host_audit_enabled = True
 
     with (
         patch.object(mock_schedule, "save", AsyncMock()),
@@ -363,6 +368,8 @@ async def test_execute_scan_uses_the_project_branch_and_timeout():
     scan_request = run_scan.await_args.args[1]
     assert scan_request.branch == "develop"
     assert scan_request.project_id == "proj-1"
+    assert scan_request.dast_target_url == "https://staging.example.com/app"
+    assert scan_request.host_audit_enabled is True
     assert run_scan.await_args.kwargs["timeout_seconds"] == 1800
     assert scan_cls.call_args.kwargs["project_name"] == "Demo Project"
     assert mock_schedule.last_status == "success"

@@ -270,6 +270,8 @@ const ProjectDetails = () => {
       repository_url: project.repository?.url,
       branch: project.repository?.branch || "main",
       scan_types: normalizeProjectScanners(project.scan_config?.enabled_scanners),
+      dast_target_url: project.scan_config?.dast_target_url || undefined,
+      host_audit_enabled: Boolean(project.scan_config?.host_audit_enabled),
       project_id: projectId,
     });
   };

@@ -164,6 +164,11 @@ class Settings(BaseSettings):
     enable_nuclei: bool = Field(default=False, env="ENABLE_NUCLEI")  # DAST - requires nuclei binary
     enable_codeql: bool = Field(default=False, env="ENABLE_CODEQL")  # SAST - requires CodeQL CLI
     enable_checkov: bool = Field(default=False, env="ENABLE_CHECKOV")  # IaC scanning
+
+    # Comma-separated allowed DAST target hosts (supports wildcard hosts and
+    # host/port entries). When empty, project scans allow explicit public URLs
+    # while blocking loopback/private/link-local targets.
+    dast_target_allowlist: str = Field(default="", env="DAST_TARGET_ALLOWLIST")
     
     # Scan settings
     scan_timeout: int = Field(default=300, env="SCAN_TIMEOUT")

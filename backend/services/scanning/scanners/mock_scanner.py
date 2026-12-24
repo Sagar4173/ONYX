@@ -29,6 +29,8 @@ class MockSecurityScanner:
         scan_types: Optional[List[str]] = None,
         access_token: Optional[str] = None,
         progress_callback=None,
+        dast_target_url: Optional[str] = None,
+        host_audit_enabled: bool = False,
     ) -> Dict[str, Any]:
         requested_types, selected_types, unsupported_types = (
             resolve_repository_scan_types(scan_types)
@@ -88,13 +90,31 @@ class MockSecurityScanner:
             if str(getattr(raw, "value", raw)).strip()
         ]
         if has_canonical_scanner_selection(requested_types):
-            from utils.scan_selection import resolve_canonical_scanner_selection
+            from utils.dast_targets import normalize_dast_target_url
             from utils.scan_scoring import calculate_scanner_coverage, scanner_categories
+            from utils.scan_selection import (
+                DAST_SCANNER_NAMES,
+                HOST_AUDIT_SCANNER_NAMES,
+                resolve_canonical_scanner_selection,
+            )
 
             selected_canonical, _unsupported = resolve_canonical_scanner_selection(
                 requested_types
             )
             selected_names = set(selected_canonical)
+            if any(name in DAST_SCANNER_NAMES for name in selected_names):
+                if not dast_target_url:
+                    raise ValueError(
+                        "DAST scanners (Nuclei, ZAP) require a target URL."
+                    )
+                normalize_dast_target_url(dast_target_url)
+            elif dast_target_url:
+                normalize_dast_target_url(dast_target_url)
+            if any(name in HOST_AUDIT_SCANNER_NAMES for name in selected_names):
+                if not host_audit_enabled:
+                    raise ValueError(
+                        "Lynis requires explicit host audit opt-in."
+                    )
             detailed_findings = [
                 finding
                 for finding in detailed_findings

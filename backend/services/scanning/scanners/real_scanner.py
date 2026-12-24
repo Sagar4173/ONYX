@@ -27,6 +27,7 @@ from onyx_cli.scanning.scanners.safety_scanner import (
     severity_from_safety,
 )
 from onyx_cli.tool_paths import resolve_tool, unavailable_tool_path
+from utils.dast_targets import normalize_dast_target_url
 from utils.repo_branches import list_remote_branches
 from utils.repo_clone import GitRepoCloner, validate_repo_url
 from utils.scan_scoring import (
@@ -36,7 +37,8 @@ from utils.scan_scoring import (
 )
 from utils.scan_selection import (
     CANONICAL_SCANNER_CATEGORIES,
-    PROJECT_SCANNER_NAMES,
+    DAST_SCANNER_NAMES,
+    HOST_AUDIT_SCANNER_NAMES,
     has_canonical_scanner_selection,
     resolve_canonical_scanner_selection,
     resolve_repository_scan_types,
@@ -271,7 +273,18 @@ class RealSecurityScanner:
                 continue
     
     @staticmethod
-    def _canonical_scanner_config():
+    def _zap_tool_path() -> str:
+        for name in ("zap.sh", "zap", "zap.bat", "zap.exe"):
+            found = resolve_tool(name)
+            if found:
+                return found
+        return unavailable_tool_path("zap")
+
+    @staticmethod
+    def _canonical_scanner_config(
+        dast_target_url: Optional[str] = None,
+        host_audit_enabled: bool = False,
+    ):
         from onyx_cli.scanning.base.config import ScanConfig
 
         def tool(name: str) -> str:
@@ -289,10 +302,20 @@ class RealSecurityScanner:
             codeql_path=tool("codeql"),
             safety_path=tool("safety"),
             sops_path=tool("sops"),
+            nuclei_path=tool("nuclei"),
+            lynis_path=tool("lynis"),
+            zap_path=RealSecurityScanner._zap_tool_path(),
+            dast_target_allowlist=[dast_target_url] if dast_target_url else [],
+            lynis_host_audit=bool(host_audit_enabled),
             iac_frameworks=["terraform", "cloudformation", "kubernetes", "dockerfile"],
         )
 
-    def _build_canonical_scanner_map(self, selected_names: List[str]):
+    def _build_canonical_scanner_map(
+        self,
+        selected_names: List[str],
+        dast_target_url: Optional[str] = None,
+        host_audit_enabled: bool = False,
+    ):
         from onyx_cli.scanning.scanners import (
             AIAppScanner,
             BanditScanner,
@@ -301,10 +324,13 @@ class RealSecurityScanner:
             DependencyGovernanceScanner,
             DetectSecretsScanner,
             GitLeaksScanner,
+            LynisScanner,
+            NucleiScanner,
             SafetyScanner,
             SemgrepScanner,
             SopsScanner,
             TrivyScanner,
+            ZAPScanner,
         )
 
         classes = {
@@ -315,12 +341,18 @@ class RealSecurityScanner:
             "dependency-governance": DependencyGovernanceScanner,
             "detect-secrets": DetectSecretsScanner,
             "gitleaks": GitLeaksScanner,
+            "lynis": LynisScanner,
+            "nuclei": NucleiScanner,
             "safety": SafetyScanner,
             "semgrep": SemgrepScanner,
             "sops": SopsScanner,
             "trivy": TrivyScanner,
+            "zap": ZAPScanner,
         }
-        config = self._canonical_scanner_config()
+        config = self._canonical_scanner_config(
+            dast_target_url=dast_target_url,
+            host_audit_enabled=host_audit_enabled,
+        )
         return {
             name: classes[name](config)
             for name in selected_names
@@ -410,8 +442,31 @@ class RealSecurityScanner:
         selected_names: List[str],
         requested_scan_types: List[str],
         unsupported_scan_types: List[str],
+        dast_target_url: Optional[str] = None,
+        host_audit_enabled: bool = False,
     ) -> Dict[str, Any]:
-        scanner_map = self._build_canonical_scanner_map(selected_names)
+        dast_selected = [
+            name for name in selected_names if name in DAST_SCANNER_NAMES
+        ]
+        target_url = (
+            normalize_dast_target_url(dast_target_url)
+            if dast_target_url
+            else None
+        )
+        if dast_selected and not target_url:
+            raise ValueError(
+                "DAST scanners (Nuclei, ZAP) require a target URL."
+            )
+        if any(name in HOST_AUDIT_SCANNER_NAMES for name in selected_names):
+            if not host_audit_enabled:
+                raise ValueError(
+                    "Lynis requires explicit host audit opt-in."
+                )
+        scanner_map = self._build_canonical_scanner_map(
+            selected_names,
+            dast_target_url=target_url,
+            host_audit_enabled=host_audit_enabled,
+        )
         if not scanner_map:
             raise ValueError(
                 "No project-compatible scanners were selected"
@@ -429,10 +484,16 @@ class RealSecurityScanner:
                 tool=event.get("tool"),
             )
 
+        scanner_targets = (
+            {name: target_url for name in dast_selected if target_url}
+            if target_url
+            else None
+        )
         outcome = await run_gate_scan(
             repo_path,
             scanners=scanner_map,
             options=GateScanOptions(timeout_seconds=600),
+            scanner_targets=scanner_targets,
             progress_callback=forward_gate_progress,
         )
         findings = [
@@ -501,6 +562,8 @@ class RealSecurityScanner:
         scan_types: Optional[List[str]] = None,
         access_token: Optional[str] = None,
         progress_callback=None,
+        dast_target_url: Optional[str] = None,
+        host_audit_enabled: bool = False,
     ) -> Dict[str, Any]:
         """
         Perform comprehensive security scan of a repository
@@ -576,6 +639,8 @@ class RealSecurityScanner:
                     selected_canonical,
                     requested_types or list(scan_types or []),
                     unsupported_types,
+                    dast_target_url=dast_target_url,
+                    host_audit_enabled=host_audit_enabled,
                 )
                 logger.info(
                     "Scan completed: %d findings found",

@@ -254,6 +254,12 @@ const ProjectSetupForm = ({
   const urlMissing = missing.includes(MISSING_REQUIREMENTS.REPO_URL);
   const urlInvalid = urlMissing && Boolean(touched.repositoryUrl || showErrors);
   const timeoutMissing = missing.includes(MISSING_REQUIREMENTS.TIMEOUT);
+  const dastTargetMissing = missing.includes(MISSING_REQUIREMENTS.DAST_TARGET);
+  const hostAuditMissing = missing.includes(MISSING_REQUIREMENTS.HOST_AUDIT);
+  const dastSelected =
+    state.scan_config.enabled_scanners.includes("nuclei") ||
+    state.scan_config.enabled_scanners.includes("zap");
+  const lynisSelected = state.scan_config.enabled_scanners.includes("lynis");
 
   return (
     <form
@@ -882,9 +888,9 @@ const ProjectSetupForm = ({
             Scanning
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-gray-500">
-            Choose which scanner integrations run for this project.{" "}
-            {PROJECT_AVAILABLE_SCANNERS.length} repository scanners are available here; DAST and
-            host-audit integrations need an allowlisted target URL or explicit host opt-in.
+            All {PROJECT_AVAILABLE_SCANNERS.length} scanner integrations can be selected for this
+            project. DAST scanners require the target URL below, and Lynis requires an explicit
+            Linux/macOS host-audit opt-in.
           </p>
 
           <fieldset className="mt-5 space-y-5">
@@ -904,27 +910,22 @@ const ProjectSetupForm = ({
                   </div>
                   <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                     {scanners.map((scanner) => {
-                      const checked =
-                        scanner.available &&
-                        state.scan_config.enabled_scanners.includes(scanner.value);
+                      const checked = state.scan_config.enabled_scanners.includes(scanner.value);
                       return (
                         <label
                           key={scanner.value}
                           htmlFor={`scanner-${scanner.value}`}
                           title={scanner.requirement || undefined}
-                          className={`flex items-start gap-2.5 rounded-onyx border p-3 transition-colors ${
-                            !scanner.available
-                              ? "cursor-not-allowed border-gray-800/70 bg-[#0b0c0d]/60 opacity-60"
-                              : checked
-                                ? "cursor-pointer border-brass-500/40 bg-brass-500/[0.05]"
-                                : "cursor-pointer border-gray-800 bg-[#0b0c0d] hover:border-gray-700"
+                          className={`flex cursor-pointer items-start gap-2.5 rounded-onyx border p-3 transition-colors ${
+                            checked
+                              ? "border-brass-500/40 bg-brass-500/[0.05]"
+                              : "border-gray-800 bg-[#0b0c0d] hover:border-gray-700"
                           }`}
                         >
                           <input
                             id={`scanner-${scanner.value}`}
                             type="checkbox"
                             checked={checked}
-                            disabled={!scanner.available}
                             aria-label={scanner.label}
                             aria-describedby={
                               scanner.requirement
@@ -934,23 +935,28 @@ const ProjectSetupForm = ({
                             onChange={() =>
                               dispatch({ type: "TOGGLE_SCANNER", scanner: scanner.value })
                             }
-                            className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] text-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 disabled:cursor-not-allowed"
+                            className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] text-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
                           />
                           <span className="min-w-0">
                             <span className="flex flex-wrap items-center gap-1.5">
                               <span className="text-sm font-medium text-white">
                                 {scanner.label}
                               </span>
-                              {!scanner.available && (
-                                <span className="rounded border border-gray-700 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-gray-500">
-                                  CLI / target required
+                              {scanner.requires === "dast" && checked && (
+                                <span className="rounded border border-brass-500/25 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-brass-300">
+                                  Target URL
+                                </span>
+                              )}
+                              {scanner.requires === "host_audit" && checked && (
+                                <span className="rounded border border-amber-500/25 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-amber-300">
+                                  Host opt-in
                                 </span>
                               )}
                             </span>
                             <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">
                               {scanner.description}
                             </span>
-                            {!scanner.available && scanner.requirement && (
+                            {scanner.requirement && (
                               <span
                                 id={`scanner-${scanner.value}-requirement`}
                                 className="mt-1 block text-[11px] leading-relaxed text-gray-600"
@@ -967,6 +973,82 @@ const ProjectSetupForm = ({
               );
             })}
           </fieldset>
+
+          {dastSelected && (
+            <div className="mt-5 rounded-onyx border border-brass-500/25 bg-brass-500/[0.04] p-4">
+              <label htmlFor="dast-target-url" className={LABEL_CLASS}>
+                DAST target URL
+              </label>
+              <input
+                id="dast-target-url"
+                type="url"
+                value={state.scan_config.dast_target_url || ""}
+                onChange={(event) =>
+                  dispatch({
+                    type: "SET_SCAN_FIELD",
+                    field: "dast_target_url",
+                    value: event.target.value,
+                  })
+                }
+                placeholder="https://staging.example.com"
+                autoComplete="off"
+                spellCheck={false}
+                aria-invalid={dastTargetMissing ? "true" : undefined}
+                aria-describedby={
+                  dastTargetMissing
+                    ? "dast-target-url-error dast-target-url-help"
+                    : "dast-target-url-help"
+                }
+                className={INPUT_CLASS}
+              />
+              <p id="dast-target-url-help" className={HELP_CLASS}>
+                Required for Nuclei and OWASP ZAP. Use a public http(s) URL without credentials;
+                loopback and private hosts are blocked unless the server allowlist permits them.
+              </p>
+              {dastTargetMissing && (
+                <p id="dast-target-url-error" role="alert" className="mt-1 text-xs text-red-300">
+                  {MISSING_REQUIREMENTS.DAST_TARGET}
+                </p>
+              )}
+            </div>
+          )}
+
+          {lynisSelected && (
+            <div className="mt-5 rounded-onyx border border-amber-500/25 bg-amber-500/[0.05] p-4">
+              <label htmlFor="lynis-host-audit" className="flex items-start gap-2.5">
+                <input
+                  id="lynis-host-audit"
+                  type="checkbox"
+                  checked={Boolean(state.scan_config.host_audit_enabled)}
+                  aria-label="Allow Lynis host audit"
+                  aria-invalid={hostAuditMissing ? "true" : undefined}
+                  onChange={(event) =>
+                    dispatch({
+                      type: "SET_SCAN_FIELD",
+                      field: "host_audit_enabled",
+                      value: event.target.checked,
+                    })
+                  }
+                  className="mt-0.5 h-4 w-4 rounded border-amber-500/40 bg-[#0b0c0d] text-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                />
+                <span>
+                  <span className="block text-sm font-medium text-amber-100">
+                    Allow Lynis to audit this ONYX host
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-amber-200/70">
+                    Lynis inspects the running host operating system, not repository files, and is
+                    available on Linux and macOS hosts. Only enable this when you intend to run a
+                    host-level audit.
+                  </span>
+                </span>
+              </label>
+              {hostAuditMissing && (
+                <p role="alert" className="mt-2 text-xs text-red-300">
+                  {MISSING_REQUIREMENTS.HOST_AUDIT}
+                </p>
+              )}
+            </div>
+          )}
 
           <div className="mt-5 border-t border-gray-800/80 pt-4">
             <button

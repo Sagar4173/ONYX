@@ -229,6 +229,8 @@ describe("ProjectSetupForm source step", () => {
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
+        dast_target_url: null,
+        host_audit_enabled: false,
       },
       repository: { url: QUERY, branch: "main" },
       access_token: "ghp_test_secret",

@@ -103,6 +103,11 @@ _SCANNER_TYPE_BY_NAME = {
     "dependency_governance": ScannerType.DEPENDENCY_GOVERNANCE,
     "ai-app": ScannerType.AI_APP,
     "ai_app": ScannerType.AI_APP,
+    "lynis": ScannerType.LYNIS,
+    "nuclei": ScannerType.NUCLEI,
+    "zap": ScannerType.OWASP_ZAP,
+    "owasp-zap": ScannerType.OWASP_ZAP,
+    "owasp_zap": ScannerType.OWASP_ZAP,
 }
 
 
@@ -643,6 +648,10 @@ async def process_real_scan(
         scan_kwargs = {"scan_types": list(scan_request.scan_types or [])}
         if resolved_token:
             scan_kwargs["access_token"] = resolved_token
+        if scan_request.dast_target_url:
+            scan_kwargs["dast_target_url"] = scan_request.dast_target_url
+        if scan_request.host_audit_enabled:
+            scan_kwargs["host_audit_enabled"] = True
         try:
             scanner_params = inspect.signature(scanner.scan_repository).parameters
             accepts_progress = "progress_callback" in scanner_params or any(

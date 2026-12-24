@@ -30,23 +30,26 @@ CANONICAL_SCANNER_CATEGORIES = {
     "zap": "dast",
 }
 
-# Scanners that can run against a repository without an additional host or
-# network target. DAST (ZAP/Nuclei) needs an allowlisted target URL and Lynis
-# needs an explicit host-audit opt-in, so they are surfaced as unavailable in
-# project repository scans rather than silently skipped.
+# Canonical 14-scanner inventory now selectable in project scans.
 PROJECT_SCANNER_NAMES = (
     "ai-app",
     "bandit",
+    "checkov",
     "codeql",
-    "semgrep",
+    "dependency-governance",
     "detect-secrets",
     "gitleaks",
-    "sops",
-    "dependency-governance",
+    "lynis",
+    "nuclei",
     "safety",
+    "semgrep",
+    "sops",
     "trivy",
-    "checkov",
+    "zap",
 )
+
+DAST_SCANNER_NAMES = ("nuclei", "zap")
+HOST_AUDIT_SCANNER_NAMES = ("lynis",)
 
 LEGACY_CATEGORY_TO_SCANNERS = {
     "sast": ("bandit", "ai-app"),

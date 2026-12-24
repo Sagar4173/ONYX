@@ -342,6 +342,7 @@ class WebhookProcessor:
             from routes.webhook.scan_operations import process_real_scan
             from routes.webhook.schemas import ScanRequest
 
+            dast_target = getattr(scan_config, "dast_target_url", None)
             scan_request = ScanRequest(
                 repository_url=git_metadata.repository_url,
                 branch=git_metadata.branch or "main",
@@ -351,6 +352,14 @@ class WebhookProcessor:
                     else None
                 ),
                 project_id=project_id,
+                dast_target_url=(
+                    dast_target
+                    if isinstance(dast_target, str) and dast_target.strip()
+                    else None
+                ),
+                host_audit_enabled=(
+                    getattr(scan_config, "host_audit_enabled", False) is True
+                ),
             )
             timeout_seconds = (
                 scan_config.scan_timeout_minutes * 60
