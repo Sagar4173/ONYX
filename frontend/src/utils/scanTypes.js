@@ -99,7 +99,7 @@ const SCANNER_OPTIONS = [
     description: "Template-based target probing",
     available: true,
     requires: "dast",
-    requirement: "Uses the project DAST target URL below.",
+    requirement: "Needs a public web app URL — enter it below when selected.",
   },
   {
     value: "zap",
@@ -108,7 +108,7 @@ const SCANNER_OPTIONS = [
     description: "Web application dynamic scanner",
     available: true,
     requires: "dast",
-    requirement: "Uses the project DAST target URL below.",
+    requirement: "Needs a public web app URL — enter it below when selected.",
   },
   {
     value: "lynis",
@@ -117,7 +117,7 @@ const SCANNER_OPTIONS = [
     description: "Host hardening audit",
     available: true,
     requires: "host_audit",
-    requirement: "Linux/macOS host audit; requires the opt-in below.",
+    requirement: "Audits the ONYX server OS; needs the host-audit opt-in below.",
   },
 ];
 

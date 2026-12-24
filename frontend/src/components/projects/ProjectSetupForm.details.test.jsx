@@ -490,15 +490,23 @@ describe("ProjectSetupForm details and scanning", () => {
     );
     const createButton = screen.getByRole("button", { name: "Create project" });
     await waitFor(() => expect(createButton).toBeEnabled());
+    expect(screen.queryByLabelText("Public web app URL to scan")).toBeNull();
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Nuclei" }));
-    const targetInput = screen.getByLabelText("DAST target URL");
+    const targetInput = screen.getByLabelText("Public web app URL to scan");
+    expect(targetInput).toHaveAttribute("placeholder", "https://staging.yourdomain.com");
     expect(createButton).toBeDisabled();
     expect(
       within(document.getElementById("setup-missing-requirements")).getByText(
-        "DAST scanners require a valid http(s) target URL."
+        "Enter a public http(s) web app URL to run Nuclei or OWASP ZAP."
       )
     ).toBeInTheDocument();
+    expect(
+      within(document.getElementById("dast-target-url-help")).getByText(
+        /Not your GitHub repository URL/
+      )
+    ).toBeInTheDocument();
+    expect(screen.getByText(/Not testing a live website\?/)).toBeInTheDocument();
 
     fireEvent.change(targetInput, { target: { value: "ftp://staging.example.com" } });
     expect(createButton).toBeDisabled();
@@ -513,8 +521,14 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(hostAudit).not.toBeChecked();
     expect(createButton).toBeDisabled();
     expect(
+      screen.getByText(/Host-level audit permission — required because Lynis is checked/)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Lynis checks the operating system of the ONYX server/)
+    ).toBeInTheDocument();
+    expect(
       within(document.getElementById("setup-missing-requirements")).getByText(
-        "Enable the Lynis host audit opt-in to run Lynis."
+        "Confirm the Lynis host-audit opt-in to run Lynis, or uncheck Lynis."
       )
     ).toBeInTheDocument();
 

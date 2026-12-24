@@ -17,8 +17,8 @@ export const MISSING_REQUIREMENTS = {
   CATEGORY: "Choose a category.",
   SCANNERS: "Enable at least one scanner.",
   TIMEOUT: "Scan timeout must be between 5 and 180 minutes.",
-  DAST_TARGET: "DAST scanners require a valid http(s) target URL.",
-  HOST_AUDIT: "Enable the Lynis host audit opt-in to run Lynis.",
+  DAST_TARGET: "Enter a public http(s) web app URL to run Nuclei or OWASP ZAP.",
+  HOST_AUDIT: "Confirm the Lynis host-audit opt-in to run Lynis, or uncheck Lynis.",
   TOKEN_REQUIRED: "Enter an access token.",
   TOKEN_CHECK: "Check the access token before saving.",
 };

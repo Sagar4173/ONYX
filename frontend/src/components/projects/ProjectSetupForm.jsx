@@ -888,9 +888,9 @@ const ProjectSetupForm = ({
             Scanning
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-gray-500">
-            All {PROJECT_AVAILABLE_SCANNERS.length} scanner integrations can be selected for this
-            project. DAST scanners require the target URL below, and Lynis requires an explicit
-            Linux/macOS host-audit opt-in.
+            All {PROJECT_AVAILABLE_SCANNERS.length} scanner integrations can be selected. Most
+            inspect your repository files; Nuclei and OWASP ZAP need a public web app URL, and Lynis
+            needs permission to audit the ONYX server that runs the scan.
           </p>
 
           <fieldset className="mt-5 space-y-5">
@@ -969,86 +969,130 @@ const ProjectSetupForm = ({
                       );
                     })}
                   </div>
+                  {category.key === "iac" && lynisSelected && (
+                    <div className="mt-3 rounded-onyx border border-amber-500/25 bg-amber-500/[0.05] p-4">
+                      <p className="font-mono text-[10px] uppercase tracking-eyebrow text-amber-300/80">
+                        Host-level audit permission — required because Lynis is checked
+                      </p>
+                      <label htmlFor="lynis-host-audit" className="mt-2 flex items-start gap-2.5">
+                        <input
+                          id="lynis-host-audit"
+                          type="checkbox"
+                          checked={Boolean(state.scan_config.host_audit_enabled)}
+                          aria-label="Allow Lynis host audit"
+                          aria-invalid={hostAuditMissing ? "true" : undefined}
+                          aria-describedby={
+                            hostAuditMissing
+                              ? "lynis-host-audit-help lynis-host-audit-error"
+                              : "lynis-host-audit-help"
+                          }
+                          onChange={(event) =>
+                            dispatch({
+                              type: "SET_SCAN_FIELD",
+                              field: "host_audit_enabled",
+                              value: event.target.checked,
+                            })
+                          }
+                          className="mt-0.5 h-4 w-4 rounded border-amber-500/40 bg-[#0b0c0d] text-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                        />
+                        <span>
+                          <span className="block text-sm font-medium text-amber-100">
+                            Allow Lynis to audit this ONYX server
+                          </span>
+                          <span
+                            id="lynis-host-audit-help"
+                            className="mt-0.5 block text-xs leading-relaxed text-amber-200/70"
+                          >
+                            Lynis checks the operating system of the ONYX server (Linux/macOS), not
+                            your repository files. Leave this unchecked if you only want repository
+                            scans, or uncheck Lynis above.
+                          </span>
+                        </span>
+                      </label>
+                      {hostAuditMissing && (
+                        <p
+                          id="lynis-host-audit-error"
+                          role="alert"
+                          className="mt-2 text-xs text-red-300"
+                        >
+                          {MISSING_REQUIREMENTS.HOST_AUDIT}
+                        </p>
+                      )}
+                    </div>
+                  )}
+                  {category.key === "dast" && dastSelected && (
+                    <div className="mt-3 rounded-onyx border border-brass-500/25 bg-brass-500/[0.04] p-4">
+                      <div className="flex flex-wrap items-baseline justify-between gap-2">
+                        <label htmlFor="dast-target-url" className={LABEL_CLASS}>
+                          Public web app URL to scan
+                        </label>
+                        <span className="font-mono text-[9px] uppercase tracking-wider text-brass-300">
+                          Used by Nuclei + OWASP ZAP
+                        </span>
+                      </div>
+                      <input
+                        id="dast-target-url"
+                        type="url"
+                        value={state.scan_config.dast_target_url || ""}
+                        onChange={(event) =>
+                          dispatch({
+                            type: "SET_SCAN_FIELD",
+                            field: "dast_target_url",
+                            value: event.target.value,
+                          })
+                        }
+                        placeholder="https://staging.yourdomain.com"
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-invalid={dastTargetMissing ? "true" : undefined}
+                        aria-describedby={
+                          dastTargetMissing
+                            ? "dast-target-url-error dast-target-url-help"
+                            : "dast-target-url-help"
+                        }
+                        className={INPUT_CLASS}
+                      />
+                      <div
+                        id="dast-target-url-help"
+                        className="mt-2 space-y-1 text-xs leading-relaxed text-gray-500"
+                      >
+                        <p>
+                          Enter your deployed app&apos;s public address, for example{" "}
+                          <span className="font-mono text-gray-300">
+                            https://staging.yourdomain.com
+                          </span>
+                          .
+                        </p>
+                        <p>
+                          Not your GitHub repository URL,{" "}
+                          <span className="font-mono text-gray-400">localhost</span>, or a private
+                          address like <span className="font-mono text-gray-400">192.168.x.x</span>.
+                          ONYX scans from its server, so the site must be publicly reachable.
+                        </p>
+                        <p className="text-gray-600">
+                          Only scan apps you own or have permission to test. Loopback and private
+                          hosts are blocked unless the server allowlist permits them.
+                        </p>
+                      </div>
+                      {dastTargetMissing && (
+                        <p
+                          id="dast-target-url-error"
+                          role="alert"
+                          className="mt-2 text-xs text-red-300"
+                        >
+                          {MISSING_REQUIREMENTS.DAST_TARGET}
+                        </p>
+                      )}
+                      <p className="mt-2 text-xs text-gray-500">
+                        Not testing a live website? Uncheck Nuclei and OWASP ZAP above to skip this
+                        step.
+                      </p>
+                    </div>
+                  )}
                 </div>
               );
             })}
           </fieldset>
-
-          {dastSelected && (
-            <div className="mt-5 rounded-onyx border border-brass-500/25 bg-brass-500/[0.04] p-4">
-              <label htmlFor="dast-target-url" className={LABEL_CLASS}>
-                DAST target URL
-              </label>
-              <input
-                id="dast-target-url"
-                type="url"
-                value={state.scan_config.dast_target_url || ""}
-                onChange={(event) =>
-                  dispatch({
-                    type: "SET_SCAN_FIELD",
-                    field: "dast_target_url",
-                    value: event.target.value,
-                  })
-                }
-                placeholder="https://staging.example.com"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={dastTargetMissing ? "true" : undefined}
-                aria-describedby={
-                  dastTargetMissing
-                    ? "dast-target-url-error dast-target-url-help"
-                    : "dast-target-url-help"
-                }
-                className={INPUT_CLASS}
-              />
-              <p id="dast-target-url-help" className={HELP_CLASS}>
-                Required for Nuclei and OWASP ZAP. Use a public http(s) URL without credentials;
-                loopback and private hosts are blocked unless the server allowlist permits them.
-              </p>
-              {dastTargetMissing && (
-                <p id="dast-target-url-error" role="alert" className="mt-1 text-xs text-red-300">
-                  {MISSING_REQUIREMENTS.DAST_TARGET}
-                </p>
-              )}
-            </div>
-          )}
-
-          {lynisSelected && (
-            <div className="mt-5 rounded-onyx border border-amber-500/25 bg-amber-500/[0.05] p-4">
-              <label htmlFor="lynis-host-audit" className="flex items-start gap-2.5">
-                <input
-                  id="lynis-host-audit"
-                  type="checkbox"
-                  checked={Boolean(state.scan_config.host_audit_enabled)}
-                  aria-label="Allow Lynis host audit"
-                  aria-invalid={hostAuditMissing ? "true" : undefined}
-                  onChange={(event) =>
-                    dispatch({
-                      type: "SET_SCAN_FIELD",
-                      field: "host_audit_enabled",
-                      value: event.target.checked,
-                    })
-                  }
-                  className="mt-0.5 h-4 w-4 rounded border-amber-500/40 bg-[#0b0c0d] text-amber-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                />
-                <span>
-                  <span className="block text-sm font-medium text-amber-100">
-                    Allow Lynis to audit this ONYX host
-                  </span>
-                  <span className="mt-0.5 block text-xs leading-relaxed text-amber-200/70">
-                    Lynis inspects the running host operating system, not repository files, and is
-                    available on Linux and macOS hosts. Only enable this when you intend to run a
-                    host-level audit.
-                  </span>
-                </span>
-              </label>
-              {hostAuditMissing && (
-                <p role="alert" className="mt-2 text-xs text-red-300">
-                  {MISSING_REQUIREMENTS.HOST_AUDIT}
-                </p>
-              )}
-            </div>
-          )}
 
           <div className="mt-5 border-t border-gray-800/80 pt-4">
             <button

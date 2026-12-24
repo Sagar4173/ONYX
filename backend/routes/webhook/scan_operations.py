@@ -46,6 +46,7 @@ from services.scanning.progress import (
 )
 from services.scanning.scanners import get_security_scanner
 from services.scanning.secrets.secret_history_service import SecretHistoryService
+from services.scanning.storage import prepare_scan_results_for_storage
 from services.service_registry import ServiceRegistry
 from utils.error_handling import get_safe_error_detail
 from utils.rate_limit import limiter
@@ -950,18 +951,32 @@ async def process_real_scan(
             )
         add_scan_log(scan_id, "SCAN", "Saving scan results to database")
 
+        stored_findings = prepare_scan_results_for_storage(scan_results_list)
+        if stored_findings.truncated:
+            add_scan_log(
+                scan_id,
+                "WARN",
+                f"Stored {stored_findings.stored_findings} of "
+                f"{stored_findings.total_findings} findings to keep the report "
+                "within storage limits.",
+            )
+
         finalizing_update = tracker.set_checkpoint(
             85,
             "processing",
             "Finalizing scan results...",
             current_scanner="Finalizing scan results",
         )
+        # Keep each MongoDB write well under the 16 MiB BSON command limit:
+        # findings go in their own bounded update, summaries in a small one.
+        await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
+            {"$set": {"scan_results": stored_findings.scan_results}}
+        )
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({
             "$set": {
                 "duration_seconds": scan_duration,
                 "total_findings": total_findings,
                 "findings_by_severity": findings_by_severity,
-                "scan_results": [result.model_dump() for result in scan_results_list],
                 "git_metadata.commit_hash": git_metadata.commit_hash,
                 "git_metadata.commit_message": git_metadata.commit_message,
                 "git_metadata.commit_author": git_metadata.commit_author,
@@ -969,7 +984,9 @@ async def process_real_scan(
                 "progress": finalizing_update.progress,
                 "current_scanner": finalizing_update.current_scanner,
                 "metadata.scan_state": finalizing_update.scan_state,
-                "metadata.findings": detailed_findings,
+                "metadata.findings": stored_findings.fix_metadata,
+                "metadata.findings_truncated": stored_findings.truncated,
+                "metadata.stored_findings": stored_findings.stored_findings,
                 "metadata.scan_completed": True,
                 "metadata.scan_types": scan_metadata.get(
                     'scan_types', scan_request.scan_types
@@ -1100,7 +1117,9 @@ async def process_real_scan(
         if cve_enrichments:
             final_update["cve_threat_intelligence"] = cve_enrichments
         if enrichment_applied:
-            final_update["metadata.findings"] = detailed_findings
+            # Rebuild only the compact fix metadata instead of duplicating the
+            # full findings payload into the report document.
+            final_update["metadata.findings"] = stored_findings.fix_metadata
 
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update({"$set": final_update})
 
@@ -1241,6 +1260,11 @@ async def process_real_scan(
             user_error = error_str
         elif "No space left on device" in error_str:
             user_error = "Disk space is full. Please free up disk space and try again."
+        elif "document too large" in error_str.lower() or "BSONObjectTooLarge" in error_str:
+            user_error = (
+                "Scan findings were too large to save. Narrow the scanner "
+                "selection or exclude generated/vendor directories and retry."
+            )
         elif "Could not find remote ref" in error_str or "not found" in error_str.lower():
             user_error = "Branch or repository not found. Please check the repository URL and branch name."
         elif "Authentication failed" in error_str or "403" in error_str:
