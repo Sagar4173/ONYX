@@ -103,10 +103,14 @@ async def resend_verification_email(
     if user.is_email_verified:
         return {"message": "Email is already verified"}
 
-    if not settings.require_email_verification and user.status == UserStatus.ACTIVE:
-        # Verification is disabled for this workspace; heal legacy accounts
-        # that were created before is_email_verified was set automatically.
+    if not settings.require_email_verification and user.status in (
+        UserStatus.ACTIVE,
+        UserStatus.PENDING_VERIFICATION,
+    ):
+        # Verification is disabled for this workspace; heal legacy/pending
+        # accounts created before is_email_verified was set automatically.
         user.is_email_verified = True
+        user.status = UserStatus.ACTIVE
         user.email_verification_token = None
         user.email_verification_expires = None
         await user.save()

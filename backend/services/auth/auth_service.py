@@ -269,12 +269,15 @@ class AuthService:
         user.last_login = utc_now()
         if (
             not settings.require_email_verification
-            and user.status == UserStatus.ACTIVE
+            and user.status
+            in (UserStatus.ACTIVE, UserStatus.PENDING_VERIFICATION)
             and not user.is_email_verified
         ):
             # Self-heal accounts created before verification was disabled (or
             # by older builds) so they are not stuck unverified.
             user.is_email_verified = True
+            if user.status == UserStatus.PENDING_VERIFICATION:
+                user.status = UserStatus.ACTIVE
         await user.save()
         
         return user
@@ -615,10 +618,13 @@ class AuthService:
         user.last_login = utc_now()
         if (
             not settings.require_email_verification
-            and user.status == UserStatus.ACTIVE
+            and user.status
+            in (UserStatus.ACTIVE, UserStatus.PENDING_VERIFICATION)
             and not user.is_email_verified
         ):
             user.is_email_verified = True
+            if user.status == UserStatus.PENDING_VERIFICATION:
+                user.status = UserStatus.ACTIVE
         await user.save()
 
         await self.consume_sso_nonce(nonce or "")
@@ -992,10 +998,13 @@ class AuthService:
         await session.save()
         if (
             not settings.require_email_verification
-            and user.status == UserStatus.ACTIVE
+            and user.status
+            in (UserStatus.ACTIVE, UserStatus.PENDING_VERIFICATION)
             and not user.is_email_verified
         ):
             user.is_email_verified = True
+            if user.status == UserStatus.PENDING_VERIFICATION:
+                user.status = UserStatus.ACTIVE
             await user.save()
         
         return user

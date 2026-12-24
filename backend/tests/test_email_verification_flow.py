@@ -197,6 +197,32 @@ class TestResendVerificationRoute:
         send.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_pending_user_is_healed_when_verification_disabled(self):
+        user = _user(UserStatus.PENDING_VERIFICATION, False)
+        with (
+            patch.object(settings, "require_email_verification", False),
+            patch.object(settings, "email_enabled", False),
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=user),
+            ),
+            patch.object(
+                auth_service, "send_verification_email", new=AsyncMock()
+            ) as send,
+        ):
+            response = await resend_verification_email(
+                ResendVerificationRequest(email="person@example.com"),
+                None,
+            )
+
+        assert response["message"] == "Email is already verified"
+        assert user.is_email_verified is True
+        assert user.status == UserStatus.ACTIVE
+        assert user.email_verification_token is None
+        user.save.assert_awaited_once()
+        send.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_required_verification_fails_truthfully_without_email_config(self):
         user = _user(UserStatus.PENDING_VERIFICATION, False)
         with (
@@ -294,5 +320,30 @@ class TestImplicitVerification:
 
         assert result is user
         assert user.is_email_verified is True
+        user.save.assert_awaited_once()
+        session.save.assert_awaited_once()
+
+    @pytest.mark.asyncio
+    async def test_pending_current_user_is_activated_when_verification_is_disabled(self):
+        user = MagicMock(
+            id="user-2",
+            status=UserStatus.PENDING_VERIFICATION,
+            is_email_verified=False,
+        )
+        user.save = AsyncMock()
+        session = MagicMock(save=AsyncMock())
+        with (
+            patch.object(settings, "require_email_verification", False),
+            patch.object(
+                auth_service, "verify_token", return_value={"sub": user.id}
+            ),
+            patch.object(User, "get", new=AsyncMock(return_value=user)),
+            patch.object(UserSession, "find_one", new=AsyncMock(return_value=session)),
+        ):
+            result = await auth_service.get_current_user(_credentials())
+
+        assert result is user
+        assert user.is_email_verified is True
+        assert user.status == UserStatus.ACTIVE
         user.save.assert_awaited_once()
         session.save.assert_awaited_once()
