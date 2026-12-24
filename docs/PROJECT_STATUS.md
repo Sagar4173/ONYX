@@ -1,6 +1,6 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-23
+- **Last verified:** 2026-12-24
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. The
   verified operations release is `1337834`, which bundles and activates all 14
@@ -17,7 +17,7 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 2384 passing, 15 skipped locally on Windows (3 real-Redis tests skip without `REDIS_TEST_URL`; 5 symlink tests need Windows developer mode; the POSIX `gradlew` detection test skips; 5 real-tool fixture tests skip when their external binaries are not on local `PATH`. CI runs the Redis tests and enforces all real-tool fixtures) |
+| Backend tests | 2454 passing, 16 skipped locally on Windows (environment-dependent skips: Redis tests without `REDIS_TEST_URL`, symlink tests without Windows developer mode, the POSIX `gradlew` detection test, and real-tool fixture tests without external binaries on local `PATH`; CI runs the Redis tests and enforces all real-tool fixtures) |
 | Frontend tests | 679 passing across 108 test files |
 | License | MIT (`LICENSE`, Copyright 2025 Sagar Wavhal) |
 | OpenAPI paths | 187 |
@@ -27,6 +27,25 @@
 
 Metrics describe the repository at the verified commit, not a promise about any
 externally hosted instance.
+
+### Local CLI validation (2026-12-24)
+
+- Windows x64: full backend suite 2454 passed, 16 skipped; targeted tool
+  manager, scanner audit, MCP, and local-fix tests 280 passed, 3 skipped;
+  fresh-cache `onyx scanners install --all` installed all 9 supported tools
+  through the hardened archive extraction and version-stamp paths (Lynis
+  correctly unsupported on Windows); `--no-install` with an empty cache skipped
+  the missing tool with a reason; full local fixture scan ran all 11 non-DAST
+  scanners with 0 errors; managed ZAP wrapper `-version`, Nuclei `-version`, and
+  Temurin Java passed on the fresh cache; standalone bundle build and Windows
+  x64 npm package launcher smoke tests passed.
+- Linux x64 (Oracle): `onyx scanners install --all` installed all 10 pinned
+  tools (release assets SHA-256 verified); `scanners list --json` and
+  `doctor --json` reported 10/10
+  managed tools and 14/14 coverage; full fixture scan ran all 11 non-DAST
+  scanners; managed Lynis `--host-audit` passed with 37 findings; bounded
+  managed Nuclei+ZAP DAST fixture run passed in 54.5s with 406 findings (12
+  Nuclei, 394 ZAP) and no scanner errors.
 
 ### Live deployment checks (read-only)
 
@@ -238,9 +257,13 @@ operator checklist:
   and a full 14-scanner local profile, normalized `--scanners` selection,
   explicit DAST (`--target-url`) and host-audit (`--host-audit`) opt-ins,
   per-scanner skip reasons, gate/full coverage in `onyx doctor`, changed-file
-  scoping, a marker-owned managed pre-push hook, and a stdio MCP server for
-  local scans and gate/report access. Canonical scanner implementations live in
-  `onyx_cli/scanning/scanners/` with backend compatibility shims.
+  scoping, a marker-owned managed pre-push hook, a stdio MCP server for local
+  scans and gate/report access, and automatic pinned tool provisioning with
+  SHA-256-verified release assets into a per-user cache (`onyx scanners
+  list|install`, `ONYX_SCANNER_CACHE`, `--no-install` /
+  `ONYX_DISABLE_TOOL_INSTALL=1`).
+  Canonical scanner implementations live in `onyx_cli/scanning/scanners/` with
+  backend compatibility shims.
 - Fix-first workflow: `onyx fix` selects one current local finding, asks the
   bounded fix-agent for a validated patch, prints the diff by default, and only
   writes with `--apply`; the patched file is re-scanned and the original bytes
@@ -260,10 +283,15 @@ operator checklist:
   removed before returning
 - The local CLI defaults to the four-scanner `gate` profile and supports
   `--profile full` for all 14 scanners. The npm bundle ships Bandit,
-  detect-secrets, AI App Security, and Dependency Governance; other external
-  tools are used when present on PATH and are otherwise reported as skipped
-  with reasons. DAST scanners require `--target-url`; Lynis requires
-  `--host-audit`
+  detect-secrets, AI App Security, and Dependency Governance; missing tools for
+  the other selected scanners are automatically provisioned from pinned
+  upstream versions (release assets SHA-256 verified) into
+  `~/.onyx/scanners/<platform-arch>/`, with isolated uv-managed Python
+  environments for Python tools and tools already on PATH reused as-is. `onyx scanners list|install` inspects or pre-installs the
+  managed tools; `--no-install` or `ONYX_DISABLE_TOOL_INSTALL=1` disables
+  downloads and leaves missing tools skipped with reasons. DAST scanners require
+  `--target-url` (Nuclei defaults to bounded low-request probes); Lynis requires
+  `--host-audit` and runs on Linux/macOS only
 - Parallel scanner execution with graceful degradation: a scan where some
   scanners fail but others succeed is recorded and displayed as `partial`
   (distinct from `completed` and `failed`), with failed tool names carried in
@@ -439,13 +467,14 @@ operator checklist:
   themselves; `scanners_used` reports what ran. Install Semgrep, Bandit,
   GitLeaks, and detect-secrets for full coverage.
 - The npm CLI bundle carries four no-extra-tool scanners (Bandit,
-  detect-secrets, AI App Security, Dependency Governance); the other ten full
-  profile scanners require external tools on PATH and are reported as skipped
-  with reasons when absent. Semgrep's default rule pack can require network
-  access, and an installed Safety 3.x that requires authentication reports a
-  scanner error rather than a false-empty result. Full profile coverage is
-  incomplete when DAST (`--target-url`) or Lynis (`--host-audit`) is not
-  opted in.
+  detect-secrets, AI App Security, Dependency Governance); missing tools for
+  the other ten full-profile scanners are automatically downloaded into the
+  managed cache unless disabled, with failures reported as skipped scanners
+  with reasons. Semgrep's default rule pack can require network access. Safety
+  3.x without an API key uses the unauthenticated `check --file` JSON path and
+  reports scanner errors rather than returning a false-empty result. Full
+  profile coverage is incomplete when DAST (`--target-url`) or Lynis
+  (`--host-audit`) is not opted in, or when Lynis runs on Windows.
 - DNS is validated before clone but not pinned for the later git resolution;
   use network egress restrictions for strong SSRF isolation.
 - Secret response guidance is static. ONYX records human evidence and never

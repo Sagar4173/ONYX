@@ -53,7 +53,8 @@ class ZAPScanner(BaseScanner):
         self.zap_process = None
         self.api_key = None
         self.poll_interval = 0.5
-        self.readiness_timeout = 30
+        # ZAP + Java can take noticeably longer to initialize on Windows.
+        self.readiness_timeout = 90
 
     async def scan(self, target: str, scan_id: str, **kwargs) -> List[Finding]:
         self.log_scan_start(target, scan_id)
@@ -100,7 +101,7 @@ class ZAPScanner(BaseScanner):
         try:
             stdout, stderr, code = await self.run_command(
                 [self.zap_path, "-version"],
-                timeout=30
+                timeout=60
             )
             return code == 0
         except Exception:
@@ -110,7 +111,7 @@ class ZAPScanner(BaseScanner):
         try:
             stdout, stderr, code = await self.run_command(
                 [self.zap_path, "-version"],
-                timeout=30
+                timeout=60
             )
             return stdout.strip() if code == 0 else "unknown"
         except Exception:

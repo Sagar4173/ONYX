@@ -33,6 +33,49 @@ _REDACTED_RESULT_KEYS = {
     "curl-command",
 }
 
+# Bounded, low-request HTTP templates used when the caller does not provide an
+# explicit template set. Running the full nuclei-templates archive sends
+# thousands of intrusive requests and cannot complete within a local scan.
+DEFAULT_NUCLEI_TEMPLATE_IDS = (
+    "http-missing-security-headers",
+    "cookies-without-httponly",
+    "cookies-without-secure",
+    "weak-csp-detect",
+    "weak-hsts-detect",
+    "csp-script-src-wildcard",
+    "directory-listing-no-host-header",
+    "git-config",
+    "exposed-gitignore",
+    "exposed-svn",
+    "exposed-hg",
+    "aws-credentials",
+    "htpasswd-detection",
+    "docker-registry",
+    "exposed-docker-api",
+    "openapi",
+    "browserconfig-xml",
+    "laravel-log-file",
+    "git-exposure",
+    "git-logs-exposure",
+    "backup-directory-listing",
+)
+
+DEFAULT_NUCLEI_EXCLUDE_TAGS = (
+    "dos",
+    "fuzz",
+    "fuzzing",
+    "bruteforce",
+    "intrusive",
+    "oast",
+    "authenticated",
+    "default-login",
+    "credential-stuffing",
+    "token-spray",
+    "headless",
+)
+
+DEFAULT_NUCLEI_MAX_TIME = "300s"
+
 
 def _first_string(value: Any) -> Optional[str]:
     if isinstance(value, (list, tuple)):
@@ -166,18 +209,33 @@ class NucleiScanner(BaseScanner):
             "-jsonl",
             "-o", output_file,
             "-rate-limit", str(rate_limit),
-            "-timeout", "30",
-            "-retries", "1",
+            "-timeout", "10",
+            "-retries", "0",
             "-no-color",
-            "-silent",
             "-disable-update-check",
+            "-no-interactsh",
+            "-omit-raw",
+            "-omit-template",
+            "-pt", "http",
+            "-etags", ",".join(DEFAULT_NUCLEI_EXCLUDE_TAGS),
+            "-mt", str(
+                kwargs.get("max_time") or DEFAULT_NUCLEI_MAX_TIME
+            ),
         ]
 
-        if kwargs.get('templates'):
-            cmd.extend(["-t", ",".join(kwargs['templates'])])
+        templates = kwargs.get("templates")
+        if templates:
+            if isinstance(templates, str):
+                templates = [templates]
+            cmd.extend(["-t", ",".join(str(item) for item in templates)])
+        else:
+            cmd.extend(["-id", ",".join(DEFAULT_NUCLEI_TEMPLATE_IDS)])
 
         if kwargs.get('severity'):
-            cmd.extend(["-s", str(kwargs['severity'])])
+            severity = kwargs["severity"]
+            if isinstance(severity, (list, tuple)):
+                severity = ",".join(str(item) for item in severity)
+            cmd.extend(["-s", str(severity)])
 
         return cmd
 

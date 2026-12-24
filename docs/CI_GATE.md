@@ -432,8 +432,11 @@ onyx scan --profile full
 onyx scan --profile full --target-url https://staging.example.com
 onyx scan --profile full --host-audit
 onyx scan --scanners bandit,trivy
+onyx scan --no-install
 onyx scan --base origin/main
 onyx scan --staged
+onyx scanners list
+onyx scanners install --all
 ```
 
 - The default `gate` profile runs Bandit, detect-secrets, Semgrep, and GitLeaks.
@@ -446,8 +449,17 @@ onyx scan --staged
 - In the full profile, OWASP ZAP and Nuclei are skipped with reasons unless
   `--target-url` supplies an explicit credential-free `http://` or `https://`
   target (that URL becomes the DAST allowlist). Lynis is skipped with a reason
-  unless `--host-audit` is passed. Explicitly selecting a DAST scanner without
-  `--target-url`, or `lynis` without `--host-audit`, is an input error.
+  unless `--host-audit` is passed (Linux/macOS only). Explicitly selecting a
+  DAST scanner without `--target-url`, or `lynis` without `--host-audit`, is an
+  input error.
+- Missing tools selected for the run are automatically downloaded from pinned
+  upstream versions (release assets are SHA-256 verified) into
+  `~/.onyx/scanners/<platform-arch>/` (override with `ONYX_SCANNER_CACHE`);
+  tools already on PATH are used as-is. `onyx
+  scanners list` shows cache status, `onyx scanners install --all` pre-installs
+  supported tools, and `--no-install` or `ONYX_DISABLE_TOOL_INSTALL=1` disables
+  downloads. Provisioning progress goes to stderr; failed downloads leave the
+  affected scanner skipped with a reason.
 - Without `--base` or `--staged`, the selected directory is scanned in full.
 - `--base REV` scans added, copied, modified, and renamed files between `REV`
   and the working tree. Deleted and untracked files are out of scope.
@@ -457,8 +469,14 @@ onyx scan --staged
   `--fail-on critical,high,medium`, `--fail-on none`, or
   `--allow-scan-errors` to change it.
 - Missing scanner binaries are skipped with reasons and omitted from
-  `scanners_used`. If no scanner is available, the scan records an error and
-  exits `2` unless `--allow-scan-errors` is set.
+  `scanners_used` (after auto-provisioning unless `--no-install` or
+  `ONYX_DISABLE_TOOL_INSTALL=1` is set). If no scanner is available, the scan
+  records an error and exits `2` unless `--allow-scan-errors` is set.
+- Nuclei DAST uses bounded defaults: 21 curated low-request HTTP templates, a
+  2 requests/second rate limit, a 10-second request timeout, no retries, a
+  300-second maximum runtime, no Interactsh, and intrusive/fuzzing/brute-force/
+  OAST/authenticated exclusion tags. ZAP runs its standard active scan against
+  the allowlisted target only.
 - `--json` prints a single versioned report with `profile`, scope, findings,
   scanner coverage, and per-scanner `skip_reasons` at top level and under
   `coverage`; diagnostics go to stderr.
@@ -487,6 +505,7 @@ python -m cli.onyx fix --path . --rule-id B101 --file app.py --json
 python -m cli.onyx fix --path . --all
 python -m cli.onyx fix --path . --all --max-fixes 3 --apply
 python -m cli.onyx fix --path . --all --rule-id B101 --file app.py --apply
+python -m cli.onyx fix --rule-id B101 --file app.py --no-install
 ```
 
 The command runs the gate profile, selects exactly one current finding, and
@@ -605,8 +624,10 @@ Set `ONYX_API_URL` and `ONYX_API_TOKEN` for the API tools. The token needs the
 same scopes as the equivalent API call; creating a gate requires `write:gate`,
 and reading gate results accepts `read:gate` or `write:gate`. The local scan
 tool does not use the token, but it needs the backend dependencies and scanner
-binaries. Tool-level failures are returned in the MCP result with
-`isError: true`; malformed requests use JSON-RPC errors.
+binaries. Both local tools accept `auto_install: false` to disable automatic
+pinned-tool downloads and skip missing scanners instead. Tool-level failures
+are returned in the MCP result with `isError: true`; malformed requests use
+JSON-RPC errors.
 
 Example client configuration (use the client's secret storage for the token):
 

@@ -144,6 +144,25 @@ class TestRunLocalFix:
 
         monkeypatch.setattr(local_fix, "_run_agent", fake_agent)
 
+    def test_auto_install_can_be_disabled(self, repo, monkeypatch):
+        captured = {}
+
+        def fake_scan(**kwargs):
+            captured.update(kwargs)
+            return _scan_result(repo)
+
+        monkeypatch.setattr(local_fix, "run_local_scan", fake_scan)
+        self._patch_agent(monkeypatch)
+
+        local_fix.run_local_fix(
+            path=repo,
+            rule_id="B101",
+            file_path="a.py",
+            auto_install=False,
+        )
+
+        assert captured["auto_install"] is False
+
     def test_dry_run_does_not_write(self, repo, monkeypatch):
         self._patch_scan(monkeypatch, repo)
         self._patch_agent(monkeypatch)
@@ -1354,3 +1373,63 @@ class TestCliDispatch:
         assert captured["run_tests"] is True
         assert captured["test_command"] == "pytest -q"
         assert captured["test_timeout"] == 45
+
+    def test_fix_command_accepts_no_install(self, monkeypatch):
+        monkeypatch.setattr(standalone_cli, "load_backend_env", lambda: None)
+        captured = {}
+
+        def fake_command(args):
+            captured.update(vars(args))
+            return 0
+
+        monkeypatch.setattr(local_fix, "run_fix_command", fake_command)
+
+        code = cli_onyx.main(
+            [
+                "fix",
+                "--rule-id",
+                "B101",
+                "--file",
+                "a.py",
+                "--no-install",
+            ]
+        )
+
+        assert code == 0
+        assert captured["no_install"] is True
+
+    def test_fix_command_forwards_auto_install_false(
+        self, monkeypatch, capsys
+    ):
+        captured = {}
+        result = local_fix.LocalFixResult(
+            status="proposed",
+            path="/repo",
+            finding=_payload(),
+        )
+
+        def fake_fix(**kwargs):
+            captured.update(kwargs)
+            return result
+
+        monkeypatch.setattr(local_fix, "run_local_fix", fake_fix)
+        args = SimpleNamespace(
+            path="/repo",
+            all_findings=False,
+            rule_id="B101",
+            file="a.py",
+            line=None,
+            apply=False,
+            base=None,
+            staged=False,
+            run_tests=False,
+            test_command=None,
+            test_timeout=300,
+            no_install=True,
+            json_output=True,
+        )
+
+        code = local_fix.run_fix_command(args)
+
+        assert code == 0
+        assert captured["auto_install"] is False

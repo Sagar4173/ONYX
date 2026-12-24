@@ -64,6 +64,7 @@ and run it from the project directory:
 onyx doctor
 onyx scan
 onyx scan --profile full
+onyx scanners list
 ```
 
 `onyx scan` uses the four-scanner `gate` profile by default. `--profile full`
@@ -71,13 +72,22 @@ runs all 14 local scanners: AI App Security, Bandit, Checkov, CodeQL,
 Dependency Governance, detect-secrets, GitLeaks, Lynis, Nuclei, OWASP ZAP,
 Safety, Semgrep, SOPS, and Trivy. DAST scanners (OWASP ZAP and Nuclei) need an
 explicit credential-free `--target-url http(s)://...`, and Lynis needs
-`--host-audit`; otherwise they are reported as skipped with reasons.
-`--scanners` selects a comma-separated subset. No ONYX account or API token is
-needed. External tools that are not installed are reported as skipped with
-reasons rather than faked. Local scans temporarily quarantine repository
-scanner config files (such as `.semgrepignore`, `.bandit`, `.checkov.yaml`, and
-Trivy config files) for the duration of the scan and restore them afterwards;
-use a writable checkout and avoid concurrent scans of the same tree. See the
+`--host-audit` (Linux/macOS only); otherwise they are reported as skipped with
+reasons. `--scanners` selects a comma-separated subset. No ONYX account or API
+token is needed. Missing tools selected for the run are automatically downloaded
+from pinned upstream versions (release assets are SHA-256 verified) into
+`~/.onyx/scanners/` (override with
+`ONYX_SCANNER_CACHE`). Use `onyx scanners install --all` to pre-install them, or
+`onyx scan --no-install` / `onyx fix --no-install` /
+`ONYX_DISABLE_TOOL_INSTALL=1` to disable downloads; missing tools are never
+faked and are reported as skipped with reasons. The MCP local scan and fix tools
+also accept `auto_install: false`. Safety 3.x uses its cloud-backed `scan` when
+`SAFETY_API_KEY` is set (dependency metadata is uploaded to Safety) and falls
+back to local unauthenticated `check` otherwise. Local
+scans temporarily quarantine repository scanner config files (such as
+`.semgrepignore`, `.bandit`, `.checkov.yaml`, and Trivy config files) for the
+duration of the scan and restore them afterwards; use a writable checkout and
+avoid concurrent scans of the same tree. See the
 [CLI guide](../backend/README.md).
 
 ### Webhook-triggered scans
@@ -270,9 +280,20 @@ Oracle stack.
 
 The local CLI uses the same 14 scanner integrations. Its default `gate` profile
 runs Semgrep, Bandit, GitLeaks, and detect-secrets; `onyx scan --profile full`
-adds the remaining local scanners and reports unavailable tools as skipped with
-reasons. `onyx doctor` shows gate and full-profile coverage for the current
-installation.
+adds the remaining local scanners. Missing tools selected for a run are
+automatically downloaded from pinned upstream versions (release assets are
+SHA-256 verified) into `~/.onyx/scanners/` (`ONYX_SCANNER_CACHE` overrides the
+cache root). `onyx
+scanners list` and `onyx scanners install --all` manage these tools, while
+`--no-install` or `ONYX_DISABLE_TOOL_INSTALL=1` disables automatic downloads and
+leaves missing tools skipped with reasons; `onyx fix --no-install` and the MCP
+`auto_install` flag provide the same opt-out for those entry points. `onyx
+doctor` shows gate and full-profile coverage for the current installation. DAST
+scanners accept only an explicit credential-free `--target-url`; Nuclei defaults
+to a bounded set of 21 low-request HTTP templates with rate, timeout, and
+exclusion limits. Lynis host auditing is Linux/macOS only. Safety 3.x uses its
+cloud-backed `scan` when `SAFETY_API_KEY` is set and the local unauthenticated
+`check` fallback otherwise.
 
 ---
 

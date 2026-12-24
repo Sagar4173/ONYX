@@ -436,7 +436,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="onyx",
         description="Scan source code locally and gate pull requests.",
-        epilog="Start here: onyx scan | onyx scan --staged | onyx doctor",
+        epilog="Start here: onyx scan | onyx scan --staged | onyx doctor | onyx scanners list",
     )
     parser.add_argument("--version", action="version", version=f"onyx {__version__}")
     subparsers = parser.add_subparsers(dest="command", required=True)
@@ -514,6 +514,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scan.add_argument("--allow-scan-errors", action="store_true")
     scan.add_argument(
+        "--no-install",
+        action="store_true",
+        help=(
+            "Do not download missing pinned scanner tools automatically; "
+            "report them as skipped instead"
+        ),
+    )
+    scan.add_argument(
         "--json", action="store_true", dest="json_output",
         help="Write one machine-readable scan report",
     )
@@ -522,6 +530,38 @@ def build_parser() -> argparse.ArgumentParser:
     doctor = subparsers.add_parser("doctor", help="Check your local CLI and scanner setup")
     doctor.add_argument("--json", action="store_true", dest="json_output")
     doctor.add_argument("--no-color", action="store_true")
+
+    scanners = subparsers.add_parser(
+        "scanners",
+        help="Inspect or download pinned local scanner tools",
+    )
+    scanners_subparsers = scanners.add_subparsers(
+        dest="scanners_command", required=True
+    )
+    scanners_list = scanners_subparsers.add_parser(
+        "list", help="Show managed scanner tools and cache status"
+    )
+    scanners_list.add_argument("--json", action="store_true", dest="json_output")
+    scanners_install = scanners_subparsers.add_parser(
+        "install",
+        help="Download and verify pinned scanner tools for this platform",
+    )
+    scanners_install.add_argument(
+        "names",
+        nargs="*",
+        metavar="TOOL",
+        help=(
+            "Scanner/tool names to install (semgrep, safety, checkov, gitleaks, "
+            "trivy, sops, nuclei, codeql, zap, lynis)"
+        ),
+    )
+    scanners_install.add_argument(
+        "--all",
+        action="store_true",
+        dest="all_tools",
+        help="Install every provisionable scanner tool supported on this platform",
+    )
+    scanners_install.add_argument("--json", action="store_true", dest="json_output")
 
     fix = subparsers.add_parser(
         "fix",
@@ -568,6 +608,14 @@ def build_parser() -> argparse.ArgumentParser:
         "--staged",
         action="store_true",
         help="Scan files staged for commit",
+    )
+    fix.add_argument(
+        "--no-install",
+        action="store_true",
+        help=(
+            "Do not download missing pinned scanner tools automatically; "
+            "report them as skipped instead"
+        ),
     )
     fix.add_argument(
         "--run-tests",
@@ -714,6 +762,12 @@ def main(
         parser.print_help()
         return EXIT_PASSED
     args = parser.parse_args(argv)
+    try:
+        from onyx_cli.tool_manager import configure_environment
+
+        configure_environment()
+    except Exception:
+        pass
 
     if args.command == "gate":
         return _run_gate_command(args)
@@ -725,6 +779,10 @@ def main(
         from onyx_cli.doctor import run_doctor_command
 
         return run_doctor_command(args)
+    if args.command == "scanners":
+        from onyx_cli.scanners import run_scanners_command
+
+        return run_scanners_command(args)
     if args.command == "fix":
         if run_fix:
             return run_fix(args)

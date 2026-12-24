@@ -297,8 +297,17 @@ normalizes aliases and overrides the profile. Full-profile DAST scanners
 credential-free HTTP(S) URL that becomes the shared target allowlist; Lynis is
 skipped unless `--host-audit` opts in. External tool paths are resolved
 explicitly and missing tools produce skipped entries with reasons rather than
-empty results. Reports expose `profile` and per-scanner `skip_reasons` in text
-and JSON, and `onyx doctor` summarizes gate and full-profile coverage.
+empty results. Tools resolve in order: bundled executables, managed cache, then
+absolute PATH entries. Before scanning, missing tools for eligible selected
+scanners are provisioned into a per-user cache (`ONYX_SCANNER_CACHE`, default
+`~/.onyx/scanners/<platform-arch>`) from pinned upstream versions; release
+assets are SHA-256 verified before use. Python tools run in isolated uv-managed
+Python 3.13 virtual environments, and `onyx scanners list|install` exposes cache
+status and pre-installation.
+`--no-install` or `ONYX_DISABLE_TOOL_INSTALL=1` disables downloads; provisioning
+failures degrade to skipped scanners with reasons. Reports expose `profile` and
+per-scanner `skip_reasons` in text and JSON, and `onyx doctor` summarizes gate
+and full-profile coverage.
 
 The scan orchestrator also accepts normalized `enabled_scanners` and
 `disabled_scanners` configuration, with disabled taking precedence, and records

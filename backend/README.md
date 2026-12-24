@@ -13,10 +13,12 @@ onyx scan
 ```
 
 The npm launcher installs the matching native bundle for Windows x64, Linux
-x64, macOS arm64, or macOS x64. No Python, Git, or future network download is
-needed for the bundled scanners. If your terminal cannot find `onyx`, check that
-your npm global bin directory is on PATH. Remove it with
-`npm uninstall -g onyx-security-cli`.
+x64, macOS arm64, or macOS x64. The bundle includes Bandit, detect-secrets, and
+the two built-in scanners; the other pinned tools are downloaded on first use
+into a per-user cache (see [Managed scanner tools](#managed-scanner-tools)).
+Use `--no-install` or `ONYX_DISABLE_TOOL_INSTALL=1` to disable downloads. If
+your terminal cannot find `onyx`, check that your npm global bin directory is on
+PATH. Remove it with `npm uninstall -g onyx-security-cli`.
 
 For a source checkout with Python 3.10+ and Git, use pipx instead:
 
@@ -24,7 +26,8 @@ For a source checkout with Python 3.10+ and Git, use pipx instead:
 pipx install "git+https://github.com/Sagar4173/ONYX.git#subdirectory=backend"
 ```
 
-`npm` and `pipx` install the same `onyx` command.
+`npm` and `pipx` install the same `onyx` command and share the managed scanner
+cache.
 
 - On Windows, `onyx hooks install` writes a portable POSIX shell hook for Git for
   Windows. If `sh` is not available in your Git installation, use `onyx scan`
@@ -38,9 +41,11 @@ onyx scan --profile full
 onyx scan --profile full --target-url https://staging.example.com
 onyx scan --profile full --host-audit
 onyx scan --scanners bandit,trivy
+onyx scan --no-install
 onyx scan --staged
 onyx scan --base origin/main
 onyx scan --path ./another-project --json
+onyx scanners list
 onyx hooks install
 ```
 
@@ -59,10 +64,15 @@ uninstalling the CLI.
   OWASP ZAP, Safety, Semgrep, SOPS, and Trivy.
   - OWASP ZAP and Nuclei are DAST scanners. They are skipped with a reason
     unless `--target-url` supplies an explicit `http://` or `https://` target
-    without embedded credentials. Only that exact URL is added to the scanner
-    target allowlist.
+    without embedded credentials. Only that URL is added to the scanner
+    target allowlist. Nuclei uses bounded defaults: 21 curated low-request
+    HTTP templates, a 2 requests/second rate limit, a 10-second request
+    timeout, no retries, a 300-second maximum runtime, no Interactsh, and
+    exclusion tags for intrusive, fuzzing, brute-force, OAST, and
+    authenticated templates. ZAP runs its standard active scan against the
+    allowlisted target.
   - Lynis audits the local host. It is skipped with a reason unless
-    `--host-audit` is passed.
+    `--host-audit` is passed, and is supported on Linux and macOS only.
   - Without those flags, the full profile still runs the other eleven local
     scanners and lists DAST and Lynis as skipped.
 - `--scanners LIST` overrides the profile defaults with a comma-separated list.
@@ -72,14 +82,59 @@ uninstalling the CLI.
   input error (exit 2).
 
 The npm bundle ships Bandit, detect-secrets, and the two built-in scanners
-(AI App Security and Dependency Governance), so those four work without extra
-tools. The full profile also uses external tools found on PATH: Semgrep,
-GitLeaks, Safety, Checkov, CodeQL, Trivy, SOPS, Nuclei, OWASP ZAP, and Lynis.
-For pipx installs, add Semgrep with `pipx inject onyx-security-cli semgrep` on
-a [supported Semgrep platform](https://semgrep.dev/docs/getting-started/). For
-npm installs, install Semgrep and the other external tools separately and make
-them available on PATH. Semgrep's default rule pack can require network access.
+(AI App Security and Dependency Governance), so those four need no external
+tools. The full profile's other ten scanners use the managed pinned tools
+described below. If a tool is already available on PATH, ONYX uses it instead
+of downloading a copy. Semgrep's default rule pack can require network access.
 `onyx doctor` reports gate and full-profile coverage plus install remedies.
+
+### Managed scanner tools
+
+Before a scan, `onyx scan` provisions missing tools for the selected scanners
+that are eligible to run (DAST only with a valid `--target-url`, Lynis only with
+`--host-audit`). Tool versions are pinned and stored under
+`~/.onyx/scanners/<platform-arch>/` by default; release archives and binaries
+are verified against SHA-256 digests before use. Python-based tools install
+into isolated uv-managed Python 3.13 virtual environments; `uv` `0.14.0` and
+the Python runtime are downloaded into the cache as needed, so no system
+Python, Java, or uv is required.
+
+| Tool | Pinned version | Notes |
+|---|---|---|
+| Semgrep | `1.182.1` | isolated Python environment |
+| Safety | `3.8.1` | isolated Python environment |
+| Checkov | `3.4.15` | isolated Python environment |
+| GitLeaks | `8.30.1` | native binary |
+| Trivy | `0.77.0` | native binary |
+| SOPS | `3.13.3` | native binary |
+| Nuclei | `3.11.1` | templates `10.5.4` |
+| CodeQL | `2.27.7` | native bundle |
+| OWASP ZAP | `2.17.1` | Temurin JRE `21.0.13.1+2-LTS` |
+| Lynis | `3.1.7` | Linux and macOS only |
+
+Inspect or pre-install tools with:
+
+```sh
+onyx scanners list
+onyx scanners list --json
+onyx scanners install semgrep codeql
+onyx scanners install --all
+```
+
+`list` shows the platform target, cache path, pinned version, status, and
+resolved path. `install` reuses existing installs; `--all` installs every tool
+supported by the current platform and prints a stderr notice for unsupported
+ones (Lynis on Windows). Both commands support `--json`.
+
+Set `ONYX_SCANNER_CACHE` to use a different cache root. `onyx scan --no-install`
+or `ONYX_DISABLE_TOOL_INSTALL=1` (also `true`, `yes`, or `on`) disables automatic
+downloads, so missing tools are skipped with reasons. The same opt-out is
+available for `onyx fix --no-install` and the MCP local tools via
+`"auto_install": false`. `NUCLEI_TEMPLATES_DIR` is
+honored when set; otherwise ONYX points Nuclei at the managed templates.
+Provisioning progress and warnings go to stderr, keeping `--json` stdout valid.
+If a download or install fails, the scan continues and reports the affected
+scanner as skipped.
 
 Exit codes: `0` policy passed for the scanned scope, `1` blocking findings,
 `2` scan or input error. By default critical and high findings block.
@@ -92,8 +147,13 @@ temporarily move repository scanner config files (`.bandit`, `.checkov.yaml`/
 `.trivyignore.yaml`, `trivy.yaml`, `trivy-secret.yaml`, including nested files) and restore them, so
 use a writable checkout and avoid simultaneous scans of the same working tree.
 `.sops.yaml` and `.sops.yml` are not moved because the SOPS scanner validates
-them. Safety 3.x may require authentication; when it fails, the error is
-reported instead of returning an empty result.
+them. Safety 3.x uses authenticated `scan` when an API key is configured and
+otherwise falls back to the unauthenticated `check --file ... --json` command;
+failures are reported instead of returning an empty result. An API key is read
+from `SAFETY_API_KEY` (or a configured scanner option) and passed to the child
+process environment, never on the command line. Setting a key enables Safety's
+cloud-backed `scan`, which uploads dependency metadata to Safety's service;
+leave `SAFETY_API_KEY` unset to keep local checks on the unauthenticated path.
 
 Use `--json` for a single report on stdout, with diagnostics on stderr.
 Reports include `schema_version` (1), `profile`, `scope`, `summary`, `coverage`,

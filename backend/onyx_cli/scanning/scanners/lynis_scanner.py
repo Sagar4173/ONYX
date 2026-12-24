@@ -13,7 +13,7 @@ import re
 import socket
 import tempfile
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from onyx_cli.scrub import scrub_text
 
@@ -76,8 +76,13 @@ class LynisScanner(BaseScanner):
                 "--log-file", log_path,
                 "--report-file", dat_path,
             ]
+            run_cwd = self._install_dir()
+            if run_cwd:
+                cmd.insert(4, "--usecwd")
 
-            stdout, stderr, return_code = await self.run_command(cmd, timeout=600)
+            stdout, stderr, return_code = await self.run_command(
+                cmd, cwd=run_cwd, timeout=600
+            )
             if return_code not in (0, 1):
                 detail = scrub_text(stderr or stdout or "no output", limit=240)
                 raise ScannerError(
@@ -104,22 +109,43 @@ class LynisScanner(BaseScanner):
         self.log_scan_complete(scan_id, len(findings), duration)
         return findings
 
+    def _install_dir(self) -> Optional[str]:
+        """Return the Lynis install root for self-contained, non-system copies.
+
+        Lynis resolves include/ and db/ from fixed system paths or the current
+        working directory. Managed CLI installs live in the user cache, so run
+        them from their install directory with --usecwd.
+        """
+        candidate = Path(self.lynis_path).expanduser()
+        if not candidate.is_absolute():
+            return None
+        try:
+            resolved = candidate.resolve()
+        except OSError:
+            return None
+        root = resolved.parent
+        if (root / "include").is_dir() and (root / "db").is_dir():
+            return str(root)
+        return None
+
     async def is_available(self) -> bool:
         try:
-            stdout, stderr, code = await self.run_command(
-                [self.lynis_path, "--version"],
-                timeout=30
-            )
+            run_cwd = self._install_dir()
+            cmd = [self.lynis_path, "--version"]
+            if run_cwd:
+                cmd.append("--usecwd")
+            stdout, stderr, code = await self.run_command(cmd, cwd=run_cwd, timeout=30)
             return code == 0
         except Exception:
             return False
 
     async def get_version(self) -> str:
         try:
-            stdout, stderr, code = await self.run_command(
-                [self.lynis_path, "--version"],
-                timeout=30
-            )
+            run_cwd = self._install_dir()
+            cmd = [self.lynis_path, "--version"]
+            if run_cwd:
+                cmd.append("--usecwd")
+            stdout, stderr, code = await self.run_command(cmd, cwd=run_cwd, timeout=30)
             if code == 0:
                 for line in stdout.split('\n'):
                     stripped = line.strip()

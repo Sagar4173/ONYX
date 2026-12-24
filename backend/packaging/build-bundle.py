@@ -47,8 +47,10 @@ def run_scan(executable: Path, fixture: Path, empty_bin: Path, *args: str) -> tu
         "TMPDIR": str(fixture.parent),
         "TEMP": str(fixture.parent),
         "TMP": str(fixture.parent),
+        "ONYX_SCANNER_CACHE": str(fixture.parent / "empty-scanner-cache"),
         "SystemRoot": os.environ.get("SystemRoot", ""),
         "LANG": "C.UTF-8",
+        "ONYX_DISABLE_TOOL_INSTALL": "1",
     }
     completed = subprocess.run(
         [str(executable), *args],
@@ -71,6 +73,18 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
     code, stdout, stderr = run_scan(executable, fixture, empty_bin, "--version")
     if code != 0 or stdout.strip() != f"onyx {version}":
         raise RuntimeError(f"Unexpected --version result: {code} {stdout!r} {stderr!r}")
+
+    code, stdout, stderr = run_scan(
+        executable, fixture, empty_bin, "scanners", "list", "--json"
+    )
+    if code != 0:
+        raise RuntimeError(
+            f"Bundled scanners list failed: {code} {stderr} {stdout}"
+        )
+    tools = json.loads(stdout).get("tools", [])
+    tool_names = {item.get("tool") for item in tools}
+    if len(tools) != 10 or "codeql" not in tool_names:
+        raise RuntimeError(f"Bundled scanners list incomplete: {tools}")
 
     (fixture / "hello.py").write_text('print("Hello from ONYX")\n', encoding="utf-8")
     code, stdout, stderr = run_scan(executable, fixture, empty_bin, "scan", "--json")

@@ -33,8 +33,10 @@ ONYX orchestrates 14 scanner integrations:
 
 Bandit, Safety, and Detect-Secrets ship with the backend requirements; the AI
 App Security and Dependency Governance scanners are pure Python and always
-available. For source checkouts, install the external tools separately on
-`PATH` (the Docker image already includes them). Both `GET /health`
+available. For backend source checkouts, install the external tools separately
+on `PATH` (the Docker image already includes them). The standalone CLI instead
+provisions pinned copies into a per-user cache on first use, verifying SHA-256
+digests for release assets. Both `GET /health`
 (`scanners`) and `GET /api/scanners/health` report the canonical 14-scanner
 inventory with enabled/disabled state, availability, and redacted errors.
 
@@ -102,9 +104,14 @@ recreation and is included in the Oracle backup script.
 ## Quick Start
 
 Just want to scan a project? [Install the ONYX CLI](backend/README.md) once
-and run `onyx scan` from your project directory. The default `gate` profile
-runs the four gate scanners; `onyx scan --profile full` runs all locally
-available scanners and reports missing tools as skipped with reasons.
+and run `onyx scan` from your project directory. The CLI is terminal-only; the
+website remains the only graphical interface. The default `gate` profile runs
+the four gate scanners; `onyx scan --profile full` adds the other local
+scanners and automatically downloads pinned tools on first use (verifying
+SHA-256 digests for release assets) unless they are already available.
+`onyx scanners list` shows cache status,
+and `onyx scan --no-install` disables downloads and reports missing tools as
+skipped with reasons.
 
 ### Prerequisites
 

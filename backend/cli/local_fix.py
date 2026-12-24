@@ -875,6 +875,7 @@ def run_local_fix(
     run_tests: bool = False,
     test_command: Optional[str] = None,
     test_timeout: float = _DEFAULT_TEST_TIMEOUT,
+    auto_install: bool = True,
 ) -> LocalFixResult:
     """Propose one validated fix and optionally apply it after re-scanning."""
     explicit_test_command = (test_command or "").strip()
@@ -897,6 +898,7 @@ def run_local_fix(
             staged=staged,
             fail_on=(),
             fail_on_scan_error=False,
+            auto_install=auto_install,
         )
     except LocalScanError as exc:
         raise LocalFixError(str(exc)) from exc
@@ -960,6 +962,7 @@ def run_local_fix_bulk(
     test_command: Optional[str] = None,
     test_timeout: float = _DEFAULT_TEST_TIMEOUT,
     limit: int = BULK_FIX_DEFAULT_LIMIT,
+    auto_install: bool = True,
 ) -> BulkLocalFixResult:
     """Propose or apply a bounded, deterministic batch of validated fixes.
 
@@ -987,6 +990,7 @@ def run_local_fix_bulk(
             staged=staged,
             fail_on=(),
             fail_on_scan_error=False,
+            auto_install=auto_install,
         )
     except LocalScanError as exc:
         raise LocalFixError(str(exc)) from exc
@@ -1208,6 +1212,9 @@ def run_fix_command(args: Any) -> int:
                 limit=getattr(
                     args, "max_fixes", BULK_FIX_DEFAULT_LIMIT
                 ),
+                auto_install=not bool(
+                    getattr(args, "no_install", False)
+                ),
             )
         else:
             if not getattr(args, "rule_id", None) or not getattr(
@@ -1228,6 +1235,9 @@ def run_fix_command(args: Any) -> int:
                 test_command=getattr(args, "test_command", None),
                 test_timeout=getattr(
                     args, "test_timeout", _DEFAULT_TEST_TIMEOUT
+                ),
+                auto_install=not bool(
+                    getattr(args, "no_install", False)
                 ),
             )
     except LocalFixError as exc:

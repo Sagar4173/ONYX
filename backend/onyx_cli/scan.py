@@ -28,6 +28,13 @@ from onyx_cli.scanning.base.config import ScanConfig
 from onyx_cli.scanning.base.models import Finding
 from onyx_cli.scrub import scrub_text
 from onyx_cli.terminal import safe_text, supports_color, terminal_width
+from onyx_cli.tool_manager import (
+    SCANNER_TO_TOOL,
+    TOOL_DEPENDENCIES,
+    configure_environment,
+    ensure_tools_for_scanners,
+    install_disabled,
+)
 from onyx_cli.tool_paths import path_tool, resolve_tool, unavailable_tool_path
 
 SEVERITIES = ("critical", "high", "medium", "low", "info")
@@ -458,6 +465,32 @@ def _build_full_scanners(
     return {name: scanner_class(config) for name, scanner_class in classes.items()}
 
 
+def _provisionable_scanner_names(
+    *,
+    profile: str,
+    requested: Optional[Sequence[str] | Dict[str, Any]],
+    target_url: Optional[str],
+    host_audit: bool,
+) -> List[str]:
+    """Return selected scanners that will actually run and need tool checks."""
+    if isinstance(requested, dict):
+        names = _normalize_scanners([str(name) for name in requested])
+    elif requested is not None:
+        names = _normalize_scanners(requested)
+    elif profile == "full":
+        names = list(FULL_SCANNERS)
+    else:
+        names = list(GATE_SCANNERS)
+    selected: List[str] = []
+    for name in names:
+        if name in DAST_SCANNERS and not target_url:
+            continue
+        if name == "lynis" and not host_audit:
+            continue
+        selected.append(name)
+    return selected
+
+
 def _prepare_scan_selection(
     *,
     profile: str,
@@ -558,6 +591,7 @@ def run_local_scan(
     profile: str = "gate",
     target_url: Optional[str] = None,
     host_audit: bool = False,
+    auto_install: bool = True,
 ) -> LocalScanResult:
     """Run a local repository scan with the gate or full scanner profile."""
     started = time.monotonic()
@@ -567,6 +601,27 @@ def run_local_scan(
         raise LocalScanError(f"Path does not exist: {raw_root}")
     if not raw_root.is_dir():
         raise LocalScanError(f"Path is not a directory: {raw_root}")
+
+    provisioning_errors: Dict[str, str] = {}
+    if auto_install and not install_disabled():
+        validated_target = None
+        if target_url:
+            try:
+                validated_target = _validate_target_url(target_url)
+            except LocalScanError:
+                validated_target = None
+        provision_names = _provisionable_scanner_names(
+            profile=normalized_profile,
+            requested=scanners,
+            target_url=validated_target,
+            host_audit=host_audit,
+        )
+        ensure_tools_for_scanners(
+            provision_names,
+            auto_install=True,
+            errors=provisioning_errors,
+        )
+    configure_environment()
 
     options = local_gate_options()
     scanner_map, scanner_targets, pre_skip_reasons = _prepare_scan_selection(
@@ -629,6 +684,22 @@ def run_local_scan(
     skipped_names = list(
         dict.fromkeys([*pre_skip_reasons.keys(), *outcome_skips])
     )
+    if provisioning_errors:
+        for raw_name in scanner_map:
+            name = _normalize_scanner_name(str(raw_name))
+            if name is None or name not in skipped_names:
+                continue
+            tool = SCANNER_TO_TOOL.get(name)
+            if not tool:
+                continue
+            for candidate in (tool, *TOOL_DEPENDENCIES.get(tool, ())):
+                detail = provisioning_errors.get(candidate)
+                if detail:
+                    skip_reasons[name] = (
+                        f"could not provision {candidate}: "
+                        f"{scrub_text(detail, limit=240)}"
+                    )
+                    break
 
     if scanner_errors and fail_on_scan_error:
         status = "error"
@@ -723,6 +794,7 @@ def run_scan_command(args: Any) -> int:
             profile=profile,
             target_url=getattr(args, "target_url", None),
             host_audit=bool(getattr(args, "host_audit", False)),
+            auto_install=not bool(getattr(args, "no_install", False)),
         )
     except LocalScanError as exc:
         _print_scan_error(exc)

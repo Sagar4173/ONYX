@@ -63,8 +63,19 @@ def path_tool(name: str) -> Optional[str]:
 
 
 def resolve_tool(name: str) -> Optional[str]:
-    """Prefer the application's bundled executable, then absolute PATH entries."""
-    return bundled_tool_path(name) or path_tool(name)
+    """Prefer bundled executables, then managed tools, then absolute PATH entries."""
+    bundled = bundled_tool_path(name)
+    if bundled:
+        return bundled
+    try:
+        from onyx_cli.tool_manager import managed_tool_path
+
+        managed = managed_tool_path(name)
+        if managed:
+            return managed
+    except Exception:
+        pass
+    return path_tool(name)
 
 
 def unavailable_tool_path(name: str) -> str:

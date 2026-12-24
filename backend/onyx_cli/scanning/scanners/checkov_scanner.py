@@ -59,7 +59,9 @@ class CheckovScanner(BaseScanner):
                 config_file=str(trusted_config),
                 **kwargs,
             )
-            stdout, stderr, return_code = await self.run_command(cmd)
+            target_path = Path(target)
+            scan_cwd = str(target_path.resolve()) if target_path.is_dir() else None
+            stdout, stderr, return_code = await self.run_command(cmd, cwd=scan_cwd)
 
             if return_code not in (0, 1):
                 detail = scrub_text(stderr or stdout or "no output", limit=240)

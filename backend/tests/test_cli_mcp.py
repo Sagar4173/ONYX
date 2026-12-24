@@ -231,6 +231,31 @@ class TestLocalScanTool:
         assert response["result"]["isError"] is True
         assert "boom" in response["result"]["content"][0]["text"]
 
+    def test_auto_install_can_be_disabled_for_local_scan(self, monkeypatch):
+        captured = {}
+
+        def fake_scan(**kwargs):
+            captured.update(kwargs)
+            return local_scan.LocalScanResult(
+                status="passed", root="/repo", fail_on=[]
+            )
+
+        monkeypatch.setattr(local_scan, "run_local_scan", fake_scan)
+
+        response = _call(
+            _server(), "onyx_local_scan", {"auto_install": False}
+        )
+
+        assert response["result"]["isError"] is False
+        assert captured["auto_install"] is False
+        tools = _server().handle(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        )["result"]["tools"]
+        schema = next(
+            tool for tool in tools if tool["name"] == "onyx_local_scan"
+        )["inputSchema"]["properties"]
+        assert schema["auto_install"]["default"] is True
+
 
 class TestLocalFixTool:
     def _result(self, status="proposed", applied=False):
@@ -305,6 +330,30 @@ class TestLocalFixTool:
         assert "run_tests" in schema
         assert "test_timeout" in schema
         assert "test_command" not in schema
+        assert schema["auto_install"]["default"] is True
+
+    def test_auto_install_can_be_disabled_for_local_fix(self, monkeypatch):
+        captured = {}
+        result = self._result()
+
+        def fake_fix(**kwargs):
+            captured.update(kwargs)
+            return result
+
+        monkeypatch.setattr(local_fix, "run_local_fix", fake_fix)
+
+        response = _call(
+            _server(),
+            "onyx_local_fix",
+            {
+                "rule_id": "B101",
+                "file": "a.py",
+                "auto_install": False,
+            },
+        )
+
+        assert response["result"]["isError"] is False
+        assert captured["auto_install"] is False
 
     def test_test_options_are_forwarded(self, monkeypatch):
         captured = {}

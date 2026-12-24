@@ -205,16 +205,21 @@ npm install -g onyx-security-cli
 onyx doctor
 onyx scan
 onyx scan --profile full
+onyx scanners list
 ```
 
 The npm bundle includes Bandit, detect-secrets, AI App Security, and Dependency
 Governance. The default `gate` profile runs Bandit, detect-secrets, Semgrep, and
-GitLeaks; `--profile full` covers all 14 local scanners and reports unavailable
-external tools as skipped with reasons. OWASP ZAP and Nuclei require
-`--target-url`; Lynis requires `--host-audit`. External tools such as Semgrep,
-GitLeaks, Safety, Checkov, CodeQL, Trivy, SOPS, Nuclei, OWASP ZAP, and Lynis
-are discovered on PATH when installed. For a source checkout, install the
-backend package with pipx or pip instead; see
+GitLeaks; `--profile full` covers all 14 local scanners. OWASP ZAP and Nuclei
+require `--target-url`; Lynis requires `--host-audit` and is available on Linux
+and macOS only. Missing external tools selected for a run are automatically
+downloaded from pinned upstream versions (release assets are SHA-256 verified)
+into `~/.onyx/scanners/<platform-arch>/` (override with `ONYX_SCANNER_CACHE`), while
+tools already on PATH are used as-is. `onyx scanners list` shows cache status,
+`onyx scanners install --all` pre-installs supported tools, and
+`onyx scan --no-install` or `ONYX_DISABLE_TOOL_INSTALL=1` disables downloads and
+reports missing tools as skipped with reasons. For a source checkout, install
+the backend package with pipx or pip instead; see
 [backend/README.md](../backend/README.md) for scanner setup, JSON fields, and
 exit codes.
 

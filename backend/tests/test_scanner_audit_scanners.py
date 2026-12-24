@@ -24,7 +24,10 @@ from onyx_cli.scanning.scanners.dependency_governance_scanner import (
 )
 from onyx_cli.scanning.scanners.lynis_scanner import LynisScanner
 from onyx_cli.scanning.scanners.nuclei_scanner import NucleiScanner
-from onyx_cli.scanning.scanners.safety_scanner import SafetyScanner
+from onyx_cli.scanning.scanners.safety_scanner import (
+    SafetyScanner,
+    parse_safety_output,
+)
 from onyx_cli.scanning.scanners.sops_scanner import SopsScanner
 from onyx_cli.scanning.scanners.zap_scanner import ZAPScanner
 
@@ -39,7 +42,10 @@ class TestSafetyScannerAudit:
         req.write_text("requests==2.25.1\n", encoding="utf-8")
         return req
 
-    async def test_safety3_uses_scan_command_and_parses_nested_report(self, tmp_path):
+    async def test_safety3_uses_scan_command_and_parses_nested_report(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.delenv("SAFETY_API_KEY", raising=False)
         req = self._write_req(tmp_path)
         report = {
             "scan_results": {
@@ -73,6 +79,7 @@ class TestSafetyScannerAudit:
             }
         }
         scanner = SafetyScanner(ScanConfig())
+        scanner.api_key = "test-key"
         scanner.run_command = AsyncMock(
             side_effect=[
                 ("Safety CLI 3.8.1", "", 0),
@@ -94,6 +101,77 @@ class TestSafetyScannerAudit:
         assert "--target" in cmd
         assert "--output" in cmd and "json" in cmd
         assert "check" not in cmd
+        assert "--key" not in cmd
+        assert "test-key" not in " ".join(cmd)
+        call_kwargs = scanner.run_command.await_args_list[1].kwargs
+        assert call_kwargs["env"] == {"SAFETY_API_KEY": "test-key"}
+
+    async def test_safety3_without_key_uses_unauthenticated_check_fallback(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.delenv("SAFETY_API_KEY", raising=False)
+        req = self._write_req(tmp_path)
+        report = {
+            "vulnerabilities": [
+                {
+                    "vulnerability_id": "SAFETY-456",
+                    "package_name": "requests",
+                    "analyzed_version": "2.25.1",
+                    "advisory": "Vulnerable requests release",
+                    "CVE": "CVE-2023-0001",
+                }
+            ]
+        }
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                ("DEPRECATION NOTICE\n" + json.dumps(report), "", 64),
+            ]
+        )
+
+        findings = await scanner.scan(str(tmp_path), "scan-1")
+
+        assert len(findings) == 1
+        assert findings[0].rule_id == "SAFETY-456"
+        assert findings[0].location["file"] == str(req.resolve())
+        cmd = scanner.run_command.await_args_list[1].args[0]
+        assert "check" in cmd
+        assert "--file" in cmd and str(req.resolve()) in cmd
+        assert "--json" in cmd
+        assert "scan" not in cmd
+
+    async def test_safety_env_api_key_is_inherited_not_repeated(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("SAFETY_API_KEY", "env-key")
+        self._write_req(tmp_path)
+        report = {
+            "vulnerabilities": [
+                {
+                    "vulnerability_id": "SAFETY-789",
+                    "package_name": "requests",
+                    "analyzed_version": "2.25.1",
+                    "advisory": "Vulnerable requests release",
+                }
+            ]
+        }
+        scanner = SafetyScanner(ScanConfig())
+        assert scanner.api_key == "env-key"
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                (json.dumps(report), "", 64),
+            ]
+        )
+
+        findings = await scanner.scan(str(tmp_path), "scan-1")
+
+        assert len(findings) == 1
+        cmd = scanner.run_command.await_args_list[1].args[0]
+        assert "scan" in cmd
+        assert "env-key" not in " ".join(cmd)
+        assert scanner.run_command.await_args_list[1].kwargs.get("env") is None
 
     async def test_safety_auth_failure_raises_honest_scanner_error(self, tmp_path):
         self._write_req(tmp_path)
@@ -132,6 +210,37 @@ class TestSafetyScannerAudit:
             json.dumps(modern), "scan-1", "requirements.txt", 0
         )
         assert findings[0].severity == Severity.CRITICAL
+        entries = parse_safety_output(
+            "DEPRECATED banner with [brackets]\n"
+            + json.dumps({"vulnerabilities": modern})
+            + "\ntrailing deprecation banner"
+        )
+        assert entries[0]["id"] == "V-1"
+        assert entries[0]["severity"]["cvssv3"]["base_score"] == 9.8
+
+    def test_safety_parser_skips_banner_fragments_before_report(self):
+        modern = [
+            {
+                "package_name": "flask",
+                "installed_version": "1.0",
+                "advisory": "Test",
+                "vulnerability_id": "V-2",
+            }
+        ]
+        report = json.dumps({"vulnerabilities": modern})
+        for prefix in ("{}\n", "[1, 2]\n", "NOTICE\n{}\n[1,2]\n"):
+            entries = parse_safety_output(
+                prefix + report + "\ntrailing notice"
+            )
+            assert entries[0]["id"] == "V-2"
+
+    def test_safety_parser_handles_empty_reports_and_rejects_noise(self):
+        assert parse_safety_output("[]") == []
+        assert parse_safety_output("NOTICE\n[]\n") == []
+        with pytest.raises(ValueError, match="Unrecognized"):
+            parse_safety_output("[1, 2]\n")
+        with pytest.raises(ValueError, match="Unrecognized"):
+            parse_safety_output("NOTICE\n{}\n")
 
     def test_safety_recursive_requirements_discovery_excludes_noise(self, tmp_path):
         (tmp_path / "requirements.txt").write_text("a\n")
@@ -208,6 +317,25 @@ class TestCheckovScannerAudit:
         findings = scanner._parse_checkov_output(str(output), "scan-1")
         assert len(findings) == 1
         assert findings[0].rule_id == "CKV_AWS_1"
+
+    async def test_checkov_scan_runs_command_in_target_directory(self, tmp_path):
+        scanner = CheckovScanner(ScanConfig())
+        captured = {}
+
+        async def fake_run(cmd, cwd=None, timeout=None):
+            captured["cwd"] = cwd
+            out = Path(cmd[cmd.index("--output-file-path") + 1])
+            out.mkdir(parents=True, exist_ok=True)
+            (out / "results_json.json").write_text(
+                json.dumps([{"check_type": "terraform", "results": {}}]),
+                encoding="utf-8",
+            )
+            return "", "", 0
+
+        scanner.run_command = fake_run
+        findings = await scanner.scan(str(tmp_path), "scan-1")
+        assert findings == []
+        assert captured["cwd"] == str(tmp_path.resolve())
 
     async def test_checkov_scan_uses_trusted_explicit_config(self, tmp_path):
         scanner = CheckovScanner(ScanConfig())
@@ -505,7 +633,8 @@ class TestZapScannerAudit:
             "count = 0\n"
             "while True:\n"
             "    count += 1\n"
-            "    path.write_text(str(count))\n"
+            "    with path.open('a') as handle:\n"
+            "        handle.write(f'{count}\\n')\n"
             "    time.sleep(0.05)\n"
         )
         parent_code = (
@@ -535,9 +664,10 @@ class TestZapScannerAudit:
             assert heartbeat.exists()
             await scanner._stop_zap_daemon()
             await asyncio.sleep(0.2)
-            before = int(heartbeat.read_text())
+            before = heartbeat.read_text()
+            assert before.strip()
             await asyncio.sleep(0.4)
-            after = int(heartbeat.read_text())
+            after = heartbeat.read_text()
             assert after == before
         finally:
             scanner.zap_process = None
@@ -582,6 +712,42 @@ class TestNucleiScannerAudit:
         assert cmd[cmd.index("-o") + 1] == "/tmp/out.jsonl"
         assert "-json" not in cmd
         assert "-output" not in cmd
+        assert "-silent" not in cmd
+
+    def test_nuclei_default_command_is_bounded_and_safe(self):
+        from onyx_cli.scanning.scanners.nuclei_scanner import (
+            DEFAULT_NUCLEI_EXCLUDE_TAGS,
+            DEFAULT_NUCLEI_TEMPLATE_IDS,
+        )
+
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        cmd = scanner._build_command("https://example.com", "/tmp/out.jsonl")
+        assert cmd[cmd.index("-pt") + 1] == "http"
+        assert "-no-interactsh" in cmd
+        assert "-omit-raw" in cmd
+        assert "-omit-template" in cmd
+        assert cmd[cmd.index("-mt") + 1] == "300s"
+        excluded = cmd[cmd.index("-etags") + 1].split(",")
+        for tag in ("dos", "fuzz", "bruteforce", "intrusive", "oast"):
+            assert tag in excluded
+        assert set(excluded) == set(DEFAULT_NUCLEI_EXCLUDE_TAGS)
+        template_ids = cmd[cmd.index("-id") + 1].split(",")
+        assert template_ids == list(DEFAULT_NUCLEI_TEMPLATE_IDS)
+        assert len(template_ids) <= 25
+        assert "-t" not in cmd
+
+    def test_nuclei_explicit_templates_skip_default_template_ids(self):
+        scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        cmd = scanner._build_command(
+            "https://example.com",
+            "/tmp/out.jsonl",
+            templates=["/custom/a.yaml", "/custom/b.yaml"],
+            severity="high,critical",
+        )
+        assert cmd[cmd.index("-t") + 1] == "/custom/a.yaml,/custom/b.yaml"
+        assert "-id" not in cmd
+        assert cmd[cmd.index("-s") + 1] == "high,critical"
+        assert "-no-interactsh" in cmd
 
     async def test_nuclei_cleanup_on_error_and_nonzero_failure(self, tmp_path):
         work = tmp_path / "nuclei-tmp"
@@ -706,6 +872,7 @@ class TestLynisScannerAudit:
 
         async def fake_run(cmd, cwd=None, timeout=None):
             captured["cmd"] = list(cmd)
+            captured["cwd"] = cwd
             log_path = cmd[cmd.index("--log-file") + 1]
             dat_path = cmd[cmd.index("--report-file") + 1]
             Path(log_path).write_text(
@@ -728,8 +895,40 @@ class TestLynisScannerAudit:
         ]
         assert "--logfile" not in captured["cmd"]
         assert "--reportfile" not in captured["cmd"]
+        assert "--usecwd" not in captured["cmd"]
         assert len(findings) == 3
         assert findings[0].location["host"] == socket.gethostname()
+
+    async def test_lynis_managed_install_runs_from_its_directory(self, tmp_path):
+        install_dir = tmp_path / "lynis" / "3.1.7"
+        (install_dir / "include").mkdir(parents=True)
+        (install_dir / "db").mkdir()
+        executable = install_dir / "lynis"
+        executable.write_text("#!/bin/sh\n", encoding="utf-8")
+        scanner = LynisScanner(
+            ScanConfig(lynis_path=str(executable), lynis_host_audit=True)
+        )
+        captured = []
+
+        async def fake_run(cmd, cwd=None, timeout=None):
+            captured.append((list(cmd), cwd))
+            if "--log-file" in cmd:
+                Path(cmd[cmd.index("--log-file") + 1]).write_text(
+                    "2026-01-01 10:00:00 Warning: managed check\n",
+                    encoding="utf-8",
+                )
+                Path(cmd[cmd.index("--report-file") + 1]).write_text(
+                    "", encoding="utf-8"
+                )
+            return "3.1.7", "", 0
+
+        scanner.run_command = fake_run
+        assert await scanner.is_available() is True
+        findings = await scanner.scan("host", "scan-1", host_audit=True)
+        assert len(findings) == 1
+        for cmd, cwd in captured:
+            assert cwd == str(install_dir.resolve())
+            assert "--usecwd" in cmd
 
     async def test_lynis_cleans_temp_files_on_failure(self, tmp_path):
         scanner = LynisScanner(ScanConfig())

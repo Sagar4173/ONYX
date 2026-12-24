@@ -18,6 +18,16 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 os.environ["REDIS_URL"] = ""
 
 
+@pytest.fixture(scope="session", autouse=True)
+def _isolate_cli_scanner_tools(tmp_path_factory):
+    """Keep scanner tool provisioning hermetic during tests."""
+    os.environ["ONYX_DISABLE_TOOL_INSTALL"] = "1"
+    os.environ["ONYX_SCANNER_CACHE"] = str(
+        tmp_path_factory.mktemp("onyx-scanner-cache")
+    )
+    yield
+
+
 @pytest.fixture(autouse=True)
 def _disable_shared_state(monkeypatch):
     """Default every test to in-process state unless it opts into Redis."""

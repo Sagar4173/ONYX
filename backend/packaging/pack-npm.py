@@ -120,6 +120,8 @@ def main() -> int:
         env = os.environ.copy()
         env["NODE_PATH"] = str(stage / "node_modules")
         env["PATH"] = str(stage / "empty-bin")
+        env["ONYX_DISABLE_TOOL_INSTALL"] = "1"
+        env["ONYX_SCANNER_CACHE"] = str(stage / "empty-scanner-cache")
         (stage / "empty-bin").mkdir()
         launcher = REPO_DIR / "npm" / "onyx-cli" / "bin" / "onyx.js"
         version_result = subprocess.run(

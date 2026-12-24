@@ -384,6 +384,46 @@ def parse_safety_report_data(data: Any) -> List[Dict[str, Any]]:
     raise ValueError("Unrecognized Safety report structure")
 
 
+def _is_safety_report_candidate(data: Any) -> bool:
+    """Return whether decoded data looks like an actual Safety JSON report."""
+    if isinstance(data, dict):
+        return any(
+            key in data
+            for key in (
+                "vulnerabilities",
+                "dependencies",
+                "scan_results",
+                "files",
+                "report_meta",
+                "scanned_packages",
+                "affected_packages",
+                "ignored_vulnerabilities",
+                "remediations",
+            )
+        )
+    if isinstance(data, list):
+        entry_keys = {
+            "package_name",
+            "vulnerability_id",
+            "advisory",
+            "id",
+            "vulnerabilities",
+        }
+        for item in data:
+            if isinstance(item, dict):
+                if not (set(item) & entry_keys):
+                    return False
+            elif isinstance(item, (list, tuple)):
+                if len(item) < 3 or not all(
+                    isinstance(part, str) for part in item[:3]
+                ):
+                    return False
+            else:
+                return False
+        return True
+    return False
+
+
 def parse_safety_output(output: str) -> List[Dict[str, Any]]:
     """Parse JSON text produced by Safety into normalized vulnerability dicts."""
     cleaned = output.strip()
@@ -391,19 +431,40 @@ def parse_safety_output(output: str) -> List[Dict[str, Any]]:
         return []
     try:
         data = json.loads(cleaned)
-    except json.JSONDecodeError:
-        # Some Safety versions print an informational preamble before JSON.
-        matches = [idx for idx, ch in enumerate(cleaned) if ch in "{["]
-        parsed = None
-        for idx in matches:
+    except json.JSONDecodeError as decode_error:
+        # Some Safety versions print informational banners before and after the
+        # JSON report. Use raw_decode so trailing text does not reject a valid
+        # report, skipping banner fragments such as `{}` or `[1, 2]`.
+        decoder = json.JSONDecoder()
+        last_error: Exception = decode_error
+        saw_empty_list = False
+        for idx, ch in enumerate(cleaned):
+            if ch not in "{[":
+                continue
             try:
-                parsed = json.loads(cleaned[idx:])
-                break
+                parsed, _end = decoder.raw_decode(cleaned, idx)
             except json.JSONDecodeError:
                 continue
-        if parsed is None:
-            raise
-        data = parsed
+            if isinstance(parsed, list) and not parsed:
+                # A valid legacy empty report. Keep scanning in case this was
+                # a banner fragment before a populated report.
+                saw_empty_list = True
+                continue
+            if not _is_safety_report_candidate(parsed):
+                continue
+            try:
+                return parse_safety_report_data(parsed)
+            except (TypeError, ValueError) as exc:
+                last_error = exc
+                continue
+        if saw_empty_list:
+            return []
+        raise ValueError("Unrecognized Safety report structure") from last_error
+
+    if data == [] or data == {}:
+        return []
+    if not _is_safety_report_candidate(data):
+        raise ValueError("Unrecognized Safety report structure")
     return parse_safety_report_data(data)
 
 
@@ -422,7 +483,11 @@ class SafetyScanner(BaseScanner):
     def __init__(self, config: ScanConfig = None):
         super().__init__(config)
         self.safety_path = getattr(config, 'safety_path', 'safety')
-        self.api_key = getattr(config, 'safety_api_key', None)
+        self.api_key = (
+            getattr(config, 'safety_api_key', None)
+            or os.environ.get("SAFETY_API_KEY")
+            or None
+        )
         self._major_version: Optional[int] = None
 
     async def scan(self, target: str, scan_id: str, **kwargs) -> List[Finding]:
@@ -457,7 +522,21 @@ class SafetyScanner(BaseScanner):
 
             major = await self._detect_major_version()
             self._major_version = major
-            if major >= 3:
+            if major >= 3 and not self.api_key:
+                # Safety 3.x `scan` requires an authenticated platform session
+                # (or API key) and prompts interactively without one. The
+                # still-supported `check` command performs an unauthenticated
+                # local vulnerability lookup and emits JSON.
+                for req_file in req_files:
+                    file_findings = await self._scan_requirements_file(
+                        req_file,
+                        scan_id,
+                        len(findings),
+                        major=major,
+                        use_legacy_check=True,
+                    )
+                    findings.extend(file_findings)
+            elif major >= 3:
                 scan_path = target_path.resolve()
                 filter_file: Optional[Path] = None
                 if scan_path.is_file():
@@ -565,10 +644,16 @@ class SafetyScanner(BaseScanner):
         scan_id: str,
         start_index: int,
         major: int = 3,
+        *,
+        use_legacy_check: bool = False,
     ) -> List[Finding]:
         """Scan a single requirements file or project target."""
         return await self._scan_target(
-            req_file, scan_id, major, start_index=start_index
+            req_file,
+            scan_id,
+            major,
+            start_index=start_index,
+            use_legacy_check=use_legacy_check,
         )
 
     async def _scan_target(
@@ -579,9 +664,22 @@ class SafetyScanner(BaseScanner):
         *,
         start_index: int = 0,
         filter_file: Optional[Path] = None,
+        use_legacy_check: bool = False,
     ) -> List[Finding]:
-        cmd = self._build_command(str(target), major=major)
-        stdout, stderr, return_code = await self.run_command(cmd)
+        cmd = self._build_command(
+            str(target), major=major, use_legacy_check=use_legacy_check
+        )
+        # Pass an explicitly configured key through the environment, never
+        # argv. A key inherited from SAFETY_API_KEY already reaches the child
+        # process without copying it. Setting a key selects `safety scan`,
+        # which uploads dependency metadata to Safety's cloud service.
+        run_env = (
+            {"SAFETY_API_KEY": self.api_key}
+            if self.api_key
+            and os.environ.get("SAFETY_API_KEY") != self.api_key
+            else None
+        )
+        stdout, stderr, return_code = await self.run_command(cmd, env=run_env)
 
         stdout_text = stdout or ""
         stderr_text = stderr or ""
@@ -639,22 +737,31 @@ class SafetyScanner(BaseScanner):
                 findings.append(finding)
         return findings
 
-    def _build_command(self, requirements_file: str, major: int = 3) -> List[str]:
+    def _build_command(
+        self,
+        requirements_file: str,
+        major: int = 3,
+        *,
+        use_legacy_check: bool = False,
+    ) -> List[str]:
         """Build Safety command with options for the detected major version."""
         if major >= 3:
             cmd = [self.safety_path, "--disable-optional-telemetry"]
-            if self.api_key:
-                cmd.extend(["--key", self.api_key])
+            if not use_legacy_check:
+                cmd.extend([
+                    "scan",
+                    "--target", requirements_file,
+                    "--output", "json",
+                ])
+                return cmd
             cmd.extend([
-                "scan",
-                "--target", requirements_file,
-                "--output", "json",
+                "check",
+                "--file", requirements_file,
+                "--json",
             ])
             return cmd
 
         cmd = [self.safety_path]
-        if self.api_key:
-            cmd.extend(["--key", self.api_key])
         cmd.extend([
             "check",
             "--file", requirements_file,

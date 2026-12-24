@@ -88,6 +88,15 @@ TOOLS: List[Dict[str, Any]] = [
                     "description": "Do not fail when a scanner errors.",
                     "default": False,
                 },
+                "auto_install": {
+                    "type": "boolean",
+                    "description": (
+                        "Download missing pinned scanner tools into the ONYX "
+                        "cache on first use. Set false to use only existing "
+                        "tools and skip missing scanners."
+                    ),
+                    "default": True,
+                },
             },
             "additionalProperties": False,
         },
@@ -162,6 +171,15 @@ TOOLS: List[Dict[str, Any]] = [
                         "Bounded seconds for the test command (default: 300)."
                     ),
                     "default": 300,
+                },
+                "auto_install": {
+                    "type": "boolean",
+                    "description": (
+                        "Download missing pinned scanner tools into the ONYX "
+                        "cache on first use. Set false to use only existing "
+                        "tools and skip missing scanners."
+                    ),
+                    "default": True,
                 },
             },
             "required": ["rule_id", "file"],
@@ -575,6 +593,7 @@ class McpServer:
                 fail_on_scan_error=not bool(
                     arguments.get("allow_scan_errors", False)
                 ),
+                auto_install=bool(arguments.get("auto_install", True)),
             )
         except LocalScanError as exc:
             raise ToolError(str(exc)) from exc
@@ -627,6 +646,7 @@ class McpServer:
                 staged=bool(arguments.get("staged", False)),
                 run_tests=bool(arguments.get("run_tests", False)),
                 test_timeout=test_timeout,
+                auto_install=bool(arguments.get("auto_install", True)),
             )
         except LocalFixError as exc:
             raise ToolError(str(exc)) from exc

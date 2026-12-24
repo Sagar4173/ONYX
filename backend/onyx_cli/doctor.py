@@ -339,7 +339,9 @@ def collect_doctor_checks(
                 "WARN",
                 "not found (optional external tool)",
                 False,
-                f"Install GitLeaks and make it available on PATH: {_GITLEAKS_URL}",
+                "Run: onyx scanners install gitleaks (or onyx scanners install "
+                "--all). You can also install GitLeaks on PATH: "
+                f"{_GITLEAKS_URL}",
             )
         )
 
@@ -364,7 +366,8 @@ def collect_doctor_checks(
                 "WARN",
                 detail,
                 False,
-                "Install Safety and make the safety executable available on PATH.",
+                "Run: onyx scanners install safety (or onyx scanners install "
+                "--all), or install Safety and make the executable available on PATH.",
             )
         )
 
@@ -372,51 +375,80 @@ def collect_doctor_checks(
         (
             "CodeQL",
             ("codeql",),
-            "Install the CodeQL CLI and make codeql available on PATH: "
+            "Run: onyx scanners install codeql (or onyx scanners install --all). "
+            "You can also install the CodeQL CLI on PATH: "
             "https://codeql.github.com/docs/codeql-cli/getting-started-with-the-codeql-cli/",
         ),
         (
             "Checkov",
             ("checkov",),
-            "Install Checkov (pip install checkov) and make checkov available on PATH.",
+            "Run: onyx scanners install checkov (or onyx scanners install --all). "
+            "You can also install Checkov with pip and put it on PATH.",
         ),
         (
             "Trivy",
             ("trivy",),
-            "Install Trivy and make trivy available on PATH: "
+            "Run: onyx scanners install trivy (or onyx scanners install --all). "
+            "You can also install Trivy on PATH: "
             "https://trivy.dev/latest/getting-started/installation/",
         ),
         (
             "OWASP ZAP",
             ("zap.sh", "zap", "zap.bat", "zap.exe"),
-            "Install ZAP and make zap.sh or zap available on PATH "
+            "Run: onyx scanners install zap (or onyx scanners install --all). "
+            "You can also install ZAP on PATH "
             "(DAST scans also require --target-url).",
         ),
         (
             "Nuclei",
             ("nuclei",),
-            "Install Nuclei and make nuclei available on PATH "
+            "Run: onyx scanners install nuclei (or onyx scanners install --all). "
+            "You can also install Nuclei on PATH "
             "(DAST scans also require --target-url): "
             "https://docs.projectdiscovery.io/opensource/nuclei/install",
         ),
         (
             "SOPS",
             ("sops",),
-            "Install SOPS and make sops available on PATH: https://getsops.io/docs/",
+            "Run: onyx scanners install sops (or onyx scanners install --all). "
+            "You can also install SOPS on PATH: https://getsops.io/docs/",
         ),
         (
             "Lynis",
             ("lynis",),
-            "Install Lynis and make lynis available on PATH "
-            "(host audits also require --host-audit): https://cisofy.com/lynis/",
+            "On Linux or macOS, run: onyx scanners install lynis "
+            "(or onyx scanners install --all). Host audits also require "
+            "--host-audit: https://cisofy.com/lynis/",
         ),
     )
+    dependency_tools = {"Nuclei": "nuclei", "OWASP ZAP": "zap"}
     for label, tool_names, remedy in external_tools:
         found = _find_tool(resolve_tool, tool_names)
         if found:
-            checks.append(
-                DoctorCheck(label, "PASS", safe_text(found[1], 300), False)
-            )
+            detail = safe_text(found[1], 300)
+            tool_name = dependency_tools.get(label)
+            if tool_name:
+                try:
+                    from onyx_cli.tool_manager import (
+                        managed_dependency_warnings,
+                    )
+
+                    missing = managed_dependency_warnings(
+                        tool_name, found[1]
+                    )
+                except Exception:
+                    missing = []
+                if missing:
+                    detail += (
+                        " (missing managed dependencies: "
+                        + ", ".join(missing)
+                        + ")"
+                    )
+                    checks.append(
+                        DoctorCheck(label, "WARN", detail, False, remedy)
+                    )
+                    continue
+            checks.append(DoctorCheck(label, "PASS", detail, False))
         else:
             note = (
                 "not found (optional host audit; requires --host-audit)"
