@@ -11,7 +11,7 @@ import { UsersIcon } from "@heroicons/react/24/outline";
 import ProjectStatsBar from "./ProjectStatsBar";
 import ProjectFilters from "./ProjectFilters";
 import ProjectGrid from "./ProjectGrid";
-import ProjectDeleteDialog from "./ProjectDeleteDialog";
+import DeleteProjectModal from "./DeleteProjectModal";
 
 const ProjectManagement = () => {
   const navigate = useNavigate();
@@ -32,6 +32,7 @@ const ProjectManagement = () => {
 
   // Modal state
   const [deletingProject, setDeletingProject] = useState(null);
+  const [deleteConfirmText, setDeleteConfirmText] = useState("");
 
   // Data
   const {
@@ -73,6 +74,7 @@ const ProjectManagement = () => {
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
       setDeletingProject(null);
+      setDeleteConfirmText("");
     },
     onError: (err) => toast.error(err.message || "Failed to delete project"),
   });
@@ -223,12 +225,25 @@ const ProjectManagement = () => {
         </motion.div>
       </motion.div>
 
-      <ProjectDeleteDialog
-        project={deletingProject}
+      <DeleteProjectModal
         isOpen={!!deletingProject}
-        onClose={() => setDeletingProject(null)}
-        onConfirm={() => deleteMutation.mutate(deletingProject.id)}
-        isLoading={deleteMutation.isPending}
+        onClose={() => {
+          setDeletingProject(null);
+          setDeleteConfirmText("");
+        }}
+        projectName={deletingProject?.name || ""}
+        totalScans={
+          deletingProject?.total_scans ??
+          deletingProject?.stats?.total_scans ??
+          deletingProject?.scan_count ??
+          0
+        }
+        deleteConfirmText={deleteConfirmText}
+        setDeleteConfirmText={setDeleteConfirmText}
+        onConfirm={() => {
+          if (deletingProject?.id) deleteMutation.mutate(deletingProject.id);
+        }}
+        isPending={deleteMutation.isPending}
       />
     </PageContainer>
   );

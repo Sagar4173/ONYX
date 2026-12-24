@@ -6,6 +6,12 @@ agree on the same numbers.
 """
 from typing import Any, Dict, Iterable, Mapping, Optional
 
+from utils.scan_selection import (
+    ALL_STAGE_TYPES,
+    CANONICAL_SCANNER_CATEGORIES,
+    PROJECT_SCANNER_NAMES,
+)
+
 SEVERITY_WEIGHTS: Dict[str, int] = {
     "critical": 25,
     "high": 15,
@@ -54,6 +60,17 @@ def _severity_map(findings_by_severity: Any) -> Mapping[str, Any]:
     return findings_by_severity if isinstance(findings_by_severity, Mapping) else {}
 
 
+def _bounded_score(penalty: float) -> float:
+    """Map a weighted finding penalty to a non-linear 0-100 score.
+
+    Linear penalties bottom out at zero after a handful of findings, which
+    makes larger reports indistinguishable. This bounded curve keeps the score
+    responsive at low counts and still trends toward zero for severe volume.
+    """
+    safe_penalty = max(0.0, penalty)
+    return round(100.0 / (1.0 + safe_penalty / 100.0), 1)
+
+
 def calculate_security_score(findings_by_severity: Any) -> float:
     """Return a 0-100 security score using the shared severity weights."""
     severity = _severity_map(findings_by_severity)
@@ -61,7 +78,7 @@ def calculate_security_score(findings_by_severity: Any) -> float:
         _number(severity.get(key)) * weight
         for key, weight in SEVERITY_WEIGHTS.items()
     )
-    return max(0.0, min(100.0, 100.0 - penalty))
+    return _bounded_score(penalty)
 
 
 def calculate_compliance_score(findings_by_severity: Any) -> float:
@@ -71,7 +88,7 @@ def calculate_compliance_score(findings_by_severity: Any) -> float:
         _number(severity.get(key)) * weight
         for key, weight in COMPLIANCE_WEIGHTS.items()
     )
-    return max(0.0, min(100.0, 100.0 - penalty))
+    return _bounded_score(penalty)
 
 
 def _metadata_for(report: Any) -> Mapping[str, Any]:
@@ -94,11 +111,15 @@ def report_security_score(report: Any) -> Optional[float]:
     """Return the stored score or derive it from the report's severity counts."""
     metadata = _metadata_for(report)
     stored = metadata.get("security_score")
-    if isinstance(stored, (int, float)) and not isinstance(stored, bool):
-        return max(0.0, min(100.0, float(stored)))
     severities = _severities_for(report)
+    if isinstance(stored, (int, float)) and not isinstance(stored, bool) and stored > 0:
+        return max(0.0, min(100.0, float(stored)))
+    # Legacy linear scores could floor at 0 even with modest findings. Recompute
+    # zero/missing scores with the bounded scoring curve.
     if severities:
         return calculate_security_score(severities)
+    if isinstance(stored, (int, float)) and not isinstance(stored, bool):
+        return max(0.0, min(100.0, float(stored)))
     return None
 
 
@@ -134,6 +155,49 @@ def calculate_stage_coverage(
             completed = sum(1 for tool in expected_tools if tool not in failed_set)
         key = _STAGE_TO_COVERAGE_KEY.get(stage, stage)
         coverage[key] = round(100.0 * completed / len(expected_tools), 1)
+    return coverage
+
+
+def scanner_categories(selected_scanners: Optional[Iterable[str]]) -> list[str]:
+    """Return stage categories covered by a canonical scanner selection."""
+    selected = [str(name) for name in (selected_scanners or [])]
+    categories = {
+        CANONICAL_SCANNER_CATEGORIES.get(name)
+        for name in selected
+        if name in CANONICAL_SCANNER_CATEGORIES
+    }
+    return [stage for stage in ALL_STAGE_TYPES if stage in categories]
+
+
+def calculate_scanner_coverage(
+    selected_scanners: Optional[Iterable[str]],
+    tools_used: Optional[Iterable[str]] = None,
+    failed_scanners: Optional[Iterable[str]] = None,
+) -> Dict[str, float]:
+    """Return per-stage coverage from a canonical scanner selection."""
+    selected = list(dict.fromkeys(str(n) for n in (selected_scanners or [])))
+    used = set(str(n) for n in (tools_used or []))
+    failed = set(str(n) for n in (failed_scanners or []))
+    coverage: Dict[str, float] = {
+        "sast": 0.0,
+        "secrets": 0.0,
+        "deps": 0.0,
+        "container": 0.0,
+        "iac": 0.0,
+        "dast": 0.0,
+    }
+    grouped: Dict[str, list[str]] = {}
+    for name in selected:
+        category = CANONICAL_SCANNER_CATEGORIES.get(name)
+        if category:
+            grouped.setdefault(category, []).append(name)
+    key_map = {"dependency": "deps"}
+    for category, expected in grouped.items():
+        if not expected:
+            continue
+        completed = sum(1 for name in expected if name in used)
+        key = key_map.get(category, category)
+        coverage[key] = round(100.0 * completed / len(expected), 1)
     return coverage
 
 

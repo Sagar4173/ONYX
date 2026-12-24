@@ -68,7 +68,7 @@ def test_compute_latest_posture_uses_all_latest_reports():
         "low": 4,
         "info": 1,
     }
-    assert posture["avg_security_score"] == pytest.approx((30 + 85) / 2)
+    assert posture["avg_security_score"] == pytest.approx((30 + 87.0) / 2)
     assert posture["scored_projects"] == 2
 
 

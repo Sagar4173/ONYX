@@ -1,7 +1,12 @@
 import { useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeftIcon, DocumentIcon } from "@heroicons/react/24/outline";
+import {
+  ArrowLeftIcon,
+  DocumentIcon,
+  ArrowTopRightOnSquareIcon,
+  CodeBracketIcon,
+} from "@heroicons/react/24/outline";
 import { reportsAPI } from "../services/api";
 import { Badge, Button, EmptyState, Skeleton } from "../components/ui/StyleComponents";
 import { SeverityBadge } from "../components/reports/ReportBadges";
@@ -173,16 +178,43 @@ export default function FindingDetail() {
                 </span>
               )}
               {location && (
-                <button
-                  type="button"
-                  onClick={() => setCodeOpen(true)}
-                  aria-label={`View code for ${location}`}
-                  title="Open code context"
-                  className="inline-flex items-center gap-1.5 break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                >
+                <span className="inline-flex flex-wrap items-center gap-1.5 break-all">
                   <DocumentIcon className="h-3.5 w-3.5 flex-shrink-0" />
-                  <span className="break-all">{location}</span>
-                </button>
+                  {finding.source_url ? (
+                    <>
+                      <a
+                        href={finding.source_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`Open ${location} in repository`}
+                        title="Open this file and line on the source host"
+                        className="inline-flex items-center gap-1 break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                      >
+                        <span className="break-all">{location}</span>
+                        <ArrowTopRightOnSquareIcon className="h-3 w-3 shrink-0" />
+                      </a>
+                      <button
+                        type="button"
+                        onClick={() => setCodeOpen(true)}
+                        aria-label={`View code for ${location}`}
+                        title="View captured code context"
+                        className="rounded p-0.5 text-gray-600 transition-colors hover:bg-white/[0.05] hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                      >
+                        <CodeBracketIcon className="h-3.5 w-3.5" />
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setCodeOpen(true)}
+                      aria-label={`View code for ${location}`}
+                      title="Open code context"
+                      className="break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                    >
+                      <span className="break-all">{location}</span>
+                    </button>
+                  )}
+                </span>
               )}
             </div>
           </div>
@@ -260,6 +292,7 @@ export default function FindingDetail() {
         findingId={findingId}
         filePath={finding.file_path}
         lineNumber={finding.line_number}
+        sourceUrl={finding.source_url}
         fallbackSnippet={finding.code_snippet}
         fallbackContext={finding.code_context}
       />

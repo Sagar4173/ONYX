@@ -6,25 +6,34 @@ import {
   SCHEDULE_DEFAULT_SCAN_TYPES,
 } from "./scanTypes";
 
+const CORE = ["bandit", "ai-app", "detect-secrets", "safety"];
+
 describe("normalizeProjectScanners", () => {
-  it("canonicalizes supported aliases instead of dropping them", () => {
-    expect(normalizeProjectScanners(["sca", "secret", "code_quality"])).toEqual([
-      "sast",
-      "secrets",
-      "dependency",
+  it("expands legacy category selections to their core scanner integrations", () => {
+    expect(normalizeProjectScanners(["sast", "secrets", "dependency"])).toEqual(CORE);
+    expect(normalizeProjectScanners(["sca", "secret", "code_quality"])).toEqual(CORE);
+  });
+
+  it("preserves canonical scanner selections including extra integrations", () => {
+    expect(normalizeProjectScanners(["trivy", "checkov", "gitleaks", "sops"])).toEqual([
+      "gitleaks",
+      "sops",
+      "trivy",
+      "checkov",
     ]);
+    expect(PROJECT_DEFAULT_SCANNERS).toEqual(CORE);
   });
 
-  it("expands comprehensive to every project stage", () => {
-    expect(normalizeProjectScanners(["comprehensive"])).toEqual(["sast", "secrets", "dependency"]);
+  it("expands comprehensive to the default project core", () => {
+    expect(normalizeProjectScanners(["comprehensive"])).toEqual(CORE);
   });
 
-  it("falls back to the default stages when no supported scanner remains", () => {
-    expect(normalizeProjectScanners(["container", "iac"])).toEqual(PROJECT_DEFAULT_SCANNERS);
+  it("falls back to defaults when only unavailable or unknown scanners are selected", () => {
+    expect(normalizeProjectScanners(["zap", "lynis", "unknown"])).toEqual(CORE);
   });
 
   it("keeps supported scanners when unsupported ones are mixed in", () => {
-    expect(normalizeProjectScanners(["dependency", "dast"])).toEqual(["dependency"]);
+    expect(normalizeProjectScanners(["dependency", "dast"])).toEqual(["safety"]);
   });
 });
 

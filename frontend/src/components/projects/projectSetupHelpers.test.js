@@ -72,7 +72,7 @@ const PROJECT = {
     exclude_paths: ["/docs"],
   },
   scan_config: {
-    enabled_scanners: ["sast", "secrets", "dependency"],
+    enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
     auto_scan_on_push: true,
     scan_timeout_minutes: 45,
     scan_schedule: "0 2 * * *",
@@ -88,7 +88,12 @@ describe("projectSetupHelpers state", () => {
     const state = createSetupState();
     expect(state.category).toBe("");
     expect(state.repository).toEqual({ url: "", branch: "", access_token: "" });
-    expect(state.scan_config.enabled_scanners).toEqual(["sast", "secrets", "dependency"]);
+    expect(state.scan_config.enabled_scanners).toEqual([
+      "bandit",
+      "ai-app",
+      "detect-secrets",
+      "safety",
+    ]);
     expect(state.name_pristine).toBe(true);
     expect(state.description_pristine).toBe(true);
     expect(state.category_touched).toBe(false);
@@ -297,9 +302,10 @@ describe("projectSetupHelpers requirements and payloads", () => {
         { mode: "create" }
       ),
       { type: "SET_SCAN_FIELD", field: "scan_timeout_minutes", value: 200 },
-      { type: "TOGGLE_SCANNER", scanner: "sast" },
-      { type: "TOGGLE_SCANNER", scanner: "secrets" },
-      { type: "TOGGLE_SCANNER", scanner: "dependency" }
+      { type: "TOGGLE_SCANNER", scanner: "bandit" },
+      { type: "TOGGLE_SCANNER", scanner: "ai-app" },
+      { type: "TOGGLE_SCANNER", scanner: "detect-secrets" },
+      { type: "TOGGLE_SCANNER", scanner: "safety" }
     );
     expect(
       getSetupMissingRequirements(inspected, { mode: "create", inspectionState: READY_PUBLIC })
@@ -443,7 +449,7 @@ describe("projectSetupHelpers requirements and payloads", () => {
       tags: [],
       repository: { url: "https://github.com/acme/billing-api", branch: "main" },
       scan_config: {
-        enabled_scanners: ["sast", "secrets", "dependency"],
+        enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
       },
@@ -492,7 +498,7 @@ describe("projectSetupHelpers requirements and payloads", () => {
       status: "active",
       tags: ["prod"],
       scan_config: {
-        enabled_scanners: ["sast", "secrets", "dependency"],
+        enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: true,
         scan_timeout_minutes: 45,
       },

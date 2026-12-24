@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   ExclamationTriangleIcon,
   TrashIcon,
@@ -18,6 +18,13 @@ const DeleteProjectModal = ({
 }) => {
   const [step, setStep] = useState(1);
   const [nameConfirm, setNameConfirm] = useState("");
+
+  useEffect(() => {
+    if (!isOpen) {
+      setStep(1);
+      setNameConfirm("");
+    }
+  }, [isOpen]);
 
   const handleClose = () => {
     setStep(1);

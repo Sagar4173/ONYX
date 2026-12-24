@@ -1,7 +1,12 @@
 import { useState } from "react";
 import { motion } from "framer-motion";
 import { Link } from "react-router-dom";
-import { DocumentIcon, LightBulbIcon } from "@heroicons/react/24/outline";
+import {
+  DocumentIcon,
+  LightBulbIcon,
+  ArrowTopRightOnSquareIcon,
+  CodeBracketIcon,
+} from "@heroicons/react/24/outline";
 import { SeverityBadge } from "./ReportBadges";
 import { SecretFindingChips } from "./SecretFindingChips";
 import { LabelControls } from "../triage/LabelControls";
@@ -104,20 +109,52 @@ const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSele
           {finding.file_path && (
             <div className="mb-2 flex items-center gap-1.5 break-all font-mono text-[10px] text-gray-500">
               <DocumentIcon className="h-3.5 w-3.5 shrink-0" />
-              <button
-                type="button"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setCodeOpen(true);
-                }}
-                onMouseDown={(event) => event.stopPropagation()}
-                aria-label={`View code for ${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ""}`}
-                title="Open code context"
-                className="min-w-0 break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-              >
-                <span>{finding.file_path}</span>
-                {finding.line_number ? `:${finding.line_number}` : ""}
-              </button>
+              {finding.source_url ? (
+                <>
+                  <a
+                    href={finding.source_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ""} in repository`}
+                    title="Open this file and line on the source host"
+                    onClick={(event) => event.stopPropagation()}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    className="inline-flex min-w-0 items-center gap-1 break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                  >
+                    <span>{finding.file_path}</span>
+                    {finding.line_number ? `:${finding.line_number}` : ""}
+                    <ArrowTopRightOnSquareIcon className="h-3 w-3 shrink-0" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      setCodeOpen(true);
+                    }}
+                    onMouseDown={(event) => event.stopPropagation()}
+                    aria-label={`View captured code for ${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ""}`}
+                    title="View captured code context"
+                    className="rounded p-0.5 text-gray-600 transition-colors hover:bg-white/[0.05] hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                  >
+                    <CodeBracketIcon className="h-3.5 w-3.5" />
+                  </button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setCodeOpen(true);
+                  }}
+                  onMouseDown={(event) => event.stopPropagation()}
+                  aria-label={`View code for ${finding.file_path}${finding.line_number ? `:${finding.line_number}` : ""}`}
+                  title="Open code context"
+                  className="min-w-0 break-all text-left text-gray-400 underline decoration-gray-700 decoration-dotted underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+                >
+                  <span>{finding.file_path}</span>
+                  {finding.line_number ? `:${finding.line_number}` : ""}
+                </button>
+              )}
             </div>
           )}
 
@@ -151,6 +188,7 @@ const FindingCard = ({ finding, index, reportId, scanId, focused = false, onSele
         findingId={finding.id}
         filePath={finding.file_path}
         lineNumber={finding.line_number}
+        sourceUrl={finding.source_url}
         fallbackSnippet={finding.code_snippet}
         fallbackContext={finding.code_context}
       />

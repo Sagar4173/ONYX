@@ -9,6 +9,7 @@ from models.report import ScanReport, ScanStatus
 from models.user import User
 from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_user_project_ids
+from utils.code_links import report_source_url
 from utils.error_handling import get_safe_error_detail
 from utils.report_metadata import redacted_report_metadata
 from utils.scan_scoring import report_security_score
@@ -79,6 +80,7 @@ def _serialize_finding(
     scanner_name: str,
     *,
     include_code_context: bool = False,
+    source_url: Optional[str] = None,
 ) -> Dict[str, Any]:
     location = getattr(finding, "location", None)
     metadata = getattr(finding, "metadata", None)
@@ -89,6 +91,12 @@ def _serialize_finding(
         for key, value in metadata.items()
         if key not in ("code_context", "pending_fix")
     }
+    file_path = getattr(finding, "file_path", "") or (
+        location.file_path if location else ""
+    )
+    line_number = getattr(finding, "line_start", None) or (
+        location.line_number if location else None
+    )
     finding_data = {
         "id": finding.id,
         "scanner": scanner_name,
@@ -97,15 +105,14 @@ def _serialize_finding(
         "severity": _value(getattr(finding, "severity", None)),
         "confidence": _value(getattr(finding, "confidence", None)),
         "category": getattr(finding, "category", None),
-        "file_path": getattr(finding, "file_path", "")
-        or (location.file_path if location else ""),
-        "line_number": getattr(finding, "line_start", None)
-        or (location.line_number if location else None),
+        "file_path": file_path,
+        "line_number": line_number,
         "column_number": getattr(finding, "column_start", None)
         or (location.column_number if location else None),
         "code_snippet": getattr(finding, "code_snippet", "")
         or (location.code_snippet if location else ""),
         "remediation": getattr(finding, "remediation", None),
+        "source_url": source_url,
         "cwe_id": getattr(finding, "cwe_id", None),
         "cve_id": getattr(finding, "cve_id", None),
         "owasp_category": getattr(finding, "owasp_category", None),
@@ -124,6 +131,17 @@ def _serialize_finding(
             code_context if isinstance(code_context, dict) else None
         )
     return finding_data
+
+
+def _finding_source_url(report, finding) -> Optional[str]:
+    location = getattr(finding, "location", None)
+    file_path = getattr(finding, "file_path", "") or (
+        location.file_path if location else ""
+    )
+    line_number = getattr(finding, "line_start", None) or (
+        location.line_number if location else None
+    )
+    return report_source_url(report, file_path, line_number)
 
 
 def _finding_matches(
@@ -186,7 +204,13 @@ async def list_report_findings(
                 ):
                     continue
                 if offset <= total_matching < page_end:
-                    page_findings.append(_serialize_finding(finding, scanner_name))
+                    page_findings.append(
+                        _serialize_finding(
+                            finding,
+                            scanner_name,
+                            source_url=_finding_source_url(report, finding),
+                        )
+                    )
                 total_matching += 1
         return {
             "report_id": str(report.id),
@@ -232,7 +256,10 @@ async def get_report_finding(
             "project_id": getattr(report, "project_id", None),
             "total_findings": report.total_findings or 0,
             "finding": _serialize_finding(
-                finding, _finding_scanner(scan_result), include_code_context=True
+                finding,
+                _finding_scanner(scan_result),
+                include_code_context=True,
+                source_url=_finding_source_url(report, finding),
             ),
             "finding_ids": finding_ids,
         }
@@ -261,6 +288,7 @@ async def get_finding_code(
         code_context = metadata.get("code_context")
         file_path = getattr(finding, "file_path", "") or ""
         line_number = getattr(finding, "line_start", None)
+        source_url = _finding_source_url(report, finding)
         if isinstance(code_context, dict) and code_context.get("lines"):
             return {
                 "available": True,
@@ -268,6 +296,7 @@ async def get_finding_code(
                 "finding_id": finding.id,
                 "file_path": file_path,
                 "line_number": line_number,
+                "source_url": source_url,
                 "start_line": code_context.get("start_line"),
                 "end_line": code_context.get("end_line"),
                 "language": code_context.get("language") or "text",
@@ -281,6 +310,7 @@ async def get_finding_code(
                 "finding_id": finding.id,
                 "file_path": file_path,
                 "line_number": line_number,
+                "source_url": source_url,
                 "start_line": line_number or 1,
                 "end_line": line_number or 1,
                 "language": "text",
@@ -292,6 +322,7 @@ async def get_finding_code(
             "finding_id": finding.id,
             "file_path": file_path,
             "line_number": line_number,
+            "source_url": source_url,
             "message": "Source context was not captured for this finding.",
             "lines": [],
         }
@@ -334,6 +365,8 @@ async def get_report(
             "completed_at": report.completed_at.isoformat() if report.completed_at else None,
             "updated_at": report.updated_at.isoformat() if report.updated_at else None,
             "duration_seconds": report.duration_seconds,
+            "total_findings": report.total_findings or 0,
+            "findings_by_severity": report.findings_by_severity or {},
             "security_score": report_security_score(report),
             "stage_coverage": metadata.get("stage_coverage", {}),
             "scan_types": metadata.get("scan_types", []),
@@ -379,7 +412,11 @@ async def get_report(
                         continue
                     if remaining_take > 0:
                         selected_findings.append(
-                            _serialize_finding(finding, scanner_name)
+                            _serialize_finding(
+                                finding,
+                                scanner_name,
+                                source_url=_finding_source_url(report, finding),
+                            )
                         )
                         remaining_take -= 1
 

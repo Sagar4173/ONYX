@@ -98,7 +98,17 @@ def _score_expression() -> Dict[str, Any]:
     return {
         "$ifNull": [
             "$metadata.security_score",
-            {"$max": [0, {"$min": [100, {"$subtract": [100, penalty]}]}]},
+            {
+                "$round": [
+                    {
+                        "$divide": [
+                            100,
+                            {"$add": [1, {"$divide": [penalty, 100]}]},
+                        ]
+                    },
+                    1,
+                ]
+            },
         ]
     }
 

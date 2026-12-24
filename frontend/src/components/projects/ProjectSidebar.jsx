@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { PencilIcon, TrashIcon, GlobeAltIcon } from "@heroicons/react/24/outline";
 import { getPriorityColor, getStatusColor } from "./projectHelpers";
 import SecurityScoreGlobe from "./SecurityScoreGlobe";
-import { normalizeProjectScanners } from "../../utils/scanTypes";
+import { normalizeProjectScanners, PROJECT_SCANNER_OPTION_MAP } from "../../utils/scanTypes";
 import { getCategoryLabel } from "../../utils/projectCategory";
 
 const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEdit, onDelete }) => {
@@ -36,7 +36,7 @@ const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEd
 
   return (
     <motion.aside
-      className="w-full flex-shrink-0 space-y-6 border-b border-gray-800/80 bg-[#0e1011] p-6 xl:w-[300px] xl:rounded-panel xl:border xl:border-gray-800/80"
+      className="w-full flex-shrink-0 space-y-6 border-b border-gray-800/80 bg-[#0e1011] p-6 xl:sticky xl:top-6 xl:w-[300px] xl:self-start xl:rounded-panel xl:border xl:border-gray-800/80"
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, ease: "easeOut" }}
@@ -79,7 +79,12 @@ const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEd
           <SecurityScoreGlobe score={securityScore} isScanActive={isScanActive} />
         </div>
         <div className="mt-4 text-center">
-          <p className="eyebrow">Security Score</p>
+          <p
+            className="eyebrow"
+            title="Weighted finding penalty: 25 per critical, 15 per high, 5 per medium, 1 per low, mapped to a bounded 0–100 score."
+          >
+            Security Score
+          </p>
           <p className="mt-1.5 font-mono text-[11px] text-gray-500">
             Last scan:{" "}
             {project.stats?.last_scan_date
@@ -120,7 +125,7 @@ const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEd
                 key={scanner}
                 className="rounded border border-brass-500/20 bg-brass-500/[0.07] px-2 py-1 font-mono text-[10px] uppercase tracking-wider text-brass-300"
               >
-                {scanner.toUpperCase()}
+                {(PROJECT_SCANNER_OPTION_MAP[scanner]?.label || scanner).toUpperCase()}
               </span>
             ))}
           </div>

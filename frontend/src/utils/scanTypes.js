@@ -1,8 +1,137 @@
-export const PROJECT_SCANNER_OPTIONS = [
-  { value: "sast", label: "SAST", description: "Static code analysis" },
-  { value: "secrets", label: "Secrets", description: "Credential detection" },
-  { value: "dependency", label: "Dependencies", description: "Vulnerable packages" },
+export const PROJECT_SCANNER_CATEGORIES = [
+  { key: "sast", label: "Code analysis", description: "Static application security testing" },
+  { key: "secrets", label: "Secrets", description: "Credential and key detection" },
+  {
+    key: "dependency",
+    label: "Dependencies & containers",
+    description: "Vulnerable packages and filesystem artifacts",
+  },
+  { key: "iac", label: "Infrastructure as Code", description: "Cloud and configuration checks" },
+  {
+    key: "dast",
+    label: "Dynamic testing (DAST)",
+    description: "Requires an allowlisted target URL",
+  },
 ];
+
+const SCANNER_OPTIONS = [
+  {
+    value: "bandit",
+    label: "Bandit",
+    category: "sast",
+    description: "Python security linter",
+    available: true,
+  },
+  {
+    value: "semgrep",
+    label: "Semgrep",
+    category: "sast",
+    description: "Multi-language static analysis",
+    available: true,
+  },
+  {
+    value: "codeql",
+    label: "CodeQL",
+    category: "sast",
+    description: "Semantic code analysis",
+    available: true,
+  },
+  {
+    value: "ai-app",
+    label: "AI App Security",
+    category: "sast",
+    description: "OWASP LLM and MCP checks",
+    available: true,
+  },
+  {
+    value: "detect-secrets",
+    label: "detect-secrets",
+    category: "secrets",
+    description: "Entropy-based secret detection",
+    available: true,
+  },
+  {
+    value: "gitleaks",
+    label: "GitLeaks",
+    category: "secrets",
+    description: "Secret pattern and entropy scanning",
+    available: true,
+  },
+  {
+    value: "sops",
+    label: "SOPS",
+    category: "secrets",
+    description: "Encrypted configuration audit",
+    available: true,
+  },
+  {
+    value: "safety",
+    label: "Safety",
+    category: "dependency",
+    description: "Python dependency vulnerabilities",
+    available: true,
+  },
+  {
+    value: "dependency-governance",
+    label: "Dependency Governance",
+    category: "dependency",
+    description: "Blocklists, licences, version policy",
+    available: true,
+  },
+  {
+    value: "trivy",
+    label: "Trivy",
+    category: "dependency",
+    description: "Filesystem, container, and config scanning",
+    available: true,
+  },
+  {
+    value: "checkov",
+    label: "Checkov",
+    category: "iac",
+    description: "Terraform, Kubernetes, and Dockerfile checks",
+    available: true,
+  },
+  {
+    value: "nuclei",
+    label: "Nuclei",
+    category: "dast",
+    description: "Template-based target probing",
+    available: false,
+    requirement: "Requires an allowlisted target URL (Advanced Scanning or CLI)",
+  },
+  {
+    value: "zap",
+    label: "OWASP ZAP",
+    category: "dast",
+    description: "Web application dynamic scanner",
+    available: false,
+    requirement: "Requires an allowlisted target URL (Advanced Scanning or CLI)",
+  },
+  {
+    value: "lynis",
+    label: "Lynis",
+    category: "iac",
+    description: "Host hardening audit",
+    available: false,
+    requirement: "Host audit opt-in only; not available for repository scans",
+  },
+];
+
+export const PROJECT_SCANNER_OPTIONS = SCANNER_OPTIONS.map((scanner) => ({
+  ...scanner,
+  categoryLabel:
+    PROJECT_SCANNER_CATEGORIES.find((category) => category.key === scanner.category)?.label ||
+    scanner.category,
+}));
+
+export const PROJECT_AVAILABLE_SCANNERS = PROJECT_SCANNER_OPTIONS.filter(
+  (scanner) => scanner.available
+);
+export const PROJECT_DEFAULT_SCANNERS = ["bandit", "ai-app", "detect-secrets", "safety"];
+export const PROJECT_SCANNER_OPTION_MAP = Object.fromEntries(
+  PROJECT_SCANNER_OPTIONS.map((scanner) => [scanner.value, scanner])
+);
 
 export const SCHEDULE_SCAN_TYPE_OPTIONS = [
   { value: "sast", label: "SAST", desc: "Static analysis" },
@@ -11,24 +140,25 @@ export const SCHEDULE_SCAN_TYPE_OPTIONS = [
   { value: "comprehensive", label: "Comprehensive", desc: "All repository scanners" },
 ];
 
-export const PROJECT_DEFAULT_SCANNERS = ["sast", "secrets", "dependency"];
 export const SCHEDULE_DEFAULT_SCAN_TYPES = ["sast", "sca", "secrets"];
 
-const PROJECT_SUPPORTED = PROJECT_SCANNER_OPTIONS.map((option) => option.value);
-const SCHEDULE_SUPPORTED = SCHEDULE_SCAN_TYPE_OPTIONS.map((option) => option.value);
-
+const PROJECT_AVAILABLE_VALUES = PROJECT_AVAILABLE_SCANNERS.map((option) => option.value);
 const PROJECT_ALIASES = {
-  sast: "sast",
-  code_quality: "sast",
-  ai_app: "sast",
-  secrets: "secrets",
-  secret: "secrets",
-  dependency: "dependency",
-  dependencies: "dependency",
-  sca: "dependency",
-  comprehensive: "comprehensive",
+  sast: ["bandit", "ai-app"],
+  code_quality: ["bandit", "ai-app"],
+  ai_app: "ai-app",
+  secrets: "detect-secrets",
+  secret: "detect-secrets",
+  dependency: "safety",
+  dependencies: "safety",
+  sca: "safety",
+  comprehensive: PROJECT_DEFAULT_SCANNERS,
 };
+for (const option of PROJECT_AVAILABLE_SCANNERS) {
+  PROJECT_ALIASES[option.value] = option.value;
+}
 
+const SCHEDULE_SUPPORTED = SCHEDULE_SCAN_TYPE_OPTIONS.map((option) => option.value);
 const SCHEDULE_ALIASES = {
   sast: "sast",
   code_quality: "sast",
@@ -41,25 +171,26 @@ const SCHEDULE_ALIASES = {
   comprehensive: "comprehensive",
 };
 
-const normalize = (values, aliases, supported, defaults, expandComprehensive) => {
+export const normalizeProjectScanners = (values) => {
   const selected = new Set();
-
   (values || []).forEach((raw) => {
-    const canonical = aliases[String(raw).trim().toLowerCase()];
+    const canonical = PROJECT_ALIASES[String(raw).trim().toLowerCase()];
     if (!canonical) return;
-    if (canonical === "comprehensive" && expandComprehensive) {
-      supported.forEach((value) => selected.add(value));
-    } else if (supported.includes(canonical)) {
-      selected.add(canonical);
-    }
+    const list = Array.isArray(canonical) ? canonical : [canonical];
+    list.forEach((item) => {
+      if (PROJECT_AVAILABLE_VALUES.includes(item)) selected.add(item);
+    });
   });
-
-  const ordered = supported.filter((value) => selected.has(value));
-  return ordered.length > 0 ? ordered : [...defaults];
+  const ordered = PROJECT_AVAILABLE_VALUES.filter((value) => selected.has(value));
+  return ordered.length > 0 ? ordered : [...PROJECT_DEFAULT_SCANNERS];
 };
 
-export const normalizeProjectScanners = (values) =>
-  normalize(values, PROJECT_ALIASES, PROJECT_SUPPORTED, PROJECT_DEFAULT_SCANNERS, true);
-
-export const normalizeScheduleScanTypes = (values) =>
-  normalize(values, SCHEDULE_ALIASES, SCHEDULE_SUPPORTED, SCHEDULE_DEFAULT_SCAN_TYPES);
+export const normalizeScheduleScanTypes = (values) => {
+  const selected = new Set();
+  (values || []).forEach((raw) => {
+    const canonical = SCHEDULE_ALIASES[String(raw).trim().toLowerCase()];
+    if (canonical && SCHEDULE_SUPPORTED.includes(canonical)) selected.add(canonical);
+  });
+  const ordered = SCHEDULE_SUPPORTED.filter((value) => selected.has(value));
+  return ordered.length > 0 ? ordered : [...SCHEDULE_DEFAULT_SCAN_TYPES];
+};

@@ -146,8 +146,11 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(screen.getByLabelText("Tags")).toBeInTheDocument();
     expect(screen.queryByLabelText("Status")).toBeNull();
 
-    for (const scanner of ["SAST", "Secrets", "Dependencies"]) {
+    for (const scanner of ["Bandit", "AI App Security", "detect-secrets", "Safety"]) {
       expect(screen.getByRole("checkbox", { name: scanner })).toBeChecked();
+    }
+    for (const scanner of ["Nuclei", "OWASP ZAP", "Lynis"]) {
+      expect(screen.getByRole("checkbox", { name: scanner })).toBeDisabled();
     }
     expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
     const missing = document.getElementById("setup-missing-requirements");
@@ -156,7 +159,7 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(missing).toHaveTextContent("Repository URL is required.");
     expect(missing).toHaveTextContent("Choose a category.");
     expect(within(summary()).getAllByText("Not selected").length).toBeGreaterThanOrEqual(4);
-    expect(within(summary()).getByText("3 of 3 enabled")).toBeInTheDocument();
+    expect(within(summary()).getByText("4 of 11 enabled")).toBeInTheDocument();
 
     const text = document.body.textContent;
     expect(text).not.toContain("scan_paths");
@@ -326,31 +329,33 @@ describe("ProjectSetupForm details and scanning", () => {
   it("handles scanner toggles, category independence and advanced scan fields", async () => {
     renderForm();
 
-    const sast = screen.getByRole("checkbox", { name: "SAST" });
-    const secrets = screen.getByRole("checkbox", { name: "Secrets" });
-    const dependencies = screen.getByRole("checkbox", { name: "Dependencies" });
+    const bandit = screen.getByRole("checkbox", { name: "Bandit" });
+    const secrets = screen.getByRole("checkbox", { name: "detect-secrets" });
+    const safety = screen.getByRole("checkbox", { name: "Safety" });
     fireEvent.change(screen.getByLabelText("Category"), { target: { value: "infrastructure" } });
-    expect(sast).toBeChecked();
+    expect(bandit).toBeChecked();
     expect(secrets).toBeChecked();
-    expect(dependencies).toBeChecked();
-    expect(within(summary()).getByText("3 of 3 enabled")).toBeInTheDocument();
+    expect(safety).toBeChecked();
+    expect(within(summary()).getByText("4 of 11 enabled")).toBeInTheDocument();
 
     fireEvent.click(secrets);
-    expect(sast).toBeChecked();
+    expect(bandit).toBeChecked();
     expect(secrets).not.toBeChecked();
-    expect(dependencies).toBeChecked();
-    expect(within(summary()).getByText("2 of 3 enabled")).toBeInTheDocument();
+    expect(safety).toBeChecked();
+    expect(within(summary()).getByText("3 of 11 enabled")).toBeInTheDocument();
 
-    fireEvent.click(sast);
-    fireEvent.click(dependencies);
-    expect(within(summary()).getByText("0 of 3 enabled")).toBeInTheDocument();
+    fireEvent.click(bandit);
+    fireEvent.click(safety);
+    // AI App Security remains checked after removing the other three defaults.
+    fireEvent.click(screen.getByRole("checkbox", { name: "AI App Security" }));
+    expect(within(summary()).getByText("0 of 11 enabled")).toBeInTheDocument();
     expect(
       within(document.getElementById("setup-missing-requirements")).getByText(
         "Enable at least one scanner."
       )
     ).toBeInTheDocument();
-    fireEvent.click(sast);
-    expect(within(summary()).getByText("1 of 3 enabled")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("checkbox", { name: "Bandit" }));
+    expect(within(summary()).getByText("1 of 11 enabled")).toBeInTheDocument();
 
     expect(screen.queryByLabelText("Auto-scan on push")).toBeNull();
     expect(screen.queryByLabelText("Scan timeout (minutes)")).toBeNull();
@@ -438,7 +443,7 @@ describe("ProjectSetupForm details and scanning", () => {
     fireEvent.change(screen.getByLabelText("Scan timeout (minutes)"), {
       target: { value: "45" },
     });
-    fireEvent.click(screen.getByRole("checkbox", { name: "SAST" }));
+    fireEvent.click(screen.getByRole("checkbox", { name: "Bandit" }));
 
     const createButton = screen.getByRole("button", { name: "Create project" });
     await waitFor(() => expect(createButton).toBeEnabled());
@@ -453,7 +458,7 @@ describe("ProjectSetupForm details and scanning", () => {
       priority: "high",
       tags: ["payments"],
       scan_config: {
-        enabled_scanners: ["secrets", "dependency"],
+        enabled_scanners: ["ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: true,
         scan_timeout_minutes: 45,
       },

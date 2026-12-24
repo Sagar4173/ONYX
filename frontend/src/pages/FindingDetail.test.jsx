@@ -365,7 +365,10 @@ describe("FindingDetail", () => {
   });
 
   it("loads a single finding from the bounded endpoint when available", async () => {
-    const finding = REPORT.scan_results[0].findings[0];
+    const finding = {
+      ...REPORT.scan_results[0].findings[0],
+      source_url: "https://github.com/acme/demo/blob/abc/app.py#L42",
+    };
     reportsAPI.getFinding = vi.fn().mockResolvedValue({
       report_id: "r1",
       scan_id: "scan-1",
@@ -382,5 +385,8 @@ describe("FindingDetail", () => {
     expect(reportsAPI.getFinding).toHaveBeenCalledWith("r1", "f-1");
     expect(reportsAPI.getReport).not.toHaveBeenCalled();
     expect(screen.getByText("app.py:42")).toBeInTheDocument();
+    const link = screen.getByRole("link", { name: "Open app.py:42 in repository" });
+    expect(link).toHaveAttribute("href", "https://github.com/acme/demo/blob/abc/app.py#L42");
+    expect(link).toHaveAttribute("target", "_blank");
   });
 });

@@ -15,10 +15,11 @@ const LiveConsole = ({
   liveScanData,
   isExpanded: controlledExpanded,
   onToggle: controlledToggle,
+  embedded = false,
 }) => {
   const lines = logLines.length > 0 ? logLines : (liveScanData?.scanLog ?? []);
   const [localExpanded, setLocalExpanded] = useState(false);
-  const bottomRef = useRef(null);
+  const consoleRef = useRef(null);
 
   const isExpanded = controlledExpanded ?? localExpanded;
   const onToggle = controlledToggle ?? (() => setLocalExpanded((v) => !v));
@@ -29,17 +30,29 @@ const LiveConsole = ({
     }
   }, [liveScanData?.isScanActive, localExpanded]);
 
+  // Keep the terminal pinned to its own newest line without scrolling the page.
   useEffect(() => {
-    if (isExpanded && bottomRef.current) {
-      bottomRef.current.scrollIntoView({ behavior: "smooth" });
+    if (isExpanded && consoleRef.current) {
+      consoleRef.current.scrollTop = consoleRef.current.scrollHeight;
     }
   }, [lines.length, isExpanded]);
 
+  const formatTime = (timestamp) => {
+    const date = new Date(timestamp);
+    return Number.isNaN(date.getTime()) ? timestamp : date.toLocaleTimeString();
+  };
+
   return (
-    <div className="mb-6 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">
+    <div
+      className={
+        embedded ? "" : "mb-6 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]"
+      }
+    >
       <button
         onClick={onToggle}
-        className="flex w-full items-center justify-between px-4 py-3 transition-colors hover:bg-white/[0.015] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+        className={`flex w-full items-center justify-between py-3 transition-colors hover:bg-white/[0.015] focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 ${
+          embedded ? "border-t border-gray-800/80 px-5" : "px-4"
+        }`}
         aria-expanded={isExpanded}
       >
         <div className="flex items-center gap-2.5">
@@ -62,14 +75,17 @@ const LiveConsole = ({
             exit={{ height: 0 }}
             className="overflow-hidden"
           >
-            <pre className="custom-scrollbar max-h-64 overflow-auto border-t border-gray-800/80 bg-[#08090a] p-4 font-mono text-[11px] leading-6">
+            <pre
+              ref={consoleRef}
+              className="custom-scrollbar max-h-72 overflow-auto border-t border-gray-800/80 bg-[#08090a] p-4 font-mono text-[11px] leading-6"
+            >
               <code>
                 {lines.length === 0 ? (
                   <span className="text-gray-600">Waiting for scan output...</span>
                 ) : (
                   lines.map((line, i) => (
                     <div key={i} className="break-all whitespace-pre-wrap">
-                      <span className="text-gray-700">[{line.timestamp}] </span>
+                      <span className="text-gray-700">[{formatTime(line.timestamp)}] </span>
                       <span className={LEVEL_COLORS[line.level] || "text-gray-300"}>
                         [{line.level}]
                       </span>
@@ -77,7 +93,6 @@ const LiveConsole = ({
                     </div>
                   ))
                 )}
-                <div ref={bottomRef} />
                 {lines.length > 0 && (
                   <span className="ml-1 inline-block h-3.5 w-1.5 translate-y-0.5 bg-brass-400/80" />
                 )}

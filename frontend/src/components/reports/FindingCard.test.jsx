@@ -104,4 +104,16 @@ describe("FindingCard", () => {
     expect(await screen.findByText(/SELECT \* FROM t/)).toBeInTheDocument();
     expect(reportsAPI.getFindingCode).toHaveBeenCalledWith("r1", "f-1");
   });
+
+  it("links the path to the exact file and line on the source host", () => {
+    const url = "https://github.com/acme/demo/blob/abc/app.py#L12";
+    renderCard({ finding: { ...FINDING, source_url: url } });
+
+    const link = screen.getByRole("link", { name: "Open app.py:12 in repository" });
+    expect(link).toHaveAttribute("href", url);
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(
+      screen.getByRole("button", { name: "View captured code for app.py:12" })
+    ).toBeInTheDocument();
+  });
 });

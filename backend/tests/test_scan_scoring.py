@@ -14,13 +14,25 @@ from utils.scan_scoring import (
 
 def test_security_and_compliance_scores_use_shared_weights():
     severities = {"critical": 1, "high": 2, "medium": 3, "low": 1, "info": 4}
-    assert calculate_security_score(severities) == 29.0
-    assert calculate_compliance_score(severities) == 60.0
-    assert calculate_security_score({"critical": 10}) == 0.0
+    assert calculate_security_score(severities) == 58.5
+    assert calculate_compliance_score(severities) == 71.4
+    assert calculate_security_score({"critical": 10}) == 28.6
+    assert calculate_security_score({"critical": 0, "high": 5, "medium": 37, "low": 0}) == 27.8
 
 
 def test_report_security_score_prefers_metadata_and_falls_back_to_severities():
     assert report_security_score({"metadata": {"security_score": 72.5}}) == 72.5
+    assert report_security_score(
+        {
+            "metadata": {"security_score": 0},
+            "findings_by_severity": {
+                "critical": 0,
+                "high": 5,
+                "medium": 37,
+                "low": 0,
+            },
+        }
+    ) == 27.8
     assert (
         report_security_score(
             {
@@ -28,7 +40,7 @@ def test_report_security_score_prefers_metadata_and_falls_back_to_severities():
                 "findings_by_severity": {"critical": 0, "high": 2, "medium": 0, "low": 0},
             }
         )
-        == 70.0
+        == 76.9
     )
     assert report_security_score({"metadata": {}}) is None
 

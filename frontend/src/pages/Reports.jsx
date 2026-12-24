@@ -29,6 +29,9 @@ const Reports = () => {
         page: pagination.page,
         per_page: pagination.perPage,
       }),
+    staleTime: 0,
+    refetchOnMount: "always",
+    refetchInterval: 10000,
   });
 
   const reports = data?.reports ?? (Array.isArray(data) ? data : []);

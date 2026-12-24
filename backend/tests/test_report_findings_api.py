@@ -63,7 +63,7 @@ def _report():
     report.git_metadata = GitMetadata(
         repository_url="https://github.com/acme/demo",
         branch="main",
-        commit_hash="abc123",
+        commit_hash="a" * 40,
         event_type="manual_scan",
     )
     report.scan_results = [
@@ -179,7 +179,12 @@ async def test_report_detail_bounds_findings_and_strips_duplicate_metadata():
         "has_more": True,
     }
     assert data["summary"]["total_findings"] == 4
+    assert data["total_findings"] == 4
+    assert data["findings_by_severity"]["high"] == 3
     assert data["security_score"] == 40.0
+    assert findings[0]["source_url"] == (
+        "https://github.com/acme/demo/blob/" + ("a" * 40) + "/app/db.py#L12"
+    )
     assert "findings" not in data["metadata"]
     assert "pending_fixes" not in data["metadata"]
 
@@ -244,6 +249,7 @@ async def test_single_finding_and_code_context_endpoints():
 
     assert envelope["finding"]["id"] == "f-1"
     assert envelope["finding"]["code_context"]["lines"][0]["number"] == 10
+    assert envelope["finding"]["source_url"].endswith("/app/db.py#L12")
     assert envelope["scan_id"] == "scan-1"
     assert envelope["project_id"] == "project-1"
     assert envelope["finding_ids"] == ["f-1", "f-2", "f-3", "f-4"]

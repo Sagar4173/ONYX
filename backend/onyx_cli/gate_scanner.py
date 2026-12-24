@@ -1,6 +1,7 @@
 """Gate-profile scanner execution with suppressions and deduplication."""
 import asyncio
 import errno
+import inspect
 import json
 import logging
 import os
@@ -420,6 +421,7 @@ async def run_gate_scan(
     include_paths: Optional[Set[str]] = None,
     options: GateScanOptions = DEFAULT_GATE_SCAN_OPTIONS,
     scanner_targets: Optional[Dict[str, str]] = None,
+    progress_callback=None,
 ) -> GateScanOutcome:
     """Scan one working tree with the gate profile.
 
@@ -475,6 +477,7 @@ async def run_gate_scan(
                 include_paths=include_paths,
                 options=options,
                 scanner_targets=scanner_targets,
+                progress_callback=progress_callback,
             )
         finally:
             _restore_repo_config(moved)
@@ -493,6 +496,7 @@ async def _scan_tree(
     include_paths: Optional[Set[str]],
     options: GateScanOptions = DEFAULT_GATE_SCAN_OPTIONS,
     scanner_targets: Optional[Dict[str, str]] = None,
+    progress_callback=None,
 ) -> GateScanOutcome:
     """Run the available scanners against one prepared tree."""
     if include_paths is not None and not any(
@@ -522,8 +526,31 @@ async def _scan_tree(
 
     scan_id = f"gate-{uuid.uuid4().hex[:12]}"
     targets = scanner_targets or {}
+    step_span = 54.0 / max(len(available), 1)
 
-    async def _run_one(name: str, scanner: BaseScanner):
+    async def emit_progress(payload: Dict[str, Any]) -> None:
+        if progress_callback is None:
+            return
+        try:
+            result = progress_callback(payload)
+            if inspect.isawaitable(result):
+                await result
+        except Exception:
+            logger.debug("Gate scanner progress callback failed")
+
+    async def _run_one(name: str, scanner: BaseScanner, index: int = 0):
+        step_start = int(round(20 + index * step_span))
+        step_end = int(round(20 + (index + 1) * step_span))
+        await emit_progress(
+            {
+                "event": "tool_started",
+                "tool": name,
+                "progress": step_start,
+                "message": f"Running {name}...",
+                "current_scanner": f"Running {name}",
+                "level": "SCAN",
+            }
+        )
         try:
             findings = await asyncio.wait_for(
                 scanner.scan(
@@ -533,14 +560,37 @@ async def _scan_tree(
                 ),
                 timeout=options.timeout_seconds,
             )
+            await emit_progress(
+                {
+                    "event": "tool_completed",
+                    "tool": name,
+                    "progress": step_end,
+                    "message": f"{name} completed: {len(findings)} finding(s)",
+                    "current_scanner": f"{name} completed",
+                    "level": "SCAN",
+                }
+            )
             return name, list(findings), None
         except Exception as exc:
             safe_error = scrub_text(str(exc), limit=300) or type(exc).__name__
             logger.warning("Gate scanner %s failed: %s", name, safe_error)
+            await emit_progress(
+                {
+                    "event": "tool_failed",
+                    "tool": name,
+                    "progress": step_end,
+                    "message": f"{name} failed; continuing with remaining scanners",
+                    "current_scanner": f"{name} failed",
+                    "level": "WARN",
+                }
+            )
             return name, [], f"{name}: {safe_error}"
 
     results = await asyncio.gather(
-        *(_run_one(name, scanner) for name, scanner in available)
+        *(
+            _run_one(name, scanner, index)
+            for index, (name, scanner) in enumerate(available)
+        )
     )
 
     findings: List[Finding] = []

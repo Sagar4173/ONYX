@@ -76,7 +76,7 @@ const SettingsTab = () => {
 
   return (
     <div className="space-y-6">
-      <ProjectSetupForm mode="edit" project={project} />
+      <ProjectSetupForm mode="edit" project={project} embedded />
 
       <Panel
         title="Danger Zone"

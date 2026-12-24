@@ -11,7 +11,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from pymongo import IndexModel
 
 from utils.scan_selection import (
+    PROJECT_SCANNER_NAMES,
     REPOSITORY_SCAN_TYPES,
+    resolve_canonical_scanner_selection,
     resolve_repository_scan_types,
 )
 from utils.url_redaction import has_embedded_credentials, strip_url_credentials
@@ -315,17 +317,24 @@ class Project(Document):
 def _validated_scan_configuration(
     value: Optional[ScanConfiguration],
 ) -> Optional[ScanConfiguration]:
-    """Reject unsupported project scanners and store canonical categories."""
+    """Reject unsupported project scanners and store the canonical selection."""
     if value is None:
         return None
-    _, selected, unsupported = resolve_repository_scan_types(
+    requested, selected, unsupported = resolve_repository_scan_types(
         value.enabled_scanners
     )
     if unsupported:
         raise ValueError(
             "Unsupported scanner categories: " + ", ".join(unsupported)
         )
-    value.enabled_scanners = selected or list(REPOSITORY_SCAN_TYPES)
+    canonical_names = [
+        name for name in requested if name in PROJECT_SCANNER_NAMES
+    ]
+    if canonical_names:
+        resolved, _ = resolve_canonical_scanner_selection(requested)
+        value.enabled_scanners = resolved or list(PROJECT_SCANNER_NAMES)
+    else:
+        value.enabled_scanners = selected or list(REPOSITORY_SCAN_TYPES)
     return value
 
 

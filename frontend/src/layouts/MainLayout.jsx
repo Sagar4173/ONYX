@@ -4,6 +4,7 @@
  */
 import { useState, useEffect, useRef, lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useParams } from "react-router-dom";
+import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
 import { PageTransition } from "../components/ui/StyleComponents";
 import ErrorBoundary from "../components/common/ErrorBoundary";
@@ -47,6 +48,7 @@ const FindingDetail = lazy(() => import("../pages/FindingDetail"));
  */
 export const MainLayout = () => {
   const { user: _user, isAuthenticated: _isAuthenticated } = useAuth();
+  const queryClient = useQueryClient();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const wasConnectedRef = useRef(false);
@@ -131,8 +133,21 @@ export const MainLayout = () => {
         ...prev.slice(0, 19),
       ]);
 
-      // Toast for important updates
-      if (scanStatus === "completed" && projectName) {
+      // Keep reports, dashboards, and project screens fresh the moment a scan
+      // changes state, without polling every page constantly.
+      if (["started", "completed", "failed"].includes(scanStatus)) {
+        queryClient.invalidateQueries({ queryKey: ["reports"] });
+        queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
+        queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
+        queryClient.invalidateQueries({ queryKey: ["projectAnalytics"] });
+        queryClient.invalidateQueries({ queryKey: ["projectScans"] });
+        queryClient.invalidateQueries({ queryKey: ["project"] });
+      }
+
+      // The project page already reports its own start/completion toasts via
+      // polling; avoid double toasts while keeping global notifications.
+      const onProjectPage = window.location.pathname.startsWith("/project/");
+      if (scanStatus === "completed" && projectName && !onProjectPage) {
         const critical = scanData.findings_by_severity?.critical || 0;
         const high = scanData.findings_by_severity?.high || 0;
         if (critical > 0) {
@@ -146,9 +161,9 @@ export const MainLayout = () => {
         } else {
           toast.success(`Scan completed for ${projectName}`);
         }
-      } else if (scanStatus === "failed" && projectName) {
+      } else if (scanStatus === "failed" && projectName && !onProjectPage) {
         toast.error(`Scan failed for ${projectName}`);
-      } else if (scanStatus === "started" && projectName) {
+      } else if (scanStatus === "started" && projectName && !onProjectPage) {
         toast(`Security scan started for ${projectName}`);
       }
     });
@@ -184,9 +199,13 @@ export const MainLayout = () => {
 
     return () => {
       clearTimeout(timeoutId);
+      websocketService.off("connected");
+      websocketService.off("disconnected");
+      websocketService.off("scan_update");
+      websocketService.off("security_alert");
       websocketService.disconnect();
     };
-  }, []);
+  }, [queryClient]);
 
   // Notification handlers
   const handleClearNotifications = () => {

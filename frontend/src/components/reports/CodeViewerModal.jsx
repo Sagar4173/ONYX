@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { XMarkIcon, CodeBracketIcon } from "@heroicons/react/24/outline";
+import { XMarkIcon, CodeBracketIcon, ArrowTopRightOnSquareIcon } from "@heroicons/react/24/outline";
 import { reportsAPI } from "../../services/api";
 
 function buildFallbackContext({ fallbackContext, fallbackSnippet, filePath, lineNumber }) {
@@ -44,6 +44,7 @@ export default function CodeViewerModal({
   findingId,
   filePath,
   lineNumber,
+  sourceUrl = null,
   fallbackSnippet = "",
   fallbackContext = null,
 }) {
@@ -90,6 +91,7 @@ export default function CodeViewerModal({
   const displayPath = resolved?.file_path || filePath || "Unknown file";
   const displayLine = lineNumber || resolved?.line_number;
   const lines = resolved?.lines || [];
+  const repositoryLink = resolved?.source_url || sourceUrl;
 
   return (
     <div
@@ -117,6 +119,17 @@ export default function CodeViewerModal({
                 Showing the captured finding snippet; full file context was not stored for this
                 scan.
               </p>
+            )}
+            {repositoryLink && (
+              <a
+                href={repositoryLink}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mt-2 inline-flex items-center gap-1.5 rounded-onyx border border-brass-500/30 bg-brass-500/[0.08] px-3 py-1.5 font-mono text-[10px] uppercase tracking-wider text-brass-300 transition-colors hover:bg-brass-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
+              >
+                Open source file at line
+                <ArrowTopRightOnSquareIcon className="h-3.5 w-3.5" />
+              </a>
             )}
           </div>
           <button

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
@@ -149,6 +149,27 @@ describe("ProjectManagement navigation and cleanup", () => {
     expect(dialog).toHaveTextContent("Payments Service");
     expect(screen.getByTestId("location")).toHaveTextContent("/projects");
     expect(projectsAPI.deleteProject).not.toHaveBeenCalled();
+  });
+
+  it("uses the same typed-confirmation delete dialog as project details", async () => {
+    projectsAPI.deleteProject.mockResolvedValue();
+    renderProjects();
+
+    await screen.findByText("Payments Service");
+    fireEvent.click(screen.getByRole("button", { name: "Project actions" }));
+    fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+
+    const dialog = await screen.findByRole("dialog");
+    const nameInput = within(dialog).getByPlaceholderText("Payments Service");
+    fireEvent.change(nameInput, { target: { value: "Payments Service" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Continue/ }));
+
+    expect(within(dialog).getByText("Final Confirmation")).toBeInTheDocument();
+    const finalInput = within(dialog).getByPlaceholderText("DELETE");
+    fireEvent.change(finalInput, { target: { value: "DELETE" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: /Delete Forever/ }));
+
+    await waitFor(() => expect(projectsAPI.deleteProject).toHaveBeenCalledWith("proj-1"));
   });
 
   it("renders human-readable category labels in active filter chips", async () => {

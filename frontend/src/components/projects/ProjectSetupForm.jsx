@@ -5,7 +5,11 @@ import toast from "react-hot-toast";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { Button } from "../ui/StyleComponents";
 import { getApiErrorMessage, projectsAPI } from "../../services/api";
-import { PROJECT_SCANNER_OPTIONS } from "../../utils/scanTypes";
+import {
+  PROJECT_AVAILABLE_SCANNERS,
+  PROJECT_SCANNER_CATEGORIES,
+  PROJECT_SCANNER_OPTIONS,
+} from "../../utils/scanTypes";
 import {
   BUILT_IN_CATEGORIES,
   CUSTOM_CATEGORY_SELECT_VALUE,
@@ -67,7 +71,12 @@ function unreachableMessage(state) {
   }
 }
 
-const ProjectSetupForm = ({ mode = "create", project = null, onSaved = null }) => {
+const ProjectSetupForm = ({
+  mode = "create",
+  project = null,
+  onSaved = null,
+  embedded = false,
+}) => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [state, dispatch] = useReducer(setupFormReducer, project, createSetupState);
@@ -250,7 +259,11 @@ const ProjectSetupForm = ({ mode = "create", project = null, onSaved = null }) =
     <form
       noValidate
       onSubmit={handleSubmit}
-      className="grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]"
+      className={
+        embedded
+          ? "space-y-6"
+          : "grid grid-cols-1 items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]"
+      }
     >
       <div className="min-w-0 space-y-6">
         <section className={SECTION_CLASS} aria-labelledby="source-heading">
@@ -869,42 +882,90 @@ const ProjectSetupForm = ({ mode = "create", project = null, onSaved = null }) =
             Scanning
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-gray-500">
-            All three repository scanners are enabled by default. Toggle them to match your needs.
+            Choose which scanner integrations run for this project.{" "}
+            {PROJECT_AVAILABLE_SCANNERS.length} repository scanners are available here; DAST and
+            host-audit integrations need an allowlisted target URL or explicit host opt-in.
           </p>
 
-          <fieldset className="mt-5">
+          <fieldset className="mt-5 space-y-5">
             <legend className="sr-only">Repository scanners</legend>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {PROJECT_SCANNER_OPTIONS.map((scanner) => {
-                const checked = state.scan_config.enabled_scanners.includes(scanner.value);
-                return (
-                  <label
-                    key={scanner.value}
-                    htmlFor={`scanner-${scanner.value}`}
-                    className={`flex cursor-pointer items-start gap-2.5 rounded-onyx border p-3.5 transition-colors ${
-                      checked
-                        ? "border-brass-500/40 bg-brass-500/[0.05]"
-                        : "border-gray-800 bg-[#0b0c0d]"
-                    }`}
-                  >
-                    <input
-                      id={`scanner-${scanner.value}`}
-                      type="checkbox"
-                      checked={checked}
-                      aria-label={scanner.label}
-                      onChange={() => dispatch({ type: "TOGGLE_SCANNER", scanner: scanner.value })}
-                      className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] text-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40"
-                    />
-                    <span>
-                      <span className="block text-sm font-medium text-white">{scanner.label}</span>
-                      <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">
-                        {scanner.description}
-                      </span>
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
+            {PROJECT_SCANNER_CATEGORIES.map((category) => {
+              const scanners = PROJECT_SCANNER_OPTIONS.filter(
+                (scanner) => scanner.category === category.key
+              );
+              if (scanners.length === 0) return null;
+              return (
+                <div key={category.key}>
+                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
+                    <h3 className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                      {category.label}
+                    </h3>
+                    <span className="text-[11px] text-gray-600">{category.description}</span>
+                  </div>
+                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                    {scanners.map((scanner) => {
+                      const checked =
+                        scanner.available &&
+                        state.scan_config.enabled_scanners.includes(scanner.value);
+                      return (
+                        <label
+                          key={scanner.value}
+                          htmlFor={`scanner-${scanner.value}`}
+                          title={scanner.requirement || undefined}
+                          className={`flex items-start gap-2.5 rounded-onyx border p-3 transition-colors ${
+                            !scanner.available
+                              ? "cursor-not-allowed border-gray-800/70 bg-[#0b0c0d]/60 opacity-60"
+                              : checked
+                                ? "cursor-pointer border-brass-500/40 bg-brass-500/[0.05]"
+                                : "cursor-pointer border-gray-800 bg-[#0b0c0d] hover:border-gray-700"
+                          }`}
+                        >
+                          <input
+                            id={`scanner-${scanner.value}`}
+                            type="checkbox"
+                            checked={checked}
+                            disabled={!scanner.available}
+                            aria-label={scanner.label}
+                            aria-describedby={
+                              scanner.requirement
+                                ? `scanner-${scanner.value}-requirement`
+                                : undefined
+                            }
+                            onChange={() =>
+                              dispatch({ type: "TOGGLE_SCANNER", scanner: scanner.value })
+                            }
+                            className="mt-0.5 h-4 w-4 rounded border-gray-700 bg-[#0b0c0d] text-brass-400 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400/40 disabled:cursor-not-allowed"
+                          />
+                          <span className="min-w-0">
+                            <span className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-sm font-medium text-white">
+                                {scanner.label}
+                              </span>
+                              {!scanner.available && (
+                                <span className="rounded border border-gray-700 px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider text-gray-500">
+                                  CLI / target required
+                                </span>
+                              )}
+                            </span>
+                            <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">
+                              {scanner.description}
+                            </span>
+                            {!scanner.available && scanner.requirement && (
+                              <span
+                                id={`scanner-${scanner.value}-requirement`}
+                                className="mt-1 block text-[11px] leading-relaxed text-gray-600"
+                              >
+                                {scanner.requirement}
+                              </span>
+                            )}
+                          </span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
           </fieldset>
 
           <div className="mt-5 border-t border-gray-800/80 pt-4">
@@ -982,81 +1043,118 @@ const ProjectSetupForm = ({ mode = "create", project = null, onSaved = null }) =
         </section>
       </div>
 
-      <aside
-        aria-label="Setup Summary"
-        className="space-y-4 rounded-panel border border-gray-800/80 bg-[#0e1011] p-5 xl:sticky xl:top-6"
-      >
-        <h2 className="font-display text-xl text-white">Setup Summary</h2>
-        <dl className="space-y-2 text-sm">
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-gray-500">Repository</dt>
-            <dd className="min-w-0 text-right text-gray-200">
-              {getSummaryRepositoryName(inspection.state)}
-            </dd>
-          </div>
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-gray-500">Access</dt>
-            <dd className="text-gray-200">
-              {getSummaryAccessLabel({
-                url: state.repository.url,
-                inspectionState: inspection.state,
-              })}
-            </dd>
-          </div>
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-gray-500">Branch</dt>
-            <dd className="break-all text-right text-gray-200">
-              {state.repository.branch || "Not selected"}
-            </dd>
-          </div>
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-gray-500">Category</dt>
-            <dd className="text-right text-gray-200">{getSummaryCategoryLabel(state)}</dd>
-          </div>
-          <div className="flex items-start justify-between gap-3">
-            <dt className="text-gray-500">Scanners</dt>
-            <dd className="text-gray-200">
-              {state.scan_config.enabled_scanners.length} of {PROJECT_SCANNER_OPTIONS.length}{" "}
-              enabled
-            </dd>
-          </div>
-        </dl>
-
-        <div id="setup-missing-requirements" role="status" aria-live="polite">
-          {missing.length > 0 && (
-            <div className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3">
-              <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
-                Missing requirements
+      {embedded && (
+        <div className="sticky bottom-4 z-20 rounded-panel border border-gray-800/80 bg-[#0e1011]/95 p-4 shadow-panel backdrop-blur">
+          <div id="setup-missing-requirements" role="status" aria-live="polite">
+            {missing.length > 0 && (
+              <p className="mb-3 rounded-onyx border border-gray-800 bg-[#0b0c0d] px-3 py-2 text-xs leading-relaxed text-gray-300">
+                {missing.length} required item{missing.length === 1 ? "" : "s"} remaining:{" "}
+                {missing.join(" ")}
               </p>
-              <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-gray-300">
-                {missing.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ul>
-            </div>
+            )}
+          </div>
+          {formError && (
+            <p
+              role="alert"
+              className="mb-3 rounded-onyx border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs leading-relaxed text-red-300"
+            >
+              {formError}
+            </p>
           )}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <p className="text-xs text-gray-500">
+              Changes apply to future scans, schedules, and webhook events.
+            </p>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={missing.length > 0}
+              isLoading={mutation.isPending}
+              aria-describedby={missing.length > 0 ? "setup-missing-requirements" : undefined}
+            >
+              {mode === "edit" ? "Save changes" : "Create project"}
+            </Button>
+          </div>
         </div>
+      )}
 
-        {formError && (
-          <p
-            role="alert"
-            className="rounded-onyx border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs leading-relaxed text-red-300"
-          >
-            {formError}
-          </p>
-        )}
-
-        <Button
-          type="submit"
-          variant="primary"
-          className="w-full"
-          disabled={missing.length > 0}
-          isLoading={mutation.isPending}
-          aria-describedby={missing.length > 0 ? "setup-missing-requirements" : undefined}
+      {!embedded && (
+        <aside
+          aria-label="Setup Summary"
+          className="space-y-4 rounded-panel border border-gray-800/80 bg-[#0e1011] p-5 xl:sticky xl:top-6"
         >
-          {mode === "edit" ? "Save changes" : "Create project"}
-        </Button>
-      </aside>
+          <h2 className="font-display text-xl text-white">Setup Summary</h2>
+          <dl className="space-y-2 text-sm">
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-gray-500">Repository</dt>
+              <dd className="min-w-0 text-right text-gray-200">
+                {getSummaryRepositoryName(inspection.state)}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-gray-500">Access</dt>
+              <dd className="text-gray-200">
+                {getSummaryAccessLabel({
+                  url: state.repository.url,
+                  inspectionState: inspection.state,
+                })}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-gray-500">Branch</dt>
+              <dd className="break-all text-right text-gray-200">
+                {state.repository.branch || "Not selected"}
+              </dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-gray-500">Category</dt>
+              <dd className="text-right text-gray-200">{getSummaryCategoryLabel(state)}</dd>
+            </div>
+            <div className="flex items-start justify-between gap-3">
+              <dt className="text-gray-500">Scanners</dt>
+              <dd className="text-gray-200">
+                {state.scan_config.enabled_scanners.length} of {PROJECT_AVAILABLE_SCANNERS.length}{" "}
+                enabled
+              </dd>
+            </div>
+          </dl>
+
+          <div id="setup-missing-requirements" role="status" aria-live="polite">
+            {missing.length > 0 && (
+              <div className="rounded-onyx border border-gray-800 bg-[#0b0c0d] p-3">
+                <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-500">
+                  Missing requirements
+                </p>
+                <ul className="mt-2 list-disc space-y-1 pl-5 text-xs leading-relaxed text-gray-300">
+                  {missing.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+
+          {formError && (
+            <p
+              role="alert"
+              className="rounded-onyx border border-red-500/25 bg-red-500/[0.06] px-3 py-2 text-xs leading-relaxed text-red-300"
+            >
+              {formError}
+            </p>
+          )}
+
+          <Button
+            type="submit"
+            variant="primary"
+            className="w-full"
+            disabled={missing.length > 0}
+            isLoading={mutation.isPending}
+            aria-describedby={missing.length > 0 ? "setup-missing-requirements" : undefined}
+          >
+            {mode === "edit" ? "Save changes" : "Create project"}
+          </Button>
+        </aside>
+      )}
     </form>
   );
 };

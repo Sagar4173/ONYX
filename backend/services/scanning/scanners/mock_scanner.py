@@ -7,7 +7,10 @@ or invoking external security tools. It is only selected when
 
 from typing import Any, Dict, List, Optional
 
-from utils.scan_selection import resolve_repository_scan_types
+from utils.scan_selection import (
+    has_canonical_scanner_selection,
+    resolve_repository_scan_types,
+)
 
 _STAGE_BY_SCANNER = {
     "bandit": "sast",
@@ -79,12 +82,44 @@ class MockSecurityScanner:
             },
         ]
 
-        detailed_findings = [
-            finding
-            for finding in detailed_findings
-            if _STAGE_BY_SCANNER[finding["scanner"]] in selected_types
+        requested_types = [
+            str(getattr(raw, "value", raw)).strip().lower()
+            for raw in (scan_types or [])
+            if str(getattr(raw, "value", raw)).strip()
         ]
+        if has_canonical_scanner_selection(requested_types):
+            from utils.scan_selection import resolve_canonical_scanner_selection
+            from utils.scan_scoring import calculate_scanner_coverage, scanner_categories
 
+            selected_canonical, _unsupported = resolve_canonical_scanner_selection(
+                requested_types
+            )
+            selected_names = set(selected_canonical)
+            detailed_findings = [
+                finding
+                for finding in detailed_findings
+                if str(finding.get("scanner", "")).strip().lower() in selected_names
+            ]
+            selected_types = scanner_categories(selected_canonical)
+            tools_used = list(selected_canonical)
+            stage_coverage = calculate_scanner_coverage(
+                selected_canonical, selected_canonical, []
+            )
+        else:
+            detailed_findings = [
+                finding
+                for finding in detailed_findings
+                if _STAGE_BY_SCANNER[finding["scanner"]] in selected_types
+            ]
+            tools_used = ["mock-scanner"]
+            stage_coverage = {
+                "sast": 100.0 if "sast" in selected_types else 0.0,
+                "secrets": 100.0 if "secrets" in selected_types else 0.0,
+                "deps": 100.0 if "dependency" in selected_types else 0.0,
+                "container": 0.0,
+                "iac": 0.0,
+                "dast": 0.0,
+            }
         findings_by_severity = {
             "critical": 0,
             "high": 0,
@@ -108,15 +143,10 @@ class MockSecurityScanner:
                 "scan_types": selected_types,
                 "requested_scan_types": requested_types or selected_types,
                 "unsupported_scan_types": unsupported_types,
-                "tools_used": ["mock-scanner"],
-                "stage_coverage": {
-                    "sast": 100.0 if "sast" in selected_types else 0.0,
-                    "secrets": 100.0 if "secrets" in selected_types else 0.0,
-                    "deps": 100.0 if "dependency" in selected_types else 0.0,
-                    "container": 0.0,
-                    "iac": 0.0,
-                    "dast": 0.0,
-                },
+                "tools_used": tools_used,
+                "failed_stages": [],
+                "failed_tools": [],
+                "stage_coverage": stage_coverage,
                 "scanned_files": {"files_scanned": 3, "total_files": 3},
                 "scan_completed": True,
             },

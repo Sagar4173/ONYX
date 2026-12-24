@@ -917,7 +917,7 @@ export const adminAPI = {
  * WebSocket Service for Real-time Updates
  * Supports authenticated connections for user-specific notifications
  */
-class WebSocketService {
+export class WebSocketService {
   constructor() {
     this.ws = null;
     this.reconnectAttempts = 0;
@@ -980,19 +980,6 @@ class WebSocketService {
               }
             }
           });
-
-          // Emit specific events based on message type
-          if (data.type === "scan_progress" || data.type === "scan_update") {
-            this.listeners.forEach((callback, type) => {
-              if (type === "scan_update") {
-                try {
-                  callback(data);
-                } catch (error) {
-                  console.error("WebSocket listener error:", error);
-                }
-              }
-            });
-          }
         } catch (error) {
           console.error("Failed to parse WebSocket message:", error);
         }

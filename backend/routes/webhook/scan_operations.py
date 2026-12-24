@@ -90,11 +90,17 @@ _SCANNER_TYPE_BY_NAME = {
     "bandit": ScannerType.SEMGREP,
     "bandit-sast": ScannerType.SEMGREP,
     "semgrep": ScannerType.SEMGREP,
+    "codeql": ScannerType.CODEQL,
     "safety": ScannerType.SAFETY,
     "safety-sca": ScannerType.SAFETY,
     "npm-audit": ScannerType.SAFETY,
     "detect-secrets": ScannerType.GITLEAKS,
     "gitleaks": ScannerType.GITLEAKS,
+    "sops": ScannerType.SOPS,
+    "trivy": ScannerType.TRIVY,
+    "checkov": ScannerType.CHECKOV,
+    "dependency-governance": ScannerType.DEPENDENCY_GOVERNANCE,
+    "dependency_governance": ScannerType.DEPENDENCY_GOVERNANCE,
     "ai-app": ScannerType.AI_APP,
     "ai_app": ScannerType.AI_APP,
 }
@@ -448,6 +454,9 @@ async def submit_scan(
             )
             raise creation_error
 
+        _, selected_stage_types, _ = resolve_repository_scan_types(
+            scan_request.scan_types
+        )
         return JSONResponse(
             status_code=202,
             content={
@@ -457,8 +466,8 @@ async def submit_scan(
                 "project_name": project_name,
                 "repository_url": strip_url_credentials(str(scan_request.repository_url)),
                 "branch": scan_request.branch,
-                "scan_types": scan_request.scan_types
-            }
+                "scan_types": selected_stage_types or scan_request.scan_types,
+            },
         )
 
     except HTTPException:

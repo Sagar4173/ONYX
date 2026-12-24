@@ -31,6 +31,9 @@ const getRiskTone = (risk) => {
 const panel = "rounded-panel border border-gray-800/80 bg-[#0e1011] p-5";
 
 export const ReportCharts = ({ report, aiAnalysis }) => {
+  const totalFindings = report?.total_findings ?? report?.summary?.total_findings ?? 0;
+  const findingsBySeverity =
+    report?.findings_by_severity ?? report?.summary?.findings_by_severity ?? {};
   return (
     <motion.div
       className="space-y-6"
@@ -57,14 +60,12 @@ export const ReportCharts = ({ report, aiAnalysis }) => {
                 <p className="font-mono text-[9px] uppercase tracking-eyebrow text-gray-600">
                   Total findings
                 </p>
-                <p className="font-display text-2xl leading-none text-white">
-                  {report.total_findings || 0}
-                </p>
+                <p className="font-display text-2xl leading-none text-white">{totalFindings}</p>
               </div>
             </div>
           </div>
 
-          {Object.entries(report.findings_by_severity || {}).map(([severity, count]) => (
+          {Object.entries(findingsBySeverity).map(([severity, count]) => (
             <div key={severity} className={panel}>
               <div className="flex items-center gap-3">
                 <div

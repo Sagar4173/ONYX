@@ -8,6 +8,8 @@ import {
   StopIcon,
   ArrowPathIcon,
   ExclamationCircleIcon,
+  ClockIcon,
+  Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 import { projectsAPI, reportsAPI } from "../../services/api";
@@ -25,8 +27,8 @@ import DeleteProjectModal from "./DeleteProjectModal";
 
 const TABS = [
   { key: "overview", label: "Overview", icon: ShieldCheckIcon },
-  { key: "scans", label: "Scan History", icon: ArrowPathIcon },
-  { key: "settings", label: "Settings", icon: ArrowPathIcon },
+  { key: "scans", label: "Scan History", icon: ClockIcon },
+  { key: "settings", label: "Settings", icon: Cog6ToothIcon },
 ];
 
 const ProjectDetails = () => {
@@ -65,7 +67,31 @@ const ProjectDetails = () => {
     queryFn: () => reportsAPI.getReports({ project_id: projectId, limit: 20 }),
     enabled: !!projectId,
     refetchInterval: isPolling ? 3000 : false,
+    staleTime: 0,
+    refetchOnMount: "always",
   });
+
+  // When returning to a project while a scan is still running, reattach the
+  // live console/polling loop instead of stranding it in the history list.
+  useEffect(() => {
+    if (activeScan || isPolling) return;
+    const reports = scanHistory?.reports || [];
+    const active = reports.find((report) =>
+      ["running", "pending", "in_progress"].includes(report.status)
+    );
+    if (!active?.scan_id) return;
+    setActiveScan({
+      scan_id: active.scan_id,
+      status: active.status,
+      project_name: active.project_name || project?.name,
+      started_at: active.created_at,
+      current_scanner: active.current_scanner || "Reattaching to active scan...",
+      progress: active.progress || 0,
+      scan_types: active.scan_types,
+    });
+    setScanProgress(active.progress || 0);
+    setIsPolling(true);
+  }, [scanHistory, activeScan, isPolling, project?.name]);
 
   const { data: projectAnalytics, refetch: refetchAnalytics } = useQuery({
     queryKey: ["projectAnalytics", projectId],
@@ -365,6 +391,9 @@ const ProjectDetails = () => {
       activeScan.status !== "failed" &&
       activeScan.status !== "cancelled") ||
       runningScans.length > 0);
+  const showScanWorkspace = Boolean(
+    activeScan || isScanActive || scanCompleted || scanLog.length > 0
+  );
 
   const liveScanData = {
     activeScan,
@@ -442,14 +471,22 @@ const ProjectDetails = () => {
               visible: { transition: { staggerChildren: 0.08 } },
             }}
           >
-            <motion.div
-              variants={{
-                hidden: { opacity: 0, y: 10 },
-                visible: { opacity: 1, y: 0 },
-              }}
-            >
-              <ScanPipeline liveScanData={liveScanData} />
-            </motion.div>
+            {showScanWorkspace && (
+              <motion.div
+                variants={{
+                  hidden: { opacity: 0, y: 10 },
+                  visible: { opacity: 1, y: 0 },
+                }}
+              >
+                <section
+                  className="mb-6 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]"
+                  aria-label="Live scan activity"
+                >
+                  <ScanPipeline liveScanData={liveScanData} embedded />
+                  <LiveConsole liveScanData={liveScanData} embedded />
+                </section>
+              </motion.div>
+            )}
 
             <motion.div
               variants={{
@@ -474,15 +511,6 @@ const ProjectDetails = () => {
                 visible: { opacity: 1, y: 0 },
               }}
             >
-              <LiveConsole liveScanData={liveScanData} />
-            </motion.div>
-
-            <motion.div
-              variants={{
-                hidden: { opacity: 0, y: 10 },
-                visible: { opacity: 1, y: 0 },
-              }}
-            >
               <div className="flex flex-col gap-6 xl:flex-row">
                 <ProjectSidebar
                   project={project}
@@ -494,16 +522,18 @@ const ProjectDetails = () => {
                 />
 
                 <div className="min-w-0 flex-1">
-                  <div className="mb-6 overflow-hidden rounded-panel border border-gray-800/80 bg-[#0e1011]">
-                    <div className="flex overflow-x-auto border-b border-gray-800/80">
+                  <div className="mb-6 rounded-panel border border-gray-800/80 bg-[#0e1011]">
+                    <div className="flex overflow-x-auto rounded-t-panel border-b border-gray-800/80">
                       {TABS.map((tab) => (
                         <button
                           key={tab.key}
+                          type="button"
+                          aria-current={activeTab === tab.key ? "page" : undefined}
                           onClick={() => handleTabChange(tab.key)}
-                          className={`flex items-center gap-2 whitespace-nowrap px-5 py-3.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass-400/40 ${
+                          className={`flex items-center gap-2 whitespace-nowrap border-b-2 px-5 py-3.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass-400/40 ${
                             activeTab === tab.key
-                              ? "border-b-2 border-brass-400 text-brass-300"
-                              : "border-b-2 border-transparent text-gray-500 hover:text-gray-200"
+                              ? "border-brass-400 bg-brass-500/[0.04] text-brass-300"
+                              : "border-transparent text-gray-500 hover:bg-white/[0.02] hover:text-gray-200"
                           }`}
                         >
                           <tab.icon className="h-4 w-4" />

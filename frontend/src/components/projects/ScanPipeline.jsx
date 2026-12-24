@@ -12,6 +12,9 @@ const REPOSITORY_STAGES = [
   { key: "sast", label: "SAST", icon: ShieldCheckIcon },
   { key: "secrets", label: "Secrets", icon: KeyIcon },
   { key: "dependency", label: "Dependencies", icon: CubeIcon },
+  { key: "container", label: "Container", icon: BeakerIcon },
+  { key: "iac", label: "IaC", icon: CloudIcon },
+  { key: "dast", label: "DAST", icon: SparklesIcon },
 ];
 
 const STATUS_TONES = {
@@ -64,7 +67,13 @@ const NodeState = ({ stage, progress }) => {
   );
 };
 
-const ScanPipeline = ({ liveScanData, scanProgress, activeScan, projectName }) => {
+const ScanPipeline = ({
+  liveScanData,
+  scanProgress,
+  activeScan,
+  projectName,
+  embedded = false,
+}) => {
   const scan = activeScan ?? liveScanData?.activeScan;
   const progress = scanProgress ?? liveScanData?.scanProgress ?? 0;
   const name = projectName ?? scan?.project_name ?? "Repository";
@@ -93,7 +102,9 @@ const ScanPipeline = ({ liveScanData, scanProgress, activeScan, projectName }) =
   const tone = STATUS_TONES[status] || "border-brass-500/30 bg-brass-500/[0.08] text-brass-300";
 
   return (
-    <div className="mb-6 rounded-panel border border-gray-800/80 bg-[#0e1011] p-6">
+    <div
+      className={embedded ? "p-5" : "mb-6 rounded-panel border border-gray-800/80 bg-[#0e1011] p-6"}
+    >
       <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
         <div>
           <p className="eyebrow">Scan pipeline</p>
@@ -137,7 +148,7 @@ const ScanPipeline = ({ liveScanData, scanProgress, activeScan, projectName }) =
           />
         </svg>
 
-        <div className="relative flex justify-between">
+        <div className="relative flex justify-between gap-2 overflow-x-auto pb-1">
           {stages.map((stage) => (
             <NodeState key={stage.key} stage={stage} progress={progress} />
           ))}

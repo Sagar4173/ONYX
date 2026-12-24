@@ -17,14 +17,30 @@ from typing import Any, Dict, List, Optional
 
 from git import Repo
 
+from onyx_cli.gate_scanner import (
+    GATE_EXCLUDE_PATTERNS,
+    GateScanOptions,
+    run_gate_scan,
+)
 from onyx_cli.scanning.scanners.safety_scanner import (
     parse_safety_output,
     severity_from_safety,
 )
+from onyx_cli.tool_paths import resolve_tool, unavailable_tool_path
 from utils.repo_branches import list_remote_branches
 from utils.repo_clone import GitRepoCloner, validate_repo_url
-from utils.scan_scoring import calculate_stage_coverage
-from utils.scan_selection import resolve_repository_scan_types
+from utils.scan_scoring import (
+    calculate_scanner_coverage,
+    calculate_stage_coverage,
+    scanner_categories,
+)
+from utils.scan_selection import (
+    CANONICAL_SCANNER_CATEGORIES,
+    PROJECT_SCANNER_NAMES,
+    has_canonical_scanner_selection,
+    resolve_canonical_scanner_selection,
+    resolve_repository_scan_types,
+)
 from utils.scrub import scrub_text
 
 from .ai_app_scanner import AIAppScanner
@@ -254,6 +270,230 @@ class RealSecurityScanner:
             except (OSError, ValueError):
                 continue
     
+    @staticmethod
+    def _canonical_scanner_config():
+        from onyx_cli.scanning.base.config import ScanConfig
+
+        def tool(name: str) -> str:
+            return resolve_tool(name) or unavailable_tool_path(name)
+
+        return ScanConfig(
+            scan_timeout=600,
+            semgrep_timeout=600,
+            sast_exclude_patterns=list(GATE_EXCLUDE_PATTERNS),
+            bandit_path=tool("bandit"),
+            semgrep_path=tool("semgrep"),
+            gitleaks_path=tool("gitleaks"),
+            trivy_path=tool("trivy"),
+            checkov_path=tool("checkov"),
+            codeql_path=tool("codeql"),
+            safety_path=tool("safety"),
+            sops_path=tool("sops"),
+            iac_frameworks=["terraform", "cloudformation", "kubernetes", "dockerfile"],
+        )
+
+    def _build_canonical_scanner_map(self, selected_names: List[str]):
+        from onyx_cli.scanning.scanners import (
+            AIAppScanner,
+            BanditScanner,
+            CheckovScanner,
+            CodeQLScanner,
+            DependencyGovernanceScanner,
+            DetectSecretsScanner,
+            GitLeaksScanner,
+            SafetyScanner,
+            SemgrepScanner,
+            SopsScanner,
+            TrivyScanner,
+        )
+
+        classes = {
+            "ai-app": AIAppScanner,
+            "bandit": BanditScanner,
+            "checkov": CheckovScanner,
+            "codeql": CodeQLScanner,
+            "dependency-governance": DependencyGovernanceScanner,
+            "detect-secrets": DetectSecretsScanner,
+            "gitleaks": GitLeaksScanner,
+            "safety": SafetyScanner,
+            "semgrep": SemgrepScanner,
+            "sops": SopsScanner,
+            "trivy": TrivyScanner,
+        }
+        config = self._canonical_scanner_config()
+        return {
+            name: classes[name](config)
+            for name in selected_names
+            if name in classes
+        }
+
+    def _wrapper_finding_to_detail(
+        self, finding: Any, repo_path: str
+    ) -> Dict[str, Any]:
+        raw = {}
+        try:
+            raw = finding.to_dict().get("raw_output") or {}
+        except Exception:
+            raw = {}
+        if not isinstance(raw, dict):
+            raw = {}
+        location = getattr(finding, "location", None) or {}
+        if not isinstance(location, dict):
+            location = {}
+        raw_file = (
+            location.get("file")
+            or location.get("file_path")
+            or location.get("target")
+            or ""
+        )
+        file_path = ""
+        if raw_file:
+            raw_file_text = str(raw_file)
+            if os.path.isabs(raw_file_text):
+                file_path = self._get_relative_path(raw_file_text, repo_path)
+            else:
+                file_path = raw_file_text.replace("\\", "/")
+                while file_path.startswith("./"):
+                    file_path = file_path[2:]
+                file_path = file_path.lstrip("/")
+
+        def first_int(*keys):
+            for key in keys:
+                value = location.get(key)
+                if value in (None, ""):
+                    continue
+                try:
+                    return int(value)
+                except (TypeError, ValueError):
+                    continue
+            return 0
+
+        severity = getattr(finding, "severity", "medium")
+        severity = str(getattr(severity, "value", severity)).lower()
+        owasp = getattr(finding, "owasp", None)
+        if isinstance(owasp, (list, tuple)):
+            owasp_text = ", ".join(str(item) for item in owasp) or "Security"
+        else:
+            owasp_text = str(owasp or "Security")
+        evidence_text = raw.get("evidence") or raw.get("code") or raw.get("snippet") or ""
+        result = {
+            "title": getattr(finding, "title", "") or getattr(finding, "rule_id", "Finding"),
+            "severity": severity if severity in ("critical", "high", "medium", "low", "info") else "medium",
+            "scanner": str(getattr(finding, "source", "") or "unknown"),
+            "description": str(getattr(finding, "description", "") or ""),
+            "file_path": file_path,
+            "line_number": first_int("line", "line_start", "line_number", "start_line"),
+            "column_number": first_int("column", "col_start", "column_number"),
+            "rule_id": str(getattr(finding, "rule_id", "") or "UNKNOWN"),
+            "cwe_id": getattr(finding, "cwe", None),
+            "cve_id": getattr(finding, "cve", None),
+            "confidence": str(getattr(finding, "confidence", "") or "MEDIUM").upper(),
+            "code_snippet": scrub_text(str(evidence_text), limit=200),
+            "owasp_category": owasp_text,
+            "recommendation": getattr(finding, "recommendation", None) or "",
+        }
+        for key in (
+            "package_name",
+            "vulnerable_spec",
+            "hashed_secret",
+            "secret_type",
+            "is_secret",
+            "is_verified",
+        ):
+            if raw.get(key) not in (None, ""):
+                result[key] = raw[key]
+        return result
+
+    async def _run_canonical_scanners(
+        self,
+        repo_path: str,
+        selected_names: List[str],
+        requested_scan_types: List[str],
+        unsupported_scan_types: List[str],
+    ) -> Dict[str, Any]:
+        scanner_map = self._build_canonical_scanner_map(selected_names)
+        if not scanner_map:
+            raise ValueError(
+                "No project-compatible scanners were selected"
+            )
+
+        async def forward_gate_progress(event: Dict[str, Any]) -> None:
+            if not isinstance(event, dict):
+                return
+            await self._emit_progress(
+                event.get("progress"),
+                event.get("message"),
+                level=str(event.get("level") or "SCAN"),
+                current_scanner=event.get("current_scanner") or event.get("message"),
+                event=str(event.get("event") or "info"),
+                tool=event.get("tool"),
+            )
+
+        outcome = await run_gate_scan(
+            repo_path,
+            scanners=scanner_map,
+            options=GateScanOptions(timeout_seconds=600),
+            progress_callback=forward_gate_progress,
+        )
+        findings = [
+            self._wrapper_finding_to_detail(finding, repo_path)
+            for finding in outcome.findings
+        ]
+        self._attach_code_context(findings, repo_path)
+        findings_by_severity = self._categorize_findings(findings)
+        repo_metadata = await self._get_repo_metadata(repo_path)
+
+        tools_used = list(dict.fromkeys(outcome.scanners_used))
+        failed_tools: List[str] = []
+        for name in outcome.scanners_skipped:
+            if name not in failed_tools:
+                failed_tools.append(name)
+        for error in outcome.scanner_errors:
+            name = str(error).split(":", 1)[0].strip()
+            if name in scanner_map and name not in failed_tools:
+                failed_tools.append(name)
+        if not tools_used and not failed_tools:
+            failed_tools = list(scanner_map.keys())
+        failed_stages = sorted(
+            {
+                CANONICAL_SCANNER_CATEGORIES[name]
+                for name in failed_tools
+                if name in CANONICAL_SCANNER_CATEGORIES
+            }
+        )
+        self.failed_tools = set(failed_tools)
+        self.failed_stages = list(failed_stages)
+        stage_coverage = calculate_scanner_coverage(
+            selected_names, tools_used, failed_tools
+        )
+        categories = scanner_categories(selected_names)
+
+        await self._emit_progress(
+            78,
+            f"Completed {len(tools_used)} of {len(scanner_map)} scanner(s): "
+            f"{len(findings)} finding(s)",
+            current_scanner="Preparing results",
+            event="scan_finalizing",
+        )
+        return {
+            "total_findings": len(findings),
+            "findings_by_severity": findings_by_severity,
+            "detailed_findings": findings,
+            "repository_metadata": repo_metadata,
+            "scan_metadata": {
+                "scan_types": categories,
+                "requested_scan_types": requested_scan_types,
+                "unsupported_scan_types": unsupported_scan_types,
+                "selected_scanners": selected_names,
+                "failed_stages": failed_stages,
+                "failed_tools": failed_tools,
+                "tools_used": tools_used,
+                "stage_coverage": stage_coverage,
+                "scanned_files": self._count_files(repo_path),
+                "scan_completed": True,
+            },
+        }
+
     async def scan_repository(
         self,
         repository_url: str,
@@ -283,10 +523,25 @@ class RealSecurityScanner:
             scrub_text(repository_url, limit=500),
         )
 
+        canonical_selection = has_canonical_scanner_selection(scan_types)
+        selected_canonical: List[str] = []
         requested_types, selected_types, unsupported_types = (
             resolve_repository_scan_types(scan_types)
         )
-        if not selected_types:
+        if canonical_selection:
+            selected_canonical, canonical_unsupported = (
+                resolve_canonical_scanner_selection(scan_types)
+            )
+            unsupported_types = list(
+                dict.fromkeys([*unsupported_types, *canonical_unsupported])
+            )
+            if not selected_canonical:
+                requested_label = ", ".join(unsupported_types or requested_types)
+                raise ValueError(
+                    "Requested scanners are not supported for project scans: "
+                    f"{requested_label}"
+                )
+        elif not selected_types:
             requested_label = ", ".join(unsupported_types or requested_types)
             raise ValueError(
                 "Requested scan types are not supported by the repository "
@@ -314,6 +569,19 @@ class RealSecurityScanner:
                 current_scanner="Repository ready",
                 event="clone_completed",
             )
+
+            if canonical_selection:
+                result = await self._run_canonical_scanners(
+                    repo_path,
+                    selected_canonical,
+                    requested_types or list(scan_types or []),
+                    unsupported_types,
+                )
+                logger.info(
+                    "Scan completed: %d findings found",
+                    result["total_findings"],
+                )
+                return result
 
             tool_specs = {
                 "sast": (

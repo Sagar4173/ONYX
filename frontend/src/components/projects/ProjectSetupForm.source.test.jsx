@@ -226,7 +226,7 @@ describe("ProjectSetupForm source step", () => {
       priority: "medium",
       tags: [],
       scan_config: {
-        enabled_scanners: ["sast", "secrets", "dependency"],
+        enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
       },
