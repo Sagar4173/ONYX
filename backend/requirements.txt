@@ -75,6 +75,9 @@ reportlab>=4.0.7
 # ============================================================================
 bandit>=1.7.5           # Python SAST scanner - FULLY IMPLEMENTED
 safety>=2.3.5           # Python dependency vulnerability scanner - FULLY IMPLEMENTED
+# Safety 3.8.1 passes httpx.Timeout to Authlib's OAuth client. Authlib 1.8+
+# switches to httpx2 (present via other dependencies) and fails at startup.
+authlib>=1.2.0,<1.8
 detect-secrets>=1.4.0   # Secrets detection - FULLY IMPLEMENTED
 # semgrep - Installed on-demand to save memory (see utils/lazy_semgrep.py) - FULLY IMPLEMENTED
 

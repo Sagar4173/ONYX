@@ -26,7 +26,7 @@ from .diagnostics import extract_failure_detail
 logger = logging.getLogger(__name__)
 
 _MIN_CODEQL_RAM_MB = 2048
-_DEFAULT_CODEQL_RAM_MB = 2048
+_DEFAULT_CODEQL_RAM_MB = 3072
 # cgroup "unlimited" values are usually near 2^63 bytes.
 _UNLIMITED_CGROUP_BYTES = 1 << 50
 _CGROUP_MEMORY_FILES = (
@@ -64,10 +64,12 @@ def _detect_container_memory_mb() -> Optional[int]:
 def _resolve_codeql_ram_mb(total_memory_mb: Optional[int] = None) -> int:
     """Choose an explicit CodeQL memory budget for the current container.
 
-    Without ``--ram`` the JVM selects a 25% heap (about 1 GB in the 4 GB
-    backend container), which is below CodeQL's own minimum and exits 99
-    during query loading. Reserve headroom for the API process and sibling
-    scanners that run concurrently in the same container.
+    CodeQL 2.27's security-and-quality suite needs more than the CLI's
+    2048 MB minimum: in the 4 GB backend container ``--ram=2048`` leaves only
+    a 692 MiB query-evaluator heap and exits 99 under load, while a cold
+    3072 MB run succeeds with about a 2.9 GB peak. Reserve at least 1 GB (or
+    25% for larger containers) for the API process and sibling scanners that
+    run concurrently in the same container.
     """
     override = os.environ.get("ONYX_CODEQL_RAM_MB", "").strip()
     if override:
@@ -85,7 +87,7 @@ def _resolve_codeql_ram_mb(total_memory_mb: Optional[int] = None) -> int:
     )
     if not total or total <= 0:
         return _DEFAULT_CODEQL_RAM_MB
-    budget = min(total // 2, total - 1536)
+    budget = min((total * 3) // 4, total - 1024)
     return max(_MIN_CODEQL_RAM_MB, int(budget))
 
 

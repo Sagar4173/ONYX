@@ -310,6 +310,30 @@ class TestSafetyScannerAudit:
         assert "final parser failure" in message
         assert "AuthlibDeprecationWarning" not in message
 
+    def test_safety_requirements_pin_compatible_authlib(self):
+        from packaging.requirements import Requirement
+        from packaging.version import Version
+
+        requirements_path = (
+            Path(__file__).resolve().parents[1] / "requirements.txt"
+        )
+        authlib_requirement = None
+        for raw_line in requirements_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.split("#", 1)[0].strip()
+            if not line or line.startswith("-"):
+                continue
+            candidate = Requirement(line)
+            if candidate.name.lower() == "authlib":
+                authlib_requirement = candidate
+                break
+
+        assert authlib_requirement is not None
+        # Safety 3.8.1 passes httpx.Timeout into Authlib's OAuth client.
+        # Authlib >=1.8 switches to httpx2 when present and fails at startup.
+        assert Version("1.7.2") in authlib_requirement.specifier
+        assert Version("1.8.0") not in authlib_requirement.specifier
+        assert Version("1.10.0") not in authlib_requirement.specifier
+
     async def test_safety_legacy_list_and_cvss_dict_severity(self):
         scanner = SafetyScanner(ScanConfig())
         legacy = [
@@ -620,17 +644,17 @@ class TestCodeQLScannerAudit:
         monkeypatch.setattr(
             codeql_scanner, "_detect_container_memory_mb", lambda: 4096
         )
-        assert codeql_scanner._resolve_codeql_ram_mb() == 2048
+        assert codeql_scanner._resolve_codeql_ram_mb() == 3072
 
         monkeypatch.setattr(
             codeql_scanner, "_detect_container_memory_mb", lambda: 8192
         )
-        assert codeql_scanner._resolve_codeql_ram_mb() == 4096
+        assert codeql_scanner._resolve_codeql_ram_mb() == 6144
 
         monkeypatch.setattr(
             codeql_scanner, "_detect_container_memory_mb", lambda: None
         )
-        assert codeql_scanner._resolve_codeql_ram_mb() == 2048
+        assert codeql_scanner._resolve_codeql_ram_mb() == 3072
 
     def test_codeql_reads_cgroup_memory_limit(self, tmp_path, monkeypatch):
         from onyx_cli.scanning.scanners import codeql_scanner
