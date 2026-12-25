@@ -89,7 +89,7 @@ const Settings = () => {
       weekly_reports: true,
     },
     api: {
-      api_key: "sk-••••••••••••••••••••••••••••••••",
+      api_key: "",
       rate_limit: 1000,
     },
   });

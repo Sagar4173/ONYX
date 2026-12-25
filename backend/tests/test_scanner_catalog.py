@@ -233,6 +233,34 @@ async def test_safety_version_check_allows_slow_cold_start(monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_checkov_version_check_allows_slow_cold_start(monkeypatch):
+    monkeypatch.setattr(
+        scanner_catalog,
+        "_locate_executable",
+        lambda name, settings_obj: "/usr/local/bin/checkov"
+        if name == "checkov"
+        else None,
+    )
+    seen_timeouts = []
+
+    async def fake_check(name, command, *, timeout=0.0):
+        seen_timeouts.append((name, timeout))
+        return {"status": "available", "version": "3.4.15"}
+
+    monkeypatch.setattr(
+        scanner_catalog, "check_command_availability", fake_check
+    )
+    results = await scanner_catalog.collect_scanner_health(
+        settings_obj=SimpleNamespace(enable_checkov=True),
+        check_versions=True,
+    )
+
+    assert seen_timeouts == [("checkov", 30.0)]
+    assert results["checkov"]["status"] == "available"
+    assert results["checkov"]["version"] == "3.4.15"
+
+
+@pytest.mark.asyncio
 async def test_version_check_timeout_reports_unavailable(monkeypatch):
     monkeypatch.setattr(
         scanner_catalog,

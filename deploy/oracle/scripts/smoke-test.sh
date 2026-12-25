@@ -139,10 +139,23 @@ else
     fail "backend scanner health did not report all 14 scanners active"
 fi
 
-scanner_versions="$("${COMPOSE[@]}" exec -T backend python -c \
-    "import json, sys, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/scanners/health', timeout=60)); s=d.get('scanners') or {}; ok=d.get('overall_status') == 'healthy' and d.get('total_count') == 14 and d.get('enabled_count') == 14 and d.get('available_count') == 14 and d.get('disabled_count') == 0 and len(s) == 14 and all(v.get('status') == 'available' and v.get('state') == 'active' and v.get('enabled') is True and str(v.get('version', '')) not in ('', 'N/A', 'unknown') for v in s.values()); print('overall=%s available=%s/%s versions=%s' % (d.get('overall_status'), d.get('available_count'), d.get('total_count'), ','.join('%s=%s' % (k, v.get('version')) for k, v in sorted(s.items())))) if ok else None; sys.exit(0 if ok else 1)" \
-    2>/dev/null)"
-scanner_versions_exit=$?
+# Cold container startup can make a scanner's first version probe exceed its
+# per-command budget while all scanner binaries initialize. Keep the failure
+# meaningful by retrying a bounded number of times before failing the deploy.
+scanner_versions=""
+scanner_versions_exit=1
+for _attempt in 1 2 3; do
+    scanner_versions="$("${COMPOSE[@]}" exec -T backend python -c \
+        "import json, sys, urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/api/scanners/health', timeout=60)); s=d.get('scanners') or {}; ok=d.get('overall_status') == 'healthy' and d.get('total_count') == 14 and d.get('enabled_count') == 14 and d.get('available_count') == 14 and d.get('disabled_count') == 0 and len(s) == 14 and all(v.get('status') == 'available' and v.get('state') == 'active' and v.get('enabled') is True and str(v.get('version', '')) not in ('', 'N/A', 'unknown') for v in s.values()); print('overall=%s available=%s/%s versions=%s' % (d.get('overall_status'), d.get('available_count'), d.get('total_count'), ','.join('%s=%s' % (k, v.get('version')) for k, v in sorted(s.items())))) if ok else None; sys.exit(0 if ok else 1)" \
+        2>/dev/null)"
+    scanner_versions_exit=$?
+    if [ "$scanner_versions_exit" -eq 0 ] && [ -n "$scanner_versions" ]; then
+        break
+    fi
+    if [ "$_attempt" -lt 3 ]; then
+        sleep 5
+    fi
+done
 if [ "$scanner_versions_exit" -eq 0 ] && [ -n "$scanner_versions" ]; then
     pass "backend scanner version checks report all 14 available ($scanner_versions)"
 else

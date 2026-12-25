@@ -55,7 +55,9 @@ _BINARY_SPECS: Dict[str, Dict[str, Any]] = {
         "path_attr": None,
         "tool": "checkov",
         "args": ("--version",),
-        "timeout": 15.0,
+        # Cold Checkov imports can exceed 15s while all scanner version
+        # checks compete for the container's CPU during startup.
+        "timeout": 30.0,
     },
     "codeql": {
         "path_attr": "codeql_path",
