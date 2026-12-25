@@ -24,7 +24,7 @@ pyotp>=2.9.0
 user-agents>=2.2.0
 
 # Environment and configuration
-python-dotenv>=1.0.0
+python-dotenv>=1.2.4
 pydantic[email]>=2.5.0
 pydantic-settings>=2.1.0
 
