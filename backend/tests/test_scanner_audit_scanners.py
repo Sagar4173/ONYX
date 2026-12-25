@@ -15,6 +15,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
+import onyx_cli.scanning.scanners.lynis_scanner as lynis_scanner_module
 from onyx_cli.scanning.base.config import ScanConfig
 from onyx_cli.scanning.base.exceptions import ScannerError
 from onyx_cli.scanning.base.models import Severity
@@ -1138,7 +1139,10 @@ class TestLynisScannerAudit:
         )
         assert scanner._extract_findings_from_log(log, "scan-1") == []
 
-    def test_lynis_skips_container_inapplicable_klogd_warning(self):
+    def test_lynis_skips_container_inapplicable_klogd_warning(self, monkeypatch):
+        monkeypatch.setattr(
+            lynis_scanner_module, "_container_marker_present", lambda: False
+        )
         scanner = LynisScanner(ScanConfig())
         warning = (
             "Warning: klogd is not running, which could lead to missing kernel "
@@ -1153,6 +1157,23 @@ class TestLynisScannerAudit:
         findings = scanner._extract_findings_from_log(host_log, "scan-1")
         assert len(findings) == 1
         assert "LOGG-2138" in findings[0].description
+
+    def test_lynis_detects_container_marker_when_lynis_misses_cgroup_v2(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(
+            lynis_scanner_module, "_container_marker_present", lambda: True
+        )
+        scanner = LynisScanner(ScanConfig())
+        warning = (
+            "Warning: klogd is not running, which could lead to missing kernel "
+            "messages in log files [test:LOGG-2138] [details:-] [solution:-]\n"
+        )
+        log = (
+            "2026-01-01 10:00:00 Result: Lynis is not running in container\n"
+            "2026-01-01 10:00:01 " + warning
+        )
+        assert scanner._extract_findings_from_log(log, "scan-1") == []
 
     async def test_lynis_scan_uses_supported_flags_and_parses_log(self, tmp_path):
         scanner = LynisScanner(ScanConfig())

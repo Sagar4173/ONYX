@@ -25,6 +25,16 @@ from .base_scanner import BaseScanner
 logger = logging.getLogger(__name__)
 
 
+def _container_marker_present() -> bool:
+    """Detect Docker/Podman container environments that Lynis may miss.
+
+    Lynis 3.x only checks cgroup v1 paths for "docker". Docker hosts using
+    cgroup v2 do not include that fragment, so Lynis reports it is not in a
+    container even though Docker creates the standard marker files.
+    """
+    return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
+
+
 class LynisScanner(BaseScanner):
     """
     Lynis infrastructure security auditor.
@@ -181,7 +191,9 @@ class LynisScanner(BaseScanner):
         suggestion_index = 0
         test_index = 0
         host = socket.gethostname()
-        in_container = "running in container (" in content
+        in_container = (
+            "running in container (" in content or _container_marker_present()
+        )
 
         timestamp = r'(?:\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]|\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})'
 
