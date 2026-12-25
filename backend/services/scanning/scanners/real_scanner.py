@@ -22,6 +22,7 @@ from onyx_cli.gate_scanner import (
     GateScanOptions,
     run_gate_scan,
 )
+from onyx_cli.scanning.scanners.bandit_scanner import is_bandit_test_assertion
 from onyx_cli.scanning.scanners.safety_scanner import (
     parse_safety_output,
     severity_from_safety,
@@ -1036,23 +1037,37 @@ class RealSecurityScanner:
                 self._mark_tool_failed("bandit")
                 return findings
 
+            filtered_test_assertions = 0
             for issue in bandit_data.get('results', []) or []:
                 if not isinstance(issue, dict):
+                    continue
+                relative_path = self._get_relative_path(
+                    issue.get('filename', ''), repo_path
+                )
+                rule_id = issue.get('test_id', 'UNKNOWN')
+                if is_bandit_test_assertion(rule_id, relative_path):
+                    filtered_test_assertions += 1
                     continue
                 finding = {
                     'title': issue.get('test_name', 'Unknown Security Issue'),
                     'severity': self._map_bandit_severity(issue.get('issue_severity', 'LOW')),
                     'scanner': 'Bandit-SAST',
                     'description': issue.get('issue_text', 'Security issue detected'),
-                    'file_path': self._get_relative_path(issue.get('filename', ''), repo_path),
+                    'file_path': relative_path,
                     'line_number': issue.get('line_number', 0),
-                    'rule_id': issue.get('test_id', 'UNKNOWN'),
+                    'rule_id': rule_id,
                     'cwe_id': issue.get('more_info', '').split('/')[-1] if issue.get('more_info') else None,
                     'confidence': issue.get('issue_confidence', 'UNDEFINED'),
                     'code_snippet': scrub_text(str(issue.get('code', '')).strip(), limit=200),
-                    'owasp_category': self._get_owasp_category(issue.get('test_id', ''))
+                    'owasp_category': self._get_owasp_category(rule_id)
                 }
                 findings.append(finding)
+
+            if filtered_test_assertions:
+                logger.info(
+                    "Filtered %d Bandit B101 test assertion finding(s)",
+                    filtered_test_assertions,
+                )
                 
             logger.info("Bandit found %d security issues", len(findings))
             

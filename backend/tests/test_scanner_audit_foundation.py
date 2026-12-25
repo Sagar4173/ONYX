@@ -13,6 +13,7 @@ import pytest
 from onyx_cli.scanning.base.config import ScanConfig
 from onyx_cli.scanning.base.exceptions import ScanTimeoutError
 from onyx_cli.scanning.base.models import Finding, ScannerType, ScanType, Severity
+from onyx_cli.scanning.scanners.bandit_scanner import BanditScanner
 from onyx_cli.scanning.scanners.base_scanner import BaseScanner
 from onyx_cli.scanning.scanners.detect_secrets_scanner import DetectSecretsScanner
 from onyx_cli.scanning.scanners.gitleaks_scanner import GitLeaksScanner
@@ -234,6 +235,89 @@ class TestBanditRepoConfigFix:
         assert captured["ini_path"] != tmp_path / ".bandit"
         assert captured["ini_text"].strip() == "[bandit]"
         assert not captured["ini_path"].exists()
+
+
+class TestBanditTestAssertionPolicy:
+    @staticmethod
+    def _result(filename, test_id="B101", test_name="assert_used"):
+        return {
+            "filename": filename,
+            "test_id": test_id,
+            "test_name": test_name,
+            "issue_text": "Issue text",
+            "issue_severity": "LOW",
+            "issue_confidence": "HIGH",
+            "line_number": 1,
+        }
+
+    def test_filters_only_b101_in_test_files(self, tmp_path):
+        repo = tmp_path / "repo"
+        results = [
+            self._result(str(repo / "tests" / "test_app.py")),
+            self._result(str(repo / "backend" / "tests" / "unit" / "test_api.py")),
+            self._result(str(repo / "test_cli.py")),
+            self._result(str(repo / "conftest.py")),
+            self._result(str(repo / "tests" / "test_helpers.py"), "B105", "hardcoded_password_string"),
+            self._result(str(repo / "src" / "app.py")),
+            self._result("src\\app.py"),
+        ]
+        scanner = BanditScanner(ScanConfig())
+
+        findings = scanner._parse_bandit_output(
+            json.dumps({"results": results}),
+            "scan-1",
+            str(repo),
+        )
+
+        assert [(finding.rule_id, finding.location["file"]) for finding in findings] == [
+            ("B105", "tests/test_helpers.py"),
+            ("B101", "src/app.py"),
+            ("B101", "src/app.py"),
+        ]
+
+    def test_repo_under_tests_directory_is_not_treated_as_test_code(self, tmp_path):
+        repo = tmp_path / "tests" / "checkout"
+        scanner = BanditScanner(ScanConfig())
+
+        findings = scanner._parse_bandit_output(
+            json.dumps({"results": [self._result(str(repo / "app.py"))]}),
+            "scan-1",
+            str(repo),
+        )
+
+        assert [(finding.rule_id, finding.location["file"]) for finding in findings] == [
+            ("B101", "app.py")
+        ]
+
+    async def test_scan_filters_test_assertions_while_preserving_other_findings(
+        self, tmp_path
+    ):
+        repo = tmp_path / "repo"
+        (repo / "tests").mkdir(parents=True)
+        (repo / "src").mkdir()
+        (repo / "tests" / "test_app.py").write_text("assert True\n", encoding="utf-8")
+        (repo / "src" / "app.py").write_text("assert True\n", encoding="utf-8")
+        output = json.dumps(
+            {
+                "results": [
+                    self._result(str(repo / "tests" / "test_app.py")),
+                    self._result(str(repo / "tests" / "test_app.py"), "B108", "hardcoded_tmp_directory"),
+                    self._result(str(repo / "src" / "app.py")),
+                ]
+            }
+        )
+        scanner = BanditScanner(ScanConfig())
+
+        async def fake_run(cmd, cwd=None, timeout=None):
+            return output, "", 1
+
+        scanner.run_command = fake_run
+        findings = await scanner.scan(str(repo), "scan-1", strict=True)
+
+        assert [(finding.rule_id, finding.location["file"]) for finding in findings] == [
+            ("B108", "tests/test_app.py"),
+            ("B101", "src/app.py"),
+        ]
 
 
 class TestGitLeaksFixes:

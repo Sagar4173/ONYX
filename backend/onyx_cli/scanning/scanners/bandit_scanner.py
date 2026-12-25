@@ -19,6 +19,57 @@ from .base_scanner import BaseScanner
 
 logger = logging.getLogger(__name__)
 
+# B101 ("assert used") is expected in Python tests, but remains a genuine
+# finding in production code where asserts can be stripped with ``python -O``.
+_TEST_DIR_NAMES = frozenset({"test", "tests", "__tests__", "spec", "specs"})
+_TEST_FILE_NAMES = frozenset({"conftest.py", "test.py", "tests.py"})
+
+
+def _relative_repo_path(raw_path: Any, repo_path: str) -> str:
+    """Return a repository-relative POSIX path for a Bandit filename."""
+    raw_text = str(raw_path or "").strip()
+    if not raw_text:
+        return ""
+    normalized = raw_text.replace("\\", "/")
+    repo_text = str(repo_path or "").replace("\\", "/").rstrip("/")
+    if repo_text and normalized.startswith(f"{repo_text}/"):
+        return normalized[len(repo_text) + 1 :].lstrip("/")
+    try:
+        return Path(raw_text).relative_to(repo_path).as_posix()
+    except (TypeError, ValueError):
+        pass
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    return normalized.lstrip("/")
+
+
+def is_test_file_path(file_path: Any) -> bool:
+    """Return True when a repository-relative path is a Python test file."""
+    normalized = str(file_path or "").replace("\\", "/").strip()
+    while normalized.startswith("./"):
+        normalized = normalized[2:]
+    parts = [
+        part for part in normalized.lstrip("/").split("/") if part not in ("", ".")
+    ]
+    if not parts:
+        return False
+    name = parts[-1].lower()
+    if not name.endswith(".py"):
+        return False
+    if name in _TEST_FILE_NAMES:
+        return True
+    if any(part.lower() in _TEST_DIR_NAMES for part in parts[:-1]):
+        return True
+    return name.startswith("test_") or name.endswith("_test.py")
+
+
+def is_bandit_test_assertion(rule_id: Any, file_path: Any) -> bool:
+    """Return True for Bandit B101 findings in test files."""
+    return (
+        str(rule_id or "").strip().upper() == "B101"
+        and is_test_file_path(file_path)
+    )
+
 
 class BanditScanner(BaseScanner):
     """
@@ -188,14 +239,31 @@ class BanditScanner(BaseScanner):
     ) -> List[Finding]:
         """Parse Bandit JSON output."""
         findings = []
+        filtered_test_assertions = 0
         
         try:
             data = json.loads(output)
             
             for idx, result in enumerate(data.get("results", [])):
+                if not isinstance(result, dict):
+                    continue
+                relative_path = _relative_repo_path(
+                    result.get("filename", ""), repo_path
+                )
+                if is_bandit_test_assertion(
+                    result.get("test_id"), relative_path
+                ):
+                    filtered_test_assertions += 1
+                    continue
                 finding = self._create_finding(result, scan_id, idx, repo_path)
                 if finding:
                     findings.append(finding)
+
+            if filtered_test_assertions:
+                logger.info(
+                    "Filtered %d Bandit B101 test assertion finding(s)",
+                    filtered_test_assertions,
+                )
                     
         except json.JSONDecodeError as e:
             logger.error(f"Failed to parse Bandit JSON output: {e}")
@@ -214,11 +282,7 @@ class BanditScanner(BaseScanner):
         """Create a Finding from Bandit result."""
         try:
             # Get relative file path
-            file_path = result.get("filename", "")
-            try:
-                file_path = str(Path(file_path).relative_to(repo_path))
-            except ValueError:
-                pass
+            file_path = _relative_repo_path(result.get("filename", ""), repo_path)
             
             finding = Finding(
                 id=f"bandit-{scan_id}-{index}",

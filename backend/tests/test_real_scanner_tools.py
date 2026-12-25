@@ -127,6 +127,47 @@ async def test_bandit_real_tool_detects_python_fixture(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_bandit_real_tool_filters_test_assertions_only(tmp_path):
+    bandit_path = _tool("bandit")
+    repo = tmp_path / "repo"
+    _write(
+        repo / "app.py",
+        "def validate(flag):\n"
+        "    assert flag\n",
+    )
+    _write(
+        repo / "tests" / "test_app.py",
+        "def test_validate():\n"
+        "    assert 1 == 1\n",
+    )
+    _write(
+        repo / "tests" / "test_helpers.py",
+        "import subprocess\n\n"
+        "def run(command):\n"
+        "    return subprocess.call(command, shell=True)\n",
+    )
+    scanner = BanditScanner(
+        ScanConfig(bandit_path=bandit_path, scan_timeout=120)
+    )
+
+    findings = await scanner.scan(
+        str(repo),
+        "real-bandit-tests",
+        ignore_nosec=True,
+        strict=True,
+    )
+
+    by_path = {
+        (finding.location["file"], finding.rule_id) for finding in findings
+    }
+    assert ("app.py", "B101") in by_path
+    assert ("tests/test_app.py", "B101") not in by_path
+    assert any(
+        path == "tests/test_helpers.py" for path, _rule_id in by_path
+    )
+
+
+@pytest.mark.asyncio
 async def test_detect_secrets_real_module_detects_fixture(tmp_path):
     _require_module("detect_secrets", "detect-secrets")
     repo = tmp_path / "repo"

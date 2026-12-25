@@ -1537,6 +1537,64 @@ class TestRealSecurityScannerAudit:
         assert "sast" in scanner.failed_stages
         assert "bandit" in scanner.failed_tools
 
+    async def test_sast_scan_filters_bandit_test_assertions_only(self, tmp_path):
+        from services.scanning.scanners.real_scanner import RealSecurityScanner
+
+        (tmp_path / "tests").mkdir()
+        (tmp_path / "app.py").write_text("assert True\n", encoding="utf-8")
+        (tmp_path / "tests" / "test_app.py").write_text(
+            "assert True\n", encoding="utf-8"
+        )
+        results = [
+            {
+                "filename": str(tmp_path / "tests" / "test_app.py"),
+                "test_id": "B101",
+                "test_name": "assert_used",
+                "issue_text": "Use of assert detected.",
+                "issue_severity": "LOW",
+                "issue_confidence": "HIGH",
+                "line_number": 1,
+            },
+            {
+                "filename": str(tmp_path / "tests" / "test_app.py"),
+                "test_id": "B105",
+                "test_name": "hardcoded_password_string",
+                "issue_text": "Possible hardcoded password.",
+                "issue_severity": "LOW",
+                "issue_confidence": "MEDIUM",
+                "line_number": 2,
+            },
+            {
+                "filename": str(tmp_path / "app.py"),
+                "test_id": "B101",
+                "test_name": "assert_used",
+                "issue_text": "Use of assert detected.",
+                "issue_severity": "LOW",
+                "issue_confidence": "HIGH",
+                "line_number": 1,
+            },
+        ]
+        scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+        scanner.failed_stages = []
+        scanner.failed_tools = set()
+
+        def fake_run(cmd, **kwargs):
+            if "--version" in cmd:
+                return _completed(0, "bandit 1.9.4\n")
+            return _completed(0, json.dumps({"results": results}))
+
+        with patch(
+            "services.scanning.scanners.real_scanner.subprocess.run",
+            side_effect=fake_run,
+        ):
+            findings = await scanner._run_sast_scan(str(tmp_path))
+
+        assert [(finding["rule_id"], finding["file_path"]) for finding in findings] == [
+            ("B105", "tests/test_app.py"),
+            ("B101", "app.py"),
+        ]
+        assert scanner.failed_stages == []
+
     async def test_sast_scan_uses_trusted_ini_and_avoids_repo_cwd(self, tmp_path):
         from services.scanning.scanners.real_scanner import RealSecurityScanner
 
