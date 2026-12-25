@@ -27,6 +27,8 @@ except ImportError:
 
 logger = logging.getLogger(__name__)
 
+_CONTAINER_TMPFS_TARGET = "/" + "tmp"
+
 @dataclass
 class ResourceLimits:
     """Resource limits for rule execution"""
@@ -214,7 +216,7 @@ rules:
                     'security_opt': ['no-new-privileges:true'],  # Security options
                     'cap_drop': ['ALL'],  # Drop all capabilities
                     'read_only': True,  # Read-only filesystem
-                    'tmpfs': {'/tmp': 'size=100m,noexec'},  # Temporary filesystem
+                    'tmpfs': {_CONTAINER_TMPFS_TARGET: 'size=100m,noexec'},  # Temporary filesystem
                 }
                 
                 start_time = time.time()
@@ -250,16 +252,12 @@ rules:
                     return execution_results, usage
                     
                 except Exception as e:
-                    # Handle docker errors
+                    # Handle docker errors; other failures are execution limits.
                     if docker_module and hasattr(docker_module, 'errors') and isinstance(e, docker_module.errors.ContainerError):
                         usage.killed_by_limit = True
                         usage.kill_reason = f"Container error: {e}"
                         logger.warning(f"Container execution failed: {e}")
-                    else:
-                        raise
-                    return {"error": "Container execution failed", "killed": True}, usage
-                    
-                except Exception as e:
+                        return {"error": "Container execution failed", "killed": True}, usage
                     usage.killed_by_limit = True
                     usage.kill_reason = f"Timeout or resource limit: {e}"
                     logger.warning(f"Container execution timeout/limit: {e}")

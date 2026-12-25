@@ -55,7 +55,7 @@ export const AuthProvider = ({ children }) => {
         setIsAuthenticated(true);
 
         // Verify token is still valid
-        verifyToken(token);
+        verifyToken();
       } catch (error) {
         logout();
       }

@@ -31,6 +31,7 @@ from services.infrastructure.repository_credentials import (
     resolve_project_write_credential,
 )
 from utils.datetime_utils import ensure_utc, utc_now
+from utils.log_sanitization import sanitize_log_value
 from utils.repo_clone import GitRepoCloner, RepoCloneError, validate_repo_url
 from utils.scrub import scrub_text
 
@@ -270,15 +271,15 @@ async def create_or_reset_run(
             await existing.save()
             logger.info(
                 "Gate run reset: gate_id=%s head_sha=%s base_sha=%s",
-                existing.gate_id,
-                existing.head_sha,
-                existing.base_sha,
+                sanitize_log_value(existing.gate_id),
+                sanitize_log_value(existing.head_sha),
+                sanitize_log_value(existing.base_sha),
             )
             return existing, False
         logger.info(
             "Gate run reused: gate_id=%s status=%s",
-            existing.gate_id,
-            existing.status,
+            sanitize_log_value(existing.gate_id),
+            sanitize_log_value(existing.status),
         )
         return existing, True
 
@@ -824,132 +825,133 @@ async def execute_gate_run(
     head_path: Optional[str] = None
 
     try:
-        if github_execution:
-            token = await _github_installation_token(run)
-        else:
-            try:
-                project = await Project.get(run.project_id)
-            except Exception:
-                project = None
-            token = None
-            if project is not None:
-                resolved = await resolve_project_write_credential(project)
-                token = resolved.token
+        try:
+            if github_execution:
+                token = await _github_installation_token(run)
+            else:
+                try:
+                    project = await Project.get(run.project_id)
+                except Exception:
+                    project = None
+                token = None
+                if project is not None:
+                    resolved = await resolve_project_write_credential(project)
+                    token = resolved.token
 
-        base_url = run.repository_url
-        head_url = run.head_repository_url or base_url
+            base_url = run.repository_url
+            head_url = run.head_repository_url or base_url
 
-        base_clone = await cloner.clone_repository(
-            base_url,
-            commit_hash=run.base_sha,
-            token=token,
-            follow_redirects=False,
-        )
-        base_path = base_clone["local_path"]
-
-        if github_execution:
-            head_clone = await cloner.clone_repository(
+            base_clone = await cloner.clone_repository(
                 base_url,
-                fetch_ref=f"pull/{run.github_pr_number}/head",
+                commit_hash=run.base_sha,
                 token=token,
                 follow_redirects=False,
             )
-            if head_clone.get("commit_hash") != run.head_sha:
-                raise RepoCloneError(
-                    "PR head ref does not match the webhook SHA"
+            base_path = base_clone["local_path"]
+
+            if github_execution:
+                head_clone = await cloner.clone_repository(
+                    base_url,
+                    fetch_ref=f"pull/{run.github_pr_number}/head",
+                    token=token,
+                    follow_redirects=False,
                 )
-        else:
-            head_clone = await cloner.clone_repository(
-                head_url,
-                commit_hash=run.head_sha,
-                token=_clone_token_for(head_url, base_url, token),
-                follow_redirects=False,
+                if head_clone.get("commit_hash") != run.head_sha:
+                    raise RepoCloneError(
+                        "PR head ref does not match the webhook SHA"
+                    )
+            else:
+                head_clone = await cloner.clone_repository(
+                    head_url,
+                    commit_hash=run.head_sha,
+                    token=_clone_token_for(head_url, base_url, token),
+                    follow_redirects=False,
+                )
+            head_path = head_clone["local_path"]
+
+            changed_files = detect_changed_files(base_path, head_path)
+            base_scan = await run_gate_scan(base_path, include_paths=changed_files)
+            # A pull request must not be able to suppress its own findings. The
+            # head scan therefore uses the base commit's suppression file.
+            head_scan = await run_gate_scan(
+                head_path,
+                suppression_root=base_path,
+                include_paths=changed_files,
             )
-        head_path = head_clone["local_path"]
 
-        changed_files = detect_changed_files(base_path, head_path)
-        base_scan = await run_gate_scan(base_path, include_paths=changed_files)
-        # A pull request must not be able to suppress its own findings. The
-        # head scan therefore uses the base commit's suppression file.
-        head_scan = await run_gate_scan(
-            head_path,
-            suppression_root=base_path,
-            include_paths=changed_files,
-        )
+            comparison = compare_findings(
+                base_scan.findings,
+                base_scan.scan_root or base_path,
+                head_scan.findings,
+                head_scan.scan_root or head_path,
+                changed_files,
+            )
+            scanner_errors = _dedupe_errors(
+                base_scan.scanner_errors + head_scan.scanner_errors
+            )
+            scanners_used = sorted(
+                set(base_scan.scanners_used + head_scan.scanners_used)
+            )
 
-        comparison = compare_findings(
-            base_scan.findings,
-            base_scan.scan_root or base_path,
-            head_scan.findings,
-            head_scan.scan_root or head_path,
-            changed_files,
-        )
-        scanner_errors = _dedupe_errors(
-            base_scan.scanner_errors + head_scan.scanner_errors
-        )
-        scanners_used = sorted(
-            set(base_scan.scanners_used + head_scan.scanners_used)
-        )
+            decision, reason = evaluate_policy(
+                comparison.new_findings,
+                scanner_errors,
+                run.policy,
+            )
 
-        decision, reason = evaluate_policy(
-            comparison.new_findings,
-            scanner_errors,
-            run.policy,
-        )
-
-        run.new_findings = comparison.new_findings
-        run.scanner_errors = scanner_errors
-        run.scanners_used = scanners_used
-        run.changed_files_count = len(changed_files)
-        run.base_findings_count = len(base_scan.findings)
-        run.head_findings_count = len(head_scan.findings)
-        run.ignored_findings_count = comparison.ignored_findings
-        run.decision = decision
-        run.reason = reason
-        run.status = _status_for_decision(decision)
-        run.error_message = reason if decision == GateDecision.ERROR else None
-    except Exception as exc:
-        safe_error = scrub_text(str(exc), limit=1000) or type(exc).__name__
-        logger.error("Gate run %s failed: %s", gate_id, safe_error)
-        run.status = GateStatus.ERROR
-        run.decision = GateDecision.ERROR
-        run.reason = "Gate execution failed"
-        run.error_message = safe_error
+            run.new_findings = comparison.new_findings
+            run.scanner_errors = scanner_errors
+            run.scanners_used = scanners_used
+            run.changed_files_count = len(changed_files)
+            run.base_findings_count = len(base_scan.findings)
+            run.head_findings_count = len(head_scan.findings)
+            run.ignored_findings_count = comparison.ignored_findings
+            run.decision = decision
+            run.reason = reason
+            run.status = _status_for_decision(decision)
+            run.error_message = reason if decision == GateDecision.ERROR else None
+        except Exception as exc:
+            safe_error = scrub_text(str(exc), limit=1000) or type(exc).__name__
+            logger.error("Gate run %s failed: %s", gate_id, safe_error)
+            run.status = GateStatus.ERROR
+            run.decision = GateDecision.ERROR
+            run.reason = "Gate execution failed"
+            run.error_message = safe_error
     finally:
         if base_path:
             await cloner.cleanup_repository(base_path)
         if head_path:
             await cloner.cleanup_repository(head_path)
 
-        run.completed_at = utc_now()
-        if run.started_at:
-            run.duration_seconds = (
-                run.completed_at - ensure_utc(run.started_at)
-            ).total_seconds()
+    run.completed_at = utc_now()
+    if run.started_at:
+        run.duration_seconds = (
+            run.completed_at - ensure_utc(run.started_at)
+        ).total_seconds()
 
-        try:
-            if github_execution:
-                saved = await _save_github_terminal(run, execution_token)
-                if saved is None:
-                    logger.warning(
-                        "Discarding superseded gate result: gate_id=%s",
-                        gate_id,
-                    )
-                    return
-            else:
-                await run.save()
-        except Exception as exc:
-            logger.error(
-                "Gate terminal save failed: gate_id=%s error=%s",
-                gate_id,
-                scrub_text(str(exc), limit=300) or type(exc).__name__,
-            )
-            return
-
-        logger.info(
-            "Gate run completed: gate_id=%s status=%s new_findings=%d duration=%.2fs",
-            run.gate_id,
-            run.status,
-            len(run.new_findings),
-            run.duration_seconds or 0.0,
+    try:
+        if github_execution:
+            saved = await _save_github_terminal(run, execution_token)
+            if saved is None:
+                logger.warning(
+                    "Discarding superseded gate result: gate_id=%s",
+                    gate_id,
+                )
+                return
+        else:
+            await run.save()
+    except Exception as exc:
+        logger.error(
+            "Gate terminal save failed: gate_id=%s error=%s",
+            gate_id,
+            scrub_text(str(exc), limit=300) or type(exc).__name__,
         )
+        return
+
+    logger.info(
+        "Gate run completed: gate_id=%s status=%s new_findings=%d duration=%.2fs",
+        run.gate_id,
+        run.status,
+        len(run.new_findings),
+        run.duration_seconds or 0.0,
+    )

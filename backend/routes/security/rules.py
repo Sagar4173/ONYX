@@ -9,6 +9,7 @@ from models.user import User
 from routes.dependencies import get_current_user
 from services.rules.rule_engine import CustomRule, RuleStatus, rule_engine
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 
 from .schemas import RuleCreateRequest, RuleFromTemplateRequest
 
@@ -37,7 +38,7 @@ async def get_rule(rule_id: str, current_user: User = Depends(get_current_user))
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error getting rule {rule_id}: {e}")
+        logger.error(f"Error getting rule {sanitize_log_value(rule_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e, "Rule retrieval"))
 
 

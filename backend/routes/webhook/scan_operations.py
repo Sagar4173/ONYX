@@ -49,6 +49,7 @@ from services.scanning.secrets.secret_history_service import SecretHistoryServic
 from services.scanning.storage import prepare_scan_results_for_storage
 from services.service_registry import ServiceRegistry
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 from utils.rate_limit import limiter
 from utils.scan_scoring import (
     calculate_compliance_score,
@@ -169,7 +170,7 @@ async def _project_scan_timeout(project_id: Optional[str]) -> Optional[int]:
     except Exception as exc:
         logger.warning(
             "Could not load scan timeout for project %s: %s",
-            project_id,
+            sanitize_log_value(project_id),
             type(exc).__name__,
         )
         return None
@@ -226,7 +227,7 @@ async def _resolve_scan_credential(
     except Exception as exc:
         logger.warning(
             "Could not load project %s for scan credential: %s",
-            scan_request.project_id,
+            sanitize_log_value(scan_request.project_id),
             type(exc).__name__,
         )
         return explicit_token
@@ -416,7 +417,7 @@ async def stop_scan(
             "$set": _cancellation_update_fields(now)
         })
 
-        logger.info(f"Scan {scan_id} cancelled by user")
+        logger.info(f"Scan {sanitize_log_value(scan_id)} cancelled by user")
 
         metadata = _report_metadata(scan_report)
         cancel_progress = clamp_progress(
@@ -444,7 +445,7 @@ async def stop_scan(
         except Exception as notify_error:
             logger.debug(
                 "Failed to broadcast scan cancellation for %s: %s",
-                scan_id,
+                sanitize_log_value(scan_id),
                 type(notify_error).__name__,
             )
 
@@ -483,7 +484,10 @@ async def submit_scan(
         if not project_name:
             project_name = "Unknown Project"
 
-        logger.info(f"Manual scan submitted by user {current_user.username} for {project_name} (ID: {scan_id})")
+        logger.info(
+            f"Manual scan submitted by user {sanitize_log_value(current_user.username)} "
+            f"for {sanitize_log_value(project_name)} (ID: {sanitize_log_value(scan_id)})"
+        )
 
         try:
             git_metadata = GitMetadata(

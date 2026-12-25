@@ -10,6 +10,7 @@ from models.report import ScanReport
 from models.user import User, UserRole, UserStatus
 from routes.dependencies import require_admin
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -131,7 +132,7 @@ async def delete_user_admin(
                 )
 
         await user.delete()
-        logger.info(f"Admin {current_user.username} deleted user {user.username}")
+        logger.info(f"Admin {sanitize_log_value(current_user.username)} deleted user {sanitize_log_value(user.username)}")
 
         return {"message": f"User {user.username} deleted successfully"}
 
@@ -187,7 +188,7 @@ async def update_user_role_admin(
         user.last_updated_by = str(current_user.id)
         await user.save()
 
-        logger.info(f"Admin {current_user.username} updated {user.username}'s role to {new_role}")
+        logger.info(f"Admin {sanitize_log_value(current_user.username)} updated {sanitize_log_value(user.username)}'s role to {sanitize_log_value(new_role)}")
 
         return {"message": f"User role updated to {new_role}"}
 
@@ -241,7 +242,7 @@ async def update_user_status_admin(
         user.last_updated_by = str(current_user.id)
         await user.save()
 
-        logger.info(f"Admin {current_user.username} updated {user.username}'s status to {new_status}")
+        logger.info(f"Admin {sanitize_log_value(current_user.username)} updated {sanitize_log_value(user.username)}'s status to {sanitize_log_value(new_status)}")
 
         return {"message": f"User status updated to {new_status}"}
 

@@ -16,6 +16,7 @@ import runtime_env
 from config import settings
 from models.user import User
 from routes.dependencies import require_admin
+from utils.log_sanitization import sanitize_log_value
 from utils.rate_limit import limiter
 
 logger = logging.getLogger(__name__)
@@ -101,7 +102,7 @@ async def rotate_webhook_secret(
                    "Rotate it manually or fix .env write access.",
         )
 
-    logger.warning(f"Webhook secret rotated by {current_user.email}")
+    logger.warning(f"Webhook secret rotated by {sanitize_log_value(current_user.email)}")
 
     return {
         "secret": new_secret,

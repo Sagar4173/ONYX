@@ -14,11 +14,12 @@ from config import settings
 
 logger = logging.getLogger(__name__)
 
-_CHUNK_COLS = (
-    "source, source_id, title, text, header, "
-    "cwe_id, severity, language, vuln_class"
-)
 _OPTIONAL = ("cwe_id", "severity", "language", "vuln_class")
+_INSERT_CHUNK_SQL = (
+    "INSERT INTO chunks (source, source_id, title, text, header, "
+    "cwe_id, severity, language, vuln_class) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)"
+)
 _EMBED_CACHE_DDL = (
     "CREATE TABLE IF NOT EXISTS embed_cache ("
     "text_hash TEXT PRIMARY KEY, model TEXT NOT NULL, "
@@ -137,8 +138,7 @@ class KnowledgeStore:
                 values = tuple(row.get(c) for c in ("source", "source_id", "title", "text", "header"))
                 optional = tuple(row.get(c) for c in _OPTIONAL)
                 cur = conn.execute(
-                    f"INSERT INTO chunks ({_CHUNK_COLS}) "
-                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    _INSERT_CHUNK_SQL,
                     values + optional,
                 )
                 chunk_id = int(cur.lastrowid)
@@ -202,12 +202,11 @@ class KnowledgeStore:
             return []
         try:
             with self._connect() as conn:
-                marks = ",".join("?" * len(ids))
                 rows = conn.execute(
-                    f"SELECT chunk_id, source, source_id, title, text, header, "
-                    f"cwe_id, severity, language, vuln_class FROM chunks "
-                    f"WHERE chunk_id IN ({marks})",
-                    tuple(ids),
+                    "SELECT chunk_id, source, source_id, title, text, header, "
+                    "cwe_id, severity, language, vuln_class FROM chunks "
+                    "WHERE chunk_id IN (SELECT value FROM json_each(?))",
+                    (json.dumps([int(chunk_id) for chunk_id in ids]),),
                 ).fetchall()
                 return [dict(r) for r in rows]
         except Exception:  # noqa: BLE001 - read contract: never raise

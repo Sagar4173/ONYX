@@ -17,11 +17,12 @@ import re
 import stat
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any, Dict, List, Optional, TYPE_CHECKING
+from typing import TYPE_CHECKING, Any, List, Optional
 
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity
 from .base_scanner import BaseScanner
+from .secret_allowlist import is_allowlisted_secret
 
 if TYPE_CHECKING:  # pragma: no cover
     from detect_secrets import SecretsCollection
@@ -247,6 +248,8 @@ class DetectSecretsScanner(BaseScanner):
 
     def _secret_field(self, secret: Any, key: str, default: Any = None) -> Any:
         if isinstance(secret, Mapping):
+            if key == "secret":
+                return secret.get("secret", secret.get("secret_value", default))
             return secret.get(key, default)
         attributes = {
             "hashed_secret": ("secret_hash", "hashed_secret"),
@@ -254,6 +257,7 @@ class DetectSecretsScanner(BaseScanner):
             "line_number": ("line_number",),
             "is_verified": ("is_verified",),
             "description": ("description",),
+            "secret": ("secret_value",),
         }.get(key, (key,))
         for attribute in attributes:
             if hasattr(secret, attribute):
@@ -271,6 +275,14 @@ class DetectSecretsScanner(BaseScanner):
             secret_type = self._secret_field(secret, "type", "Unknown")
             is_verified = self._secret_field(secret, "is_verified", False)
             line_number = self._secret_field(secret, "line_number", 0)
+            raw_secret = self._secret_field(secret, "secret", "")
+            if is_allowlisted_secret(
+                "detect-secrets",
+                f"DS-{secret_type}",
+                filename,
+                str(raw_secret or ""),
+            ):
+                return None
 
             severity = Severity.CRITICAL if is_verified else Severity.HIGH
 

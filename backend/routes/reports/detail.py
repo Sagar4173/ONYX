@@ -11,6 +11,7 @@ from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_user_project_ids
 from utils.code_links import report_source_url
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 from utils.report_metadata import redacted_report_metadata
 from utils.scan_scoring import report_security_score
 from utils.url_redaction import strip_url_credentials
@@ -44,14 +45,14 @@ async def _load_report_with_access(report_id: str, user_id: str):
             report = await ScanReport.get(ObjectId(report_id))
         except Exception as db_error:
             logger.warning(
-                f"Database error when fetching report by ObjectId {report_id}: {db_error}"
+                f"Database error when fetching report by ObjectId {sanitize_log_value(report_id)}: {sanitize_log_value(db_error)}"
             )
     if not report:
         try:
             report = await ScanReport.find_one({"scan_id": report_id})
         except Exception as db_error:
             logger.warning(
-                f"Database error when fetching report by scan_id {report_id}: {db_error}"
+                f"Database error when fetching report by scan_id {sanitize_log_value(report_id)}: {sanitize_log_value(db_error)}"
             )
     if not report:
         raise HTTPException(status_code=404, detail=f"Report {report_id} not found")
@@ -228,7 +229,7 @@ async def list_report_findings(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error listing findings for report {report_id}: {e}")
+        logger.error(f"Error listing findings for report {sanitize_log_value(report_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))
 
 
@@ -266,7 +267,7 @@ async def get_report_finding(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error fetching finding {finding_id} for report {report_id}: {e}")
+        logger.error(f"Error fetching finding {sanitize_log_value(finding_id)} for report {sanitize_log_value(report_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))
 
 
@@ -329,7 +330,7 @@ async def get_finding_code(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error fetching code context for finding {finding_id}: {e}")
+        logger.error(f"Error fetching code context for finding {sanitize_log_value(finding_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))
 
 
@@ -444,7 +445,7 @@ async def get_report(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error retrieving report {report_id}: {e}")
+        logger.error(f"Error retrieving report {sanitize_log_value(report_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))
 
 
@@ -504,5 +505,5 @@ async def get_report_summary(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error retrieving report summary {report_id}: {e}")
+        logger.error(f"Error retrieving report summary {sanitize_log_value(report_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))

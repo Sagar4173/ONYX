@@ -2,6 +2,8 @@
 Configuration settings for ONYX Security Intelligence Platform
 """
 import logging
+import os
+import tempfile
 from typing import Optional
 from urllib.parse import urlparse
 
@@ -16,7 +18,8 @@ class Settings(BaseSettings):
     app_name: str = "ONYX - Security Intelligence Platform"
     app_version: str = "1.0.0"
     debug: bool = Field(default=False, env="DEBUG")
-    host: str = Field(default="0.0.0.0", env="HOST")
+    # Loopback by default; containers and deployments opt in to 0.0.0.0 via HOST.
+    host: str = Field(default="127.0.0.1", env="HOST")
     port: int = Field(default=8000, env="PORT")
     workers: int = Field(default=1, env="WORKERS")
     environment: str = Field(default="development", env="ENVIRONMENT")
@@ -182,7 +185,10 @@ class Settings(BaseSettings):
     custom_gitleaks_config: Optional[str] = Field(default=None, env="CUSTOM_GITLEAKS_CONFIG")
     
     # Trivy configuration (only used if enable_trivy=True)
-    trivy_cache_dir: str = Field(default="/tmp/trivy-cache", env="TRIVY_CACHE_DIR")
+    trivy_cache_dir: str = Field(
+        default_factory=lambda: os.path.join(tempfile.gettempdir(), "trivy-cache"),
+        env="TRIVY_CACHE_DIR",
+    )
     trivy_db_update_interval: int = Field(default=24, env="TRIVY_DB_UPDATE_INTERVAL")  # hours
     
     # Optional Redis-backed shared state (rate limits, WebSocket fan-out,
@@ -336,7 +342,10 @@ class Settings(BaseSettings):
     enable_docs: bool = Field(default=True, env="ENABLE_DOCS")
 
     # Storage
-    temp_dir: str = Field(default="/tmp/onyx", env="TEMP_DIR")
+    temp_dir: str = Field(
+        default_factory=lambda: os.path.join(tempfile.gettempdir(), "onyx"),
+        env="TEMP_DIR",
+    )
     cleanup_after_scan: bool = Field(default=True, env="CLEANUP_AFTER_SCAN")
     # Optional root for the rule-validation repository test. Leave empty to
     # disable repository testing; client-supplied paths are rejected.

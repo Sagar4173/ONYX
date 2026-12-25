@@ -169,6 +169,17 @@ def build_payload(
     return payload
 
 
+def _require_http_url(url: str) -> str:
+    parsed = urllib.parse.urlsplit(str(url))
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise CliError("ONYX API URL must use http:// or https://")
+    return url
+
+
+def _open_url(request: urllib.request.Request, timeout: float):
+    return urllib.request.build_opener().open(request, timeout=timeout)
+
+
 def _request_json(
     method: str,
     url: str,
@@ -176,6 +187,7 @@ def _request_json(
     payload: Optional[Dict[str, Any]] = None,
     timeout: float = 30,
 ) -> tuple[int, Dict[str, Any]]:
+    _require_http_url(url)
     data = None
     headers = {"Accept": "application/json"}
     if token:
@@ -191,7 +203,7 @@ def _request_json(
         method=method,
     )
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_url(request, timeout) as response:
             body = response.read().decode("utf-8", errors="replace")
             try:
                 parsed = json.loads(body) if body else {}
@@ -216,12 +228,13 @@ def _request_bytes(
     token: Optional[str],
     timeout: float = 30,
 ) -> bytes:
+    _require_http_url(url)
     headers = {"Accept": "application/sarif+json"}
     if token:
         headers["Authorization"] = f"Bearer {token}"
     request = urllib.request.Request(url, headers=headers, method="GET")
     try:
-        with urllib.request.urlopen(request, timeout=timeout) as response:
+        with _open_url(request, timeout) as response:
             return response.read()
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")

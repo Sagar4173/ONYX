@@ -16,6 +16,7 @@ from services.ai.investigate_agent import (
     run_investigate_agent,
 )
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 from utils.rate_limit import limiter
 
 logger = logging.getLogger(__name__)
@@ -69,11 +70,11 @@ async def investigate_finding(
         )
     except InvestigateAgentError as e:
         logger.error("Investigate failed for scan %s finding %s: %s",
-                     payload.scan_id, payload.finding_id, e)
+                     sanitize_log_value(payload.scan_id), sanitize_log_value(payload.finding_id), sanitize_log_value(e))
         raise HTTPException(status_code=503, detail="Investigation is temporarily unavailable")
     except Exception as e:
         logger.error("Investigate crashed for scan %s finding %s: %s",
-                     payload.scan_id, payload.finding_id, e, exc_info=True)
+                     sanitize_log_value(payload.scan_id), sanitize_log_value(payload.finding_id), sanitize_log_value(e), exc_info=True)
         raise HTTPException(status_code=502, detail=get_safe_error_detail(e))
 
     return InvestigateResponse(

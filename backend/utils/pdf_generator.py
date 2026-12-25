@@ -16,6 +16,7 @@ from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.platypus import Flowable
 
+from utils.log_sanitization import sanitize_log_value
 from utils.report_data import build_report_data
 
 logger = logging.getLogger(__name__)
@@ -275,7 +276,7 @@ async def generate_report_pdf(report_id: str) -> Optional[bytes]:
                 pass
 
         if not report:
-            logger.warning(f"Report {report_id} not found for PDF generation")
+            logger.warning(f"Report {sanitize_log_value(report_id)} not found for PDF generation")
             return None
 
         # Build report_data dict (same structure as the download route)
@@ -1545,7 +1546,7 @@ Primary vulnerability categories include: {types_str}.
         return pdf_content
 
     except Exception as e:
-        logger.error(f"Failed to generate PDF for report {report_id}: {e}")
+        logger.error(f"Failed to generate PDF for report {sanitize_log_value(report_id)}: {sanitize_log_value(e)}")
         import traceback
         logger.error(f"PDF generation traceback: {traceback.format_exc()}")
         return None

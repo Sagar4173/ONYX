@@ -18,6 +18,7 @@ from pydantic import BaseModel, Field
 
 from database import db_manager
 from models.report import ScanReport, VulnerabilityFinding
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -207,7 +208,7 @@ class BaselineScanningService:
         if self.baselines_collection:
             await self.baselines_collection.insert_one(baseline.dict())
         
-        logger.info(f"Created baseline {baseline_id} with {len(fingerprints)} findings")
+        logger.info(f"Created baseline {sanitize_log_value(baseline_id)} with {len(fingerprints)} findings")
         return baseline
     
     async def compare_with_baseline(

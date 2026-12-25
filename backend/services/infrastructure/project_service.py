@@ -28,6 +28,7 @@ from models.report import ScanReport, WebhookEvent
 from models.user import User
 from services.infrastructure.repository_credentials import is_canonical_github_url
 from services.integrations.github_oauth_service import get_github_oauth_service
+from utils.log_sanitization import sanitize_log_value
 from utils.scan_scoring import (
     calculate_stage_coverage,
     coverage_fields,
@@ -382,20 +383,24 @@ class ProjectService:
                     if result3:
                         deleted_events_count += result3.deleted_count if hasattr(result3, 'deleted_count') else 0
                 
-                logger.info(f"Deleted {deleted_reports_count} scan reports and {deleted_events_count} webhook events for project {project_id}")
+                logger.info(
+                    f"Deleted {sanitize_log_value(deleted_reports_count)} scan reports and "
+                    f"{sanitize_log_value(deleted_events_count)} webhook events for project "
+                    f"{sanitize_log_value(project_id)}"
+                )
             except Exception as e:
-                logger.warning(f"Error deleting related data for project {project_id}: {e}")
+                logger.warning(f"Error deleting related data for project {sanitize_log_value(project_id)}: {sanitize_log_value(e)}")
             
             # Permanently delete the project from database
             await project.delete()
-            logger.info(f"Project {project_id} and all related data permanently deleted by user {user_id}")
+            logger.info(f"Project {sanitize_log_value(project_id)} and all related data permanently deleted by user {sanitize_log_value(user_id)}")
         else:
             # Soft delete - just change status
             project.status = ProjectStatus.DELETED
             project.updated_at = datetime.now(timezone.utc)
             project.updated_by = user_id
             await project.save()
-            logger.info(f"Project {project_id} soft deleted by user {user_id}")
+            logger.info(f"Project {sanitize_log_value(project_id)} soft deleted by user {sanitize_log_value(user_id)}")
         
         return True
     

@@ -1264,74 +1264,72 @@ export const ConfirmDialog = ({
 
   return (
     <AnimatePresence>
-      {isOpen && (
+      <motion.div
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+        onClick={onClose}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.15 }}
+      >
         <motion.div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
-          onClick={onClose}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15 }}
+          ref={containerRef}
+          className="bg-gray-900 border border-gray-700/50 rounded-2xl shadow-2xl max-w-md w-full p-6"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          onClick={(e) => e.stopPropagation()}
+          initial={{ opacity: 0, scale: 0.92, y: 10 }}
+          animate={{ opacity: 1, scale: 1, y: 0 }}
+          exit={{ opacity: 0, scale: 0.92, y: -10 }}
+          transition={{ duration: 0.2, ease: "easeOut" }}
         >
-          <motion.div
-            ref={containerRef}
-            className="bg-gray-900 border border-gray-700/50 rounded-2xl shadow-2xl max-w-md w-full p-6"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby={titleId}
-            onClick={(e) => e.stopPropagation()}
-            initial={{ opacity: 0, scale: 0.92, y: 10 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
-            exit={{ opacity: 0, scale: 0.92, y: -10 }}
-            transition={{ duration: 0.2, ease: "easeOut" }}
-          >
-            <h3 id={titleId} className="text-lg font-semibold text-white mb-2">
-              {title}
-            </h3>
-            <p className="text-gray-400 text-sm mb-4">{message}</p>
+          <h3 id={titleId} className="text-lg font-semibold text-white mb-2">
+            {title}
+          </h3>
+          <p className="text-gray-400 text-sm mb-4">{message}</p>
 
-            {children && <div className="mb-4">{children}</div>}
+          {children && <div className="mb-4">{children}</div>}
 
-            {requireTypeToConfirm && (
-              <div className="mb-4">
-                <p className="text-sm text-gray-400 mb-2">
-                  Type{" "}
-                  <span className="font-mono text-red-400 bg-red-900/30 px-1.5 py-0.5 rounded">
-                    {confirmText}
-                  </span>{" "}
-                  to confirm:
-                </p>
-                <input
-                  type="text"
-                  value={typedText}
-                  onChange={(e) => setTypedText(e.target.value)}
-                  className="w-full px-3 py-2 bg-gray-800 border border-gray-700/50 rounded-lg text-white text-sm focus:ring-2 focus:ring-red-500 focus:border-red-500"
-                  autoFocus
-                />
-              </div>
-            )}
-
-            <div className="flex items-center justify-end gap-3 mt-6">
-              <button
-                onClick={onClose}
-                className="px-4 py-2 text-sm font-medium text-gray-300 bg-gray-800 hover:bg-gray-700 rounded-lg transition-colors"
-              >
-                {cancelLabel}
-              </button>
-              <button
-                onClick={() => {
-                  onConfirm();
-                  onClose();
-                }}
-                disabled={!canConfirm}
-                className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-all disabled:opacity-50 ${buttonColors[variant]}`}
-              >
-                {confirmLabel}
-              </button>
+          {requireTypeToConfirm && (
+            <div className="mb-4">
+              <p className="text-sm text-gray-400 mb-2">
+                Type{" "}
+                <span className="font-mono text-red-400 bg-red-900/30 px-1.5 py-0.5 rounded">
+                  {confirmText}
+                </span>{" "}
+                to confirm:
+              </p>
+              <input
+                type="text"
+                value={typedText}
+                onChange={(e) => setTypedText(e.target.value)}
+                className="w-full px-3 py-2 bg-gray-800 border border-gray-700/50 rounded-lg text-white text-sm focus:ring-2 focus:ring-red-500 focus:border-red-500"
+                autoFocus
+              />
             </div>
-          </motion.div>
+          )}
+
+          <div className="flex items-center justify-end gap-3 mt-6">
+            <button
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-medium text-gray-300 bg-gray-800 hover:bg-gray-700 rounded-lg transition-colors"
+            >
+              {cancelLabel}
+            </button>
+            <button
+              onClick={() => {
+                onConfirm();
+                onClose();
+              }}
+              disabled={!canConfirm}
+              className={`px-4 py-2 text-sm font-medium text-white rounded-lg transition-all disabled:opacity-50 ${buttonColors[variant]}`}
+            >
+              {confirmLabel}
+            </button>
+          </div>
         </motion.div>
-      )}
+      </motion.div>
     </AnimatePresence>
   );
 };

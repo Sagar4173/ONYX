@@ -12,6 +12,7 @@ from models.user import User
 from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_user_project_ids
 from utils.error_handling import SafeHTTPException
+from utils.log_sanitization import sanitize_log_value
 from utils.scan_scoring import report_security_score
 from utils.url_redaction import strip_url_credentials
 
@@ -297,5 +298,5 @@ async def get_project_reports(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error retrieving project reports for {project_name}: {e}")
+        logger.error(f"Error retrieving project reports for {sanitize_log_value(project_name)}: {sanitize_log_value(e)}")
         raise SafeHTTPException.internal_error("Failed to retrieve project reports", e)

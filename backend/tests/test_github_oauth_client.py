@@ -1,5 +1,6 @@
 import base64
 import hashlib
+import logging
 from urllib.parse import parse_qs, urlparse
 
 import httpx
@@ -160,3 +161,36 @@ async def test_network_failure_maps_to_unavailable():
     with pytest.raises(GitHubUnavailableError) as excinfo:
         await _client(handler).get_user("secret-token")
     assert "secret-token" not in str(excinfo.value)
+
+
+@pytest.mark.asyncio
+async def test_timeout_warning_omits_url_method_and_user_input(caplog):
+    def handler(request):
+        raise httpx.ReadTimeout("timed out", request=request)
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(GitHubUnavailableError):
+            await _client(handler).get_user("secret-token")
+
+    messages = " ".join(record.getMessage() for record in caplog.records)
+    assert "api.github.com" not in messages
+    assert "GET" not in messages
+    assert "secret-token" not in messages
+    assert "\n" not in messages
+
+
+@pytest.mark.asyncio
+async def test_error_warning_logs_only_exception_class(caplog):
+    def handler(request):
+        raise httpx.ConnectError("boom\nforged-line", request=request)
+
+    with caplog.at_level(logging.WARNING):
+        with pytest.raises(GitHubUnavailableError):
+            await _client(handler).get_user("secret-token")
+
+    messages = " ".join(record.getMessage() for record in caplog.records)
+    assert "ConnectError" in messages
+    assert "api.github.com" not in messages
+    assert "GET" not in messages
+    assert "forged-line" not in messages
+    assert "\n" not in messages

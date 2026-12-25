@@ -17,6 +17,7 @@ from pydantic import BaseModel, EmailStr, StringConstraints, field_validator
 from config import settings
 from services.notifications.service import email_service
 from services.notifications.templates import get_base_template
+from utils.log_sanitization import sanitize_log_value
 from utils.rate_limit import limiter
 
 logger = logging.getLogger(__name__)
@@ -139,7 +140,7 @@ async def submit_contact_message(request: Request, payload: ContactMessage):
         reply_to=str(payload.email),
     )
     if not sent:
-        logger.error("Contact form delivery failed for topic=%s", payload.topic)
+        logger.error("Contact form delivery failed for topic=%s", sanitize_log_value(payload.topic))
         raise HTTPException(
             status_code=status.HTTP_502_BAD_GATEWAY,
             detail="We could not send your message. Please try again in a few minutes.",

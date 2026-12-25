@@ -431,25 +431,8 @@ class SecurityMetricsEngine:
     async def _calculate_configuration_score(self, repository: Optional[str] = None) -> float:
         """Calculate configuration-based security score"""
         # This would integrate with configuration scanners (Checkov, etc.)
-        # For now, return a baseline score
-        try:
-            # TODO: Integrate with actual configuration scanning results
-            # This should pull from Checkov/other IaC scanning results
-            
-            # Placeholder scoring logic
-            base_score = 80.0
-            
-            # In a real implementation, this would:
-            # 1. Check for security misconfigurations
-            # 2. Validate security policies
-            # 3. Assess infrastructure security
-            # 4. Check for hardening compliance
-            
-            return base_score
-            
-        except Exception as e:
-            logger.error(f"Failed to calculate configuration score: {e}")
-            return 80.0
+        # For now, return a baseline score.
+        return 80.0
     
     async def _calculate_posture_trend(self) -> TrendDirection:
         """Calculate security posture trend"""
@@ -816,24 +799,15 @@ class SecurityMetricsEngine:
     ) -> List[ComplianceResult]:
         """Get compliance assessment results"""
         try:
-            conditions = []
-            params = []
-            
-            if framework:
-                conditions.append("framework = ?")
-                params.append(framework.value)
-            
-            where_clause = ""
-            if conditions:
-                where_clause = f"WHERE {' AND '.join(conditions)}"
-            
+            params: List[Any] = [framework.value if framework else None] * 2
+
             # Get latest assessment for each framework
-            query = f"""
+            query = """
             SELECT framework, assessment_date, total_controls, passed_controls,
                    failed_controls, not_applicable_controls, pass_percentage,
                    score, status, findings, gaps, assessor, metadata
-            FROM compliance_assessments 
-            {where_clause}
+            FROM compliance_assessments
+            WHERE (? IS NULL OR framework = ?)
             ORDER BY assessment_date DESC
             """
             

@@ -21,6 +21,7 @@ import tarfile
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from dataclasses import dataclass
@@ -1078,6 +1079,17 @@ _DOWNLOAD_ERRORS = (
 )
 
 
+def _validate_download_url(url: str) -> str:
+    parsed = urllib.parse.urlsplit(str(url))
+    if parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+        raise ValueError("download URL must use http or https")
+    return url
+
+
+def _open_url(request: urllib.request.Request, timeout: float):
+    return urllib.request.build_opener().open(request, timeout=timeout)
+
+
 def _download_asset(
     asset: Asset,
     destination: Path,
@@ -1087,6 +1099,7 @@ def _download_asset(
     destination.parent.mkdir(parents=True, exist_ok=True)
     part: Optional[Path] = None
     try:
+        _validate_download_url(asset.url)
         fd, temp_name = tempfile.mkstemp(
             prefix=f".{destination.name}.",
             suffix=".part",
@@ -1098,7 +1111,7 @@ def _download_asset(
                 asset.url,
                 headers={"User-Agent": f"onyx-cli/{__version__}"},
             )
-            with urllib.request.urlopen(request, timeout=60) as response:
+            with _open_url(request, 60) as response:
                 total_header = response.headers.get("Content-Length")
                 total = (
                     int(total_header)
@@ -1396,11 +1409,12 @@ def _download_asset_bytes(
 ) -> bytes:
     chunks: List[bytes] = []
     try:
+        _validate_download_url(asset.url)
         request = urllib.request.Request(
             asset.url,
             headers={"User-Agent": f"onyx-cli/{__version__}"},
         )
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with _open_url(request, 60) as response:
             total_header = response.headers.get("Content-Length")
             total = (
                 int(total_header)

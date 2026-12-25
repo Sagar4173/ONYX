@@ -47,8 +47,7 @@ def _guidance_section(guidance: Optional[List[Dict[str, Any]]]) -> str:
         return ""
     lines = [
         "## Knowledge grounding",
-        "Reference material for this finding. Use it only where it directly "
-        "applies; do not quote it verbatim.",
+        "Reference material for this finding. Use it only where it directly applies; do not quote it verbatim.",
         "",
     ]
     for chunk in guidance[:_MAX_GUIDANCE_CHUNKS]:

@@ -120,9 +120,6 @@ def build_sarif_document(run: GateRun) -> Dict[str, Any]:
         }
         for error in run.scanner_errors
     ]
-    execution_successful = not (
-        run.status == GateStatus.ERROR or run.decision == GateDecision.ERROR
-    )
 
     return {
         "$schema": SARIF_SCHEMA,
@@ -138,7 +135,10 @@ def build_sarif_document(run: GateRun) -> Dict[str, Any]:
                 "automationDetails": {"id": run.gate_id},
                 "invocations": [
                     {
-                        "executionSuccessful": execution_successful,
+                        "executionSuccessful": not (
+                            run.status == GateStatus.ERROR
+                            or run.decision == GateDecision.ERROR
+                        ),
                         "toolExecutionNotifications": notifications,
                     }
                 ],

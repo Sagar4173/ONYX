@@ -58,9 +58,8 @@ export const EmailVerification = ({ token, onVerified, onSuccess, onError }) => 
   );
 
   useEffect(() => {
-    if (token) {
-      handleVerifyEmail(token);
-    }
+    if (!token) return;
+    handleVerifyEmail(token);
   }, [token, handleVerifyEmail]);
 
   const resendVerification = async () => {

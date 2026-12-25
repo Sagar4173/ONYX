@@ -337,6 +337,29 @@ def test_skips_row_with_corrupt_feature_importance_json(tmp_path, monkeypatch):
     assert revived.models == {}
 
 
+def test_refuses_malicious_pickle_without_executing_payload(tmp_path, monkeypatch):
+    _train_settings(monkeypatch)
+    seed = _make_engine(tmp_path)
+    artifact = tmp_path / "models" / "malicious.pkl"
+    artifact.parent.mkdir(parents=True, exist_ok=True)
+    marker = tmp_path / "payload-executed"
+
+    class _Payload:
+        def __reduce__(self):
+            import os
+
+            return (os.mkdir, (str(marker),))
+
+    with open(artifact, "wb") as f:
+        pickle.dump(_Payload(), f)
+    _insert_model_row(seed.db_path, artifact)
+
+    revived = _make_engine(tmp_path)
+
+    assert revived.models == {}
+    assert not marker.exists()
+
+
 async def test_trained_artifact_path_is_absolute(tmp_path, monkeypatch):
     _train_settings(monkeypatch, min_scans=10)
     monkeypatch.chdir(tmp_path)

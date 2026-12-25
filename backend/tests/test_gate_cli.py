@@ -218,7 +218,7 @@ class TestRequestJson:
         def fake_urlopen(*args, **kwargs):
             raise TimeoutError("timed out")
 
-        monkeypatch.setattr(cli_onyx.urllib.request, "urlopen", fake_urlopen)
+        monkeypatch.setattr(cli_onyx, "_open_url", fake_urlopen)
 
         with pytest.raises(cli_onyx.CliError, match="timed out"):
             cli_onyx._request_json(
@@ -364,3 +364,15 @@ class TestMain:
         assert code == 1
         body = json.loads(capsys.readouterr().out)
         assert body["gate_id"] == "gate-1"
+
+
+def test_cli_requests_reject_non_http_schemes(monkeypatch):
+    def fail(*_args, **_kwargs):
+        raise AssertionError("urlopen must not be called for unsafe schemes")
+
+    monkeypatch.setattr(cli_onyx, "_open_url", fail)
+    for url in ("file:///etc/passwd", "ftp://onyx.example/api"):
+        with pytest.raises(cli_onyx.CliError, match="http"):
+            cli_onyx._request_json("GET", url, None)
+        with pytest.raises(cli_onyx.CliError, match="http"):
+            cli_onyx._request_bytes(url, None)

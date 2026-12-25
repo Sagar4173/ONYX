@@ -720,11 +720,11 @@ class SecurityTrendsService:
         for i in range(1, len(scans)):
             try:
                 comparison = await comparison_service.compare_scans(scans[i-1].scan_id, scans[i].scan_id)
-                for fc in comparison.fixed:
+                for _ in comparison.fixed:
                     # Time between scans when this was fixed
                     time_hours = (scans[i].completed_at - scans[i-1].completed_at).total_seconds() / 3600
                     fix_times.append(time_hours)
-                for fc in comparison.reintroduced:
+                for _ in comparison.reintroduced:
                     # Reintroduced items that were fixed in this period
                     time_hours = (scans[i].completed_at - scans[i-1].completed_at).total_seconds() / 3600
                     fix_times.append(time_hours)

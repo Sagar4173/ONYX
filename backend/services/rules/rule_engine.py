@@ -22,6 +22,7 @@ def _utc_now() -> datetime:
 from pydantic import BaseModel, Field, validator
 
 from config import settings
+from utils.log_sanitization import sanitize_log_value
 
 from .rule_security import (
     AllowedLanguage,
@@ -429,7 +430,7 @@ class CustomRuleEngine:
             self.rules_cache[rule_id] = rule
             return rule
         except Exception as e:
-            logger.error(f"Error loading rule {rule_id}: {e}")
+            logger.error(f"Error loading rule {sanitize_log_value(rule_id)}: {sanitize_log_value(e)}")
             return None
     
     async def save_rule(self, rule: CustomRule) -> bool:
@@ -711,9 +712,6 @@ class CustomRuleEngine:
                 errors=[f"Validation failed: {str(e)}"],
                 warnings=[]
             )
-        
-        # Use new security validation
-        return validation_result
     
     async def _run_test_case(self, rule: CustomRule, test_case: Dict[str, Any]) -> Dict[str, Any]:
         """Run a single test case"""
@@ -808,7 +806,7 @@ class CustomRuleEngine:
         try:
             processed_content = json.loads(template_str)
         except json.JSONDecodeError:
-            logger.error(f"Error processing template variables for {template_id}")
+            logger.error(f"Error processing template variables for {sanitize_log_value(template_id)}")
             return None
         
         # Create rule
@@ -855,7 +853,7 @@ class CustomRuleEngine:
             self.templates_cache[template_id] = template
             return template
         except Exception as e:
-            logger.error(f"Error loading template {template_id}: {e}")
+            logger.error(f"Error loading template {sanitize_log_value(template_id)}: {sanitize_log_value(e)}")
         
         return None
     

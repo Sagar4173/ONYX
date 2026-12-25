@@ -17,6 +17,7 @@ from services.ai.fix_runner import (
     propose_fix,
 )
 from services.scm.auto_fix_service import AutoFixError
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +64,7 @@ async def trigger_auto_fix(scan_id: str, finding_id: str, user=Depends(get_curre
     except AutoFixError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"Auto-fix propose failed for scan {scan_id}, finding {finding_id}: {e}")
+        logger.error(f"Auto-fix propose failed for scan {sanitize_log_value(scan_id)}, finding {sanitize_log_value(finding_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=502, detail="Auto-fix failed. Please try again later.")
 
 
@@ -75,7 +76,7 @@ async def approve_auto_fix(scan_id: str, finding_id: str, user=Depends(get_curre
     except AutoFixError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        logger.error(f"Auto-fix approve failed for scan {scan_id}, finding {finding_id}: {e}")
+        logger.error(f"Auto-fix approve failed for scan {sanitize_log_value(scan_id)}, finding {sanitize_log_value(finding_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=502, detail="Auto-fix approval failed. Please try again later.")
 
 

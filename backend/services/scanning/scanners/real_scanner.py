@@ -1421,7 +1421,32 @@ class RealSecurityScanner:
     @staticmethod
     def _redact_code_snippet(line: str, limit: int = 100) -> str:
         text = line.strip()
-        text = re.sub(r'(["\'])(?:\\.|(?!\1).)*\1', r'\1[REDACTED]\1', text)
+        redacted = []
+        index = 0
+        length = len(text)
+        while index < length:
+            char = text[index]
+            if char not in ("'", '"'):
+                redacted.append(char)
+                index += 1
+                continue
+            quote = char
+            end = index + 1
+            while end < length:
+                current = text[end]
+                if current == "\\":
+                    end += 2
+                    continue
+                if current == quote or current == "\n":
+                    break
+                end += 1
+            if end < length and text[end] == quote:
+                redacted.append(f"{quote}[REDACTED]{quote}")
+                index = end + 1
+            else:
+                redacted.append(text[index:])
+                break
+        text = "".join(redacted)
         text = re.sub(
             r'(?i)\b(password|passwd|pwd|pass|api[_-]?key|apikey|'
             r'access[_-]?token|secret|token)\b(\s*[:=]\s*)'

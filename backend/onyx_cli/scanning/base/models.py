@@ -16,8 +16,6 @@ from typing import Any, Dict, List, Optional
 
 from pydantic import BaseModel, Field
 
-from onyx_cli.scrub import scrub_text
-
 # Import canonical enums from models.base (single source of truth)
 from onyx_cli.models import ScannerType, ScanType, utc_now
 from onyx_cli.models import (
@@ -26,6 +24,7 @@ from onyx_cli.models import (
 from onyx_cli.models import (
     SeverityLevel as Severity,  # Alias for backward compatibility
 )
+from onyx_cli.scrub import scrub_text
 
 logger = logging.getLogger(__name__)
 
@@ -152,21 +151,31 @@ def _source_scanner(source: str, scan_type: Any) -> ScannerType:
     aliases = {
         "detect-secrets": ScannerType.DETECT_SECRETS,
         "detect_secrets": ScannerType.DETECT_SECRETS,
+        "detectsecrets": ScannerType.DETECT_SECRETS,
         "zap": ScannerType.OWASP_ZAP,
         "owasp-zap": ScannerType.OWASP_ZAP,
         "owasp_zap": ScannerType.OWASP_ZAP,
+        "owaspzap": ScannerType.OWASP_ZAP,
         "dependency-governance": ScannerType.DEPENDENCY_GOVERNANCE,
         "dependency_governance": ScannerType.DEPENDENCY_GOVERNANCE,
+        "dependencygovernance": ScannerType.DEPENDENCY_GOVERNANCE,
         "ai-app": ScannerType.AI_APP,
         "ai_app": ScannerType.AI_APP,
         "ai": ScannerType.AI_APP,
+        "aiapp": ScannerType.AI_APP,
         "gitleaks": ScannerType.GITLEAKS,
+        "semgrep": ScannerType.SEMGREP,
+        "bandit": ScannerType.BANDIT,
+        "codeql": ScannerType.CODEQL,
+        "nuclei": ScannerType.NUCLEI,
+        "trivy": ScannerType.TRIVY,
+        "safety": ScannerType.SAFETY,
+        "checkov": ScannerType.CHECKOV,
+        "sops": ScannerType.SOPS,
+        "lynis": ScannerType.LYNIS,
     }
     if lowered in aliases:
         return aliases[lowered]
-    for member in ScannerType:
-        if member.value.lower() == lowered or member.name.lower() == lowered:
-            return member
     scan_type_value = getattr(scan_type, "value", str(scan_type or "")).lower()
     fallback = {
         "secrets": ScannerType.GITLEAKS,

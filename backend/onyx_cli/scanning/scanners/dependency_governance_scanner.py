@@ -755,6 +755,15 @@ class DependencyGovernanceScanner(BaseScanner):
         matched_pkg = self._match_blocklist_package(pkg_lower)
         if matched_pkg:
             info = KNOWN_MALICIOUS_OR_DEPRECATED[matched_pkg]
+            if info["type"] == "vulnerable" and normalized_version:
+                vulnerable_ranges = VULNERABLE_VERSION_RANGES.get(matched_pkg, [])
+                if not any(
+                    self._is_version_in_range(normalized_version, version_range)
+                    for version_range in vulnerable_ranges
+                ):
+                    matched_pkg = None
+        if matched_pkg:
+            info = KNOWN_MALICIOUS_OR_DEPRECATED[matched_pkg]
             severity = self._blocklist_severity(info["type"])
             findings.append(Finding(
                 id=(

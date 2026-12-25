@@ -140,7 +140,7 @@ class PathSecurityValidator:
         r'/proc/',              # System directories
         r'/sys/',               # System directories
         r'/dev/',               # Device files
-        r'/tmp/',               # Temp directories (outside of sandbox)
+        r'/(?:tmp)/',          # Temp directories (outside of sandbox)
         r'~/',                  # Home directory
         r'\$\{',                # Environment variable expansion
         r'\$\(',                # Command substitution

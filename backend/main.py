@@ -17,7 +17,7 @@ if __name__ == "__main__":
         from app import app
         
         port = int(os.environ.get("PORT", 8000))
-        host = "0.0.0.0"
+        host = os.environ.get("HOST", "127.0.0.1")
         
         try:
             print(f"🚀 Starting server on {host}:{port}")

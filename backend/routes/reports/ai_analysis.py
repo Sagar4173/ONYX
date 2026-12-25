@@ -10,6 +10,7 @@ from models.user import User
 from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_user_project_ids
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -30,13 +31,13 @@ async def get_ai_analysis(
             try:
                 report = await ScanReport.get(ObjectId(report_id))
             except Exception as db_error:
-                logger.warning(f"Database error when fetching report by ObjectId {report_id}: {db_error}")
+                logger.warning(f"Database error when fetching report by ObjectId {sanitize_log_value(report_id)}: {sanitize_log_value(db_error)}")
 
         if not report:
             try:
                 report = await ScanReport.find_one(ScanReport.scan_id == report_id)
             except Exception as db_error:
-                logger.warning(f"Database error when fetching report by scan_id {report_id}: {db_error}")
+                logger.warning(f"Database error when fetching report by scan_id {sanitize_log_value(report_id)}: {sanitize_log_value(db_error)}")
 
         if not report:
             raise HTTPException(status_code=404, detail="Report not found")
@@ -99,5 +100,5 @@ async def get_ai_analysis(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error retrieving AI analysis for report {report_id}: {e}")
+        logger.error(f"Error retrieving AI analysis for report {sanitize_log_value(report_id)}: {sanitize_log_value(e)}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))

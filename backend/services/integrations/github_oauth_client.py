@@ -113,12 +113,10 @@ class GitHubOAuthClient:
             ) as client:
                 return await client.request(method, url, **kwargs)
         except httpx.TimeoutException:
-            logger.warning("GitHub request timed out: %s %s", method, url)
+            logger.warning("GitHub request timed out")
             raise GitHubUnavailableError("GitHub request timed out.") from None
         except httpx.HTTPError as exc:
-            logger.warning(
-                "GitHub request failed: %s %s (%s)", method, url, type(exc).__name__
-            )
+            logger.warning("GitHub request failed: %s", type(exc).__name__)
             raise GitHubUnavailableError("GitHub is unavailable right now.") from None
 
     def _raise_for_api_response(

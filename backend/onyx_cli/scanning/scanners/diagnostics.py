@@ -20,7 +20,7 @@ _WARNING_CONTINUATION_RE = re.compile(
     r"^It will be compatible before version\b.*$"
 )
 _SAFETY_DEPRECATION_PATTERNS = (
-    re.compile(r"^\+[=+=]{10,}\+?$"),
+    re.compile(r"^\+[=+]{10,}\+?$"),
     re.compile(r"^.*DEPRECATED: this command \(`check`\) has been DEPRECATED.*$"),
     re.compile(
         r"^We highly encourage switching to the new `scan` command.*$"

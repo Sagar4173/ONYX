@@ -12,6 +12,7 @@ from models.triage import (
     TriageResult,
 )
 from services.ai.gateway import GatewayError, get_gateway
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -119,7 +120,7 @@ class TriageService:
         try:
             return await ScanReport.find_one(ScanReport.scan_id == scan_id)
         except Exception as e:
-            logger.error(f"Failed to load scan report {scan_id}: {e}")
+            logger.error(f"Failed to load scan report {sanitize_log_value(scan_id)}: {sanitize_log_value(e)}")
             return None
 
     async def triage_scan(
@@ -136,7 +137,7 @@ class TriageService:
 
         cached = report.metadata.get(CACHE_KEY, {}) if report.metadata else {}
         if cached.get("context_hash") == ch:
-            logger.info(f"Returning cached triage for scan {scan_id}")
+            logger.info(f"Returning cached triage for scan {sanitize_log_value(scan_id)}")
             return await self._from_cache(report, context, cached)
 
         findings: list[VulnerabilityFinding] = []

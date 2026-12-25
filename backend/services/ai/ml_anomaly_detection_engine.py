@@ -27,6 +27,34 @@ from utils.datetime_utils import utc_now
 # Configure logger (logging.basicConfig is called in app.py)
 logger = logging.getLogger(__name__)
 
+
+class _RestrictedModelUnpickler(pickle.Unpickler):
+    """Only load the scikit-learn and NumPy classes used by our artifacts."""
+
+    _ALLOWED_GLOBALS = {
+        ("sklearn.ensemble._iforest", "IsolationForest"),
+        ("sklearn.preprocessing._data", "StandardScaler"),
+        ("sklearn.tree._classes", "ExtraTreeRegressor"),
+        ("sklearn.tree._tree", "Tree"),
+        ("numpy._core.multiarray", "_frombuffer"),
+        ("numpy._core.multiarray", "_reconstruct"),
+        ("numpy._core.multiarray", "scalar"),
+        ("numpy._core.numeric", "_frombuffer"),
+        ("numpy.core.multiarray", "_frombuffer"),
+        ("numpy.core.multiarray", "_reconstruct"),
+        ("numpy.core.multiarray", "scalar"),
+        ("numpy.core.numeric", "_frombuffer"),
+        ("numpy", "dtype"),
+        ("numpy", "ndarray"),
+    }
+
+    def find_class(self, module: str, name: str):
+        if (module, name) not in self._ALLOWED_GLOBALS:
+            raise pickle.UnpicklingError(
+                f"Model artifact references disallowed global {module}.{name}"
+            )
+        return super().find_class(module, name)
+
 FEATURE_NAMES = [
     "total_findings",
     "critical_ratio",
@@ -146,7 +174,7 @@ class MLAnomalyDetectionEngine:
                 return
 
             with open(artifact_path, "rb") as f:
-                artifact = pickle.load(f)
+                artifact = _RestrictedModelUnpickler(f).load()
 
             if not isinstance(artifact, dict) or not {"model", "scaler", "features"} <= set(artifact):
                 logger.warning(

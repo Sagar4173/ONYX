@@ -10,6 +10,7 @@ from models.report import ScanReport
 from models.user import User
 from routes.dependencies import require_admin
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 from utils.url_redaction import strip_url_credentials
 
 logger = logging.getLogger(__name__)
@@ -146,7 +147,7 @@ async def delete_project_admin(
 
         await ScanReport.find(ScanReport.project_id == project_id).delete()
 
-        logger.info(f"Admin {current_user.username} deleted project {project_name}")
+        logger.info(f"Admin {sanitize_log_value(current_user.username)} deleted project {sanitize_log_value(project_name)}")
 
         return {"message": f"Project {project_name} deleted successfully"}
 

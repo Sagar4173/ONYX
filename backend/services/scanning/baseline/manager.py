@@ -776,27 +776,22 @@ class BaselineManager:
     
     async def get_baseline_comparison(self, baseline_id1: str, baseline_id2: str) -> Dict[str, Any]:
         """Compare two baselines and show differences"""
-        try:
-            # This would be implemented to compare any two baselines
-            # For now, return a mock comparison
-            return {
-                "baseline1_id": baseline_id1,
-                "baseline2_id": baseline_id2,
-                "comparison_type": "detailed",
-                "differences": {
-                    "new_in_baseline2": [],
-                    "removed_in_baseline2": [],
-                    "modified": []
-                },
-                "summary": {
-                    "total_differences": 0,
-                    "security_impact": "neutral"
-                }
+        # This would be implemented to compare any two baselines
+        # For now, return a mock comparison
+        return {
+            "baseline1_id": baseline_id1,
+            "baseline2_id": baseline_id2,
+            "comparison_type": "detailed",
+            "differences": {
+                "new_in_baseline2": [],
+                "removed_in_baseline2": [],
+                "modified": []
+            },
+            "summary": {
+                "total_differences": 0,
+                "security_impact": "neutral"
             }
-            
-        except Exception as e:
-            logger.error(f"Failed to compare baselines: {e}")
-            return {"error": str(e)}
+        }
     
     async def get_security_trends(self, repository: str, branch: str,
                                 days: int = 90) -> Dict[str, Any]:

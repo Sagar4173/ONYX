@@ -7,6 +7,7 @@ from models.user import User
 from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_accessible_scan_report
 from services.triage import triage_service
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -35,7 +36,12 @@ async def get_triage(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error("Triage failed for scan %s: %s", scan_id, e, exc_info=True)
+        logger.error(
+        "Triage failed for scan %s: %s",
+        sanitize_log_value(scan_id),
+        sanitize_log_value(e),
+        exc_info=True,
+    )
         raise HTTPException(status_code=500, detail="Triage processing failed")
 
 
@@ -56,5 +62,10 @@ async def rescore_triage(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error("Rescore triage failed for scan %s: %s", scan_id, e, exc_info=True)
+        logger.error(
+        "Rescore triage failed for scan %s: %s",
+        sanitize_log_value(scan_id),
+        sanitize_log_value(e),
+        exc_info=True,
+    )
         raise HTTPException(status_code=500, detail="Triage rescoring failed")

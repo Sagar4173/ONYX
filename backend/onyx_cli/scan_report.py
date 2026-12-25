@@ -1,12 +1,10 @@
 """Human-readable rendering for local ONYX scan results."""
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, List
+from typing import List
 
+from onyx_cli.scan_result import LocalScanResult
 from onyx_cli.terminal import safe_text, style, wrap_line
-
-if TYPE_CHECKING:
-    from onyx_cli.scan import LocalScanResult
 
 _STATUS_TEXT = {"passed": "PASS", "failed": "FAIL", "error": "ERROR"}
 _STATUS_COLOR = {"passed": "green", "failed": "red", "error": "red"}

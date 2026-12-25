@@ -4,6 +4,7 @@ Scores and coverage are derived deterministically from stored findings and
 scanner metadata so report listings, project statistics, and the dashboard
 agree on the same numbers.
 """
+import math
 from typing import Any, Dict, Iterable, Mapping, Optional
 
 from utils.scan_selection import (
@@ -51,7 +52,7 @@ def _number(value: Any) -> float:
         number = float(value)
     except (TypeError, ValueError):
         return 0.0
-    if number != number or number in (float("inf"), float("-inf")):
+    if not math.isfinite(number):
         return 0.0
     return number
 

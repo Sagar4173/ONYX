@@ -8,6 +8,7 @@ import logging
 
 from config import settings
 from services.infrastructure.shared_state import get_redis, shared_key
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +31,7 @@ async def mark_scan_cancelled(scan_id: str) -> None:
     except Exception as exc:
         logger.warning(
             "Shared state: failed to mark scan %s cancelled (%s)",
-            scan_id,
+            sanitize_log_value(scan_id),
             type(exc).__name__,
         )
 
@@ -48,7 +49,7 @@ async def is_scan_cancelled(scan_id: str, local: bool = False) -> bool:
     except Exception as exc:
         logger.warning(
             "Shared state: failed to read cancellation for scan %s (%s)",
-            scan_id,
+            sanitize_log_value(scan_id),
             type(exc).__name__,
         )
         return False

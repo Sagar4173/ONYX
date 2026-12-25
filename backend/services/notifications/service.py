@@ -22,6 +22,7 @@ from typing import Any, Dict, List, Optional
 import aiosmtplib
 
 from config import settings
+from utils.log_sanitization import sanitize_log_value
 
 from .templates import get_jinja_environment
 from .templates.base_template import SEVERITY_COLORS
@@ -196,8 +197,8 @@ class EmailService:
             bool: True if email sent successfully
         """
         if not settings.email_enabled:
-            logger.info(f"📧 Email service disabled. Would send to: {to_email}")
-            logger.info(f"📧 Subject: {subject}")
+            logger.info(f"📧 Email service disabled. Would send to: {sanitize_log_value(to_email)}")
+            logger.info(f"📧 Subject: {sanitize_log_value(subject)}")
             return True
         
         try:
@@ -206,11 +207,11 @@ class EmailService:
             )
             await self._send_smtp_email(message, to_email)
 
-            logger.info(f"✅ Email sent successfully to: {to_email}")
+            logger.info(f"✅ Email sent successfully to: {sanitize_log_value(to_email)}")
             return True
 
         except Exception as e:
-            logger.error(f"❌ Failed to send email to {to_email}: {str(e)}")
+            logger.error(f"❌ Failed to send email to {sanitize_log_value(to_email)}: {sanitize_log_value(e)}")
             return False
 
     def _build_message(

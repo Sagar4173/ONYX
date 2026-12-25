@@ -18,6 +18,7 @@ from onyx_cli.scrub import scrub_text
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity
 from .base_scanner import BaseScanner
+from .secret_allowlist import is_allowlisted_secret
 
 logger = logging.getLogger(__name__)
 
@@ -247,6 +248,11 @@ class GitLeaksScanner(BaseScanner):
             
             # Mask the secret value; never keep raw Match text around.
             secret_value = result.get("Secret", "")
+            rule_id = result.get("RuleID", "UNKNOWN")
+            if is_allowlisted_secret(
+                "gitleaks", rule_id, file_path, str(secret_value or "")
+            ):
+                return None
             masked_secret = self._mask_secret(secret_value)
             safe_raw = {
                 key: result.get(key)
@@ -272,7 +278,7 @@ class GitLeaksScanner(BaseScanner):
             finding = Finding(
                 id=f"gitleaks-{scan_id}-{index}",
                 source="gitleaks",
-                rule_id=result.get("RuleID", "UNKNOWN"),
+                rule_id=rule_id,
                 title=f"Secret Detected: {result.get('RuleID', 'Unknown Type')}",
                 description=self._get_secret_description(result),
                 severity=self._get_secret_severity(result.get("RuleID", "")),

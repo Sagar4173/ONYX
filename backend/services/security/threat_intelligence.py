@@ -973,42 +973,36 @@ class ThreatIntelligenceEngine:
     ) -> List[CVEData]:
         """Search CVEs with filters"""
         try:
-            conditions = []
-            params = []
-            
-            if query:
-                conditions.append("(cve_id LIKE ? OR description LIKE ?)")
-                params.extend([f"%{query}%", f"%{query}%"])
-            
-            if severity:
-                conditions.append("severity = ?")
-                params.append(severity.value)
-            
-            if min_score is not None:
-                conditions.append("cvss_score >= ?")
-                params.append(min_score)
-            
-            if max_score is not None:
-                conditions.append("cvss_score <= ?")
-                params.append(max_score)
-            
-            if kev_only:
-                conditions.append("kev_listed = 1")
-            
-            where_clause = ""
-            if conditions:
-                where_clause = f"WHERE {' AND '.join(conditions)}"
-            
-            query_sql = f"""
+            pattern = f"%{query}%" if query else None
+            severity_value = severity.value if severity else None
+            kev_flag = 1 if kev_only else 0
+            params = [
+                pattern,
+                pattern,
+                pattern,
+                severity_value,
+                severity_value,
+                min_score,
+                min_score,
+                max_score,
+                max_score,
+                kev_flag,
+                limit,
+            ]
+
+            query_sql = """
             SELECT cve_id, description, severity, cvss_score, cvss_vector,
-                   published_date, modified_date, affected_products, references,
+                   published_date, modified_date, affected_products, reference_urls,
                    cwe_ids, epss_score, kev_listed, exploit_available,
-                   vendor_advisories FROM cves 
-            {where_clause}
+                   vendor_advisories FROM cves
+            WHERE (? IS NULL OR cve_id LIKE ? OR description LIKE ?)
+              AND (? IS NULL OR severity = ?)
+              AND (? IS NULL OR cvss_score >= ?)
+              AND (? IS NULL OR cvss_score <= ?)
+              AND (? = 0 OR kev_listed = 1)
             ORDER BY cvss_score DESC, published_date DESC
             LIMIT ?
             """
-            params.append(limit)
             
             cves = []
             with sqlite3.connect(self.cve_db_path) as conn:

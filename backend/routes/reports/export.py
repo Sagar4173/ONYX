@@ -14,6 +14,7 @@ from models.user import User
 from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_user_project_ids
 from utils.error_handling import get_safe_error_detail
+from utils.log_sanitization import sanitize_log_value
 from utils.report_data import build_report_data
 
 logger = logging.getLogger(__name__)
@@ -37,13 +38,13 @@ async def download_report(
             try:
                 report = await ScanReport.get(ObjectId(report_id))
             except Exception as db_error:
-                logger.warning(f"Database error when fetching report by ObjectId {report_id}: {db_error}")
+                logger.warning(f"Database error when fetching report by ObjectId {sanitize_log_value(report_id)}: {sanitize_log_value(db_error)}")
 
         if not report:
             try:
                 report = await ScanReport.find_one({"scan_id": report_id})
             except Exception as db_error:
-                logger.warning(f"Database error when fetching report by scan_id {report_id}: {db_error}")
+                logger.warning(f"Database error when fetching report by scan_id {sanitize_log_value(report_id)}: {sanitize_log_value(db_error)}")
 
         if not report:
             raise HTTPException(status_code=404, detail=f"Report {report_id} not found")
@@ -153,7 +154,7 @@ async def download_report(
     except HTTPException:
         raise
     except Exception as e:
-        logger.error(f"Error downloading report {report_id}: {e}")
+        logger.error(f"Error downloading report {sanitize_log_value(report_id)}: {sanitize_log_value(e)}")
         import traceback
         logger.error(f"Traceback: {traceback.format_exc()}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e))

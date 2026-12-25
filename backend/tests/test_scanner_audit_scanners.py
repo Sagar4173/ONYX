@@ -1317,6 +1317,50 @@ class TestDependencyGovernanceAudit:
         assert len(ids) == len(set(ids))
         assert len(first) >= 2  # matches both vulnerable ranges with distinct IDs
 
+    def test_safe_versions_are_not_flagged_by_vulnerable_blocklist(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+
+        assert scanner._check_package(
+            "axios", "1.22.0", "scan-1", "package.json", "npm"
+        ) == []
+        assert scanner._check_package(
+            "debug", "4.4.3", "scan-1", "package-lock.json", "npm"
+        ) == []
+
+    def test_vulnerable_versions_are_still_flagged_by_blocklist(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+
+        axios_findings = scanner._check_package(
+            "axios", "0.21.1", "scan-1", "package.json", "npm"
+        )
+        assert any(
+            f.rule_id == "BLOCKLIST-VULNERABLE-axios" for f in axios_findings
+        )
+
+        debug_findings = scanner._check_package(
+            "debug", "3.0.0", "scan-1", "package-lock.json", "npm"
+        )
+        assert any(
+            f.rule_id == "BLOCKLIST-VULNERABLE-debug" for f in debug_findings
+        )
+
+    def test_malicious_and_deprecated_entries_ignore_version(self):
+        scanner = DependencyGovernanceScanner(ScanConfig())
+
+        malicious = scanner._check_package(
+            "event-stream", "99.0.0", "scan-1", "package.json", "npm"
+        )
+        assert any(
+            f.rule_id == "BLOCKLIST-MALICIOUS-event-stream" for f in malicious
+        )
+
+        deprecated = scanner._check_package(
+            "moment", "2.30.1", "scan-1", "package.json", "npm"
+        )
+        assert any(
+            f.rule_id == "BLOCKLIST-DEPRECATED-moment" for f in deprecated
+        )
+
 
 class TestSemgrepIsolation:
     def test_build_command_uses_portable_git_exclude_pattern(self):

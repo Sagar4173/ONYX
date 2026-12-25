@@ -9,6 +9,7 @@ from models.report import ScanReport
 from models.user import User
 from routes.dependencies import get_current_user
 from routes.reports.report_dependencies import get_accessible_scan_report
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -70,8 +71,8 @@ async def set_finding_label(
     if getattr(result, "matched_count", 0) != 1:
         logger.warning(
             "Finding %s on scan %s not persisted - report changed concurrently",
-            finding_id,
-            scan_id,
+            sanitize_log_value(finding_id),
+            sanitize_log_value(scan_id),
         )
         raise HTTPException(status_code=404, detail="Finding not found")
 
@@ -79,5 +80,10 @@ async def set_finding_label(
     metadata = report.metadata if isinstance(report.metadata, dict) else {}
     if TRIAGE_CACHE_KEY in metadata:
         report.metadata = {k: v for k, v in metadata.items() if k != TRIAGE_CACHE_KEY}
-    logger.info("Finding %s on scan %s labeled %r", finding_id, scan_id, new_label)
+    logger.info(
+        "Finding %s on scan %s labeled %r",
+        sanitize_log_value(finding_id),
+        sanitize_log_value(scan_id),
+        sanitize_log_value(new_label),
+    )
     return LabelResponse(scan_id=scan_id, finding_id=finding_id, triage_label=new_label)

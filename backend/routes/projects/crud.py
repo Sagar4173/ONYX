@@ -15,6 +15,7 @@ from models.user import User
 from routes.dependencies import get_current_user
 from services.infrastructure.project_service import ProjectService
 from utils.error_handling import SafeHTTPException
+from utils.log_sanitization import sanitize_log_value
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,7 @@ async def create_project(
     current_user: User = Depends(get_current_user)
 ):
     try:
-        logger.info(f"Creating project for user: {current_user.username}")
+        logger.info(f"Creating project for user: {sanitize_log_value(current_user.username)}")
 
         project = await project_service.create_project(project_data, str(current_user.id))
         logger.info(f"Project created successfully: {project.name}")

@@ -60,8 +60,8 @@ def test_download_verifies_checksum_and_rejects_mismatch(monkeypatch, tmp_path):
         "https://example.test/tool.bin", digest, "raw"
     )
     monkeypatch.setattr(
-        tool_manager.urllib.request,
-        "urlopen",
+        tool_manager,
+        "_open_url",
         lambda request, timeout=60: _FakeResponse(payload),
     )
     destination = tmp_path / "tool.bin"
@@ -82,11 +82,23 @@ def test_download_verifies_checksum_and_rejects_mismatch(monkeypatch, tmp_path):
     assert leftovers == []
 
 
+def test_download_rejects_non_http_schemes_before_urlopen(monkeypatch, tmp_path):
+    def fail(*_args, **_kwargs):
+        raise AssertionError("urlopen must not be called for unsafe schemes")
+
+    monkeypatch.setattr(tool_manager, "_open_url", fail)
+    for url in ("file:///etc/passwd", "ftp://example.test/tool.bin"):
+        asset = tool_manager.Asset(url, "f" * 64, "raw")
+        with pytest.raises(tool_manager.ToolProvisionError, match="Could not download"):
+            tool_manager._download_asset(asset, tmp_path / "tool", "tool")
+    assert list(tmp_path.iterdir()) == []
+
+
 def test_download_wraps_network_errors(monkeypatch, tmp_path):
     def fail(*_args, **_kwargs):
         raise tool_manager.urllib.error.URLError("offline")
 
-    monkeypatch.setattr(tool_manager.urllib.request, "urlopen", fail)
+    monkeypatch.setattr(tool_manager, "_open_url", fail)
     asset = tool_manager.Asset("https://example.test/x", "f" * 64, "raw")
     with pytest.raises(tool_manager.ToolProvisionError, match="Could not download"):
         tool_manager._download_asset(asset, tmp_path / "x", "x")
@@ -99,7 +111,7 @@ def test_download_wraps_http_and_value_errors(monkeypatch, tmp_path):
     def broken_http(*_args, **_kwargs):
         raise tool_manager.http.client.IncompleteRead(b"partial")
 
-    monkeypatch.setattr(tool_manager.urllib.request, "urlopen", broken_http)
+    monkeypatch.setattr(tool_manager, "_open_url", broken_http)
     with pytest.raises(tool_manager.ToolProvisionError, match="Could not download"):
         tool_manager._download_asset(asset, tmp_path / "x", "x")
     assert list(tmp_path.iterdir()) == []
@@ -107,7 +119,7 @@ def test_download_wraps_http_and_value_errors(monkeypatch, tmp_path):
     def broken_value(*_args, **_kwargs):
         raise ValueError("bad url")
 
-    monkeypatch.setattr(tool_manager.urllib.request, "urlopen", broken_value)
+    monkeypatch.setattr(tool_manager, "_open_url", broken_value)
     with pytest.raises(tool_manager.ToolProvisionError, match="Could not download"):
         tool_manager._download_asset(asset, tmp_path / "x", "x")
     assert list(tmp_path.iterdir()) == []

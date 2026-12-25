@@ -23,10 +23,18 @@ RUN npm run build
 
 FROM nginx:1.27-alpine AS runner
 
-COPY --from=builder /app/dist /usr/share/nginx/html
+COPY --from=builder --chown=nginx:nginx /app/dist /usr/share/nginx/html
 
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chown=nginx:nginx nginx.conf /etc/nginx/conf.d/default.conf
+
+RUN touch /var/run/nginx.pid && \
+    chown -R nginx:nginx /var/cache/nginx /etc/nginx/conf.d /var/run/nginx.pid
+
+USER nginx
 
 EXPOSE 80
+
+HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \
+    CMD wget -qO- http://127.0.0.1/health >/dev/null 2>&1 || exit 1
 
 CMD ["nginx", "-g", "daemon off;"]
