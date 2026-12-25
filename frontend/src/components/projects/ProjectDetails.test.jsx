@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, waitFor, within } from "@testing-librar
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toast, toast };
 });
@@ -68,7 +68,7 @@ vi.mock("./ProjectSetupForm", () => ({
 
 const { projectsAPI, reportsAPI, websocketService, onboardingAPI } =
   await import("../../services/api");
-const { default: toast } = await import("react-hot-toast");
+const { default: toast } = await import("@/lib/toast");
 const { default: ProjectDetails } = await import("./ProjectDetails");
 
 const PROJECT = {

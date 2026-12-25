@@ -3,7 +3,7 @@ import { render, screen, waitFor, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { reportsAPI, labelsAPI } from "../../services/api";
 import ReportDetails from "./ReportDetails";
 
@@ -23,7 +23,7 @@ vi.mock("../../services/api", () => ({
   websocketService: { connect: vi.fn(), disconnect: vi.fn() },
 }));
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toastMock = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),

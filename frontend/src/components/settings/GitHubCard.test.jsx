@@ -14,12 +14,12 @@ vi.mock("../../services/api", () => ({
     error?.response?.data?.detail || error?.message || fallback,
 }));
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toastMock = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toastMock };
 });
 
-const { default: toast } = await import("react-hot-toast");
+const { default: toast } = await import("@/lib/toast");
 const { GITHUB_SCOPE_DISCLOSURE } = await import("../../utils/githubIntegration");
 const { default: GitHubCard } = await import("./GitHubCard");
 

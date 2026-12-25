@@ -6,7 +6,7 @@ import {
   ExclamationTriangleIcon,
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { getApiErrorMessage } from "../../services/api";
 import { useGitHubIntegration } from "../../hooks/useGitHubIntegration";
 import { GITHUB_SCOPE_DISCLOSURE } from "../../utils/githubIntegration";

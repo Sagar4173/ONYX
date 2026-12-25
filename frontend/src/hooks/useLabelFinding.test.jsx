@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, waitFor } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { labelsAPI } from "../services/api";
 import { useLabelFinding } from "./useLabelFinding";
 
@@ -9,7 +9,7 @@ vi.mock("../services/api", () => ({
   labelsAPI: { setFindingLabel: vi.fn() },
 }));
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toastMock = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),

@@ -1,4 +1,5 @@
 """Deterministic gates (spec 4.3.2): allowlist, syntax, diff cap, secrets."""
+from tests.secret_fixtures import synthetic
 from services.ai.fix_gates import validate_patch
 
 ORIG = "import os\n\ndef run(query):\n    return os.popen(query)\n"
@@ -54,20 +55,20 @@ def test_diff_cap_exceeded_fails():
 
 
 def test_secret_on_added_line_fails_gate():
-    patched = ORIG + 'TOKEN = "AKIA1234567890ABCDEF"\n'
+    patched = ORIG + synthetic("TOKEN = \"AKIA", "1234567890", "ABCDEF", "\"\n")
     report = _gate(patched)
     assert any(f.gate == "secrets" for f in report.failures)
 
 
 def test_preexisting_secret_in_untouched_original_is_not_rescanned():
-    secret_orig = ORIG + 'LEGACY = "AKIA1234567890ABCDEF"\n'
+    secret_orig = ORIG + synthetic("LEGACY = \"AKIA", "1234567890", "ABCDEF", "\"\n")
     patched = secret_orig + "import sys\n"
     report = _gate(patched, original=secret_orig)
     assert report.passed
 
 
 def test_added_line_with_triple_plus_prefix_is_captured_and_scanned():
-    patched = ORIG + '++TOKEN = "AKIA1234567890ABCDEF"\n'
+    patched = ORIG + synthetic("++TOKEN = \"AKIA", "1234567890", "ABCDEF", "\"\n")
     report = _gate(patched)
     assert report.added_lines == 1
     assert any(f.gate == "secrets" for f in report.failures)

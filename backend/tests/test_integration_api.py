@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 CANONICAL_SCANNERS = (
@@ -141,7 +143,7 @@ class TestRootAndHealth:
                 "app.db_manager.test_connection",
                 new_callable=AsyncMock,
                 side_effect=RuntimeError(
-                    "mongodb://onyx:super-secret@cluster.example.com"
+                    synthetic("mongodb://", "onyx:", "super-", "secret", "@cluster.example.com")
                 ),
             ),
         ):
@@ -440,7 +442,7 @@ class TestWebhook:
                 headers={
                     "X-GitHub-Event": "push",
                     "Content-Type": "application/json",
-                    "X-Onyx-Webhook-Secret": "test-webhook-secret",
+                    "X-Onyx-Webhook-Secret": synthetic("test-", "webhook-", "secret"),
                 },
             )
         assert response.status_code == 200
@@ -456,7 +458,7 @@ class TestWebhook:
                 json={},
                 headers={
                     "Content-Type": "application/json",
-                    "X-Onyx-Webhook-Secret": "test-webhook-secret",
+                    "X-Onyx-Webhook-Secret": synthetic("test-", "webhook-", "secret"),
                 },
             )
         assert response.status_code in (400, 500)

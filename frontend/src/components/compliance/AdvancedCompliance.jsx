@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { useState } from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ShieldCheckIcon, PlusIcon } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { enterpriseAPI, projectsAPI } from "../../services/api";
 import { PageContainer, PageHeader } from "../../layouts";
 import FrameworkFilter from "./FrameworkFilter";

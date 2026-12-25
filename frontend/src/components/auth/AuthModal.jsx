@@ -1,6 +1,6 @@
 import { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { XMarkIcon, ShieldCheckIcon } from "@heroicons/react/24/outline";
 import { useAuth } from "./AuthContext";
 import { OnyxLogo, OnyxLockup } from "../common";

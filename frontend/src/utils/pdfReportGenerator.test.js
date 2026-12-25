@@ -1,6 +1,10 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { generatePDF } from "./pdfGenerator";
 import { brandLockup, generateViewPDF } from "./pdfReportGenerator";
+
+const pdfReportCss = readFileSync(join(process.cwd(), "src", "styles", "pdf-report.css"), "utf8");
 
 vi.mock("./pdfGenerator", () => ({
   generatePDF: vi.fn().mockResolvedValue(undefined),
@@ -81,9 +85,10 @@ describe("generateViewPDF", () => {
     });
 
     const [content] = generatePDF.mock.calls[0];
-    expect(content.innerHTML).toContain("#0b0c0d");
-    expect(content.innerHTML).toContain("#d3a747");
-    expect(content.innerHTML).toContain("Georgia");
+    expect(content.innerHTML).not.toContain("<style");
+    expect(pdfReportCss).toContain("#0b0c0d");
+    expect(pdfReportCss).toContain("#d3a747");
+    expect(pdfReportCss).toContain("Georgia");
     expect(content.innerHTML.match(/class="brand-lockup"/g)).toHaveLength(2);
     expect(content.innerHTML.match(/src="data:image\/svg\+xml/g)).toHaveLength(2);
     expect(content.innerHTML).not.toContain("letter-spacing:7px");

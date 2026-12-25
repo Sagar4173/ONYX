@@ -11,7 +11,7 @@ vi.mock("../../services/api", () => ({
   reportsAPI: { getFindingCode: vi.fn() },
 }));
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toastMock = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toastMock };
 });

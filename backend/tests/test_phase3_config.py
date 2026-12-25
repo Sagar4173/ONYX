@@ -1,4 +1,5 @@
 """Phase 3 config: approval/dry-run/gates/screening defaults + env overrides."""
+from tests.secret_fixtures import synthetic
 from config import Settings, settings
 
 
@@ -6,7 +7,7 @@ def _settings(**overrides):
     base = dict(
         _env_file=None,
         mongodb_uri="mongodb://localhost:27017/onyx",
-        secret_key="test-secret-key-" + "x" * 16,
+        secret_key=synthetic("test-secret-key-", "x" * 16),
     )
     base.update(overrides)
     return Settings(**base)

@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 import base64
 import logging
 from types import SimpleNamespace
@@ -207,7 +209,7 @@ class TestResolveToken:
 
 class TestCredentialHygiene:
     def test_clone_failure_message_is_generic(self, service, tmp_path, caplog):
-        secret_url = "https://ghp_leakedtoken123456@github.com/owner/repo.git"
+        secret_url = synthetic("https://", "ghp_", "leakedtoken", "123456", "@github.com/owner/repo.git")
         error = GitCommandError(
             "git clone", 128, stderr=f"fatal: unable to access '{secret_url}': 403"
         )
@@ -230,7 +232,7 @@ class TestCredentialHygiene:
         assert "[REDACTED]" in caplog.text
 
     def test_push_failure_message_is_generic(self, service, caplog):
-        secret_url = "https://ghp_leakedtoken123456@github.com/owner/repo.git"
+        secret_url = synthetic("https://", "ghp_", "leakedtoken", "123456", "@github.com/owner/repo.git")
         error = GitCommandError(
             "git push", 128, stderr=f"fatal: authentication failed for '{secret_url}'"
         )
@@ -271,7 +273,7 @@ class TestCredentialHygiene:
     @pytest.mark.asyncio
     async def test_gitlab_mr_failure_hides_response_body(self, service, caplog):
         context = _mock_httpx_client(
-            500, "glpat-leakedtoken1234567890 rejected"
+            500, synthetic("glpat-", "leakedtoken", "1234567890", " rejected")
         )
         with patch(
             "services.scm.auto_fix_service.httpx.AsyncClient", return_value=context
@@ -289,8 +291,8 @@ class TestCredentialHygiene:
 
         message = str(excinfo.value)
         assert message == "GitLab MR creation failed (HTTP 500)"
-        assert "glpat-leakedtoken1234567890" not in message
-        assert "glpat-leakedtoken1234567890" not in caplog.text
+        assert synthetic("glpat-", "leakedtoken", "1234567890") not in message
+        assert synthetic("glpat-", "leakedtoken", "1234567890") not in caplog.text
         assert "[REDACTED]" in caplog.text
 
     @pytest.mark.asyncio

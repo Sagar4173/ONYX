@@ -1,16 +1,6 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-
-vi.mock("react-diff-viewer-continued", () => ({
-  default: ({ oldValue, newValue, splitView }) => (
-    <div data-testid="rdv" data-split={String(splitView)}>
-      <pre>{oldValue}</pre>
-      <pre>{newValue}</pre>
-    </div>
-  ),
-}));
-
 import { FixDiffViewer } from "./FixDiffViewer";
 
 const DIFF = [
@@ -33,19 +23,15 @@ const manyHunks = (n) =>
   ].join("\n");
 
 describe("FixDiffViewer", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("renders the parsed hunk in the viewer region", () => {
     render(<FixDiffViewer diff={DIFF} />);
     expect(screen.getByRole("region", { name: "Proposed fix diff" })).toHaveAttribute(
       "tabindex",
       "0"
     );
-    const rdv = screen.getByTestId("rdv");
-    expect(rdv.textContent).toContain("old line");
-    expect(rdv.textContent).toContain("new line");
+    const viewer = screen.getByTestId("diff-viewer");
+    expect(viewer.textContent).toContain("old line");
+    expect(viewer.textContent).toContain("new line");
     expect(screen.getByText(/\+1 −1/)).toBeInTheDocument();
   });
 
@@ -58,25 +44,38 @@ describe("FixDiffViewer", () => {
 
     await user.click(unified);
     expect(unified).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByTestId("rdv")).toHaveAttribute("data-split", "false");
+    expect(screen.getByTestId("diff-viewer")).toHaveAttribute("data-split", "false");
 
     await user.click(split);
-    expect(screen.getByTestId("rdv")).toHaveAttribute("data-split", "true");
+    expect(screen.getByTestId("diff-viewer")).toHaveAttribute("data-split", "true");
   });
 
   it("caps very long diffs and expands on demand", async () => {
     const user = userEvent.setup();
     render(<FixDiffViewer diff={manyHunks(15)} maxHunks={12} />);
     const expand = screen.getByRole("button", { name: /Show full diff \(3 more hunks\)/ });
-    expect(screen.getByTestId("rdv").textContent).not.toContain("b14");
+    expect(screen.getByTestId("diff-viewer").textContent).not.toContain("b14");
 
     await user.click(expand);
     expect(screen.queryByRole("button", { name: /Show full diff/ })).toBeNull();
-    expect(screen.getByTestId("rdv").textContent).toContain("b14");
+    expect(screen.getByTestId("diff-viewer").textContent).toContain("b14");
   });
 
   it("renders an empty state for a diff with no hunks", () => {
     render(<FixDiffViewer diff="" />);
     expect(screen.getByText("No changes")).toBeInTheDocument();
+  });
+
+  it("renders diff content as text instead of raw HTML", () => {
+    const htmlDiff = [
+      "--- a/src/app.py",
+      "+++ b/src/app.py",
+      "@@ -1,1 +1,1 @@",
+      "-<script>alert(1)</script>",
+      "+<style>body{display:none}</style>",
+    ].join("\n");
+    render(<FixDiffViewer diff={htmlDiff} />);
+    expect(screen.getByTestId("diff-viewer").textContent).toContain("<script>alert(1)</script>");
+    expect(document.querySelector("style")).toBeNull();
   });
 });

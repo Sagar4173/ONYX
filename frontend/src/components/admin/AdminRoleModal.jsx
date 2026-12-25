@@ -2,7 +2,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useMutation } from "@tanstack/react-query";
 import { adminAPI } from "../../services/api";
 import { useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 const roles = ["admin", "security_manager", "developer", "viewer"];
 

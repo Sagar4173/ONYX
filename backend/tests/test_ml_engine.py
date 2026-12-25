@@ -391,6 +391,12 @@ class _FieldExpr:
         self.ge_operands.append(other)
         return True
 
+    def __gt__(self, other):
+        raise NotImplementedError
+
+    def __lt__(self, other):
+        raise NotImplementedError
+
     def __eq__(self, other) -> bool:
         self.eq_operands.append(other)
         return True

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { ArrowPathIcon } from "@heroicons/react/24/outline";
 import { Button } from "../ui/StyleComponents";
 import { getApiErrorMessage, projectsAPI } from "../../services/api";

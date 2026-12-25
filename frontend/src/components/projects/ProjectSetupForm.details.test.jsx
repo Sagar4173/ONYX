@@ -12,7 +12,7 @@ vi.mock("../../hooks/useGitHubIntegration", () => ({
   useGitHubCallbackNotice: () => null,
 }));
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toast };
 });
@@ -37,7 +37,7 @@ vi.mock("../../services/api", async (importOriginal) => {
   };
 });
 
-const { default: toast } = await import("react-hot-toast");
+const { default: toast } = await import("@/lib/toast");
 const { projectsAPI } = await import("../../services/api");
 const { CUSTOM_CATEGORY_SELECT_VALUE } = await import("../../utils/projectCategory");
 const { EMPTY_REPOSITORY_MESSAGE } = await import("./projectSetupHelpers");

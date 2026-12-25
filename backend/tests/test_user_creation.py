@@ -1,4 +1,5 @@
 """Tests for user creation status and email verification behavior."""
+from tests.secret_fixtures import synthetic
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -13,7 +14,7 @@ def _user_data() -> UserCreate:
         email="new-user@example.com",
         username="new_user",
         full_name="New User",
-        password="StrongPassword123!",
+        password=synthetic("Strong", "Pass", "word123!"),
     )
 
 

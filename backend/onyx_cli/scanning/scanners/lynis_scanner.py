@@ -181,6 +181,7 @@ class LynisScanner(BaseScanner):
         suggestion_index = 0
         test_index = 0
         host = socket.gethostname()
+        in_container = "running in container (" in content
 
         timestamp = r'(?:\[\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}\]|\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})'
 
@@ -192,12 +193,20 @@ class LynisScanner(BaseScanner):
                 line_stripped
             )
             if warning_match:
+                warning_message = warning_match.group(1)
+                # Lynis checks for klogd without accounting for containers,
+                # which share the host kernel log daemon and cannot see it
+                # from the container PID namespace. The host's logging stack
+                # is outside this scanner's visibility; skip only this
+                # container-inapplicable probe.
+                if in_container and "[test:LOGG-2138]" in warning_message:
+                    continue
                 finding = Finding(
                     id=f"lynis-{scan_id}-warn-{warning_index}",
                     source="lynis",
                     rule_id=f"LYN-WARN-{warning_index}",
-                    title=f"Lynis Warning: {warning_match.group(1)[:80]}",
-                    description=warning_match.group(1),
+                    title=f"Lynis Warning: {warning_message[:80]}",
+                    description=warning_message,
                     severity=Severity.MEDIUM,
                     confidence="Medium",
                     location={
@@ -207,7 +216,7 @@ class LynisScanner(BaseScanner):
                     },
                     recommendation="Review Lynis warning and apply recommended hardening",
                     scan_type=ScanType.IAC,
-                    raw_output={"type": "warning", "message": warning_match.group(1)}
+                    raw_output={"type": "warning", "message": warning_message}
                 )
                 findings.append(finding)
                 warning_index += 1
@@ -243,7 +252,9 @@ class LynisScanner(BaseScanner):
                 rf'^{timestamp}\s+Test:\s+(.+)$',
                 line_stripped
             )
-            if test_match and ('FAIL' in line_stripped or 'ERROR' in line_stripped):
+            if test_match and re.search(
+                r'\b(?:FAIL|FAILED|ERROR)\b', line_stripped
+            ):
                 finding = Finding(
                     id=f"lynis-{scan_id}-test-{test_index}",
                     source="lynis",

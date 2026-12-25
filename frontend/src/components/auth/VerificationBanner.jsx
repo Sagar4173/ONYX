@@ -11,7 +11,7 @@ import {
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import { CheckCircleIcon } from "@heroicons/react/24/solid";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { useAuth } from "./AuthContext";
 
 export const VerificationBanner = () => {

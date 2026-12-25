@@ -11,7 +11,7 @@ import {
   ClockIcon,
   Cog6ToothIcon,
 } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { projectsAPI, reportsAPI, websocketService } from "../../services/api";
 import { normalizeProjectScanners } from "../../utils/scanTypes";
 import { useOnboarding } from "../../hooks/useOnboarding";

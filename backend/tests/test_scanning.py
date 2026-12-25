@@ -3,7 +3,13 @@ Security Scanning Tests
 Tests for security scanners, orchestration, and result processing
 """
 
+import os
+import tempfile
+
 import pytest
+
+_SCAN_REPO = os.path.join(tempfile.gettempdir(), "onyx-scan-repo")
+_CLONED_REPO = os.path.join(tempfile.gettempdir(), "onyx-cloned-repo")
 
 
 class _FakeScanner:
@@ -83,7 +89,7 @@ class TestScanOrchestrator:
         scanner = _FakeScanner("semgrep")
         orchestrator = ScanOrchestrator()
         orchestrator._scanners = {ScanType.SAST: [scanner]}
-        request = ScanRequest(target="/tmp/repo", scan_types=[ScanType.SAST])
+        request = ScanRequest(target=_SCAN_REPO, scan_types=[ScanType.SAST])
 
         with (
             patch.object(
@@ -142,10 +148,10 @@ class TestScanOrchestrator:
             AsyncMock(side_effect=lambda scanners: scanners),
         ):
             result = await orchestrator.scan_repository(
-                "/tmp/cloned-repo", "https://example.com"
+                _CLONED_REPO, "https://example.com"
             )
 
-        assert local_scanner.targets == ["/tmp/cloned-repo"]
+        assert local_scanner.targets == [_CLONED_REPO]
         assert dast_scanner.targets == ["https://example.com"]
         assert result["scan_type"] == "comprehensive"
         assert result["scan_id"]
@@ -177,9 +183,9 @@ class TestScanOrchestrator:
             "_check_scanner_availability",
             AsyncMock(side_effect=lambda scanners: scanners),
         ):
-            await orchestrator.scan_repository("/tmp/cloned-repo")
+            await orchestrator.scan_repository(_CLONED_REPO)
 
-        assert local_scanner.targets == ["/tmp/cloned-repo"]
+        assert local_scanner.targets == [_CLONED_REPO]
         assert dast_scanner.targets == []
 
     def test_orchestrator_exposes_named_scanner_shortcuts(self):

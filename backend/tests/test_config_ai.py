@@ -1,4 +1,5 @@
 """Tests for AI provider chain configuration and validation."""
+from tests.secret_fixtures import synthetic
 from config import Settings
 
 
@@ -6,7 +7,7 @@ def _settings(**overrides):
     base = dict(
         _env_file=None,
         mongodb_uri="mongodb://localhost:27017/onyx",
-        secret_key="test-secret-key-" + "x" * 16,
+        secret_key=synthetic("test-secret-key-", "x" * 16),
         ai_provider="auto",
         ai_provider_chain="gemini,groq,openrouter,ollama",
         openai_api_key=None,

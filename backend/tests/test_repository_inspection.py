@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 import subprocess
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -941,7 +943,7 @@ class TestRepositoryInspectEndpoint:
         with patch("routes.projects.inspection.inspect_repository", new=service):
             response = self._client().post(
                 "/api/projects/repository/inspect",
-                json={"repository_url": "https://user:pass@github.com/acme/demo-app"},
+                json={"repository_url": synthetic("https://", "user:", "pass", "@github.com/acme/demo-app")},
             )
         assert response.status_code == 422
         assert "user:pass" not in response.text

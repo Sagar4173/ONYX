@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from utils.code_links import source_file_url
 
 
@@ -17,7 +19,7 @@ def test_github_source_url_uses_commit_and_line():
 
 def test_source_url_strips_credentials_and_rejects_traversal():
     url = source_file_url(
-        "https://user:secret@github.com/acme/demo.git",
+        synthetic("https://", "user:", "secret", "@github.com/acme/demo.git"),
         "main",
         "src/app.py",
         12,

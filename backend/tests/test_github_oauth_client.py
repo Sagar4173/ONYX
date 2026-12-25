@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 import base64
 import hashlib
 import logging
@@ -68,7 +70,7 @@ async def test_exchange_code_returns_token_and_parses_scopes():
         code_verifier="verifier-1",
         redirect_uri="https://onyx.example.com/api/integrations/github/callback",
         client_id="cid",
-        client_secret="csecret",
+        client_secret=synthetic("csec", "ret"),
     )
 
     assert captured["url"] == "https://github.com/login/oauth/access_token"

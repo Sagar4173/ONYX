@@ -64,6 +64,9 @@ class TestGateScanConfig:
         assert config.scan_timeout == settings.gate_scan_timeout_seconds
         assert config.semgrep_timeout == settings.gate_scan_timeout_seconds
         assert "node_modules" in config.sast_exclude_patterns
+        assert "storybook-static" in config.sast_exclude_patterns
+        assert "test-results" in config.sast_exclude_patterns
+        assert ".playwright-mcp" in config.sast_exclude_patterns
 
     def test_gate_settings_have_safe_defaults(self):
         assert settings.gate_enabled is True

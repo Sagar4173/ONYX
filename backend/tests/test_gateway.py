@@ -106,21 +106,20 @@ async def test_rate_limit_blocks_second_call(gw_settings, monkeypatch):
 
 async def test_circuit_opens_after_three_failures(gw_settings, monkeypatch):
     monkeypatch.setattr(settings, "ai_provider_chain", "gemini")
-    calls = 0
+    calls = []
 
     async def always_fail(spec, messages, max_tokens, temperature, json_mode):
-        nonlocal calls
-        calls += 1
+        calls.append("call")
         raise RuntimeError("nope")
 
     gw = _gateway({"gemini": always_fail})
     for _ in range(3):
         with pytest.raises(GatewayError):
             await gw.complete(system="s", user="u", purpose="analysis")
-    assert calls == 3
+    assert len(calls) == 3
     with pytest.raises(GatewayError, match="circuit"):
         await gw.complete(system="s", user="u", purpose="analysis")
-    assert calls == 3  # circuit open: adapter not invoked again
+    assert len(calls) == 3  # circuit open: adapter not invoked again
 
 
 async def test_cache_hit_skips_adapter(gw_settings):
@@ -230,13 +229,12 @@ def test_get_gateway_singleton():
 
 
 async def test_structured_cache_heals_after_parse_failure(gw_settings):
-    responses = ["garbage", json.dumps(VALID_NARRATIVE), json.dumps(VALID_NARRATIVE)]
-    calls = 0
+    responses = ["garbage", json.dumps(VALID_NARRATIVE)]
+    calls = []
 
     async def adapter(spec, messages, max_tokens, temperature, json_mode):
-        nonlocal calls
-        text = responses[calls]
-        calls += 1
+        text = responses[len(calls)]
+        calls.append("call")
         return text, {}
 
     gw = _gateway({"gemini": adapter})
@@ -246,14 +244,15 @@ async def test_structured_cache_heals_after_parse_failure(gw_settings):
     )
     assert parsed1 is not None
     assert result1.cached is False
-    assert calls == 2  # garbage attempt + retry; garbage must NOT have been cached
+    assert len(calls) == 2  # garbage attempt + retry; garbage must NOT have been cached
     parsed2, result2 = await complete_structured(
         gw, system="s", user="u", purpose="analysis",
         schema=AnalysisNarrative, use_cache=True,
     )
     assert parsed2 is not None
     assert result2.cached is True
-    assert calls == 2  # validated response was cached under the original key
+    # A third adapter call would raise IndexError from responses[len(calls)].
+    assert len(calls) == 2  # validated response was cached under the original key
 
 
 async def test_cache_key_includes_model_name(gw_settings, monkeypatch):

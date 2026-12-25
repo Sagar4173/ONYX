@@ -19,7 +19,8 @@ import {
   ArrowRightOnRectangleIcon,
 } from "@heroicons/react/24/outline";
 import { CheckIcon } from "@heroicons/react/24/solid";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
+import QRCode from "qrcode";
 import { useAuth } from "./AuthContext";
 import { authAPI, getApiErrorMessage } from "../../services/api";
 
@@ -172,7 +173,12 @@ export const SecuritySettings = ({ securityScore, getSecurityScoreColor, onLogou
     try {
       setProcessing2FA(true);
       const setupData = await authAPI.setup2FA();
-      setTwoFactorSetupData(setupData);
+      const qrDataUrl = await QRCode.toDataURL(setupData.qr_code_url, {
+        width: 288,
+        margin: 1,
+        color: { dark: "#0b0c0d", light: "#f4f1ea" },
+      });
+      setTwoFactorSetupData({ ...setupData, qr_data_url: qrDataUrl });
       setShowTwoFactorSetup(true);
     } catch (error) {
       toast.error(getApiErrorMessage(error, "Failed to setup 2FA"));
@@ -411,11 +417,13 @@ export const SecuritySettings = ({ securityScore, getSecurityScoreColor, onLogou
                         etc.)
                       </p>
                       <div className="inline-block rounded-onyx border border-gray-800 bg-[#f4f1ea] p-3">
-                        <img
-                          src={`https://api.qrserver.com/v1/create-qr-code/?size=150x150&data=${encodeURIComponent(twoFactorSetupData.qr_code_url)}`}
-                          alt="2FA QR Code"
-                          className="h-36 w-36"
-                        />
+                        {twoFactorSetupData.qr_data_url && (
+                          <img
+                            src={twoFactorSetupData.qr_data_url}
+                            alt="2FA QR Code"
+                            className="h-36 w-36"
+                          />
+                        )}
                       </div>
                     </div>
                     <div className="text-center">

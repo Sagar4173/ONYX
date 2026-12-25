@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
 
@@ -48,7 +50,7 @@ def test_dast_target_validation_blocks_internal_targets_and_accepts_public_urls(
         "http://169.254.169.254/latest",
         "http://metadata.google.internal",
         "file:///etc/passwd",
-        "https://user:secret@example.com",
+        synthetic("https://", "user:", "secret", "@example.com"),
     ):
         with pytest.raises(ValueError):
             normalize_dast_target_url(bad)

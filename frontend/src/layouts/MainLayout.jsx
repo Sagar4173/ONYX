@@ -14,7 +14,7 @@ const ComplianceRedirect = () => {
   const { reportId } = useParams();
   return <Navigate to={`/report/${reportId}`} replace />;
 };
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import Sidebar from "./Sidebar";
 import Header from "./Header";
 import Footer from "./Footer";

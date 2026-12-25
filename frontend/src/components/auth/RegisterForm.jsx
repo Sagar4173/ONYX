@@ -18,7 +18,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { Button, Input } from "../ui/StyleComponents";
 import { useAuth } from "./AuthContext";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 export const RegisterForm = ({ onSuccess: _onSuccess, onSwitchToLogin, onRegistrationSuccess }) => {
   const [formData, setFormData] = useState({

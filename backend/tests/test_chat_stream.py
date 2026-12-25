@@ -279,7 +279,6 @@ async def test_gateway_stream_midstream_error_yields_error_then_done(monkeypatch
     async def _half(spec, messages, max_tokens, temperature):
         yield "partial"
         raise RuntimeError("connection reset")
-        yield  # pragma: no cover
     gw = LLMGateway(stream_adapters={"gemini": _half})
     events = [e async for e in gw.stream_messages(
         messages=[{"role": "user", "content": "x"}], purpose="chat")]

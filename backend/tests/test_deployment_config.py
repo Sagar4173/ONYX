@@ -1,4 +1,5 @@
 """Deployment-facing configuration and MongoDB connection guards."""
+from tests.secret_fixtures import synthetic
 import pytest
 
 from config import Settings
@@ -9,7 +10,7 @@ def _settings(**overrides):
     base = dict(
         _env_file=None,
         mongodb_uri="mongodb://localhost:27017/onyx",
-        secret_key="test-secret-key-" + "x" * 16,
+        secret_key=synthetic("test-secret-key-", "x" * 16),
     )
     base.update(overrides)
     return Settings(**base)
@@ -47,8 +48,8 @@ def test_ml_and_docs_env_overrides(monkeypatch):
 async def test_connect_rejects_insecure_tls_options(monkeypatch, caplog, option):
     monkeypatch.setenv(
         "MONGODB_URI",
-        "mongodb+srv://user:pass@cluster.example/onyx"
-        f"?retryWrites=true&{option}=true",
+        synthetic("mongodb+srv://", "user:", "pass", "@cluster.example/onyx")
+        + f"?retryWrites=true&{option}=true",
     )
 
     with caplog.at_level("ERROR"):
@@ -61,12 +62,13 @@ async def test_connect_rejects_insecure_tls_options(monkeypatch, caplog, option)
 @pytest.mark.asyncio
 async def test_connect_does_not_log_mongodb_uri(monkeypatch, caplog):
     monkeypatch.setenv(
-        "MONGODB_URI", "mongodb+srv://user:pass@cluster.example/onyx"
+        "MONGODB_URI",
+        synthetic("mongodb+srv://", "user:", "pass", "@cluster.example/onyx"),
     )
 
     def unavailable(*args, **kwargs):
         raise RuntimeError(
-            "driver rejected mongodb+srv://user:pass@cluster.example/onyx"
+            synthetic("driver rejected mongodb+srv://", "user:", "pass", "@cluster.example/onyx")
         )
 
     monkeypatch.setattr("database.AsyncIOMotorClient", unavailable)

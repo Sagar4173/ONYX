@@ -1,4 +1,5 @@
 """Regression tests for the email verification lifecycle."""
+from tests.secret_fixtures import synthetic
 from contextlib import contextmanager
 from datetime import timedelta
 from types import SimpleNamespace
@@ -46,7 +47,7 @@ def _email_config(**overrides):
         "email_provider": "",
         "smtp_server": "smtp.example.com",
         "smtp_username": "mailer@example.com",
-        "smtp_password": "smtp-secret",
+        "smtp_password": synthetic("smtp-", "secret"),
         "email_from": "mailer@example.com",
     }
     values.update(overrides)
@@ -169,7 +170,7 @@ class TestRegisterEmailVerification:
             email="new@example.com",
             username="new_user",
             full_name="New User",
-            password="StrongPassword123!",
+            password=synthetic("Strong", "Pass", "word123!"),
         )
         with (
             patch.object(settings, "allow_registration", True),
@@ -192,7 +193,7 @@ class TestRegisterEmailVerification:
             email="created@example.com",
             username="created_user",
             full_name="Created User",
-            password="StrongPassword123!",
+            password=synthetic("Strong", "Pass", "word123!"),
             role=UserRole.VIEWER,
         )
         with (
@@ -220,7 +221,7 @@ class TestRegisterEmailVerification:
             email="new@example.com",
             username="new_user",
             full_name="New User",
-            password="StrongPassword123!",
+            password=synthetic("Strong", "Pass", "word123!"),
         )
         with (
             patch.object(settings, "allow_registration", True),
@@ -261,7 +262,7 @@ class TestRegisterEmailVerification:
             email="new@example.com",
             username="new_user",
             full_name="New User",
-            password="StrongPassword123!",
+            password=synthetic("Strong", "Pass", "word123!"),
         )
         user = self._registration_user()
         with (
@@ -294,7 +295,7 @@ class TestRegisterEmailVerification:
             email="new@example.com",
             username="new_user",
             full_name="New User",
-            password="StrongPassword123!",
+            password=synthetic("Strong", "Pass", "word123!"),
         )
         user = self._registration_user()
         with (

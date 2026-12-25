@@ -70,7 +70,7 @@ class TestProgressCallback:
         object.__setattr__(report, "save", AsyncMock())
         return report
 
-    async def test_callback_reports_each_phase_ascending(self, scan_report):
+    async def test_callback_reports_each_phase_ascending(self, scan_report, tmp_path):
         calls = []
 
         async def callback(pct, message):
@@ -90,7 +90,7 @@ class TestProgressCallback:
             secret_cls.return_value.update_from_scan = AsyncMock()
             await workflow.execute_comprehensive_scan(
                 scan_report=scan_report,
-                repository_path="/tmp/repo",
+                repository_path=str(tmp_path / "repo"),
                 progress_callback=callback,
             )
 
@@ -101,7 +101,7 @@ class TestProgressCallback:
         assert calls[-1][1] == "Scan complete"
         assert scan_report.status == "completed"
 
-    async def test_callback_failure_does_not_abort_scan(self, scan_report):
+    async def test_callback_failure_does_not_abort_scan(self, scan_report, tmp_path):
         async def broken_callback(pct, message):
             raise RuntimeError("console down")
 
@@ -119,7 +119,7 @@ class TestProgressCallback:
             secret_cls.return_value.update_from_scan = AsyncMock()
             result = await workflow.execute_comprehensive_scan(
                 scan_report=scan_report,
-                repository_path="/tmp/repo",
+                repository_path=str(tmp_path / "repo"),
                 progress_callback=broken_callback,
             )
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { jiraAPI } from "../../services/api";
 import { JiraIssueCard } from "./JiraIssueCard";
 
@@ -16,7 +16,7 @@ vi.mock("../../services/api", () => ({
     error?.response?.data?.detail || error?.message || fallback,
 }));
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toastMock = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toastMock };
 });

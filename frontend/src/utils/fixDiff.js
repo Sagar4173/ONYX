@@ -13,21 +13,27 @@ export function parseUnifiedDiff(diff) {
     const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
     if (!current && (line.startsWith("---") || line.startsWith("+++"))) continue;
     if (HUNK_RE.test(line)) {
-      current = { header: line, oldLines: [], newLines: [] };
+      current = { header: line, oldLines: [], newLines: [], lines: [] };
       hunks.push(current);
       continue;
     }
     if (!current) continue;
     if (line.startsWith("\\")) continue;
     if (line.startsWith("-")) {
-      current.oldLines.push(line.slice(1));
+      const text = line.slice(1);
+      current.oldLines.push(text);
+      current.lines.push({ type: "remove", text });
       removedLines += 1;
     } else if (line.startsWith("+")) {
-      current.newLines.push(line.slice(1));
+      const text = line.slice(1);
+      current.newLines.push(text);
+      current.lines.push({ type: "add", text });
       addedLines += 1;
     } else if (line.startsWith(" ")) {
-      current.oldLines.push(line.slice(1));
-      current.newLines.push(line.slice(1));
+      const text = line.slice(1);
+      current.oldLines.push(text);
+      current.newLines.push(text);
+      current.lines.push({ type: "context", text });
     }
   }
   return { hunks, addedLines, removedLines };

@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -159,7 +161,7 @@ def test_canonical_github_repository_accepts_only_strict_https_urls():
 
     for url in [
         "http://github.com/acme/app",
-        "https://user:pass@github.com/acme/app",
+        synthetic("https://", "user:", "pass", "@github.com/acme/app"),
         "https://github.com.evil.example/acme/app",
         "https://github.com/acme/app?access_token=secret",
         "https://github.com/acme/app#readme",

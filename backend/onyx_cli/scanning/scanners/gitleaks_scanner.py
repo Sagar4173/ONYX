@@ -9,6 +9,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -63,6 +64,7 @@ class GitLeaksScanner(BaseScanner):
         start_time = asyncio.get_event_loop().time()
         findings = []
         report_path: Optional[Path] = None
+        config_path: Optional[Path] = None
         
         try:
             # GitLeaks on Windows cannot reliably write a report to /dev/stdout.
@@ -75,6 +77,33 @@ class GitLeaksScanner(BaseScanner):
                 os.close(fd)
             except OSError:
                 pass
+
+            # GitLeaks has no CLI exclude flag. Supply a trusted config that
+            # extends the default rules with path allowlists derived from the
+            # server-side scan exclusions, so vendor/build/generated trees are
+            # not scanned when a caller does not provide a custom config.
+            effective_config = kwargs.get("config") or self.custom_config_path
+            if not effective_config:
+                allowlist_regex = self._exclude_path_regex(
+                    self.config.sast_exclude_patterns
+                )
+                if allowlist_regex:
+                    fd, config_name = tempfile.mkstemp(
+                        prefix="onyx-gitleaks-config-", suffix=".toml"
+                    )
+                    config_path = Path(config_name)
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
+                    config_path.write_text(
+                        "[extend]\nuseDefault = true\n\n"
+                        "[allowlist]\npaths = [\n"
+                        f"  '''{allowlist_regex}''',\n"
+                        "]\n",
+                        encoding="utf-8",
+                    )
+                    kwargs["config"] = str(config_path)
 
             # Build GitLeaks command
             cmd = self._build_command(
@@ -124,11 +153,12 @@ class GitLeaksScanner(BaseScanner):
             self.log_scan_error(scan_id, e)
             raise
         finally:
-            if report_path is not None:
-                try:
-                    report_path.unlink(missing_ok=True)
-                except OSError:
-                    pass
+            for temp_path in (report_path, config_path):
+                if temp_path is not None:
+                    try:
+                        temp_path.unlink(missing_ok=True)
+                    except OSError:
+                        pass
         
         duration = asyncio.get_event_loop().time() - start_time
         self.log_scan_complete(scan_id, len(findings), duration)
@@ -168,6 +198,28 @@ class GitLeaksScanner(BaseScanner):
             )
         return stdout, stderr, code
     
+    @staticmethod
+    def _exclude_path_regex(patterns: Optional[List[str]]) -> Optional[str]:
+        """Build a path-segment regex from plain directory exclude patterns."""
+        names: List[str] = []
+        for pattern in patterns or []:
+            normalized = str(pattern).strip().replace("\\", "/").strip("/")
+            if normalized.startswith("**/"):
+                normalized = normalized[3:]
+            if normalized.endswith("/**"):
+                normalized = normalized[:-3]
+            if (
+                not normalized
+                or any(char in normalized for char in "*?[]")
+                or normalized in names
+            ):
+                continue
+            names.append(normalized)
+        if not names:
+            return None
+        alternation = "|".join(re.escape(name) for name in names)
+        return rf"(^|[\\/])(?:{alternation})([\\/]|$)"
+
     def _build_command(self, target: str, **kwargs) -> List[str]:
         """Build GitLeaks command with options."""
         cmd = [

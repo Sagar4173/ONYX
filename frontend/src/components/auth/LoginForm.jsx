@@ -22,7 +22,7 @@ import { ShieldCheckIcon as ShieldCheckSolid } from "@heroicons/react/24/solid";
 import { Button, Input } from "../ui/StyleComponents";
 import { useAuth } from "./AuthContext";
 import { authAPI } from "../../services/api";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 const GOOGLE_GSI_SRC = "https://accounts.google.com/gsi/client";
 

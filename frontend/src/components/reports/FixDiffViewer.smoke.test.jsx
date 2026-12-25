@@ -13,7 +13,7 @@ const DIFF = [
   " return cursor.fetchall()",
 ].join("\n");
 
-describe("FixDiffViewer (real react-diff-viewer-continued)", () => {
+describe("FixDiffViewer (custom CSP-safe renderer)", () => {
   it("renders the real viewer without throwing", async () => {
     render(<FixDiffViewer diff={DIFF} />);
     const region = screen.getByRole("region", { name: "Proposed fix diff" });

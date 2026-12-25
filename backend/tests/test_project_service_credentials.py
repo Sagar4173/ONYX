@@ -238,7 +238,10 @@ async def test_create_rejects_non_canonical_connection_url_before_oauth(monkeypa
             )
 
     assert excinfo.value.status_code == 400
-    assert "https://github.com" in excinfo.value.detail
+    assert excinfo.value.detail == (
+        "GitHub connection can only be used with "
+        "https://github.com/owner/repo repositories."
+    )
     oauth.has_active_connection.assert_not_called()
 
 

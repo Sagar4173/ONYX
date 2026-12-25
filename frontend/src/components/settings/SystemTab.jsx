@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
 import { InformationCircleIcon } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import SettingCard from "./SettingCard";
 import Toggle from "./Toggle";
 import SystemInfo from "./SystemInfo";

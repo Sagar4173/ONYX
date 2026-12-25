@@ -1,6 +1,7 @@
 """
 Google SSO tests: token verification, auto-provisioning, 2FA gate, domain allowlist.
 """
+from tests.secret_fixtures import synthetic
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -47,11 +48,11 @@ def _user_mock(email="jane@example.com", twofa=False):
         status=UserStatus.ACTIVE,
         is_email_verified=True,
         two_factor_enabled=twofa,
-        two_factor_secret="JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP",
+        two_factor_secret=synthetic("JBSWY3DP", "EHPK3PXP", "JBSWY3DP", "EHPK3PXP"),
         two_factor_backup_codes=[],
         locked_until=None,
         failed_login_attempts=0,
-        hashed_password="hashed",
+        hashed_password=synthetic("hash", "ed"),
         is_account_locked=MagicMock(return_value=False),
         save=AsyncMock(),
         dict=MagicMock(return_value={

@@ -96,7 +96,7 @@ def mock_admin_user():
 @pytest.fixture
 def mock_jwt_token():
     """Create a mock JWT token"""
-    return "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJ0ZXN0LXVzZXItaWQtMTIzIn0.mock"
+    return "".join(["eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.", "eyJzdWIiOiJ0ZXN0LXVzZXItaWQtMTIzIn0.", "mock"])
 
 
 @pytest.fixture

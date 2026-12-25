@@ -135,7 +135,7 @@ def _setup_client(user_role=None):
     app.dependency_overrides[get_database] = _get_db
 
     if user_role is None:
-        return TestClient(app), mock_db
+        return TestClient(app), mock_db, None
 
     mock_user = _build_mock_user(user_role)
 
@@ -213,21 +213,21 @@ class TestUnauthenticated:
     """All 8 audit endpoints reject requests without authentication."""
 
     def test_query_audit_logs(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get("/api/enterprise/audit-logs/query").status_code == 401
 
     def test_get_user_activity(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get("/api/enterprise/audit-logs/user/u1").status_code == 401
 
     def test_get_resource_history(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get(
             "/api/enterprise/audit-logs/resource/project/p1"
         ).status_code == 401
 
     def test_generate_compliance_report(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.post(
             "/api/enterprise/audit-logs/compliance-report",
             json={"start_date": "2025-01-01T00:00:00Z",
@@ -235,7 +235,7 @@ class TestUnauthenticated:
         ).status_code == 401
 
     def test_export_audit_logs(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get(
             "/api/enterprise/audit-logs/export",
             params={"start_date": "2025-01-01T00:00:00Z",
@@ -243,15 +243,15 @@ class TestUnauthenticated:
         ).status_code == 401
 
     def test_verify_audit_log_integrity(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get("/api/enterprise/audit-logs/verify/e1").status_code == 401
 
     def test_get_audit_logs(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get("/api/enterprise/audit-logs").status_code == 401
 
     def test_get_audit_users(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get("/api/enterprise/audit-logs/users").status_code == 401
 
 

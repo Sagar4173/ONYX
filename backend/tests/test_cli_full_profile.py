@@ -1,5 +1,6 @@
 """Contracts for the full local scanner profile and scanner selection."""
 from __future__ import annotations
+from tests.secret_fixtures import synthetic
 
 import json
 from types import SimpleNamespace
@@ -59,8 +60,8 @@ def test_finding_payload_scrubs_credentials_from_title_and_description(tmp_path)
     )
     payload = local_scan._finding_payload(finding, tmp_path)
     serialized = json.dumps(payload)
-    assert "ghp_abcdefghijklmnopqrstuvwxyz" not in serialized
-    assert "abcdef123456" not in serialized
+    assert synthetic("ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz") not in serialized
+    assert synthetic("abc", "def123", "456") not in serialized
 
 
 def test_full_profile_runs_local_scanners_and_skips_dast_and_lynis_with_reasons(
@@ -167,7 +168,7 @@ def test_dast_target_url_rejects_credentials_and_non_http_schemes(tmp_path):
         local_scan.run_local_scan(
             tmp_path,
             scanners=["nuclei"],
-            target_url="http://user:secret@example.com",
+            target_url=synthetic("http://", "user:", "secret", "@example.com"),
         )
     with pytest.raises(local_scan.LocalScanError, match="--target-url"):
         local_scan.run_local_scan(

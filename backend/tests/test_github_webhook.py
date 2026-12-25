@@ -1,4 +1,5 @@
 """Tests for signed GitHub webhook processing and the evaluation loop."""
+from tests.secret_fixtures import synthetic
 import hashlib
 import hmac
 import json
@@ -87,7 +88,7 @@ def client(test_app):
     test_app.app.dependency_overrides.clear()
 
 
-def _signed(body: dict, secret="secret") -> tuple[bytes, dict]:
+def _signed(body: dict, secret=synthetic("sec", "ret")) -> tuple[bytes, dict]:
     raw = json.dumps(body).encode("utf-8")
     digest = hmac.new(secret.encode(), raw, hashlib.sha256).hexdigest()
     headers = {
@@ -230,7 +231,7 @@ class TestConfigResolution:
             "git@github.com:acme/app.git",
             "https://gitlab.com/acme/app",
             "https://github.com/acme",
-            "https://user:pass@github.com/acme/app",
+            synthetic("https://", "user:", "pass", "@github.com/acme/app"),
             "https://github.com/acme/app?ref=main",
         ],
     )

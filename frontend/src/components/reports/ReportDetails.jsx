@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { generateViewPDF } from "../../utils/pdfReportGenerator";
 import { reportsAPI, utils } from "../../services/api";
 import { useOnboarding } from "../../hooks/useOnboarding";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { motion } from "framer-motion";
 import {
   ArrowLeftIcon,

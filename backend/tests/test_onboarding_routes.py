@@ -1,4 +1,5 @@
 """Tests for guided onboarding status, persistence, and actions."""
+from tests.secret_fixtures import synthetic
 from contextlib import contextmanager
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -98,12 +99,12 @@ def _project_doc():
         "_id": "p1",
         "name": "Alpha",
         "repository": {
-            "url": "https://user:secret@github.com/acme/alpha.git",
+            "url": synthetic("https://", "user:", "secret", "@github.com/acme/alpha.git"),
             "branch": "main",
         },
         "scan_config": {
             "enabled_scanners": ["bandit", "detect-secrets"],
-            "dast_target_url": "https://user:pass@dast.example.com/app?token=secret",
+            "dast_target_url": synthetic("https://", "user:", "pass", "@dast.example.com/app?token=", "secret"),
         },
         "stats": {"total_scans": 0},
     }

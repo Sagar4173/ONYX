@@ -7,7 +7,7 @@ import {
   ChevronDownIcon,
   DocumentArrowDownIcon,
 } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 // eslint-disable-next-line react-refresh/only-export-components
 export const downloadReport = async (format = "json", reportId) => {

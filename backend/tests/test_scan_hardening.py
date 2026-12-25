@@ -12,7 +12,7 @@ def test_local_scan_result_lives_in_shared_module():
 
 
 def test_source_scanner_resolves_all_scanner_values_and_names():
-    for member in ScannerType:
+    for member in ScannerType.__members__.values():
         assert _source_scanner(member.value, None) is member
         assert _source_scanner(member.name, None) is member
 

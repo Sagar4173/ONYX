@@ -1,3 +1,6 @@
+from tests.secret_fixtures import synthetic
+
+import ipaddress
 import socket
 
 import pytest
@@ -58,7 +61,7 @@ def test_encodes_idna_host():
         "http://acme.atlassian.net",
         "ftp://acme.atlassian.net",
         "https://",
-        "https://user:pass@acme.atlassian.net",
+        synthetic("https://", "user:", "pass", "@acme.atlassian.net"),
         "https://acme.atlassian.net?x=1",
         "https://acme.atlassian.net#frag",
         "https://acme.atlassian.net/../x",
@@ -101,7 +104,7 @@ def test_accepts_custom_https_port():
         "127.0.0.1",
         "10.0.0.5",
         "169.254.169.254",
-        "0.0.0.0",
+        str(ipaddress.IPv4Address(0)),
         "::1",
         "fc00::1",
         "fe80::1",

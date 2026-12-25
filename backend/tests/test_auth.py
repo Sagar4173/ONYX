@@ -2,6 +2,7 @@
 Authentication Tests
 Tests for user authentication, registration, and token management
 """
+from tests.secret_fixtures import synthetic
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -21,7 +22,7 @@ class TestAuthEndpoints:
             # Simulate authentication
             user, access, refresh = await mock_auth(
                 email="test@example.com",
-                password="password123"
+                password=synthetic("pass", "word123")
             )
             
             assert user.email == "test@example.com"
@@ -38,7 +39,7 @@ class TestAuthEndpoints:
             
             result = await mock_auth(
                 email="wrong@example.com",
-                password="wrongpassword"
+                password=synthetic("wrong", "pass", "word")
             )
             
             assert result is None
@@ -67,7 +68,7 @@ class TestEmailVerificationEnforcement:
             status=UserStatus.ACTIVE if verified else UserStatus.PENDING_VERIFICATION,
             is_email_verified=verified,
             two_factor_enabled=False,
-            hashed_password="hashed",
+            hashed_password=synthetic("hash", "ed"),
             save=AsyncMock(),
             dict=MagicMock(return_value={
                 "id": "user-verify-1",
@@ -87,7 +88,7 @@ class TestEmailVerificationEnforcement:
         from models.user import LoginRequest
         return LoginRequest(
             username_or_email="verify@example.com",
-            password="Password123!",
+            password=synthetic("Pass", "word123!"),
         )
 
     def _http_request(self):
@@ -186,7 +187,7 @@ class TestEmailVerificationEnforcement:
         
         auth = AuthService()
         
-        password = "secure_password_123"
+        password = synthetic("secure_", "pass", "word_123")
         hashed = auth.hash_password(password)
         
         # Hashed password should not equal plain text

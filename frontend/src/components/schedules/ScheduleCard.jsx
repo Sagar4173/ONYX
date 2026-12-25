@@ -10,7 +10,7 @@ import {
 } from "@heroicons/react/24/outline";
 import { schedulesAPI } from "../../services/api";
 import { normalizeScheduleScanTypes } from "../../utils/scanTypes";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 const CRON_PRESETS = [
   { label: "Every hour", value: "0 * * * *" },

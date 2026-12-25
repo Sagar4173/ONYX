@@ -6,7 +6,7 @@ import {
   ArrowPathIcon,
   EnvelopeIcon,
 } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 import { authAPI } from "../../services/api";
 

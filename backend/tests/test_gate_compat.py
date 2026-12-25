@@ -1,5 +1,7 @@
 """Compatibility tests for scanner and clone fixes required by the gate."""
+from tests.secret_fixtures import synthetic
 import base64
+from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -40,6 +42,18 @@ class TestBanditFlags:
         cmd = scanner._build_command("/repo")
         assert cmd.count("-l") == 1
         assert cmd.count("-i") == 1
+
+    def test_exclude_patterns_are_combined_in_one_flag(self):
+        scanner = BanditScanner(
+            ScanConfig(sast_exclude_patterns=["node_modules", ".venv"])
+        )
+        target = str(Path.cwd() / "repo")
+        cmd = scanner._build_command(target)
+        assert cmd.count("--exclude") == 1
+        excluded = cmd[cmd.index("--exclude") + 1].split(",")
+        assert any("node_modules" in pattern for pattern in excluded)
+        assert any(".venv" in pattern for pattern in excluded)
+        assert all(target in pattern for pattern in excluded)
 
     def test_gate_options_disable_inline_suppressions(self):
         scanner = BanditScanner(ScanConfig())
@@ -102,8 +116,8 @@ class TestScannerStrictMode:
 class TestDetectSecretsGateMode:
     def test_inline_allowlist_can_be_disabled(self, tmp_path):
         (tmp_path / "app.py").write_text(
-            'aws_access_key_id = "AKIAIOSFODNN7EXAMPLE"'
-            "  # pragma: allowlist secret\n",
+            synthetic('aws_access_key_id = "AKIA', "IOSFODNN7", "EXAMPLE", '"')
+            + "  # pragma: allowlist secret\n",
             encoding="utf-8",
         )
         scanner = DetectSecretsScanner(ScanConfig())

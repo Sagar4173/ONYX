@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { labelsAPI } from "../services/api";
 import { displayLabel, normalizeLabel } from "../utils/labels";
 

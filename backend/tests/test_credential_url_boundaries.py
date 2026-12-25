@@ -1,4 +1,5 @@
 """Credential-bearing repository URLs must be rejected at input boundaries or redacted."""
+from tests.secret_fixtures import synthetic
 from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -28,7 +29,7 @@ from routes.webhook.schemas import ScanRequest
 
 CREDENTIAL_URL = "https://ghp_secret@github.com/owner/repo.git"
 QUERY_CREDENTIAL_URL = "https://github.com/owner/repo.git?access_token=secret"
-PASSWORD_QUERY_URL = "https://github.com/owner/repo.git?password=secret"
+PASSWORD_QUERY_URL = synthetic("https://github.com/owner/repo.git?pass", "word=", "secret")
 REDACTED_URL = "https://github.com/owner/repo.git"
 
 

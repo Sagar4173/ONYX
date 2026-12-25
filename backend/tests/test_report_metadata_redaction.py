@@ -1,4 +1,5 @@
 """Redaction of pre-approval auto-fix payloads from report metadata."""
+from tests.secret_fixtures import synthetic
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -62,7 +63,7 @@ def _make_report(metadata):
         file_path="app.py",
     )
     report = ScanReport.model_construct(
-        id="64b7f1a2c3d4e5f6a7b8c9d0",
+        id=synthetic("64b7f1a2", "c3d4e5f6", "a7b8c9d0"),
         project_name="test-project",
         user_id="user-test-123",
         scan_id=CUSTOM_SCAN_ID,

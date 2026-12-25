@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 import socket
 from unittest.mock import patch
 
@@ -20,7 +22,7 @@ class TestValidateRepoUrl:
 
     def test_rejects_https_user_and_password(self):
         with pytest.raises(RepoCloneError, match="must not embed credentials"):
-            validate_repo_url("https://user:pass@github.com/owner/repo.git")
+            validate_repo_url(synthetic("https://", "user:", "pass", "@github.com/owner/repo.git"))
 
     def test_rejects_https_token_userinfo(self):
         with pytest.raises(RepoCloneError, match="must not embed credentials"):
@@ -28,11 +30,11 @@ class TestValidateRepoUrl:
 
     def test_rejects_ssh_password(self):
         with pytest.raises(RepoCloneError, match="must not embed credentials"):
-            validate_repo_url("ssh://git:secret@github.com/owner/repo.git")
+            validate_repo_url(synthetic("ssh://", "git:", "secret", "@github.com/owner/repo.git"))
 
     def test_rejects_git_scheme_userinfo(self):
         with pytest.raises(RepoCloneError, match="must not embed credentials"):
-            validate_repo_url("git://user:pass@github.com/owner/repo.git")
+            validate_repo_url(synthetic("git://", "user:", "pass", "@github.com/owner/repo.git"))
 
     def test_rejects_uppercase_https_userinfo(self):
         with pytest.raises(RepoCloneError, match="must not embed credentials"):
@@ -87,9 +89,9 @@ class TestRepoName:
         with pytest.raises(RepoCloneError):
             validate_repo_url("file:///etc/passwd")
 
-    def test_rejects_local_path(self):
+    def test_rejects_local_path(self, tmp_path):
         with pytest.raises(RepoCloneError):
-            validate_repo_url("/tmp/localrepo")
+            validate_repo_url(str(tmp_path / "localrepo"))
 
     def test_rejects_relative_path(self):
         with pytest.raises(RepoCloneError):

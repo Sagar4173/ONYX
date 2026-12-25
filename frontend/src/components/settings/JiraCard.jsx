@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { CheckCircleIcon, ExclamationTriangleIcon } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { getApiErrorMessage, jiraAPI } from "../../services/api";
 import { Button } from "../ui/StyleComponents";
 import SettingCard from "./SettingCard";

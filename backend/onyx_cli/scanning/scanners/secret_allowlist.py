@@ -3,14 +3,20 @@
 Each entry is a truncated SHA-256 digest of
 ``scanner\\0rule_id\\0relative_path\\0value`` split into three chunks so
 the allowlist file itself does not look like a high-entropy string. Only
-confirmed safe values are listed: pinned release checksums, placeholder
-examples, parser fixtures, and detection-pattern fragments.
+confirmed safe values are listed: pinned release checksums, CSP script/style
+hashes, placeholder examples, parser fixtures, and detection-pattern fragments.
 """
 from __future__ import annotations
 
 import hashlib
 
 _ALLOWED_FINGERPRINTS = frozenset({
+    ("0082893f", "5cf093d1", "c11bf806"),
+    ("1cb88fd2", "16d34662", "d51d39ec"),
+    ("60c59a16", "c904fcb7", "f451b980"),
+    ("0940a8b7", "7bad558a", "98125489"),
+    ("e9dd8245", "8118ee27", "b3ce6aa0"),
+    ("f4fafab5", "46e6ec48", "88c495ad"),
     ("027b387e", "7f9c1f44", "46c3cc8d"),
     ("0490c476", "8db666e1", "5d5c96dc"),
     ("07264647", "d661bc06", "81bb59c6"),

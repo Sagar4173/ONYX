@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../services/api", () => ({
   mlAPI: { train: vi.fn(), getStatus: vi.fn(), getAnomalies: vi.fn() },
 }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("../components/auth", async (importOriginal) => ({
   ...(await importOriginal()),
   useAuth: vi.fn(),

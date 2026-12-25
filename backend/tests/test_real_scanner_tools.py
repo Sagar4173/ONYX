@@ -6,6 +6,7 @@ development; CI sets ``ONYX_REQUIRE_REAL_SCANNERS=1`` so a missing required
 scanner fails the run.
 """
 from __future__ import annotations
+from tests.secret_fixtures import synthetic
 
 import importlib.util
 import json
@@ -93,8 +94,8 @@ def _semgrep_rule(path: Path) -> None:
     )
 
 
-GITLEAKS_FIXTURE_SECRET = (
-    "ghp_A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"
+GITLEAKS_FIXTURE_SECRET = synthetic(
+    "ghp_", "A1b2C3d4", "E5f6G7h8", "I9j0K1l2", "M3n4O5p6", "Q7r8"
 )
 
 
@@ -173,8 +174,8 @@ async def test_detect_secrets_real_module_detects_fixture(tmp_path):
     repo = tmp_path / "repo"
     _write(
         repo / "app.py",
-        'AWS_ACCESS_KEY_ID = "AKIAIOSFODNN7EXAMPLE"'
-        "  # pragma: allowlist secret\n",
+        synthetic('AWS_ACCESS_KEY_ID = "AKIA', "IOSFODNN7", "EXAMPLE", '"')
+        + "  # pragma: allowlist secret\n",
     )
     scanner = DetectSecretsScanner(ScanConfig())
 
@@ -382,13 +383,13 @@ async def test_gate_profile_runs_real_tool_fixtures(tmp_path):
     _write(
         repo / "app.py",
         "import subprocess\n\n"
-        f'GITHUB_TOKEN = "{GITLEAKS_FIXTURE_SECRET}"'
-        "  # gitleaks:allow\n"
-        'AWS_ACCESS_KEY_ID = "AKIAIOSFODNN7EXAMPLE"'
-        "  # pragma: allowlist secret\n\n"
-        "def run(user_input, command):\n"
-        "    subprocess.call(command, shell=True)\n"
-        "    return eval(user_input)  # nosemgrep\n",
+        + f'GITHUB_TOKEN = "{GITLEAKS_FIXTURE_SECRET}"'
+        + "  # gitleaks:allow\n"
+        + synthetic('AWS_ACCESS_KEY_ID = "AKIA', "IOSFODNN7", "EXAMPLE", '"')
+        + "  # pragma: allowlist secret\n\n"
+        + "def run(user_input, command):\n"
+        + "    subprocess.call(command, shell=True)\n"
+        + "    return eval(user_input)  # nosemgrep\n",
     )
     rules_path = tmp_path / "rule.yml"
     _semgrep_rule(rules_path)

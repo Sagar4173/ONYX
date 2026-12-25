@@ -3,7 +3,7 @@
  * Handles REST API calls and WebSocket connections
  */
 import axios from "axios";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 // API Configuration - Production ready with environment variable support
 export const API_BASE_URL = import.meta.env.DEV

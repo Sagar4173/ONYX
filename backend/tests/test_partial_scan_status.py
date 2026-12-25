@@ -369,6 +369,12 @@ async def test_analytics_overview_counts_partial_scans():
         def __ge__(self, other):
             return True
 
+        def __gt__(self, other):
+            raise NotImplementedError
+
+        def __lt__(self, other):
+            raise NotImplementedError
+
     query = MagicMock()
     query.to_list = AsyncMock(
         return_value=[

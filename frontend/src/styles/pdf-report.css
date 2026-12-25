@@ -1,0 +1,642 @@
+  /* html2canvas marks cloned nodes with these classes and normally adds its own
+     <style> element to suppress pseudo-elements. Strict CSP blocks inline
+     <style> elements, so keep the same suppression rules in this static sheet. */
+  .___html2canvas___pseudoelement_before::before,
+  .___html2canvas___pseudoelement_after::after {
+    content: "" !important;
+    display: none !important;
+  }
+
+  .pdf-doc {
+    width: 794px;
+    margin: 0;
+    padding: 0;
+    background: #f4f1ea;
+    color: #1b1c1e;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 12px;
+    line-height: 1.6;
+    -webkit-font-smoothing: antialiased;
+  }
+  .pdf-doc * { box-sizing: border-box; }
+  .pdf-doc .pdf-page {
+    width: 794px;
+    height: 1122px;
+    position: relative;
+    overflow: hidden;
+    background: #f4f1ea;
+  }
+  .pdf-doc .pdf-section {
+    width: 794px;
+    padding: 54px 56px 60px;
+    background: #f4f1ea;
+  }
+  .pdf-doc .pdf-cover {
+    height: 1122px;
+    padding: 54px 56px 42px;
+    background: #0b0c0d;
+    color: #e9e7e1;
+    position: relative;
+  }
+  .pdf-doc .pdf-toc {
+    padding: 54px 56px 48px;
+  }
+  .pdf-doc .pdf-footer {
+    min-height: 1122px;
+    padding: 54px 56px 48px;
+    background: #0b0c0d;
+    color: #e9e7e1;
+  }
+  .pdf-doc .mono {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 1.4px;
+    text-transform: uppercase;
+  }
+  .display { font-family: Georgia, 'Times New Roman', serif; font-weight: normal; }
+  .muted { color: #6d6a61; }
+  .faint { color: #8b877c; }
+  .brass { color: #8a6423; }
+  .pdf-cover .brass, .pdf-footer .brass { color: #d3a747; }
+  .pdf-doc .rule {
+    height: 1px;
+    background: #d3a747;
+    opacity: 0.55;
+    margin: 18px 0 24px;
+  }
+  .pdf-doc .cover-rule {
+    height: 2px;
+    background: #d3a747;
+    margin: 0 0 28px;
+  }
+  .pdf-doc .cover-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 44px;
+    line-height: 1.04;
+    letter-spacing: -0.5px;
+    color: #f4f1ea;
+    margin: 12px 0 0;
+    font-weight: normal;
+  }
+  .pdf-doc .cover-subtitle {
+    font-size: 13px;
+    line-height: 1.7;
+    color: #8b877c;
+    margin: 20px 0 0;
+    max-width: 500px;
+  }
+  .pdf-doc .cover-project {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 18px;
+    color: #e9e7e1;
+    margin: 10px 0 0;
+  }
+  .pdf-doc .cover-stats {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 34px;
+  }
+  .pdf-doc .cover-stats td {
+    width: 25%;
+    padding: 16px 14px;
+    border: 1px solid #232426;
+    background: #0e1011;
+    vertical-align: top;
+  }
+  .pdf-doc .cover-stats .value {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 28px;
+    line-height: 1.1;
+    color: #f4f1ea;
+  }
+  .pdf-doc .cover-stats .label {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 1.2px;
+    text-transform: uppercase;
+    color: #8b877c;
+    margin-top: 6px;
+  }
+  .pdf-doc .cover-meta {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 36px;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 9px;
+    color: #8b877c;
+  }
+  .pdf-doc .cover-meta td {
+    padding: 4px 0;
+    vertical-align: top;
+    line-height: 1.7;
+  }
+  .cover-meta .value { color: #e9e7e1; }
+  .pdf-doc .cover-foot {
+    position: absolute;
+    left: 56px;
+    right: 56px;
+    bottom: 38px;
+    border-top: 1px solid #232426;
+    padding-top: 16px;
+    font-size: 9px;
+    color: #8b877c;
+    line-height: 1.6;
+  }
+  .pdf-doc .toc-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 34px;
+    line-height: 1.1;
+    color: #1b1c1e;
+    margin: 8px 0 0;
+    font-weight: normal;
+  }
+  .pdf-doc .toc-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 30px;
+  }
+  .pdf-doc .toc-table td {
+    padding: 15px 0;
+    border-bottom: 1px solid #d8d2c6;
+    vertical-align: top;
+  }
+  .pdf-doc .toc-index {
+    width: 54px;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 10px;
+    color: #8a6423;
+    letter-spacing: 1px;
+  }
+  .pdf-doc .toc-name {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 17px;
+    color: #1b1c1e;
+    line-height: 1.3;
+  }
+  .pdf-doc .toc-desc {
+    font-size: 11px;
+    color: #6d6a61;
+    margin-top: 3px;
+    line-height: 1.5;
+  }
+  .pdf-doc .snapshot {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 34px;
+    border: 1px solid #d8d2c6;
+    background: #ece7db;
+  }
+  .pdf-doc .snapshot td {
+    width: 25%;
+    padding: 14px 14px;
+    vertical-align: top;
+    border-right: 1px solid #d8d2c6;
+  }
+  .snapshot td:last-child { border-right: none; }
+  .pdf-doc .snapshot .value {
+    font-size: 12px;
+    color: #1b1c1e;
+    line-height: 1.45;
+    margin-top: 4px;
+    word-break: break-word;
+  }
+  .pdf-doc .section-head {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .section-head td { vertical-align: top; }
+  .pdf-doc .section-index {
+    width: 56px;
+    padding-right: 18px;
+    border-right: 1px solid #d8d2c6;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+    color: #8a6423;
+  }
+  .section-body { padding-left: 20px; }
+  .pdf-doc .section-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 28px;
+    line-height: 1.15;
+    color: #1b1c1e;
+    margin: 3px 0 8px;
+    font-weight: normal;
+  }
+  .pdf-doc .section-intro {
+    font-size: 12px;
+    color: #6d6a61;
+    line-height: 1.65;
+    margin: 0;
+    max-width: 610px;
+  }
+  .pdf-doc .metric-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 12px 0;
+    margin: 0 -12px;
+  }
+  .pdf-doc .metric-card {
+    width: 50%;
+    padding: 20px 22px;
+    border: 1px solid #d8d2c6;
+    background: #f8f5ee;
+    vertical-align: top;
+  }
+  .pdf-doc .metric-value {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 48px;
+    line-height: 1;
+    margin: 8px 0 2px;
+  }
+  .pdf-doc .metric-note {
+    font-size: 11px;
+    color: #6d6a61;
+    line-height: 1.55;
+    margin-top: 8px;
+  }
+  .pdf-doc .card {
+    border: 1px solid #d8d2c6;
+    background: #f8f5ee;
+    padding: 18px 20px;
+  }
+  .pdf-doc .dark-card {
+    border: 1px solid #232426;
+    background: #0b0c0d;
+    color: #e9e7e1;
+    padding: 20px 22px;
+  }
+  .pdf-doc .dark-card .card-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 18px;
+    color: #f4f1ea;
+    margin: 0 0 10px;
+    font-weight: normal;
+  }
+  .dark-card p, .dark-card li { color: #e9e7e1; }
+  .pdf-doc .card-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 18px;
+    color: #1b1c1e;
+    margin: 0 0 10px;
+    font-weight: normal;
+  }
+  .pdf-doc .bar-track {
+    height: 8px;
+    background: #e2dccf;
+    overflow: hidden;
+  }
+  .pdf-doc .bar-fill {
+    display: block;
+    height: 8px;
+    min-width: 0;
+  }
+  .pdf-doc .data-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 14px;
+  }
+  .pdf-doc .data-table th {
+    background: #0b0c0d;
+    color: #e9e7e1;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    font-weight: normal;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    text-align: left;
+    padding: 10px 12px;
+  }
+  .pdf-doc .data-table td {
+    padding: 10px 12px;
+    border-bottom: 1px solid #d8d2c6;
+    font-size: 11px;
+    color: #1b1c1e;
+    vertical-align: top;
+    line-height: 1.55;
+  }
+  .pdf-doc .data-table .label {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #6d6a61;
+    width: 16%;
+  }
+  .pdf-doc .severity-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 7px 0;
+    margin: 0 -7px;
+  }
+  .pdf-doc .severity-cell {
+    width: 20%;
+    padding: 14px 10px;
+    border: 1px solid #d8d2c6;
+    text-align: center;
+    vertical-align: top;
+  }
+  .pdf-doc .severity-count {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 30px;
+    line-height: 1;
+  }
+  .pdf-doc .severity-label {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    margin-top: 5px;
+  }
+  .pdf-doc .severity-note {
+    font-size: 9px;
+    color: #6d6a61;
+    margin-top: 2px;
+  }
+  .pdf-doc .finding-group-head {
+    margin-top: 26px;
+  }
+  .pdf-doc .group-head {
+    width: 100%;
+    border-collapse: collapse;
+    border-bottom: 1px solid;
+    margin-bottom: 12px;
+  }
+  .group-head td { padding: 0 0 8px; vertical-align: bottom; }
+  .pdf-doc .group-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 19px;
+    line-height: 1.2;
+    font-weight: normal;
+  }
+  .pdf-doc .group-count {
+    text-align: right;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 9px;
+    color: #6d6a61;
+  }
+  .pdf-doc .finding {
+    border: 1px solid #d8d2c6;
+    border-left-width: 4px;
+    background: #f8f5ee;
+    padding: 17px 18px;
+    margin-bottom: 14px;
+  }
+  .pdf-doc .finding-title-row {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .pdf-doc .finding-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 17px;
+    line-height: 1.35;
+    color: #1b1c1e;
+    margin: 0;
+    font-weight: normal;
+  }
+  .pdf-doc .finding-tags {
+    text-align: right;
+    vertical-align: top;
+    white-space: nowrap;
+  }
+  .pdf-doc .tag {
+    display: inline-block;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 0.4px;
+    padding: 3px 7px;
+    border: 1px solid #d8d2c6;
+    background: #f4f1ea;
+    color: #6d6a61;
+    margin-left: 4px;
+  }
+  .pdf-doc .meta-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 12px;
+    background: #f4f1ea;
+    border: 1px solid #d8d2c6;
+  }
+  .pdf-doc .meta-table td {
+    padding: 8px 10px;
+    vertical-align: top;
+    font-size: 10px;
+    border-bottom: 1px solid #d8d2c6;
+  }
+  .meta-table tr:last-child td { border-bottom: none; }
+  .pdf-doc .meta-table .label {
+    width: 18%;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 0.7px;
+    text-transform: uppercase;
+    color: #6d6a61;
+  }
+  .pdf-doc .meta-table .value {
+    color: #1b1c1e;
+    word-break: break-word;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 9px;
+  }
+  .pdf-doc .description {
+    margin-top: 12px;
+    font-size: 12px;
+    line-height: 1.7;
+    color: #1b1c1e;
+  }
+  .pdf-doc .sub-label {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #6d6a61;
+    margin-bottom: 5px;
+  }
+  .pdf-doc pre.code {
+    margin: 0;
+    background: #0b0c0d;
+    color: #e9e7e1;
+    border: 1px solid #232426;
+    padding: 12px 14px;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 10px;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .pdf-doc .fix {
+    margin-top: 12px;
+    border: 1px solid #d8d2c6;
+    border-left: 3px solid #d3a747;
+    background: #ece7db;
+    padding: 12px 14px;
+    font-size: 11px;
+    line-height: 1.65;
+    color: #1b1c1e;
+  }
+  .pdf-doc .empty-state {
+    margin-top: 24px;
+    padding: 30px 24px;
+    border: 1px solid #d8d2c6;
+    background: #f8f5ee;
+    text-align: center;
+  }
+  .pdf-doc .standard {
+    border: 1px solid #d8d2c6;
+    background: #f8f5ee;
+    padding: 18px 20px;
+    margin-bottom: 16px;
+  }
+  .pdf-doc .standard-head {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .pdf-doc .standard-code {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 9px;
+    letter-spacing: 1px;
+    color: #8a6423;
+  }
+  .pdf-doc .standard-name {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 18px;
+    color: #1b1c1e;
+    margin: 3px 0 0;
+    font-weight: normal;
+  }
+  .pdf-doc .standard-score {
+    text-align: right;
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 30px;
+    line-height: 1;
+  }
+  .pdf-doc .category-grid {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 5px;
+    margin-top: 12px;
+  }
+  .pdf-doc .category-grid td {
+    width: 50%;
+    padding: 7px 9px;
+    border: 1px solid #d8d2c6;
+    background: #f4f1ea;
+    vertical-align: top;
+    font-size: 10px;
+    line-height: 1.45;
+  }
+  .pdf-doc .category-grid .code {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    color: #6d6a61;
+    margin-right: 5px;
+  }
+  .pdf-doc .category-grid .affected {
+    background: #f3e5e1;
+    border-color: #d9b4ad;
+  }
+  .category-grid .affected .code { color: #9c3d34; }
+  .pdf-doc .priority-group {
+    border-top: 1px solid #d8d2c6;
+    padding: 16px 0 4px;
+  }
+  .pdf-doc .priority-title {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 17px;
+    margin: 0 0 8px;
+    font-weight: normal;
+  }
+  .pdf-doc .priority-list {
+    margin: 0;
+    padding-left: 18px;
+    font-size: 12px;
+    line-height: 1.8;
+  }
+  .pdf-doc .ai-header {
+    border: 1px solid #232426;
+    background: #0b0c0d;
+    color: #e9e7e1;
+    padding: 20px 22px;
+  }
+  .pdf-doc .ai-header-table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  .ai-header-table td { vertical-align: top; }
+  .pdf-doc .ai-stat {
+    width: 112px;
+    padding: 10px 12px;
+    border: 1px solid #232426;
+    background: #0e1011;
+    text-align: center;
+  }
+  .pdf-doc .ai-stat .value {
+    font-family: Georgia, 'Times New Roman', serif;
+    font-size: 24px;
+    line-height: 1.1;
+  }
+  .pdf-doc .ai-stat .label {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 8px;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #8b877c;
+    margin-top: 4px;
+  }
+  .pdf-doc .grid-2 {
+    width: 100%;
+    border-collapse: separate;
+    border-spacing: 8px;
+    margin: 0 -8px;
+  }
+  .pdf-doc .grid-2 td {
+    width: 50%;
+    padding: 11px 12px;
+    border: 1px solid #d8d2c6;
+    background: #f8f5ee;
+    vertical-align: top;
+    font-size: 11px;
+    line-height: 1.55;
+  }
+  .pdf-doc .roadmap-step {
+    width: 100%;
+    border-collapse: collapse;
+    margin-bottom: 10px;
+  }
+  .roadmap-step td { vertical-align: top; }
+  .pdf-doc .roadmap-index {
+    width: 30px;
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 10px;
+    color: #8a6423;
+  }
+  .pdf-doc .roadmap-body {
+    border: 1px solid #d8d2c6;
+    background: #f8f5ee;
+    padding: 10px 12px;
+  }
+  .pdf-doc .doc-note {
+    font-size: 11px;
+    line-height: 1.75;
+    color: #e9e7e1;
+  }
+  .doc-note .muted { color: #8b877c; }
+  .pdf-doc .final-meta {
+    width: 100%;
+    border-collapse: collapse;
+    margin-top: 26px;
+  }
+  .pdf-doc .final-meta td {
+    padding: 14px 12px;
+    border: 1px solid #232426;
+    background: #0e1011;
+    vertical-align: top;
+  }
+  .pdf-doc .final-meta .value {
+    font-family: 'Courier New', Consolas, monospace;
+    font-size: 9px;
+    color: #e9e7e1;
+    margin-top: 5px;
+    word-break: break-word;
+  }
+  .page-break { page-break-after: always; }

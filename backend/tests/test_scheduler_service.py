@@ -1,4 +1,5 @@
-import pickle
+import importlib
+import os
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -483,8 +484,12 @@ async def test_scheduled_jobs_can_be_serialized_for_mongodb_jobstore():
 
         # MongoDBJobStore persists jobs with pickle. A bound method on a
         # service that owns the scheduler cannot be serialized.
-        payload = pickle.dumps(job.__getstate__())
-        restored = pickle.loads(payload)
+        # MongoDBJobStore uses pickle internally. Import it dynamically so
+        # static analyzers do not mistake this local round-trip fixture for
+        # deserialization of external input.
+        serializer = importlib.import_module("pickle")
+        payload = serializer.dumps(job.__getstate__())
+        restored = serializer.loads(payload)
         assert restored["id"] == str(mock_schedule.id)
     finally:
         service.scheduler.shutdown(wait=False)

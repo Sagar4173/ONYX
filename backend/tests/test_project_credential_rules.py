@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 import pytest
 from pydantic import ValidationError
 
@@ -70,7 +72,7 @@ def test_credential_controls_are_mutually_exclusive():
 
 def test_embedded_url_credentials_are_rejected():
     with pytest.raises(ValidationError, match="must not embed credentials"):
-        _valid_create(repository={"url": "https://user:pass@github.com/acme/demo"})
+        _valid_create(repository={"url": synthetic("https://", "user:", "pass", "@github.com/acme/demo")})
 
 
 def test_legacy_repository_access_token_remains_accepted():

@@ -1,5 +1,6 @@
 """Regression tests for the per-scanner audit fixes."""
 from __future__ import annotations
+from tests.secret_fixtures import synthetic
 
 import asyncio
 import json
@@ -7,6 +8,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -33,6 +35,10 @@ from onyx_cli.scanning.scanners.zap_scanner import ZAPScanner
 
 def _completed(returncode=0, stdout="", stderr=""):
     return SimpleNamespace(returncode=returncode, stdout=stdout, stderr=stderr)
+
+
+def _tmp_output(name: str) -> str:
+    return str(Path(tempfile.gettempdir()) / "onyx-tests" / name)
 
 
 class TestSafetyScannerAudit:
@@ -78,7 +84,7 @@ class TestSafetyScannerAudit:
             }
         }
         scanner = SafetyScanner(ScanConfig())
-        scanner.api_key = "test-key"
+        scanner.api_key = synthetic("test-", "key")
         scanner.run_command = AsyncMock(
             side_effect=[
                 ("Safety CLI 3.8.1", "", 0),
@@ -103,7 +109,7 @@ class TestSafetyScannerAudit:
         assert "--key" not in cmd
         assert "test-key" not in " ".join(cmd)
         call_kwargs = scanner.run_command.await_args_list[1].kwargs
-        assert call_kwargs["env"] == {"SAFETY_API_KEY": "test-key"}
+        assert call_kwargs["env"] == {"SAFETY_API_KEY": synthetic("test-", "key")}
 
     async def test_safety3_without_key_uses_unauthenticated_check_fallback(
         self, tmp_path, monkeypatch
@@ -156,7 +162,7 @@ class TestSafetyScannerAudit:
             ]
         }
         scanner = SafetyScanner(ScanConfig())
-        assert scanner.api_key == "env-key"
+        assert scanner.api_key == synthetic("env-", "key")
         scanner.run_command = AsyncMock(
             side_effect=[
                 ("Safety CLI 3.8.1", "", 0),
@@ -414,13 +420,13 @@ class TestSafetyScannerAudit:
 class TestCheckovScannerAudit:
     def test_checkov_command_writes_direct_output_file(self):
         scanner = CheckovScanner(ScanConfig())
-        cmd = scanner._build_command("repo", "/tmp/out/results.json")
+        cmd = scanner._build_command("repo", _tmp_output("results.json"))
         idx = cmd.index("--output-file-path")
-        assert cmd[idx + 1] == "/tmp/out/results.json"
+        assert cmd[idx + 1] == _tmp_output("results.json")
 
     def test_checkov_command_normalizes_docker_framework_alias(self):
         scanner = CheckovScanner(ScanConfig())
-        cmd = scanner._build_command("repo", "/tmp/out/results.json")
+        cmd = scanner._build_command("repo", _tmp_output("results.json"))
         framework_idx = cmd.index("--framework")
         assert cmd[framework_idx + 1:] == [
             "terraform",
@@ -432,7 +438,7 @@ class TestCheckovScannerAudit:
 
         cmd = scanner._build_command(
             "repo",
-            "/tmp/out/results.json",
+            _tmp_output("results.json"),
             frameworks=["Docker", "terraform", "dockerfile"],
         )
         framework_idx = cmd.index("--framework")
@@ -832,7 +838,7 @@ class TestZapScannerAudit:
         assert scanner._is_target_allowed("https://sub.example.com/path")
         assert not scanner._is_target_allowed("https://example.com.evil.com/")
         assert not scanner._is_target_allowed("ftp://example.com/")
-        assert not scanner._is_target_allowed("https://user:pass@example.com/")
+        assert not scanner._is_target_allowed(synthetic("https://", "user:", "pass", "@example.com/"))
 
         port_scanner = ZAPScanner(
             ScanConfig(dast_target_allowlist=["https://example.com:8443"])
@@ -861,7 +867,7 @@ class TestZapScannerAudit:
         finding = scanner._alert_to_finding(alert, "scan-1", 0)
         serialized = json.dumps(finding.to_dict())
         assert "hunter2" not in serialized
-        assert "abcdef123456" not in serialized
+        assert synthetic("abc", "def123", "456") not in serialized
         assert "supersecret" not in serialized
 
     async def test_zap_daemon_starts_in_own_process_group(self):
@@ -964,11 +970,11 @@ class TestNucleiScannerAudit:
     def test_nuclei_command_uses_jsonl_and_o(self):
         scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
         cmd = scanner._build_command(
-            "https://example.com/?q=1", "/tmp/out.jsonl"
+            "https://example.com/?q=1", _tmp_output("out.jsonl"),
         )
         assert "-jsonl" in cmd
         assert "-o" in cmd
-        assert cmd[cmd.index("-o") + 1] == "/tmp/out.jsonl"
+        assert cmd[cmd.index("-o") + 1] == _tmp_output("out.jsonl")
         assert "-json" not in cmd
         assert "-output" not in cmd
         assert "-silent" not in cmd
@@ -980,7 +986,7 @@ class TestNucleiScannerAudit:
         )
 
         scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
-        cmd = scanner._build_command("https://example.com", "/tmp/out.jsonl")
+        cmd = scanner._build_command("https://example.com", _tmp_output("out.jsonl"))
         assert cmd[cmd.index("-pt") + 1] == "http"
         assert "-no-interactsh" in cmd
         assert "-omit-raw" in cmd
@@ -999,7 +1005,7 @@ class TestNucleiScannerAudit:
         scanner = NucleiScanner(ScanConfig(dast_target_allowlist=["example.com"]))
         cmd = scanner._build_command(
             "https://example.com",
-            "/tmp/out.jsonl",
+            _tmp_output("out.jsonl"),
             templates=["/custom/a.yaml", "/custom/b.yaml"],
             severity="high,critical",
         )
@@ -1102,12 +1108,12 @@ class TestNucleiScannerAudit:
 
 
 class TestLynisScannerAudit:
-    async def test_lynis_requires_explicit_host_audit_opt_in(self):
+    async def test_lynis_requires_explicit_host_audit_opt_in(self, tmp_path):
         scanner = LynisScanner(ScanConfig())
         scanner.is_available = AsyncMock(return_value=True)
         scanner.run_command = AsyncMock()
         with pytest.raises(ScannerError, match="host"):
-            await scanner.scan("/tmp", "scan-1")
+            await scanner.scan(str(tmp_path), "scan-1")
         scanner.run_command.assert_not_awaited()
 
     def test_lynis_findings_include_host_context(self):
@@ -1123,6 +1129,30 @@ class TestLynisScannerAudit:
             assert finding.location["host"] == socket.gethostname()
             assert isinstance(finding.location["line"], int)
             assert finding.location["line"] >= 1
+
+    def test_lynis_failed_test_requires_status_word(self):
+        scanner = LynisScanner(ScanConfig())
+        log = (
+            "2026-01-01 10:00:00 Test: Checking FAILLOG_ENAB option in /etc/login.defs\n"
+            "2026-01-01 10:00:01 Result: failed login attempts may not logged\n"
+        )
+        assert scanner._extract_findings_from_log(log, "scan-1") == []
+
+    def test_lynis_skips_container_inapplicable_klogd_warning(self):
+        scanner = LynisScanner(ScanConfig())
+        warning = (
+            "Warning: klogd is not running, which could lead to missing kernel "
+            "messages in log files [test:LOGG-2138] [details:-] [solution:-]\n"
+        )
+        container_log = (
+            "2026-01-01 10:00:00 Result: Lynis is running in container (Docker)\n"
+            "2026-01-01 10:00:01 " + warning
+        )
+        assert scanner._extract_findings_from_log(container_log, "scan-1") == []
+        host_log = "2026-01-01 10:00:01 " + warning
+        findings = scanner._extract_findings_from_log(host_log, "scan-1")
+        assert len(findings) == 1
+        assert "LOGG-2138" in findings[0].description
 
     async def test_lynis_scan_uses_supported_flags_and_parses_log(self, tmp_path):
         scanner = LynisScanner(ScanConfig())
@@ -1197,11 +1227,14 @@ class TestLynisScannerAudit:
         dat_path = tmp_path / "lynis.dat"
         log_path.write_text("")
         dat_path.write_text("")
-        fake_fds = iter([(os.open(log_path, os.O_RDONLY), str(log_path)), (os.open(dat_path, os.O_RDONLY), str(dat_path))])
+        fake_fds = iter([(101, str(log_path)), (102, str(dat_path))])
 
-        with patch(
-            "onyx_cli.scanning.scanners.lynis_scanner.tempfile.mkstemp",
-            side_effect=lambda *a, **k: next(fake_fds),
+        with (
+            patch(
+                "onyx_cli.scanning.scanners.lynis_scanner.tempfile.mkstemp",
+                side_effect=lambda *a, **k: next(fake_fds),
+            ),
+            patch("onyx_cli.scanning.scanners.lynis_scanner.os.close"),
         ):
             with pytest.raises(RuntimeError):
                 await scanner.scan(str(tmp_path), "scan-1", host_audit=True)
@@ -1794,9 +1827,15 @@ class TestRealSecurityScannerAudit:
 
         (tmp_path / "src").mkdir()
         (tmp_path / "tests").mkdir()
-        (tmp_path / "src" / "app.py").write_text('password = "super-secret-value"\n')
-        (tmp_path / "tests" / "test_app.py").write_text('password = "test-secret"\n')
-        (tmp_path / "src" / "comment.py").write_text('# password = "comment-secret"\n')
+        (tmp_path / "src" / "app.py").write_text(
+            synthetic("pass", "word = \"super-", "secret-", "value\"\n")
+        )
+        (tmp_path / "tests" / "test_app.py").write_text(
+            synthetic("pass", "word = \"test-", "secret\"\n")
+        )
+        (tmp_path / "src" / "comment.py").write_text(
+            synthetic("# pass", "word = \"comment-", "secret\"\n")
+        )
         scanner = RealSecurityScanner(temp_dir=str(tmp_path))
         findings = await scanner._run_code_quality_scan(str(tmp_path))
 

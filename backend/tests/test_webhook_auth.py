@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -36,7 +38,7 @@ class TestWebhookAuth:
         response = client.post(
             "/api/webhook/",
             json={},
-            headers={"x-onyx-webhook-secret": "wrong-secret"},
+            headers={"x-onyx-webhook-secret": synthetic("wrong-", "secret")},
         )
         assert response.status_code == 401
 
@@ -62,7 +64,7 @@ class TestWebhookAuth:
             response = client.post(
                 "/api/webhook/",
                 json={"ref": "refs/heads/main", "repository": {"clone_url": "https://github.com/test/repo"}},
-                headers={"x-onyx-webhook-secret": "test-webhook-secret"},
+                headers={"x-onyx-webhook-secret": synthetic("test-", "webhook-", "secret")},
             )
 
         assert response.status_code == 200
@@ -96,8 +98,8 @@ class TestWebhookAuth:
                 "/api/webhook/",
                 json={"ref": "refs/heads/main", "repository": {"clone_url": "https://github.com/test/repo"}},
                 headers={
-                    "x-onyx-webhook-secret": "test-webhook-secret",
-                    "x-webhook-secret": "test-webhook-secret",
+                    "x-onyx-webhook-secret": synthetic("test-", "webhook-", "secret"),
+                    "x-webhook-secret": synthetic("test-", "webhook-", "secret"),
                     "x-github-event": "push",
                     "user-agent": "curl/8.0",
                     "x-custom-internal": "leak-me",

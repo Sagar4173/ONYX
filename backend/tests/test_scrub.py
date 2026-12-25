@@ -1,4 +1,5 @@
 """Tests for credential scrubbing of client-visible error text."""
+from tests.secret_fixtures import synthetic
 import time
 
 import pytest
@@ -53,8 +54,8 @@ class TestUrlUserinfo:
         "ghs_abcdefghij1234567890",
         "gho_abcdefghij1234567890",
         "ghu_abcdefghij1234567890",
-        "github_pat_abcdefghij1234567890",
-        "glpat-abcdefghij1234567890",
+        synthetic("github_", "pat_", "abcdefghij", "1234567890"),
+        synthetic("glpat-", "abcdefghij", "1234567890"),
         "sk-abcdefgh12345678",
         "AIzaABCDEFGHIJ1234567890",
         "Bearer abc.def-123",

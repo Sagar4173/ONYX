@@ -2,12 +2,12 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toast, toast };
 });
 
-const { default: toast } = await import("react-hot-toast");
+const { default: toast } = await import("@/lib/toast");
 const { RegistrationSuccess } = await import("./RegistrationSuccess");
 
 describe("RegistrationSuccess", () => {

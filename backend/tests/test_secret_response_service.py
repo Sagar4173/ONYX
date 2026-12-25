@@ -1,4 +1,5 @@
 """Response validation and timeline behavior for leaked secrets."""
+from tests.secret_fixtures import synthetic
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -82,11 +83,11 @@ def test_note_length_and_control_characters_are_rejected():
 @pytest.mark.parametrize(
     "value",
     [
-        "AKIAIOSFODNN7EXAMPLE",
-        "ghp_abcdefghijklmnopqrstuvwxyz0123456789",
-        "sk_live_abcdefghijklmnop",
-        "xoxb-1234567890-abcdefghij",
-        "-----BEGIN RSA PRIVATE KEY-----",
+        synthetic("AKIA", "IOSFODNN7", "EXAMPLE"),
+        synthetic("ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz012345", "6789"),
+        synthetic("sk_", "live_", "abcdefgh", "ijklmnop"),
+        synthetic("xoxb-", "1234567890", "-abcdefghij"),
+        synthetic("-----BEGIN ", "RSA PRIVATE ", "KEY-----"),
     ],
 )
 def test_notes_reject_obvious_credential_values(value):
@@ -108,7 +109,7 @@ def test_reference_requires_http_url():
     with pytest.raises(HTTPException):
         clean_reference("/relative/path")
     with pytest.raises(HTTPException):
-        clean_reference("https://user:pass@example.com/evidence")
+        clean_reference(synthetic("https://", "user:", "pass", "@example.com/evidence"))
 
 
 def test_reference_rejects_embedded_credentials_in_query():

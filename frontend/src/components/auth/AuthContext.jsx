@@ -3,7 +3,7 @@
  * Manages authentication state across the application
  */
 import { useState, useEffect, createContext, useContext, useCallback } from "react";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { authAPI } from "../../services/api.js";
 
 // Auth Context

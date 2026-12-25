@@ -1,4 +1,5 @@
 """Route-level access control and response wiring for secret history."""
+from tests.secret_fixtures import synthetic
 
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
@@ -33,7 +34,7 @@ def _project(owner_id="owner-1"):
 def _record():
     return SimpleNamespace(
         id=RECORD_ID,
-        secret_type="AWS Access Key",
+        secret_type=synthetic("AWS", " Access Key"),
         rule_id="SECRET_AWS",
         file_path="config.py",
     )

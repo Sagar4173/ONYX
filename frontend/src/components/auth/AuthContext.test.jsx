@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { AuthProvider, useAuth } from "./AuthContext";
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toast = Object.assign(vi.fn(), {
     success: vi.fn(),
     error: vi.fn(),
@@ -25,7 +25,7 @@ vi.mock("../../services/api.js", () => ({
   },
 }));
 
-const { default: toast } = await import("react-hot-toast");
+const { default: toast } = await import("@/lib/toast");
 const { authAPI } = await import("../../services/api.js");
 
 const wrapper = ({ children }) => <AuthProvider>{children}</AuthProvider>;

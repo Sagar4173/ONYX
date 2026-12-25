@@ -6,10 +6,10 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 vi.mock("../../services/api", () => ({
   mlAPI: { train: vi.fn(), getStatus: vi.fn(), getAnomalies: vi.fn() },
 }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/lib/toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 import { mlAPI } from "../../services/api";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import MLTrainPanel from "./MLTrainPanel";
 
 const baseStatus = {

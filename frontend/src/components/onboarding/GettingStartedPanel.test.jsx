@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
-vi.mock("react-hot-toast", () => {
+vi.mock("@/lib/toast", () => {
   const toast = Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() });
   return { default: toast, toast };
 });
@@ -20,7 +20,7 @@ vi.mock("../../services/api", () => ({
 }));
 
 const { onboardingAPI } = await import("../../services/api");
-const { default: toast } = await import("react-hot-toast");
+const { default: toast } = await import("@/lib/toast");
 const { default: GettingStartedPanel } = await import("./GettingStartedPanel");
 
 const STEPS = [

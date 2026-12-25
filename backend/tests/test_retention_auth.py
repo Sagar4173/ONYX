@@ -125,7 +125,7 @@ def _setup_client(user_role=None):
     app.dependency_overrides[get_database] = _get_db
 
     if user_role is None:
-        return TestClient(app), mock_db
+        return TestClient(app), mock_db, None
 
     mock_user = _build_mock_user(user_role)
 
@@ -209,27 +209,27 @@ class TestUnauthenticated:
     """All 6 retention endpoints reject requests without authentication."""
 
     def test_get_policies(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get("/api/enterprise/retention-policies").status_code == 401
 
     def test_create_policy(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.post("/api/enterprise/retention/policies", json={}).status_code == 401
 
     def test_execute_policy(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.post("/api/enterprise/retention/policies/dummy/execute").status_code == 401
 
     def test_execute_all(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.post("/api/enterprise/retention/policies/execute-all").status_code == 401
 
     def test_get_statistics(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.get("/api/enterprise/retention/statistics").status_code == 401
 
     def test_initialize_defaults(self):
-        client, _ = _setup_client()
+        client, _, _ = _setup_client()
         assert client.post("/api/enterprise/retention/initialize-defaults").status_code == 401
 
 

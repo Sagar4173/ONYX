@@ -5,6 +5,7 @@ slowapi 429 responses must carry Retry-After (and X-RateLimit-* headers):
 the frontend QuotaNotice countdown drives off it, per UX Track Phase 0
 binding chat/features contract (Plan 1 Global Constraints).
 """
+from tests.secret_fixtures import synthetic
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -44,7 +45,7 @@ class TestRateLimitHeaders:
                     "/api/auth/login",
                     json={
                         "username_or_email": "nobody@example.com",
-                        "password": "wrong-password",
+                        "password": synthetic("wrong-", "pass", "word"),
                     },
                 )
                 last_status = response.status_code

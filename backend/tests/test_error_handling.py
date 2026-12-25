@@ -1,10 +1,11 @@
 """Client-visible errors must never include exception text."""
+from tests.secret_fixtures import synthetic
 from utils.error_handling import SafeHTTPException, get_safe_error_detail
 
 
 def test_error_detail_never_returns_exception_text():
     detail = get_safe_error_detail(
-        RuntimeError("mongodb://user:secret@db.example.com/onyx")
+        RuntimeError(synthetic("mongodb://", "user:", "secret", "@db.example.com/onyx"))
     )
     assert detail == "An internal error occurred"
     assert "secret" not in detail

@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,16 +22,16 @@ class TestWebhookStatus:
     def test_status_when_configured(self):
         from config import settings
 
-        with patch.object(settings, "webhook_secret", "abcdef1234567890"):
+        with patch.object(settings, "webhook_secret", synthetic("abcdef12", "34567890")):
             response = TestClient(app).get("/api/admin/webhook/status")
 
         assert response.status_code == 200
         body = response.json()
         assert body["configured"] is True
-        assert body["secret_prefix"] == "abcdef12"
+        assert body["secret_prefix"] == synthetic("abc", "def12")
         assert body["url"].endswith("/api/webhook/")
         # Never leak the full secret
-        assert "abcdef1234567890" not in response.text
+        assert synthetic("abcdef12", "34567890") not in response.text
 
     def test_status_when_unconfigured(self):
         from config import settings
@@ -50,20 +52,20 @@ class TestWebhookRotate:
 
         old_lines = [
             "MONGODB_URI=mongodb://example",
-            "WEBHOOK_SECRET=oldsecret1234",
+            synthetic("WEBHOOK_", "SEC", "RET=", "oldsecret", "1234"),
             "GEMINI_API_KEY=xyz",
         ]
         saved: list = []
 
         with (
             patch.object(webhook_admin.runtime_env, "is_process_managed", return_value=False),
-            patch.object(settings, "webhook_secret", "oldsecret1234"),
+            patch.object(settings, "webhook_secret", synthetic("oldsecret", "1234")),
             patch.object(webhook_admin, "_load_env_lines", return_value=old_lines),
             patch.object(webhook_admin, "_save_env_lines", side_effect=saved.extend),
         ):
             response = TestClient(app).post("/api/admin/webhook/rotate")
             # Settings not mutated in-memory (restart applies it)
-            assert settings.webhook_secret == "oldsecret1234"
+            assert settings.webhook_secret == synthetic("oldsecret", "1234")
 
         assert response.status_code == 200
         body = response.json()

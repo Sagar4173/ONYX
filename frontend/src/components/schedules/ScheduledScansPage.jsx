@@ -5,7 +5,7 @@ import { PageContainer, PageHeader } from "../../layouts";
 import { schedulesAPI, getApiErrorMessage } from "../../services/api";
 import ScheduleCard from "./ScheduleCard";
 import ScheduleForm from "./ScheduleForm";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 
 const ScheduledScansPage = () => {
   const [schedules, setSchedules] = useState([]);

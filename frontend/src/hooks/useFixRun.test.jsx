@@ -8,7 +8,7 @@ vi.mock("../services/aiClient", () => ({
   autoFixGetState: vi.fn(),
   autoFixDiscard: vi.fn(),
 }));
-vi.mock("react-hot-toast", () => ({
+vi.mock("@/lib/toast", () => ({
   default: { success: vi.fn(), error: vi.fn() },
 }));
 
@@ -18,7 +18,7 @@ import {
   autoFixGetState,
   autoFixDiscard,
 } from "../services/aiClient";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { useFixRun, classifyFixError } from "./useFixRun";
 
 const AWAITING = {

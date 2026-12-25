@@ -6,6 +6,7 @@ Static Application Security Testing for Python using Bandit.
 """
 
 import asyncio
+import glob
 import json
 import logging
 import os
@@ -225,11 +226,46 @@ class BanditScanner(BaseScanner):
         if ini_path:
             cmd.extend(["--ini", str(ini_path)])
 
-        # Exclude patterns
-        for pattern in self.config.sast_exclude_patterns:
-            cmd.extend(["--exclude", pattern])
+        # Bandit accepts one comma-separated --exclude value. Repeating the
+        # flag makes argparse retain only the final pattern, which silently
+        # leaves vendor trees such as .venv and node_modules in scope.
+        excludes = self._exclude_globs(self.config.sast_exclude_patterns, target)
+        if excludes:
+            cmd.extend(["--exclude", ",".join(excludes)])
         
         return cmd
+
+    @staticmethod
+    def _exclude_globs(
+        patterns: Optional[List[str]], target: str = ""
+    ) -> List[str]:
+        """Build directory segment globs anchored under the scan target."""
+        globs: List[str] = []
+        base = str(target or "").rstrip("/\\")
+        anchored = bool(base) and os.path.isabs(base)
+        escaped_base = glob.escape(base) if anchored else ""
+        for pattern in patterns or []:
+            normalized = str(pattern).strip().replace("\\", "/").strip("/")
+            if normalized.startswith("**/"):
+                normalized = normalized[3:]
+            if normalized.endswith("/**"):
+                normalized = normalized[:-3]
+            if (
+                not normalized
+                or any(char in normalized for char in "*?[]")
+            ):
+                continue
+            if anchored:
+                candidates = [
+                    f"{escaped_base}{os.sep}{normalized}{os.sep}*",
+                    f"{escaped_base}{os.sep}*{os.sep}{normalized}{os.sep}*",
+                ]
+            else:
+                candidates = [f"*{os.sep}{normalized}{os.sep}*"]
+            for glob_pattern in candidates:
+                if glob_pattern not in globs:
+                    globs.append(glob_pattern)
+        return globs
     
     def _parse_bandit_output(
         self, 

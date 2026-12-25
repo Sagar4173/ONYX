@@ -12,7 +12,7 @@ import {
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import { HeartIcon } from "@heroicons/react/24/solid";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { authAPI } from "../../services/api";
 
 const categories = [

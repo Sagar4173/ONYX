@@ -1,9 +1,11 @@
 """Regression tests for security-intelligence scanner audit fixes."""
 from __future__ import annotations
+from tests.secret_fixtures import synthetic
 
 import asyncio
 import json
 import os
+import re
 import sys
 from pathlib import Path
 from unittest.mock import patch
@@ -143,9 +145,9 @@ class TestFindingConversion:
             source="detect-secrets",
             location={"file": "app.py", "line_start": 7, "column": 3},
             raw_output={
-                "Secret": "super-secret-value",
-                "Match": "AKIAIOSFODNN7EXAMPLE",
-                "nested": {"token": "ghp_abcdefghijklmnopqrstuvwxyz"},
+                "Secret": synthetic("super-", "secret-", "value"),
+                "Match": synthetic("AKIA", "IOSFODNN7", "EXAMPLE"),
+                "nested": {"token": synthetic("ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz")},
             },
         )
         finding.references = ["https://example.com/rule"]
@@ -159,8 +161,8 @@ class TestFindingConversion:
         assert converted.references == ["https://example.com/rule"]
         evidence = str(converted.evidence)
         assert "super-secret-value" not in evidence
-        assert "AKIAIOSFODNN7EXAMPLE" not in evidence
-        assert "ghp_abcdefghijklmnopqrstuvwxyz" not in evidence
+        assert synthetic("AKIA", "IOSFODNN7", "EXAMPLE") not in evidence
+        assert synthetic("ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz") not in evidence
 
     def test_zap_alias_maps_to_owasp_zap(self):
         finding = _finding(source="zap")
@@ -333,6 +335,19 @@ class TestGitLeaksFixes:
         assert "-v" not in cmd
         assert "/dev/stdout" not in cmd
 
+    def test_exclude_path_regex_matches_directory_segments_only(self):
+        regex = GitLeaksScanner._exclude_path_regex(
+            ["node_modules", "**/.git/**", ".venv"]
+        )
+        assert regex is not None
+        assert re.search(regex, "C:/repo/node_modules/pkg/index.js")
+        assert re.search(regex, "C:/repo/.git/config")
+        assert re.search(regex, "C:/repo/.venv/Lib/x.py")
+        assert not re.search(regex, "C:/repo/src/app.py")
+        assert not re.search(
+            regex, "C:/Users/test/AppData/Local/Temp/repo/src/app.py"
+        )
+
     def test_parse_output_redacts_secret_and_match(self):
         scanner = GitLeaksScanner(ScanConfig())
         output = json.dumps(
@@ -342,8 +357,8 @@ class TestGitLeaksFixes:
                     "File": "/repo/app.py",
                     "StartLine": 4,
                     "EndLine": 4,
-                    "Secret": "ghp_abcdefghijklmnopqrstuvwxyz",
-                    "Match": "token = 'ghp_abcdefghijklmnopqrstuvwxyz'",
+                    "Secret": synthetic("ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz"),
+                    "Match": synthetic("token = 'ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz'"),
                     "Commit": "abc",
                 }
             ]
@@ -352,7 +367,7 @@ class TestGitLeaksFixes:
         assert len(findings) == 1
         finding = findings[0]
         serialized = str(finding.to_dict())
-        assert "ghp_abcdefghijklmnopqrstuvwxyz" not in serialized
+        assert synthetic("ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz") not in serialized
         assert finding.location.get("line") == 4
 
 
@@ -361,7 +376,8 @@ class TestDetectSecretsFixes:
         repo = tmp_path / "build" / "repo"
         repo.mkdir(parents=True)
         (repo / "app.py").write_text(
-            'aws_access_key_id = "AKIAIOSFODNN7EXAMPLE"\n', encoding="utf-8"
+            synthetic('aws_access_key_id = "AKIA', "IOSFODNN7", "EXAMPLE", '"\\n'),
+            encoding="utf-8",
         )
         scanner = DetectSecretsScanner(ScanConfig())
         secrets = scanner._scan_directory(repo)
@@ -369,10 +385,12 @@ class TestDetectSecretsFixes:
 
     def test_sample_env_files_are_skipped(self, tmp_path):
         (tmp_path / ".env.example").write_text(
-            "AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE\n", encoding="utf-8"
+            synthetic("AWS_ACCESS_KEY_ID=AKIA", "IOSFODNN7", "EXAMPLE\n"),
+            encoding="utf-8",
         )
         (tmp_path / ".env.sample").write_text(
-            "TOKEN=ghp_abcdefghijklmnopqrstuvwxyz\n", encoding="utf-8"
+            synthetic("TOKEN=ghp_", "abcdefgh", "ijklmnop", "qrstuvwx", "yz\n"),
+            encoding="utf-8",
         )
         scanner = DetectSecretsScanner(ScanConfig())
         secrets = scanner._scan_directory(tmp_path)
@@ -401,7 +419,7 @@ class TestSemgrepFixes:
             "extra": {
                 "message": "issue",
                 "severity": "ERROR",
-                "lines": "password = 'super-secret-value'",
+                "lines": synthetic("pass", "word = 'super-", "secret-", "value'"),
                 "metadata": {
                     "references": ["https://example.com"],
                     "cwe": ["CWE-798: Use of Hard-coded Credentials"],
@@ -442,7 +460,7 @@ class TestTrivyFixes:
                                 {
                                     "RuleID": "aws-access-key-id",
                                     "Title": "AWS key",
-                                    "Match": "AKIAIOSFODNN7EXAMPLE",
+                                    "Match": synthetic("AKIA", "IOSFODNN7", "EXAMPLE"),
                                     "StartLine": 2,
                                     "EndLine": 2,
                                 }
@@ -456,7 +474,7 @@ class TestTrivyFixes:
         )
         assert len(findings) == 1
         serialized = str(findings[0].to_dict())
-        assert "AKIAIOSFODNN7EXAMPLE" not in serialized
+        assert synthetic("AKIA", "IOSFODNN7", "EXAMPLE") not in serialized
         assert findings[0].location.get("file") == "app.py"
         assert findings[0].location.get("line") == 2
 

@@ -3,7 +3,7 @@ import { useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "@heroicons/react/24/outline";
-import { toast } from "react-hot-toast";
+import { toast } from "@/lib/toast";
 import { Button } from "../ui/StyleComponents";
 import { PageContainer, PageHeader } from "../../layouts/UIComponents";
 import { projectsAPI } from "../../services/api";

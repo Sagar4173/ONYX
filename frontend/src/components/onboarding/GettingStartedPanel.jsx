@@ -1,4 +1,4 @@
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { ClockIcon } from "@heroicons/react/24/outline";
 import { getApiErrorMessage } from "../../services/api";
 import { useOnboarding } from "../../hooks/useOnboarding";

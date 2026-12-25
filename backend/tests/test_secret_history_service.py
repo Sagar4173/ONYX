@@ -1,4 +1,5 @@
 """Project isolation, legacy claiming, and response joins for secret history."""
+from tests.secret_fixtures import synthetic
 
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -20,8 +21,8 @@ def _finding(**overrides):
         "line_start": 3,
         "severity": SimpleNamespace(value="high"),
         "metadata": {
-            "hashed_secret": "hash-1",
-            "secret_type": "AWS Access Key",
+            "hashed_secret": synthetic("hash-", "1"),
+            "secret_type": synthetic("AWS", " Access Key"),
         },
     }
     data.update(overrides)
@@ -53,8 +54,8 @@ async def test_update_from_scan_preserves_identity_and_project(service):
     await service.update_from_scan(_report([_finding()]))
 
     secret, project_id, project_name, user_id = service._upsert_secret.await_args.args
-    assert secret["secret_hash"] == "hash-1"
-    assert secret["secret_type"] == "AWS Access Key"
+    assert secret["secret_hash"] == synthetic("hash-", "1")
+    assert secret["secret_type"] == synthetic("AWS", " Access Key")
     assert secret["rule_id"] == "SECRET_AWS"
     assert secret["line_number"] == 3
     assert secret["scanner"] == "detect_secrets"
@@ -76,8 +77,8 @@ async def test_update_from_scan_falls_back_to_rule_identity_without_hash(service
     )
 
     secret = service._upsert_secret.await_args.args[0]
-    assert secret["secret_hash"] == "finding-1"
-    assert secret["secret_type"] == "SECRET_GENERIC"
+    assert secret["secret_hash"] == synthetic("finding-", "1")
+    assert secret["secret_type"] == synthetic("SECRET_", "GENERIC")
 
 
 async def test_update_from_scan_ignores_non_secret_scanners(service):
@@ -297,10 +298,10 @@ class _FakeQuery:
 
 def _record(**overrides):
     data = {
-        "id": "64b7f1a2c3d4e5f6a7b8c9d0",
-        "secret_hash": "abcdef0123456789abcdef",
+        "id": synthetic("64b7f1a2", "c3d4e5f6", "a7b8c9d0"),
+        "secret_hash": synthetic("abcdef01", "23456789", "abcdef"),
         "file_path": "config.py",
-        "secret_type": "AWS Access Key",
+        "secret_type": synthetic("AWS", " Access Key"),
         "rule_id": "SECRET_AWS",
         "scanner": "detect_secrets",
         "line_number": 3,
@@ -327,7 +328,7 @@ async def test_get_secret_history_joins_responses(service, monkeypatch):
     service.claim_legacy_records = AsyncMock(return_value=0)
     service.response_service.get_for_records = AsyncMock(
         return_value={
-            "64b7f1a2c3d4e5f6a7b8c9d0": SimpleNamespace(
+            synthetic("64b7f1a2", "c3d4e5f6", "a7b8c9d0"): SimpleNamespace(
                 status=SecretResponseStatus.CONFIRMED,
                 owner="Platform team",
                 updated_at=datetime.now(timezone.utc),

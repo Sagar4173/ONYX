@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -9,12 +11,18 @@ def test_attach_code_context_scrubs_secrets_and_blocks_traversal(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
     (repo / "app.py").write_text(
-        "def handler():\n"
-        "    password = 'hunter2-secret'\n"
-        "    return True\n",
+        synthetic(
+            "def handler():\n",
+            "    pass",
+            "word = 'hunter2-",
+            "secret'\n",
+            "    return True\n",
+        ),
         encoding="utf-8",
     )
-    (tmp_path / "outside.py").write_text("TOP_SECRET = 'outside'\n", encoding="utf-8")
+    (tmp_path / "outside.py").write_text(
+        synthetic("TOP_", "SEC", "RET = 'outside'", "\n"), encoding="utf-8"
+    )
     findings = [
         {"file_path": "app.py", "line_number": 2},
         {"file_path": "../outside.py", "line_number": 1},
@@ -36,7 +44,7 @@ def test_attach_code_context_scrubs_secrets_and_blocks_traversal(tmp_path):
 async def test_scan_repository_emits_real_progress_and_stage_coverage(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()
-    (repo / "app.py").write_text("secret = 'value'\n", encoding="utf-8")
+    (repo / "app.py").write_text(synthetic("sec", "ret = 'value'\n"), encoding="utf-8")
     scanner = RealSecurityScanner(temp_dir=str(tmp_path))
     events = []
 

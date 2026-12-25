@@ -168,7 +168,7 @@ const ProjectGrid = ({
           viewMode === "grid" ? "grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3" : "space-y-1"
         }
       >
-        <AnimatePresence mode="popLayout">
+        <AnimatePresence>
           {projects.map((project) =>
             viewMode === "grid" ? (
               <ProjectCard

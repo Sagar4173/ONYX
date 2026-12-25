@@ -11,7 +11,7 @@ import {
   DocumentDuplicateIcon,
 } from "@heroicons/react/24/outline";
 import { CheckIcon } from "@heroicons/react/24/solid";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { useAuth } from "./AuthContext";
 import { authAPI } from "../../services/api";
 import { SecuritySettings } from "./SecuritySettings";

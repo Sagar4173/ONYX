@@ -11,15 +11,7 @@ vi.mock("../../services/aiClient", () => ({
   autoFixDiscard: vi.fn(),
   getAIFeatures: vi.fn(),
 }));
-vi.mock("react-hot-toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
-vi.mock("react-diff-viewer-continued", () => ({
-  default: ({ oldValue, newValue }) => (
-    <div data-testid="rdv">
-      <pre>{oldValue}</pre>
-      <pre>{newValue}</pre>
-    </div>
-  ),
-}));
+vi.mock("@/lib/toast", () => ({ default: { success: vi.fn(), error: vi.fn() } }));
 
 import {
   autoFixPropose,
@@ -85,7 +77,7 @@ describe("fix-PR flow", () => {
 
     expect(autoFixPropose).toHaveBeenCalledWith({ scanId: "s1", findingId: "f-1" });
     await screen.findByText("Fix-PR review");
-    expect(screen.getByTestId("rdv").textContent).toContain("new line");
+    expect(screen.getByTestId("diff-viewer").textContent).toContain("new line");
     expect(screen.getByRole("button", { name: /Approve & open PR/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
     expect(screen.getByText(/groq\/openai\/gpt-oss-120b/)).toBeInTheDocument();
@@ -249,7 +241,7 @@ describe("fix-PR flow", () => {
 
     await screen.findByRole("link", { name: /PR #8/ });
     expect(screen.queryByText("No changes")).toBeNull();
-    expect(screen.getByTestId("rdv").textContent).toContain("new line");
+    expect(screen.getByTestId("diff-viewer").textContent).toContain("new line");
   });
 
   it("omits the diff area entirely when a run carries no diff", async () => {
@@ -269,7 +261,7 @@ describe("fix-PR flow", () => {
 
     await screen.findByRole("link", { name: /PR #3/ });
     expect(screen.queryByText("No changes")).toBeNull();
-    expect(screen.queryByTestId("rdv")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Proposed fix diff" })).toBeNull();
   });
 
   it("discards server-side after confirmation", async () => {
@@ -341,7 +333,7 @@ describe("fix-PR flow", () => {
     await screen.findByText("Auto-fix could not run");
     expect(screen.getByRole("alert")).toHaveTextContent("Auto-fix could not run");
     expect(screen.getByText(/re-run auto-fix/)).toBeInTheDocument();
-    expect(screen.getByTestId("rdv")).toBeInTheDocument();
+    expect(screen.getByTestId("diff-viewer")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Propose again/ })).toBeInTheDocument();
   });
 
@@ -357,7 +349,7 @@ describe("fix-PR flow", () => {
     renderHarness();
 
     await screen.findByText("Fix-PR review");
-    expect(screen.getByTestId("rdv").textContent).toContain("new line");
+    expect(screen.getByTestId("diff-viewer").textContent).toContain("new line");
     expect(screen.getByRole("button", { name: /Approve & open PR/ })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reject" })).toBeInTheDocument();
     expect(autoFixPropose).not.toHaveBeenCalled();

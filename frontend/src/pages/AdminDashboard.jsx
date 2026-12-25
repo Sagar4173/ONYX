@@ -22,7 +22,7 @@ import { MetricCard, Spinner } from "../components/ui/StyleComponents";
 import { PageContainer, PageHeader } from "../layouts";
 import { adminAPI } from "../services/api";
 import { useAuth } from "../components/auth";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import HealthScoreRing from "../components/admin/HealthScoreRing";
 import ActivityItem from "../components/admin/ActivityItem";
 import UserRow from "../components/admin/UserRow";

@@ -1,4 +1,5 @@
 """Tests for display-time credential removal from repository URLs."""
+from tests.secret_fixtures import synthetic
 from utils.url_redaction import strip_url_credentials
 
 
@@ -11,13 +12,13 @@ class TestStripUrlCredentials:
 
     def test_removes_user_and_password(self):
         assert (
-            strip_url_credentials("https://user:pass@github.com/test/repo.git")
+            strip_url_credentials(synthetic("https://", "user:", "pass", "@github.com/test/repo.git"))
             == "https://github.com/test/repo.git"
         )
 
     def test_preserves_host_port_path_and_query(self):
         assert (
-            strip_url_credentials("https://user:pass@github.com:8443/test/repo.git?x=1")
+            strip_url_credentials(synthetic("https://", "user:", "pass", "@github.com:8443/test/repo.git?x=1"))
             == "https://github.com:8443/test/repo.git?x=1"
         )
 
@@ -47,7 +48,7 @@ class TestStripUrlCredentials:
 
     def test_removes_ssh_password(self):
         assert (
-            strip_url_credentials("ssh://git:secret@github.com/owner/repo.git")
+            strip_url_credentials(synthetic("ssh://", "git:", "secret", "@github.com/owner/repo.git"))
             == "ssh://github.com/owner/repo.git"
         )
 
@@ -84,7 +85,7 @@ class TestStripUrlCredentials:
         )
 
     def test_malformed_url_returns_empty(self):
-        assert strip_url_credentials("https://user:pass@[not-ipv6/repo.git") == ""
+        assert strip_url_credentials(synthetic("https://", "user:", "pass", "@[not-ipv6/repo.git")) == ""
 
     def test_leaves_empty_unchanged(self):
         assert strip_url_credentials("") == ""

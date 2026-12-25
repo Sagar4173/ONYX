@@ -1,3 +1,5 @@
+from tests.secret_fixtures import synthetic
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -26,7 +28,7 @@ def mock_scan_report():
     report.git_metadata = MagicMock()
     report.git_metadata.repository_url = "https://github.com/test/test"
     report.git_metadata.branch = "main"
-    report.git_metadata.commit_hash = "abc123def456"
+    report.git_metadata.commit_hash = synthetic("abc", "123", "def", "456")
     report.ai_analysis = None
     return report
 

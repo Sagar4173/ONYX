@@ -6,7 +6,7 @@ import { useState } from "react";
 import { BrowserRouter as Router, Navigate, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { MotionConfig } from "framer-motion";
-import { Toaster } from "react-hot-toast";
+import { Toaster } from "@/lib/toast";
 import { OnyxLockup } from "./components/common";
 
 // Core Components

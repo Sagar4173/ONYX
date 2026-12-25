@@ -10,7 +10,7 @@ import {
   DocumentTextIcon,
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { useAuth } from "../auth";
 import { PageContainer, PageHeader } from "../../layouts";
 import ParticleBackground from "../projects/ParticleBackground";

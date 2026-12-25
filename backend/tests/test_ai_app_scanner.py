@@ -1,4 +1,5 @@
 """Deterministic AI application security scanner tests."""
+from tests.secret_fixtures import synthetic
 
 import json
 
@@ -470,9 +471,9 @@ async def test_javascript_hardcoded_provider_key_is_high(tmp_path):
     _write_text(
         tmp_path,
         "client.js",
-        """
-const client = new OpenAI({ apiKey: "sk-abcdefghijklmnopqrstuvwxyz012345" });
-""",
+        "\nconst client = new OpenAI({ apiKey: \""
+        + synthetic("sk-", "abcdefgh", "ijklmnop", "qrstuvwx", "yz012345")
+        + "\" });\n",
     )
 
     findings = await AIAppScanner().scan(str(tmp_path), "scan-1")

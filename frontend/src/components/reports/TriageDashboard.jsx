@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useQuery } from "@tanstack/react-query";
 import { triageAPI } from "../../services/api";
-import toast from "react-hot-toast";
+import toast from "@/lib/toast";
 import { Badge, AnimatedCounter } from "../ui/StyleComponents";
 import { LabelControls } from "../triage/LabelControls";
 import { ShortcutOverlay, KeyboardHintStrip } from "../triage/ShortcutOverlay";

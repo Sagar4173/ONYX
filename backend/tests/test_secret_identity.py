@@ -1,4 +1,5 @@
 """Secret findings must keep a stable per-secret identity and readable type."""
+from tests.secret_fixtures import synthetic
 
 import json
 import subprocess
@@ -13,23 +14,23 @@ from services.scanning.scanners.real_scanner import RealSecurityScanner
 def test_finding_metadata_preserves_secret_identity_without_raw_value():
     metadata = _finding_metadata(
         {
-            "hashed_secret": "abc123hash",
-            "secret_type": "AWS Access Key",
+            "hashed_secret": synthetic("abc", "123", "hash"),
+            "secret_type": synthetic("AWS", " Access Key"),
             "is_secret": False,
             "is_verified": True,
-            "Secret": "AKIAIOSFODNN7EXAMPLE",
+            "Secret": synthetic("AKIA", "IOSFODNN7", "EXAMPLE"),
             "package_name": "requests",
         }
     )
 
     assert metadata == {
-        "hashed_secret": "abc123hash",
-        "secret_type": "AWS Access Key",
+        "hashed_secret": synthetic("abc", "123", "hash"),
+        "secret_type": synthetic("AWS", " Access Key"),
         "is_secret": False,
         "is_verified": True,
         "package_name": "requests",
     }
-    assert "AKIAIOSFODNN7EXAMPLE" not in str(metadata)
+    assert synthetic("AKIA", "IOSFODNN7", "EXAMPLE") not in str(metadata)
 
 
 def test_local_detect_secrets_adapter_accepts_potential_secret_objects():
@@ -39,7 +40,7 @@ def test_local_detect_secrets_adapter_accepts_potential_secret_objects():
     secret = PotentialSecret(
         type="High Entropy String",
         filename="config.py",
-        secret="synthetic-only-fixture-value-123",
+        secret=synthetic("synthetic-", "only-fixture-", "value-123"),
         line_number=7,
     )
     finding = DetectSecretsScanner()._secret_to_finding(secret, "config.py", "scan-1", 0)
@@ -50,7 +51,7 @@ def test_local_detect_secrets_adapter_accepts_potential_secret_objects():
     assert finding.location["file"] == "config.py"
     assert finding.location["line"] == 7
     assert finding.raw_output["hashed_secret"] == secret.secret_hash
-    assert "synthetic-only-fixture-value-123" not in str(finding.to_dict())
+    assert synthetic("synthetic-", "only-fixture-", "value-123") not in str(finding.to_dict())
 
 
 @pytest.mark.asyncio
@@ -66,7 +67,7 @@ async def test_real_scanner_keeps_detect_secrets_identity(tmp_path: Path, monkey
                 {
                     "type": "AWS Access Key",
                     "line_number": 3,
-                    "hashed_secret": "feedface1234",
+                    "hashed_secret": synthetic("feed", "face", "1234"),
                     "is_secret": True,
                     "is_verified": False,
                 }
@@ -88,8 +89,8 @@ async def test_real_scanner_keeps_detect_secrets_identity(tmp_path: Path, monkey
 
     assert len(findings) == 1
     finding = findings[0]
-    assert finding["secret_type"] == "AWS Access Key"
-    assert finding["hashed_secret"] == "feedface1234"
+    assert finding["secret_type"] == synthetic("AWS", " Access Key")
+    assert finding["hashed_secret"] == synthetic("feed", "face", "1234")
     assert finding["is_secret"] is True
     assert finding["is_verified"] is False
     assert "example" not in finding.values()
