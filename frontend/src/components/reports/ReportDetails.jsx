@@ -3,6 +3,7 @@ import { useParams, Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { generateViewPDF } from "../../utils/pdfReportGenerator";
 import { reportsAPI, utils } from "../../services/api";
+import { useOnboarding } from "../../hooks/useOnboarding";
 import toast from "react-hot-toast";
 import { motion } from "framer-motion";
 import {
@@ -76,6 +77,9 @@ const ReportDetails = () => {
   const [selectedStandards, setSelectedStandards] = useState(["OWASP", "NIST"]);
 
   const isValidReportId = reportId && reportId !== "undefined" && reportId !== "null";
+  const { status: onboardingStatus, completeStep } = useOnboarding();
+  const reviewTrackedRef = useRef(false);
+  const completeReviewStep = completeStep.mutate;
 
   const {
     data: report,
@@ -89,6 +93,29 @@ const ReportDetails = () => {
     enabled: isValidReportId,
     retry: false,
   });
+
+  // Viewing the first completed report finishes the guided setup. The backend
+  // remains the source of truth; this only records the explicit review action.
+  useEffect(() => {
+    if (reviewTrackedRef.current) return;
+    if (!report || !onboardingStatus?.show_checklist) return;
+    if (onboardingStatus.next_step !== "review_findings") return;
+    const status = String(report.status || "").toLowerCase();
+    if (!["completed", "partial"].includes(status)) return;
+    const reviewStep = onboardingStatus.steps?.find((step) => step.key === "review_findings");
+    if (!reviewStep || reviewStep.complete) return;
+    reviewTrackedRef.current = true;
+    completeReviewStep("review_findings", {
+      onSuccess: (nextStatus) => {
+        if (nextStatus?.completed) {
+          toast.success("Setup complete — your first scan is reviewed.");
+        }
+      },
+      onError: () => {
+        reviewTrackedRef.current = false;
+      },
+    });
+  }, [report, onboardingStatus, completeReviewStep]);
 
   const hasFindingsEndpoint = typeof reportsAPI?.getFindings === "function";
   const {

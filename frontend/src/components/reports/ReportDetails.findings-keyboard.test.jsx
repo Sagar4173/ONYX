@@ -9,6 +9,12 @@ import ReportDetails from "./ReportDetails";
 
 vi.mock("../../services/api", () => ({
   reportsAPI: { getReport: vi.fn() },
+  onboardingAPI: {
+    getStatus: vi.fn().mockResolvedValue({ eligible: false, show_checklist: false }),
+    completeStep: vi.fn(),
+    dismiss: vi.fn(),
+    restart: vi.fn(),
+  },
   labelsAPI: { setFindingLabel: vi.fn() },
   triageAPI: { getTriage: vi.fn(), rescoreTriage: vi.fn() },
   enterpriseAPI: {},

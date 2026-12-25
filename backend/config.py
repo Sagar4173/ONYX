@@ -41,7 +41,7 @@ class Settings(BaseSettings):
     
     # Authentication
     allow_registration: bool = Field(default=True, env="ALLOW_REGISTRATION")
-    require_email_verification: bool = Field(default=False, env="REQUIRE_EMAIL_VERIFICATION")
+    require_email_verification: bool = Field(default=True, env="REQUIRE_EMAIL_VERIFICATION")
     max_failed_login_attempts: int = Field(default=5, env="MAX_FAILED_LOGIN_ATTEMPTS")
     account_lockout_duration_minutes: int = Field(default=30, env="ACCOUNT_LOCKOUT_DURATION_MINUTES")
 
@@ -413,6 +413,42 @@ class Settings(BaseSettings):
     model_config = {"extra": "ignore", "env_file": ".env", "env_file_encoding": "utf-8", "case_sensitive": False}
 
 
+_EMAIL_PROVIDER_PRESETS = frozenset({"gmail", "outlook", "yahoo", "sendgrid"})
+
+
+def is_email_delivery_configured(cfg: "Settings") -> bool:
+    """Return whether outbound SMTP delivery has enough non-placeholder config.
+
+    Mirrors the fields EmailService actually needs. Unauthenticated custom SMTP
+    relays are allowed when both credentials are empty; the known provider
+    presets always require SMTP login.
+    """
+    if not bool(getattr(cfg, "email_enabled", False)):
+        return False
+
+    provider = str(getattr(cfg, "email_provider", "") or "").strip().lower()
+    smtp_server = str(getattr(cfg, "smtp_server", "") or "").strip()
+    if provider not in _EMAIL_PROVIDER_PRESETS and (
+        not smtp_server or "REPLACE_WITH" in smtp_server
+    ):
+        return False
+
+    username = str(getattr(cfg, "smtp_username", "") or "").strip()
+    password = str(getattr(cfg, "smtp_password", "") or "").strip()
+    email_from = str(getattr(cfg, "email_from", "") or "").strip()
+    sender = email_from or username
+    if "@" not in sender or "REPLACE_WITH" in sender:
+        return False
+
+    if "REPLACE_WITH" in username or "REPLACE_WITH" in password:
+        return False
+    if provider in _EMAIL_PROVIDER_PRESETS and not (username and password):
+        return False
+    if bool(username) != bool(password):
+        return False
+    return True
+
+
 def get_log_level() -> int:
     """Convert string log level to logging constant"""
     level_map = {
@@ -454,13 +490,21 @@ def validate_settings_on_startup():
         logger.warning("⚠️ No AI provider configured - AI features disabled")
 
     # Check email configuration
-    if settings.email_enabled:
-        if not settings.smtp_server:
-            logger.warning("⚠️ EMAIL_ENABLED=true but SMTP_SERVER not configured")
-    if settings.require_email_verification and not settings.email_enabled:
+    email_ready = is_email_delivery_configured(settings)
+    if settings.email_enabled and not email_ready:
         logger.warning(
-            "⚠️ REQUIRE_EMAIL_VERIFICATION=true but EMAIL_ENABLED=false; "
-            "new users will not receive verification links"
+            "⚠️ EMAIL_ENABLED=true but SMTP delivery is incomplete; configure "
+            "SMTP_SERVER (or EMAIL_PROVIDER), EMAIL_FROM, and SMTP credentials"
+        )
+    if settings.require_email_verification and not email_ready:
+        logger.warning(
+            "⚠️ REQUIRE_EMAIL_VERIFICATION=true but email delivery is not fully "
+            "configured; new registrations will be rejected until SMTP is ready"
+        )
+    if settings.allow_registration and not settings.require_email_verification:
+        logger.warning(
+            "⚠️ ALLOW_REGISTRATION=true with REQUIRE_EMAIL_VERIFICATION=false; "
+            "new accounts become active without verifying their email"
         )
     
     # Check webhook authentication (fails closed when unset)

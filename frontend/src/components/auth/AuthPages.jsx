@@ -7,7 +7,6 @@ import { motion } from "framer-motion";
 import { useLocation, useNavigate, Navigate } from "react-router-dom";
 import { ExclamationTriangleIcon } from "@heroicons/react/24/outline";
 import { PageTransition } from "../ui/StyleComponents";
-import toast from "react-hot-toast";
 import { useAuth, AuthModal, EmailVerification } from "./index";
 
 /**
@@ -45,7 +44,7 @@ export const EmailVerificationPage = () => {
   const searchParams = new URLSearchParams(location.search);
   const token = searchParams.get("token");
 
-  const handleVerificationSuccess = () => {
+  const handleVerificationContinue = () => {
     if (isAuthenticated) {
       navigate("/dashboard", {
         state: {
@@ -55,21 +54,18 @@ export const EmailVerificationPage = () => {
         replace: true,
       });
     } else {
-      toast.success("Email verified successfully! Please log in to access your account.");
-      setTimeout(() => {
-        navigate("/login", { replace: true });
-      }, 2000);
+      navigate("/login?verified=1", { replace: true });
     }
   };
 
   const handleVerificationError = () => {
-    navigate("/login");
+    navigate(isAuthenticated ? "/dashboard" : "/login", { replace: true });
   };
 
   return (
     <EmailVerification
       token={token}
-      onSuccess={handleVerificationSuccess}
+      onSuccess={handleVerificationContinue}
       onError={handleVerificationError}
     />
   );
@@ -165,6 +161,10 @@ export const AuthRoutingHandler = ({
   ];
 
   const pathname = location.pathname.replace(/\/+$/, "") || "/";
+  const verifiedNotice =
+    new URLSearchParams(location.search).get("verified") === "1"
+      ? "Email verified. Sign in to open your workspace."
+      : null;
 
   const isPublicRoute =
     pathname === "/" ||
@@ -185,7 +185,12 @@ export const AuthRoutingHandler = ({
               <LandingPage />
             ) : pathname === "/login" ? (
               <div className="min-h-screen flex items-center justify-center p-4">
-                <AuthModal isOpen={true} onClose={() => navigate("/")} initialView="login" />
+                <AuthModal
+                  isOpen={true}
+                  onClose={() => navigate("/")}
+                  initialView="login"
+                  notice={verifiedNotice}
+                />
               </div>
             ) : pathname === "/register" ? (
               <div className="min-h-screen flex items-center justify-center p-4">

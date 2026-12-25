@@ -1719,6 +1719,32 @@ export const mlAPI = {
 };
 
 /**
+ * Onboarding API
+ * Per-user guided setup progress derived from real projects, scans, and reports
+ */
+export const onboardingAPI = {
+  getStatus: async () => {
+    const response = await api.get("/onboarding/status");
+    return response.data;
+  },
+
+  completeStep: async (stepKey) => {
+    const response = await api.post(`/onboarding/steps/${encodeURIComponent(stepKey)}`);
+    return response.data;
+  },
+
+  dismiss: async () => {
+    const response = await api.post("/onboarding/dismiss");
+    return response.data;
+  },
+
+  restart: async () => {
+    const response = await api.post("/onboarding/restart");
+    return response.data;
+  },
+};
+
+/**
  * Jira integration API
  * Per-user connection management and user-initiated issue creation
  */

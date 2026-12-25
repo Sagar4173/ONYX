@@ -182,6 +182,7 @@ const ProjectSetupForm = ({
       queryClient.invalidateQueries({ queryKey: ["projectTemplates"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
+      queryClient.invalidateQueries({ queryKey: ["onboarding"] });
       if (mode === "edit") {
         toast.success("Project updated successfully!");
         dispatch({ type: "MARK_SAVED", project: saved || {} });

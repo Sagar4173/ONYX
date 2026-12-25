@@ -37,6 +37,7 @@ from models.user import (
 
 # Import timezone-aware UTC datetime helper
 from utils.datetime_utils import ensure_utc, utc_now
+from utils.onboarding_state import new_onboarding_state
 
 logger = logging.getLogger(__name__)
 
@@ -543,6 +544,7 @@ class AuthService:
                 is_email_verified=True,
                 avatar_url=info.get("picture"),
                 last_login=utc_now(),
+                settings={"onboarding": new_onboarding_state()},
             )
             try:
                 await user.insert()
@@ -782,7 +784,8 @@ class AuthService:
                 utc_now() + timedelta(hours=2) if verification_required else None
             ),
             created_by=created_by,
-            last_updated_by=created_by
+            last_updated_by=created_by,
+            settings={"onboarding": new_onboarding_state()},
         )
 
         

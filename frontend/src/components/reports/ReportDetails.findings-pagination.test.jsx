@@ -3,7 +3,6 @@ import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { reportsAPI } from "../../services/api";
 import ReportDetails from "./ReportDetails";
 
 vi.mock("../../services/api", () => ({
@@ -11,6 +10,12 @@ vi.mock("../../services/api", () => ({
     getReport: vi.fn(),
     getFindings: vi.fn(),
     getAIAnalysis: vi.fn(),
+  },
+  onboardingAPI: {
+    getStatus: vi.fn().mockResolvedValue({ eligible: false, show_checklist: false }),
+    completeStep: vi.fn(),
+    dismiss: vi.fn(),
+    restart: vi.fn(),
   },
   labelsAPI: { setFindingLabel: vi.fn() },
   triageAPI: { getTriage: vi.fn(), rescoreTriage: vi.fn() },
@@ -28,6 +33,8 @@ vi.mock("react-hot-toast", () => {
   });
   return { default: toastMock };
 });
+
+const { reportsAPI, onboardingAPI } = await import("../../services/api");
 
 vi.mock("../../layouts", () => ({
   PageContainer: ({ children }) => <div>{children}</div>,
@@ -85,6 +92,8 @@ function renderReport() {
 describe("ReportDetails findings pagination", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    onboardingAPI.getStatus.mockResolvedValue({ eligible: false, show_checklist: false });
+    onboardingAPI.completeStep.mockResolvedValue({ completed: true });
     reportsAPI.getReport.mockResolvedValue(REPORT);
     reportsAPI.getAIAnalysis.mockResolvedValue(null);
     reportsAPI.getFindings.mockImplementation((_reportId, params) =>
@@ -141,5 +150,24 @@ describe("ReportDetails findings pagination", () => {
         expect.objectContaining({ severity: "high", offset: 0 })
       )
     );
+  });
+
+  it("records the first report review once to finish onboarding", async () => {
+    onboardingAPI.getStatus.mockResolvedValue({
+      eligible: true,
+      show_checklist: true,
+      next_step: "review_findings",
+      steps: [{ key: "review_findings", complete: false, status: "todo" }],
+    });
+    onboardingAPI.completeStep.mockResolvedValue({
+      eligible: true,
+      completed: true,
+      show_checklist: false,
+      next_step: null,
+    });
+    renderReport();
+
+    await waitFor(() => expect(onboardingAPI.completeStep).toHaveBeenCalledWith("review_findings"));
+    expect(onboardingAPI.completeStep).toHaveBeenCalledTimes(1);
   });
 });

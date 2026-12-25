@@ -14,7 +14,9 @@ import {
 import toast from "react-hot-toast";
 import { projectsAPI, reportsAPI, websocketService } from "../../services/api";
 import { normalizeProjectScanners } from "../../utils/scanTypes";
+import { useOnboarding } from "../../hooks/useOnboarding";
 import { PageContainer, PageHeader } from "../../layouts";
+import ProjectOnboardingCallout from "../onboarding/ProjectOnboardingCallout";
 import ProjectSidebar from "./ProjectSidebar";
 import ParticleBackground from "./ParticleBackground";
 import ScanPipeline from "./ScanPipeline";
@@ -75,6 +77,7 @@ const ProjectDetails = () => {
   const hasShownCompletionToast = useRef(false);
   const activeScanRef = useRef(null);
   const invalidationTimerRef = useRef(null);
+  const { status: onboardingStatus } = useOnboarding();
 
   const {
     data: project,
@@ -246,6 +249,7 @@ const ProjectDetails = () => {
           });
           queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
           queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
+          queryClient.invalidateQueries({ queryKey: ["onboarding"] });
           refetchProject();
           refetchScanHistory();
           refetchAnalytics();
@@ -331,6 +335,7 @@ const ProjectDetails = () => {
       setScanProgress(0);
       setIsPolling(true);
       queryClient.invalidateQueries({ queryKey: ["projectScans", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["onboarding"] });
     },
     onError: (error) => toast.error(error.message || "Failed to start scan"),
   });
@@ -390,6 +395,7 @@ const ProjectDetails = () => {
       toast("Scan cancelled.", { icon: "info" });
       queryClient.invalidateQueries({ queryKey: ["projectScans", projectId] });
       queryClient.invalidateQueries({ queryKey: ["project", projectId] });
+      queryClient.invalidateQueries({ queryKey: ["onboarding"] });
     },
     onError: (error) => toast.error(error.message || "Failed to stop scan"),
   });
@@ -402,6 +408,7 @@ const ProjectDetails = () => {
       queryClient.invalidateQueries({ queryKey: ["userProjects"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard-stats"] });
       queryClient.invalidateQueries({ queryKey: ["recent-reports"] });
+      queryClient.invalidateQueries({ queryKey: ["onboarding"] });
       navigate("/projects");
     },
     onError: (error) => toast.error(error.message || "Failed to delete project"),
@@ -614,6 +621,13 @@ const ProjectDetails = () => {
                 )}
               </div>
             }
+          />
+
+          <ProjectOnboardingCallout
+            status={onboardingStatus}
+            projectId={projectId}
+            onStartScan={handleStartScan}
+            isStarting={startScanMutation.isPending}
           />
 
           <motion.div

@@ -229,14 +229,15 @@ Replace the example hostname in `FRONTEND_URL`, `CORS_ORIGINS`, and
 `ALLOWED_ORIGINS` with the same bare hostname used for `ONYX_DOMAIN`. Preflight
 checks the origins exactly; wildcard or suffix matches are rejected.
 
-Self-service registration is enabled by default, matching local development.
-New accounts are created as active viewers and can sign in immediately when
-`REQUIRE_EMAIL_VERIFICATION=false`. Email delivery is independent: with
-`EMAIL_ENABLED=false` the welcome, verification, and reset messages are only
-written to the log; set `SMTP_*`/`EMAIL_*` to deliver them. For an
-invite-only host, set `ALLOW_REGISTRATION=false`. Before exposing an open host,
-consider verified email delivery and per-user scan/AI quotas. Create the first
-administrator with `scripts/create-admin.sh` after the stack is healthy.
+Self-service registration is enabled by default and requires email
+verification. New accounts remain pending until the verification link is
+opened. Configure `EMAIL_ENABLED=true` and working `SMTP_*`/`EMAIL_*` values
+before deploying an open-registration host; preflight rejects incomplete
+delivery settings instead of letting new users get stuck pending. For an
+invite-only host, set `ALLOW_REGISTRATION=false`. Only on a private host where
+unverified accounts are acceptable should you set
+`REQUIRE_EMAIL_VERIFICATION=false`. Create the first administrator with
+`scripts/create-admin.sh` after the stack is healthy.
 
 The public contact page (`/contact`) posts to `/api/contact`, which emails each
 message to `CONTACT_INBOX` (falling back to `EMAIL_FROM`) with the visitor's

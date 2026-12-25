@@ -17,7 +17,7 @@ const panelClass =
  * EmailVerification — handles the post-registration verification link.
  * Flat obsidian panel; loading, success, already-verified, and error states.
  */
-export const EmailVerification = ({ token, onSuccess, onError }) => {
+export const EmailVerification = ({ token, onVerified, onSuccess, onError }) => {
   const [isVerifying, setIsVerifying] = useState(false);
   const [verificationStatus, setVerificationStatus] = useState(null);
   const [errorMessage, setErrorMessage] = useState(
@@ -34,7 +34,7 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
       try {
         await authAPI.verifyEmail(verificationToken);
         setVerificationStatus("success");
-        onSuccess && onSuccess();
+        onVerified && onVerified();
       } catch (error) {
         const errorMsg =
           error.response?.data?.detail ||
@@ -44,7 +44,7 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
 
         if (errorMsg.toLowerCase().includes("already verified")) {
           setVerificationStatus("success");
-          onSuccess && onSuccess();
+          onVerified && onVerified();
         } else {
           setVerificationStatus("error");
           setErrorMessage(errorMsg);
@@ -54,7 +54,7 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
         setIsVerifying(false);
       }
     },
-    [onSuccess]
+    [onVerified]
   );
 
   useEffect(() => {
@@ -129,7 +129,7 @@ export const EmailVerification = ({ token, onSuccess, onError }) => {
         Email confirmed
       </h2>
       <p className="mt-3 text-xs leading-relaxed text-gray-500">
-        Your account is active. Sign in to reach your workspace.
+        Your account is active. Sign in to open your workspace and start the guided setup.
       </p>
       <button
         onClick={onSuccess}

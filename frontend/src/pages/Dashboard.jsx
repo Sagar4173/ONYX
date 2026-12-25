@@ -18,6 +18,7 @@ import DashboardHero from "../components/dashboard/DashboardHero";
 import ScoreTrendChart from "../components/dashboard/ScoreTrendChart";
 import QuickActions from "../components/dashboard/QuickActions";
 import RecentScans from "../components/dashboard/RecentScans";
+import GettingStartedPanel from "../components/onboarding/GettingStartedPanel";
 
 const SEVERITIES = [
   { key: "critical", label: "Critical", color: "#d06f66" },
@@ -107,6 +108,8 @@ const Dashboard = ({ notifications = [] }) => {
             </div>
           }
         />
+
+        <GettingStartedPanel />
 
         <DashboardHero securityScore={score} scoreTrend={scoreTrend} />
 

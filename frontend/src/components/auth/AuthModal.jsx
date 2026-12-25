@@ -119,7 +119,13 @@ const getBrandingContent = (view) => {
   }
 };
 
-export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken = null }) => {
+export const AuthModal = ({
+  isOpen,
+  onClose,
+  initialView = "login",
+  resetToken = null,
+  notice = null,
+}) => {
   const [currentView, setCurrentView] = useState(initialView);
   const [userEmail, setUserEmail] = useState("");
   const [stats, setStats] = useState(DEFAULT_STATS);
@@ -180,6 +186,7 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
             onSuccess={handleLoginSuccess}
             onSwitchToRegister={() => setCurrentView("register")}
             onSwitchToForgotPassword={() => setCurrentView("forgot-password")}
+            notice={notice}
           />
         );
 
@@ -213,6 +220,7 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
           <RegistrationSuccess
             email={userEmail}
             onSwitchToLogin={() => setCurrentView("login")}
+            onSwitchToRegister={() => setCurrentView("register")}
             onResendVerification={resendVerificationEmail}
           />
         );
@@ -231,6 +239,7 @@ export const AuthModal = ({ isOpen, onClose, initialView = "login", resetToken =
             onSuccess={handleLoginSuccess}
             onSwitchToRegister={() => setCurrentView("register")}
             onSwitchToForgotPassword={() => setCurrentView("forgot-password")}
+            notice={notice}
           />
         );
     }

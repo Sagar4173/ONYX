@@ -42,6 +42,7 @@ const Settings = lazy(() => import("../components/settings/Settings"));
 const ScheduledScansPage = lazy(() => import("../components/schedules/ScheduledScansPage"));
 const SecretHistoryPanel = lazy(() => import("../components/security/SecretHistoryPanel"));
 const FindingDetail = lazy(() => import("../pages/FindingDetail"));
+const Onboarding = lazy(() => import("../pages/Onboarding"));
 
 /**
  * Main Layout with Sidebar and Header
@@ -146,6 +147,7 @@ export const MainLayout = () => {
         queryClient.invalidateQueries({ queryKey: ["projectAnalytics"] });
         queryClient.invalidateQueries({ queryKey: ["projectScans"] });
         queryClient.invalidateQueries({ queryKey: ["project"] });
+        queryClient.invalidateQueries({ queryKey: ["onboarding"] });
       }
 
       // The project page already reports its own start/completion toasts via
@@ -444,6 +446,14 @@ export const MainLayout = () => {
                   element={
                     <ErrorBoundary>
                       <Settings />
+                    </ErrorBoundary>
+                  }
+                />
+                <Route
+                  path="/onboarding"
+                  element={
+                    <ErrorBoundary>
+                      <Onboarding />
                     </ErrorBoundary>
                   }
                 />

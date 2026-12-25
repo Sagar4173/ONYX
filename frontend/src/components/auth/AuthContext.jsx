@@ -195,7 +195,9 @@ export const AuthProvider = ({ children }) => {
       if (user?.status === "active") {
         toast.success("Account created. You can sign in now.");
       } else {
-        toast.success("Registration successful! Please check your email to verify your account.");
+        toast.success(
+          "Registration successful! Check your inbox to verify your email before signing in."
+        );
       }
       return user;
     } catch (error) {

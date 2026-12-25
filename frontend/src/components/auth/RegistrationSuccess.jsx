@@ -3,11 +3,23 @@ import { motion } from "framer-motion";
 import { EnvelopeIcon, CheckCircleIcon, ArrowPathIcon } from "@heroicons/react/24/outline";
 import toast from "react-hot-toast";
 
+const NEXT_STEPS = [
+  { label: "Verify your email", description: "Open the link in your inbox", current: true },
+  { label: "Connect a repository", description: "Create your first project" },
+  { label: "Run your first scan", description: "Watch scanners report live" },
+  { label: "Review findings", description: "Triage what matters and finish setup" },
+];
+
 /**
  * RegistrationSuccess — email verification handoff.
  * Keeps the resend cooldown and feedback behavior, restyled flat.
  */
-export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerification }) => {
+export const RegistrationSuccess = ({
+  email,
+  onSwitchToLogin,
+  onSwitchToRegister,
+  onResendVerification,
+}) => {
   const [isResending, setIsResending] = useState(false);
   const [resendSuccess, setResendSuccess] = useState(false);
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
@@ -87,12 +99,12 @@ export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerificati
         }}
         className="mb-6"
       >
-        <p className="eyebrow mb-3 text-brass-400/80">Account created</p>
+        <p className="eyebrow mb-3 text-brass-400/80">Account created · Step 1 of 4</p>
         <h2 className="font-display text-4xl leading-[1.02] tracking-tight text-white">
           Verify your email
         </h2>
         <p className="mt-3 text-xs leading-relaxed text-gray-500">
-          Your workspace is ready. Confirm the address below to activate sign-in.
+          Your account is created. Confirm this address to unlock sign-in and start the setup guide.
         </p>
       </motion.div>
 
@@ -146,6 +158,42 @@ export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerificati
           hidden: { opacity: 0, y: 8 },
           visible: { opacity: 1, y: 0 },
         }}
+        className="mb-6 border-t border-gray-800/80 pt-5"
+      >
+        <p className="eyebrow mb-3">What happens next</p>
+        <ol className="space-y-2.5">
+          {NEXT_STEPS.map((step, index) => (
+            <li key={step.label} className="flex items-start gap-3">
+              <span
+                className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full border font-mono text-[9px] ${
+                  step.current
+                    ? "border-brass-500/40 bg-brass-500/10 text-brass-300"
+                    : "border-gray-800 text-gray-600"
+                }`}
+                aria-hidden="true"
+              >
+                {index + 1}
+              </span>
+              <div className="min-w-0">
+                <p
+                  className={`text-xs font-medium ${
+                    step.current ? "text-brass-200" : "text-gray-300"
+                  }`}
+                >
+                  {step.label}
+                </p>
+                <p className="text-[11px] text-gray-600">{step.description}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+      </motion.div>
+
+      <motion.div
+        variants={{
+          hidden: { opacity: 0, y: 8 },
+          visible: { opacity: 1, y: 0 },
+        }}
       >
         <button
           type="button"
@@ -164,8 +212,21 @@ export const RegistrationSuccess = ({ email, onSwitchToLogin, onResendVerificati
           onClick={onSwitchToLogin}
           className="w-full rounded-sm py-2 text-xs text-gray-500 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
         >
-          Return to sign in
+          Already verified? Sign in
         </button>
+        {onSwitchToRegister && (
+          <p className="mt-2 text-center text-[11px] leading-relaxed text-gray-600">
+            Wrong address?{" "}
+            <button
+              type="button"
+              onClick={onSwitchToRegister}
+              className="rounded-sm text-gray-400 underline underline-offset-2 transition-colors hover:text-brass-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+            >
+              Start over
+            </button>{" "}
+            with a different email.
+          </p>
+        )}
       </motion.div>
     </motion.div>
   );

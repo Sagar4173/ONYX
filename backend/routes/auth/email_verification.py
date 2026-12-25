@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials
 from pydantic import BaseModel
 
-from config import settings
+from config import is_email_delivery_configured, settings
 from models.user import EmailVerificationRequest, User, UserRole, UserStatus
 from services.auth.auth_service import auth_service
 from services.notifications.templates.base_template import get_base_template
@@ -116,7 +116,7 @@ async def resend_verification_email(
         await user.save()
         return {"message": "Email is already verified"}
 
-    if not settings.email_enabled:
+    if not is_email_delivery_configured(settings):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(

@@ -89,7 +89,7 @@ describe("AuthContext", () => {
 
     expect(created).toEqual(pendingUser);
     expect(toast.success).toHaveBeenCalledWith(
-      "Registration successful! Please check your email to verify your account."
+      "Registration successful! Check your inbox to verify your email before signing in."
     );
   });
 

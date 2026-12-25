@@ -22,7 +22,15 @@ async def update_current_user_settings(
     settings_data: Dict[str, Any],
     current_user: User = Depends(auth_service.get_current_user)
 ):
-    current_user.settings = settings_data
+    # Onboarding progress is server-owned and stored in user.settings. Keep it
+    # intact when a client saves preferences it may have fetched earlier, and
+    # never accept a client-supplied onboarding record.
+    incoming = dict(settings_data or {})
+    incoming.pop("onboarding", None)
+    existing = current_user.settings if isinstance(current_user.settings, dict) else {}
+    if "onboarding" in existing:
+        incoming["onboarding"] = existing["onboarding"]
+    current_user.settings = incoming
     await current_user.save()
     return {"status": "saved", "settings": current_user.settings}
 

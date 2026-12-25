@@ -442,25 +442,67 @@ if [ -f "$BACKEND_ENV" ]; then
         *)
             case "${require_verification:-true}" in
                 false|False|FALSE)
-                    verification_disabled=1
+                    warn "self-service registration enabled without email verification; set REQUIRE_EMAIL_VERIFICATION=true and configure SMTP to require verified email"
                     ;;
                 *)
-                    verification_disabled=0
+                    if [ "${email_enabled:-false}" != "true" ] \
+                        && [ "${email_enabled:-false}" != "True" ] \
+                        && [ "${email_enabled:-false}" != "TRUE" ]; then
+                        fail "ALLOW_REGISTRATION is enabled with REQUIRE_EMAIL_VERIFICATION=true but EMAIL_ENABLED is false; configure SMTP delivery or disable registration"
+                    else
+                        email_provider="$(env_value "$BACKEND_ENV" EMAIL_PROVIDER | tr '[:upper:]' '[:lower:]')"
+                        smtp_server="$(env_value "$BACKEND_ENV" SMTP_SERVER)"
+                        smtp_username="$(env_value "$BACKEND_ENV" SMTP_USERNAME)"
+                        smtp_password="$(env_value "$BACKEND_ENV" SMTP_PASSWORD)"
+                        email_from="$(env_value "$BACKEND_ENV" EMAIL_FROM)"
+                        email_problem=""
+                        provider_requires_auth=0
+                        case "$email_provider" in
+                            gmail|outlook|yahoo|sendgrid)
+                                provider_requires_auth=1
+                                ;;
+                            *)
+                                case "$smtp_server" in
+                                    ""|*REPLACE_WITH*)
+                                        email_problem="SMTP_SERVER or a known EMAIL_PROVIDER"
+                                        ;;
+                                esac
+                                ;;
+                        esac
+                        email_sender="$email_from"
+                        if [ -z "$email_sender" ]; then
+                            email_sender="$smtp_username"
+                        fi
+                        case "$email_sender" in
+                            ""|*REPLACE_WITH*)
+                                email_problem="${email_problem:+$email_problem; }EMAIL_FROM (or SMTP_USERNAME as sender)"
+                                ;;
+                            *@*)
+                                ;;
+                            *)
+                                email_problem="${email_problem:+$email_problem; }EMAIL_FROM must be an email address"
+                                ;;
+                        esac
+                        if [ "$provider_requires_auth" -eq 1 ] \
+                            || [ -n "$smtp_username" ] \
+                            || [ -n "$smtp_password" ]; then
+                            if [ -z "$smtp_username" ] || [ -z "$smtp_password" ]; then
+                                email_problem="${email_problem:+$email_problem; }SMTP_USERNAME and SMTP_PASSWORD"
+                            fi
+                            case "${smtp_username}${smtp_password}" in
+                                *REPLACE_WITH*)
+                                    email_problem="${email_problem:+$email_problem; }SMTP credentials still contain placeholders"
+                                    ;;
+                            esac
+                        fi
+                        if [ -z "$email_problem" ]; then
+                            pass "self-service registration enabled with verified email delivery configured"
+                        else
+                            fail "ALLOW_REGISTRATION is enabled with REQUIRE_EMAIL_VERIFICATION=true but email delivery is incomplete: $email_problem"
+                        fi
+                    fi
                     ;;
             esac
-            case "${email_enabled:-false}" in
-                true|True|TRUE)
-                    email_ready=1
-                    ;;
-                *)
-                    email_ready=0
-                    ;;
-            esac
-            if [ "$verification_disabled" -eq 1 ] || [ "$email_ready" -eq 1 ]; then
-                pass "self-service registration enabled"
-            else
-                fail "ALLOW_REGISTRATION is enabled but REQUIRE_EMAIL_VERIFICATION is enabled and EMAIL_ENABLED is false; new users would be stuck pending verification"
-            fi
             ;;
     esac
 fi

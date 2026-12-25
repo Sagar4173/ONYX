@@ -1,5 +1,7 @@
 """Regression tests for the email verification lifecycle."""
+from contextlib import contextmanager
 from datetime import timedelta
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -7,11 +9,12 @@ from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
 from starlette.requests import Request
 
-from config import settings
+from config import Settings, is_email_delivery_configured, settings
 from models.user import (
     EmailVerificationRequest,
     User,
     UserCreate,
+    UserRole,
     UserSession,
     UserStatus,
 )
@@ -22,6 +25,32 @@ from routes.auth.email_verification import (
 )
 from services.auth.auth_service import auth_service
 from utils.datetime_utils import utc_now
+
+
+@contextmanager
+def _configured_email():
+    with (
+        patch.object(settings, "email_enabled", True),
+        patch.object(settings, "email_provider", ""),
+        patch.object(settings, "smtp_server", "smtp.example.com"),
+        patch.object(settings, "smtp_username", "mailer@example.com"),
+        patch.object(settings, "smtp_password", "smtp-secret"),
+        patch.object(settings, "email_from", "mailer@example.com"),
+    ):
+        yield
+
+
+def _email_config(**overrides):
+    values = {
+        "email_enabled": True,
+        "email_provider": "",
+        "smtp_server": "smtp.example.com",
+        "smtp_username": "mailer@example.com",
+        "smtp_password": "smtp-secret",
+        "email_from": "mailer@example.com",
+    }
+    values.update(overrides)
+    return SimpleNamespace(**values)
 
 
 def _user(status=UserStatus.PENDING_VERIFICATION, verified=False, *, expires_in_hours=1):
@@ -58,7 +87,80 @@ def _credentials():
     return HTTPAuthorizationCredentials(scheme="Bearer", credentials="token-123")
 
 
+class TestEmailVerificationConfiguration:
+    def test_verification_is_required_by_default(self):
+        assert Settings.model_fields["require_email_verification"].default is True
+
+    def test_delivery_configuration_requires_usable_smtp_settings(self):
+        assert is_email_delivery_configured(_email_config()) is True
+
+        # Disabled delivery never counts as ready.
+        assert is_email_delivery_configured(_email_config(email_enabled=False)) is False
+        # Known provider presets can supply the SMTP host.
+        assert (
+            is_email_delivery_configured(
+                _email_config(email_provider="gmail", smtp_server="")
+            )
+            is True
+        )
+        # Provider presets still need SMTP login credentials.
+        assert (
+            is_email_delivery_configured(
+                _email_config(email_provider="gmail", smtp_password="")
+            )
+            is False
+        )
+        # Custom relays may be unauthenticated, but half-configured auth fails.
+        assert (
+            is_email_delivery_configured(
+                _email_config(smtp_username="", smtp_password="")
+            )
+            is True
+        )
+        assert (
+            is_email_delivery_configured(
+                _email_config(smtp_username="mailer@example.com", smtp_password="")
+            )
+            is False
+        )
+        # Placeholders and malformed senders are rejected.
+        assert (
+            is_email_delivery_configured(
+                _email_config(smtp_server="REPLACE_WITH_smtp")
+            )
+            is False
+        )
+        assert is_email_delivery_configured(_email_config(email_from="not-an-email")) is False
+        assert (
+            is_email_delivery_configured(
+                _email_config(email_from="", smtp_username="mailer@example.com")
+            )
+            is True
+        )
+
+
 class TestRegisterEmailVerification:
+    @staticmethod
+    def _registration_user():
+        user = MagicMock()
+        user.email_verification_token = "verify-token"
+        user.email = "new@example.com"
+        user.username = "new_user"
+        user.delete = AsyncMock()
+        user.dict.return_value = {
+            "id": "user-9",
+            "email": "new@example.com",
+            "username": "new_user",
+            "full_name": "New User",
+            "role": "viewer",
+            "status": "pending_verification",
+            "timezone": "UTC",
+            "is_email_verified": False,
+            "created_at": utc_now(),
+            "notification_preferences": {},
+        }
+        return user
+
     @pytest.mark.asyncio
     async def test_register_is_rejected_when_verification_cannot_send_email(self):
         from routes.auth import registration
@@ -83,6 +185,62 @@ class TestRegisterEmailVerification:
         create.assert_not_awaited()
 
     @pytest.mark.asyncio
+    async def test_admin_creation_is_rejected_when_verification_cannot_send_email(self):
+        from routes.auth import registration
+
+        user_data = UserCreate(
+            email="created@example.com",
+            username="created_user",
+            full_name="Created User",
+            password="StrongPassword123!",
+            role=UserRole.VIEWER,
+        )
+        with (
+            patch.object(settings, "allow_registration", True),
+            patch.object(settings, "require_email_verification", True),
+            patch.object(settings, "email_enabled", False),
+            patch.object(auth_service, "create_user", new=AsyncMock()) as create,
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await registration.register_user(
+                    _http_request(),
+                    user_data,
+                    SimpleNamespace(role=UserRole.ADMIN),
+                )
+
+        assert exc_info.value.status_code == 503
+        assert "email verification is enabled" in exc_info.value.detail
+        create.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_register_is_rejected_when_smtp_config_is_incomplete(self):
+        from routes.auth import registration
+
+        user_data = UserCreate(
+            email="new@example.com",
+            username="new_user",
+            full_name="New User",
+            password="StrongPassword123!",
+        )
+        with (
+            patch.object(settings, "allow_registration", True),
+            patch.object(settings, "require_email_verification", True),
+            patch.object(settings, "email_enabled", True),
+            patch.object(settings, "email_provider", ""),
+            patch.object(settings, "smtp_server", ""),
+            patch.object(settings, "smtp_username", ""),
+            patch.object(settings, "smtp_password", ""),
+            patch.object(settings, "email_from", ""),
+            patch.object(auth_service, "create_user", new=AsyncMock()) as create,
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await registration.register_user(_http_request(), user_data, None)
+
+        assert exc_info.value.status_code == 503
+        assert "email delivery is not configured" in exc_info.value.detail
+        create.assert_not_awaited()
+
+    @pytest.mark.asyncio
     async def test_send_verification_email_reports_delivery_failure(self):
         with patch(
             "services.notifications.service.email_service.send_verification_email",
@@ -94,6 +252,72 @@ class TestRegisterEmailVerification:
                 )
                 is False
             )
+
+    @pytest.mark.asyncio
+    async def test_register_sends_verification_and_welcome_when_delivery_works(self):
+        from routes.auth import registration
+
+        user_data = UserCreate(
+            email="new@example.com",
+            username="new_user",
+            full_name="New User",
+            password="StrongPassword123!",
+        )
+        user = self._registration_user()
+        with (
+            _configured_email(),
+            patch.object(settings, "allow_registration", True),
+            patch.object(settings, "require_email_verification", True),
+            patch.object(auth_service, "create_user", new=AsyncMock(return_value=user)),
+            patch.object(
+                auth_service,
+                "send_verification_email",
+                new=AsyncMock(return_value=True),
+            ) as send_verification,
+            patch.object(
+                auth_service, "send_welcome_email", new=AsyncMock(return_value=True)
+            ) as send_welcome,
+        ):
+            response = await registration.register_user(_http_request(), user_data, None)
+
+        assert response.email == "new@example.com"
+        assert response.status == UserStatus.PENDING_VERIFICATION
+        send_verification.assert_awaited_once_with("new@example.com", "verify-token")
+        send_welcome.assert_awaited_once_with("new@example.com", "new_user")
+        user.delete.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_register_rolls_back_pending_user_when_delivery_fails(self):
+        from routes.auth import registration
+
+        user_data = UserCreate(
+            email="new@example.com",
+            username="new_user",
+            full_name="New User",
+            password="StrongPassword123!",
+        )
+        user = self._registration_user()
+        with (
+            _configured_email(),
+            patch.object(settings, "allow_registration", True),
+            patch.object(settings, "require_email_verification", True),
+            patch.object(auth_service, "create_user", new=AsyncMock(return_value=user)),
+            patch.object(
+                auth_service,
+                "send_verification_email",
+                new=AsyncMock(return_value=False),
+            ),
+            patch.object(
+                auth_service, "send_welcome_email", new=AsyncMock(return_value=True)
+            ) as send_welcome,
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await registration.register_user(_http_request(), user_data, None)
+
+        assert exc_info.value.status_code == 503
+        assert "account was not created" in exc_info.value.detail
+        user.delete.assert_awaited_once()
+        send_welcome.assert_not_awaited()
 
 
 class TestVerifyEmailRoute:
@@ -244,11 +468,37 @@ class TestResendVerificationRoute:
         user.save.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_delivery_failure_returns_503_instead_of_claiming_sent(self):
+    async def test_email_enabled_with_incomplete_smtp_returns_503(self):
         user = _user(UserStatus.PENDING_VERIFICATION, False)
         with (
             patch.object(settings, "require_email_verification", True),
             patch.object(settings, "email_enabled", True),
+            patch.object(settings, "email_provider", ""),
+            patch.object(settings, "smtp_server", ""),
+            patch.object(settings, "smtp_username", ""),
+            patch.object(settings, "smtp_password", ""),
+            patch.object(settings, "email_from", ""),
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=user),
+            ),
+        ):
+            with pytest.raises(HTTPException) as exc_info:
+                await resend_verification_email(
+                    ResendVerificationRequest(email="person@example.com"),
+                    None,
+                )
+
+        assert exc_info.value.status_code == 503
+        assert "not configured" in exc_info.value.detail.lower()
+        user.save.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_delivery_failure_returns_503_instead_of_claiming_sent(self):
+        user = _user(UserStatus.PENDING_VERIFICATION, False)
+        with (
+            _configured_email(),
+            patch.object(settings, "require_email_verification", True),
             patch(
                 "routes.auth.email_verification.User.find_one",
                 new=AsyncMock(return_value=user),
@@ -276,8 +526,8 @@ class TestResendVerificationRoute:
         user = _user(UserStatus.PENDING_VERIFICATION, False)
         user.email_verification_token = "old-token"
         with (
+            _configured_email(),
             patch.object(settings, "require_email_verification", True),
-            patch.object(settings, "email_enabled", True),
             patch(
                 "routes.auth.email_verification.User.find_one",
                 new=AsyncMock(return_value=user),

@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { AuthRoutingHandler } from "./AuthPages";
@@ -8,7 +9,11 @@ import { authAPI } from "../../services/api";
 // These pages only touch the API client on mount/submit, so keep the module cheap.
 vi.mock("../../services/api", () => ({
   api: { post: vi.fn(), get: vi.fn(), interceptors: { request: { use: vi.fn() } } },
-  authAPI: { verifyEmail: vi.fn(), resendVerificationEmail: vi.fn() },
+  authAPI: {
+    verifyEmail: vi.fn(),
+    resendVerificationEmail: vi.fn(),
+    getGoogleSSOConfig: vi.fn().mockResolvedValue({ enabled: false }),
+  },
   getApiErrorMessage: (_error, fallback) => fallback,
 }));
 
@@ -120,6 +125,20 @@ describe("AuthRoutingHandler public routes", () => {
     await waitFor(() => expect(bodyText()).toMatch(/Email confirmed/i), {
       timeout: 5000,
     });
+  });
+
+  it("waits for the user and carries the verified notice to sign in", async () => {
+    const user = userEvent.setup();
+    authAPI.verifyEmail.mockResolvedValueOnce({ message: "Email verified" });
+    renderAt("/verify-email?token=valid-token");
+
+    expect(await screen.findByText(/Email confirmed/i)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Continue to sign in" }));
+
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Email verified. Sign in to open your workspace."
+    );
+    expect(bodyText()).toMatch(/Return to your workspace/i);
   });
 
   it("renders the password reset form for a token and an error without one", async () => {

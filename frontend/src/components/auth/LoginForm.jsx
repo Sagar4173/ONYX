@@ -14,6 +14,7 @@ import {
   UserIcon,
   KeyIcon,
   ArrowRightIcon,
+  ArrowPathIcon,
   CheckCircleIcon,
   DevicePhoneMobileIcon,
 } from "@heroicons/react/24/outline";
@@ -46,7 +47,12 @@ const GoogleLogo = () => (
   </svg>
 );
 
-export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassword }) => {
+export const LoginForm = ({
+  onSuccess,
+  onSwitchToRegister,
+  onSwitchToForgotPassword,
+  notice = null,
+}) => {
   const [formData, setFormData] = useState({
     username_or_email: "",
     password: "",
@@ -57,6 +63,8 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
   const [isLoading, setIsLoading] = useState(false);
   const [requires2FA, setRequires2FA] = useState(false);
   const [twoFAEmail, setTwoFAEmail] = useState("");
+  const [unverifiedIdentifier, setUnverifiedIdentifier] = useState("");
+  const [isResendingVerification, setIsResendingVerification] = useState(false);
   const [ssoEnabled, setSsoEnabled] = useState(false);
   const [googleReady, setGoogleReady] = useState(false);
   const [googlePendingToken, setGooglePendingToken] = useState(null);
@@ -69,7 +77,7 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
   // Tracks which nonce the GSI instance was initialized with, so re-renders
   // never re-initialize (Google warns on multiple initialize() calls).
   const gsiInitNonceRef = useRef(null);
-  const { login, googleLogin, completeGoogleLogin } = useAuth();
+  const { login, googleLogin, completeGoogleLogin, resendVerificationEmail } = useAuth();
 
   // Load Google Identity Services when SSO is configured
   useEffect(() => {
@@ -198,6 +206,7 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
   const handleSubmit = async (e) => {
     e.preventDefault();
     setIsLoading(true);
+    setUnverifiedIdentifier("");
 
     try {
       const result = await login(formData);
@@ -214,9 +223,34 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
       // Login successful
       onSuccess && onSuccess();
     } catch (error) {
-      // Error is handled in the login function
+      // Keep the raw login error in AuthContext, but surface a recoverable
+      // resend path when the account only needs email verification.
+      const detail = error?.response?.data?.detail;
+      if (
+        error?.response?.status === 403 &&
+        typeof detail === "string" &&
+        /email verification required/i.test(detail)
+      ) {
+        setUnverifiedIdentifier(formData.username_or_email.trim());
+      }
     } finally {
       setIsLoading(false);
+    }
+  };
+
+  const handleResendVerification = async () => {
+    const identifier = unverifiedIdentifier.trim();
+    if (!identifier || isResendingVerification) return;
+    setIsResendingVerification(true);
+    try {
+      const response = await resendVerificationEmail(identifier);
+      toast.success(response?.message || "Verification email sent. Check your inbox.");
+    } catch (error) {
+      toast.error(
+        error?.response?.data?.detail || "Failed to resend verification email. Try again later."
+      );
+    } finally {
+      setIsResendingVerification(false);
     }
   };
 
@@ -344,6 +378,54 @@ export const LoginForm = ({ onSuccess, onSwitchToRegister, onSwitchToForgotPassw
           Continue reviewing findings, evidence, and posture.
         </p>
       </div>
+
+      {notice && (
+        <div
+          role="status"
+          className="mb-6 flex items-start gap-3 rounded-panel border border-emerald-500/25 bg-emerald-500/[0.06] p-4"
+        >
+          <CheckCircleIcon
+            className="mt-0.5 h-4 w-4 flex-shrink-0 text-emerald-300"
+            aria-hidden="true"
+          />
+          <p className="text-xs leading-relaxed text-emerald-100">{notice}</p>
+        </div>
+      )}
+
+      {unverifiedIdentifier && (
+        <div
+          role="alert"
+          className="mb-6 rounded-panel border border-brass-500/30 bg-brass-500/[0.06] p-4"
+        >
+          <p className="text-xs font-medium text-brass-200">Verify your email to sign in</p>
+          <p className="mt-1 text-xs leading-relaxed text-gray-400">
+            {unverifiedIdentifier.includes("@") ? (
+              <>
+                <span className="text-gray-200">{unverifiedIdentifier}</span> is waiting for email
+                verification. Open the link in your inbox, or request a new one.
+              </>
+            ) : (
+              <>
+                This account is waiting for email verification. Use your email address instead of
+                your username to request a new verification link.
+              </>
+            )}
+          </p>
+          {unverifiedIdentifier.includes("@") && (
+            <button
+              type="button"
+              onClick={handleResendVerification}
+              disabled={isResendingVerification}
+              className="mt-3 inline-flex items-center gap-2 rounded-onyx border border-brass-500/35 bg-brass-500/10 px-3 py-1.5 text-xs font-medium text-brass-200 transition-colors hover:border-brass-500/60 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+            >
+              {isResendingVerification && (
+                <ArrowPathIcon className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+              )}
+              {isResendingVerification ? "Sending..." : "Resend verification email"}
+            </button>
+          )}
+        </div>
+      )}
 
       <motion.form
         onSubmit={handleSubmit}

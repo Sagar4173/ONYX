@@ -25,6 +25,13 @@ vi.mock("../../services/api", async (importOriginal) => {
       startScan: vi.fn(),
       stopScan: vi.fn(),
     },
+    onboardingAPI: {
+      ...actual.onboardingAPI,
+      getStatus: vi.fn(),
+      completeStep: vi.fn(),
+      dismiss: vi.fn(),
+      restart: vi.fn(),
+    },
   };
 });
 
@@ -59,7 +66,8 @@ vi.mock("./ProjectSetupForm", () => ({
   ),
 }));
 
-const { projectsAPI, reportsAPI, websocketService } = await import("../../services/api");
+const { projectsAPI, reportsAPI, websocketService, onboardingAPI } =
+  await import("../../services/api");
 const { default: toast } = await import("react-hot-toast");
 const { default: ProjectDetails } = await import("./ProjectDetails");
 
@@ -120,6 +128,7 @@ describe("ProjectDetails settings routing and shared form", () => {
     projectsAPI.getProject.mockResolvedValue(PROJECT);
     projectsAPI.getProjectAnalytics.mockResolvedValue({});
     reportsAPI.getReports.mockResolvedValue({ reports: [] });
+    onboardingAPI.getStatus.mockResolvedValue({ eligible: false, show_checklist: false });
   });
 
   it("loads the Settings tab from ?tab=settings with the shared edit form and category label", async () => {
@@ -262,6 +271,41 @@ describe("ProjectDetails settings routing and shared form", () => {
 
     // A terminal scan stays visible and can still start a fresh scan.
     fireEvent.click(screen.getByRole("button", { name: /Start Scan/ }));
+    await waitFor(() => expect(reportsAPI.startScan).toHaveBeenCalledTimes(1));
+  });
+
+  it("shows the onboarding next step for a new project and starts a scan from it", async () => {
+    onboardingAPI.getStatus.mockResolvedValue({
+      eligible: true,
+      show_checklist: true,
+      next_step: "run_first_scan",
+      primary_project: { id: "proj-1" },
+      latest_report: null,
+      steps: [
+        { key: "verify_email", complete: true, status: "complete" },
+        { key: "create_project", complete: true, status: "complete" },
+        {
+          key: "run_first_scan",
+          complete: false,
+          status: "todo",
+          action_url: "/project/proj-1",
+          action_label: "Start first scan",
+        },
+        { key: "review_findings", complete: false, status: "todo" },
+      ],
+    });
+    reportsAPI.startScan.mockResolvedValue({
+      scan_id: "scan-onboarding-1",
+      status: "pending",
+      project_name: "Payments Service",
+      scan_types: ["sast"],
+    });
+    reportsAPI.getScanStatus.mockReturnValue(new Promise(() => {}));
+
+    renderProjectDetails();
+
+    expect(await screen.findByText("Run your first scan")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Start first scan" }));
     await waitFor(() => expect(reportsAPI.startScan).toHaveBeenCalledTimes(1));
   });
 

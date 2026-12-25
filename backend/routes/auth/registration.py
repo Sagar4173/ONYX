@@ -4,7 +4,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import ValidationError
 
-from config import settings
+from config import is_email_delivery_configured, settings
 from models.user import User, UserCreate, UserResponse, UserRole
 from services.auth.auth_service import auth_service
 from utils.error_handling import get_safe_error_detail
@@ -28,7 +28,10 @@ async def register_user(
             detail="Registration is disabled. Please contact an administrator."
         )
 
-    if not current_user and settings.require_email_verification and not settings.email_enabled:
+    if (
+        settings.require_email_verification
+        and not is_email_delivery_configured(settings)
+    ):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=(
@@ -53,13 +56,39 @@ async def register_user(
         user = await auth_service.create_user(user_data, created_by)
 
         if user.email_verification_token:
-            await auth_service.send_verification_email(user.email, user.email_verification_token)
+            sent = await auth_service.send_verification_email(
+                user.email, user.email_verification_token
+            )
+            if not sent:
+                # Never leave an unverifiable pending account behind when
+                # verification is mandatory: the user would be locked out and
+                # unable to retry registration with the same address.
+                try:
+                    await user.delete()
+                except Exception as rollback_error:  # pragma: no cover - defensive
+                    logger.error(
+                        "Failed to roll back pending account after verification "
+                        "email failure (%s)",
+                        type(rollback_error).__name__,
+                    )
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=(
+                        "We could not send your verification email, so your "
+                        "account was not created. Email delivery is temporarily "
+                        "unavailable; try again later or contact an administrator."
+                    ),
+                )
 
         if not current_user:
-            await auth_service.send_welcome_email(user.email, user.username or user.email.split('@')[0])
+            await auth_service.send_welcome_email(
+                user.email, user.username or user.email.split("@")[0]
+            )
 
         return UserResponse(**user.dict())
 
+    except HTTPException:
+        raise
     except ValidationError as e:
         errors = []
         for error in e.errors():
