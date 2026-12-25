@@ -7,7 +7,6 @@ import os
 import socket
 import subprocess
 import sys
-import tempfile
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -16,7 +15,7 @@ import pytest
 
 from onyx_cli.scanning.base.config import ScanConfig
 from onyx_cli.scanning.base.exceptions import ScannerError
-from onyx_cli.scanning.base.models import ScanType, Severity
+from onyx_cli.scanning.base.models import Severity
 from onyx_cli.scanning.scanners.checkov_scanner import CheckovScanner
 from onyx_cli.scanning.scanners.codeql_scanner import CodeQLScanner
 from onyx_cli.scanning.scanners.dependency_governance_scanner import (
@@ -185,6 +184,131 @@ class TestSafetyScannerAudit:
 
         with pytest.raises(ScannerError, match="Safety"):
             await scanner.scan(str(tmp_path), "scan-1")
+
+    async def test_safety_error_ignores_leading_python_warning(self, tmp_path):
+        self._write_req(tmp_path)
+        warning = (
+            "/usr/local/lib/python3.13/site-packages/safety/auth/main.py:5: "
+            "AuthlibDeprecationWarning: authlib.jose module is deprecated, "
+            "please use joserfc instead.\n"
+            "It will be compatible before version 2.0.0.\n"
+            "  from authlib.jose.errors import ExpiredTokenError\n"
+        )
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                (
+                    "",
+                    warning
+                    + "Check your network connection, unable to reach the server.\n",
+                    1,
+                ),
+            ]
+        )
+
+        with pytest.raises(ScannerError) as exc_info:
+            await scanner.scan(str(tmp_path), "scan-1")
+
+        message = str(exc_info.value)
+        assert "exit 1" in message
+        assert "unable to reach the server" in message
+        assert "AuthlibDeprecationWarning" not in message
+
+    async def test_safety_rejects_exit_one_even_with_parsed_findings(self, tmp_path):
+        self._write_req(tmp_path)
+        report = {
+            "vulnerabilities": [
+                {
+                    "vulnerability_id": "SAFETY-999",
+                    "package_name": "requests",
+                    "analyzed_version": "2.25.1",
+                    "advisory": "Vulnerable requests release",
+                }
+            ]
+        }
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                (json.dumps(report), "database lookup failed", 1),
+            ]
+        )
+
+        with pytest.raises(ScannerError, match="exit 1"):
+            await scanner.scan(str(tmp_path), "scan-1")
+
+    async def test_safety_invalid_auth_exit_code_is_actionable(self, tmp_path):
+        self._write_req(tmp_path)
+        warning = (
+            "/usr/local/lib/python3.13/site-packages/safety/auth/main.py:5: "
+            "AuthlibDeprecationWarning: authlib.jose module is deprecated.\n"
+            "  from authlib.jose.errors import ExpiredTokenError\n"
+        )
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                ("", warning, 65),
+            ]
+        )
+
+        with pytest.raises(ScannerError) as exc_info:
+            await scanner.scan(str(tmp_path), "scan-1")
+
+        message = str(exc_info.value)
+        assert "exit 65" in message
+        assert "authentication" in message.lower()
+
+    async def test_safety_vulnerability_db_exit_code_is_actionable(self, tmp_path):
+        self._write_req(tmp_path)
+        warning = (
+            "/usr/local/lib/python3.13/site-packages/safety/auth/main.py:5: "
+            "AuthlibDeprecationWarning: authlib.jose module is deprecated.\n"
+            "  from authlib.jose.errors import ExpiredTokenError\n"
+        )
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                ("", warning, 68),
+            ]
+        )
+
+        with pytest.raises(ScannerError) as exc_info:
+            await scanner.scan(str(tmp_path), "scan-1")
+
+        message = str(exc_info.value)
+        assert "exit 68" in message
+        assert "vulnerability database" in message.lower()
+        assert "AuthlibDeprecationWarning" not in message
+
+    async def test_safety_unparseable_output_keeps_stdout_tail(self, tmp_path):
+        self._write_req(tmp_path)
+        warning = (
+            "/usr/local/lib/python3.13/site-packages/safety/auth/main.py:5: "
+            "AuthlibDeprecationWarning: authlib.jose module is deprecated.\n"
+            "  from authlib.jose.errors import ExpiredTokenError\n"
+        )
+        scanner = SafetyScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            side_effect=[
+                ("Safety CLI 3.8.1", "", 0),
+                (
+                    "banner\n{\"unexpected\": \"payload\"}\nfinal parser failure",
+                    warning,
+                    0,
+                ),
+            ]
+        )
+
+        with pytest.raises(ScannerError) as exc_info:
+            await scanner.scan(str(tmp_path), "scan-1")
+
+        message = str(exc_info.value)
+        assert "unparseable JSON output" in message
+        assert "final parser failure" in message
+        assert "AuthlibDeprecationWarning" not in message
 
     async def test_safety_legacy_list_and_cvss_dict_severity(self):
         scanner = SafetyScanner(ScanConfig())
@@ -457,6 +581,117 @@ class TestCodeQLScannerAudit:
             await scanner.scan(str(tmp_path), "scan-1")
 
         scanner._cleanup_database.assert_awaited_once()
+
+    async def test_codeql_database_cancellation_cleans_up(self, tmp_path):
+        scanner = CodeQLScanner(ScanConfig())
+        scanner._detect_languages = lambda _root: ["python"]
+        scanner.run_command = AsyncMock(side_effect=asyncio.CancelledError())
+        scanner._cleanup_database = AsyncMock()
+
+        with pytest.raises(asyncio.CancelledError):
+            await scanner.scan(str(tmp_path), "scan-1")
+
+        scanner._cleanup_database.assert_awaited_once()
+
+    async def test_codeql_analysis_passes_explicit_ram_limit(
+        self, tmp_path, monkeypatch
+    ):
+        monkeypatch.setenv("ONYX_CODEQL_RAM_MB", "2560")
+        db = tmp_path / "db"
+        (db / "python").mkdir(parents=True)
+        scanner = CodeQLScanner(ScanConfig())
+
+        async def fake_run(cmd, cwd=None, timeout=None):
+            out = Path(cmd[cmd.index("--output") + 1])
+            out.write_text(json.dumps({"runs": []}), encoding="utf-8")
+            return "", "", 0
+
+        scanner.run_command = AsyncMock(side_effect=fake_run)
+        await scanner._analyze_database(str(db), "python", "scan-1")
+
+        cmd = scanner.run_command.await_args.args[0]
+        ram_index = cmd.index("--ram")
+        assert cmd[ram_index + 1] == "2560"
+
+    def test_codeql_ram_limit_respects_container_memory_bound(self, monkeypatch):
+        from onyx_cli.scanning.scanners import codeql_scanner
+
+        monkeypatch.delenv("ONYX_CODEQL_RAM_MB", raising=False)
+        monkeypatch.setattr(
+            codeql_scanner, "_detect_container_memory_mb", lambda: 4096
+        )
+        assert codeql_scanner._resolve_codeql_ram_mb() == 2048
+
+        monkeypatch.setattr(
+            codeql_scanner, "_detect_container_memory_mb", lambda: 8192
+        )
+        assert codeql_scanner._resolve_codeql_ram_mb() == 4096
+
+        monkeypatch.setattr(
+            codeql_scanner, "_detect_container_memory_mb", lambda: None
+        )
+        assert codeql_scanner._resolve_codeql_ram_mb() == 2048
+
+    def test_codeql_reads_cgroup_memory_limit(self, tmp_path, monkeypatch):
+        from onyx_cli.scanning.scanners import codeql_scanner
+
+        cgroup_file = tmp_path / "memory.max"
+        cgroup_file.write_text(str(4096 * 1024 * 1024), encoding="utf-8")
+        monkeypatch.setattr(
+            codeql_scanner, "_CGROUP_MEMORY_FILES", (cgroup_file,)
+        )
+        assert codeql_scanner._detect_container_memory_mb() == 4096
+
+        cgroup_file.write_text("max", encoding="utf-8")
+        assert codeql_scanner._detect_container_memory_mb() is None
+
+    async def test_codeql_error_includes_failure_tail_not_warning_prefix(
+        self, tmp_path
+    ):
+        db = tmp_path / "db"
+        (db / "javascript").mkdir(parents=True)
+        scanner = CodeQLScanner(ScanConfig())
+        stderr = (
+            "Not caching stages during query-loading, since max heap size is only 1154 MB.\n"
+            + "\n".join(
+                f"Evaluating query batch {index} of 400..." for index in range(30)
+            )
+            + "\nCodeQL is out of memory. Try increasing the memory available to "
+            "CodeQL using the --ram option.\n"
+        )
+        scanner.run_command = AsyncMock(return_value=("", stderr, 99))
+
+        with pytest.raises(ScannerError) as exc_info:
+            await scanner._analyze_database(str(db), "javascript", "scan-1")
+
+        message = str(exc_info.value)
+        assert "exit 99" in message
+        assert "CodeQL is out of memory" in message
+        assert "max heap size is only" not in message
+
+    async def test_codeql_error_tail_prefers_stdout_over_stderr_warning(
+        self, tmp_path
+    ):
+        db = tmp_path / "db"
+        (db / "javascript").mkdir(parents=True)
+        scanner = CodeQLScanner(ScanConfig())
+        scanner.run_command = AsyncMock(
+            return_value=(
+                "CodeQL is out of memory. Try increasing the memory available "
+                "to CodeQL using the --ram option.\n",
+                "Not caching stages during query-loading, since max heap size "
+                "is only 1154 MB.\n",
+                99,
+            )
+        )
+
+        with pytest.raises(ScannerError) as exc_info:
+            await scanner._analyze_database(str(db), "javascript", "scan-1")
+
+        message = str(exc_info.value)
+        assert "exit 99" in message
+        assert "CodeQL is out of memory" in message
+        assert "Not caching stages" not in message
 
     def test_codeql_language_detection_ignores_node_modules(self, tmp_path):
         (tmp_path / "app.py").write_text("print(1)\n")
@@ -1169,6 +1404,96 @@ class TestSemgrepIsolation:
             await scanner.scan(str(tmp_path), "scan-1", strict=True)
 
         assert captured and all(not path.exists() for path in captured)
+
+    async def test_semgrep_warn_errors_do_not_fail_strict_scan(self):
+        from onyx_cli.scanning.scanners.semgrep_scanner import SemgrepScanner
+
+        report = {
+            "results": [
+                {
+                    "check_id": "rules.ci.eval",
+                    "path": "app.py",
+                    "start": {"line": 1, "col": 1},
+                    "end": {"line": 1, "col": 10},
+                    "extra": {
+                        "message": "Avoid eval",
+                        "severity": "ERROR",
+                    },
+                }
+            ],
+            "errors": [
+                {
+                    "code": 3,
+                    "level": "warn",
+                    "type": "Syntax error",
+                    "message": "Partial parsing failure in generated file",
+                }
+            ],
+        }
+
+        async def fake_run_command(cmd, *args, **kwargs):
+            if "scan" in cmd and "--help" in cmd:
+                return "Usage: semgrep scan [OPTIONS]", "", 0
+            return json.dumps(report), "", 0
+
+        scanner = SemgrepScanner(ScanConfig(semgrep_path="semgrep"))
+        scanner.run_command = fake_run_command
+
+        findings = await scanner.scan("/repo", "scan-1", strict=True)
+
+        assert len(findings) == 1
+        assert findings[0].rule_id == "rules.ci.eval"
+
+    async def test_semgrep_error_level_error_still_fails_strict_scan(self):
+        from onyx_cli.scanning.scanners.semgrep_scanner import SemgrepScanner
+
+        async def fake_run_command(cmd, *args, **kwargs):
+            if "scan" in cmd and "--help" in cmd:
+                return "Usage: semgrep scan [OPTIONS]", "", 0
+            return (
+                json.dumps(
+                    {
+                        "results": [],
+                        "errors": [
+                            {
+                                "level": "error",
+                                "message": "Invalid rule configuration",
+                            }
+                        ],
+                    }
+                ),
+                "",
+                0,
+            )
+
+        scanner = SemgrepScanner(ScanConfig(semgrep_path="semgrep"))
+        scanner.run_command = fake_run_command
+
+        with pytest.raises(RuntimeError, match="scan error"):
+            await scanner.scan("/repo", "scan-1", strict=True)
+
+    async def test_semgrep_nonzero_exit_with_warn_errors_still_fails(self):
+        from onyx_cli.scanning.scanners.semgrep_scanner import SemgrepScanner
+
+        async def fake_run_command(cmd, *args, **kwargs):
+            if "scan" in cmd and "--help" in cmd:
+                return "Usage: semgrep scan [OPTIONS]", "", 0
+            return (
+                json.dumps(
+                    {
+                        "results": [],
+                        "errors": [{"level": "warn", "message": "parse warning"}],
+                    }
+                ),
+                "semgrep crashed",
+                1,
+            )
+
+        scanner = SemgrepScanner(ScanConfig(semgrep_path="semgrep"))
+        scanner.run_command = fake_run_command
+
+        with pytest.raises(RuntimeError, match="exited with code 1"):
+            await scanner.scan("/repo", "scan-1", strict=True)
 
 
 class TestRealSecurityScannerAudit:

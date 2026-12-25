@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Set
 from ..base.config import ScanConfig
 from ..base.models import Finding, ScanType, Severity, sanitize_evidence
 from .base_scanner import BaseScanner
+from .diagnostics import extract_failure_detail
 
 logger = logging.getLogger(__name__)
 
@@ -143,7 +144,7 @@ class SemgrepScanner(BaseScanner):
 
             if kwargs.get("strict"):
                 if return_code != 0:
-                    detail = (stderr or "").strip()[:200]
+                    detail = extract_failure_detail(stderr, stdout, limit=200)
                     raise RuntimeError(
                         f"Semgrep exited with code {return_code}"
                         + (f": {detail}" if detail else "")
@@ -157,9 +158,24 @@ class SemgrepScanner(BaseScanner):
                         "Semgrep produced unparseable JSON output"
                     ) from exc
                 errors = report.get("errors") or []
-                if errors:
+                fatal_errors = [
+                    error
+                    for error in errors
+                    if not (
+                        isinstance(error, dict)
+                        and str(error.get("level", "")).strip().lower() == "warn"
+                    )
+                ]
+                if fatal_errors:
+                    first = fatal_errors[0]
+                    first_detail = ""
+                    if isinstance(first, dict):
+                        first_detail = str(
+                            first.get("message") or first.get("type") or ""
+                        ).strip()
                     raise RuntimeError(
-                        f"Semgrep reported {len(errors)} scan error(s)"
+                        f"Semgrep reported {len(fatal_errors)} scan error(s)"
+                        + (f": {first_detail[:160]}" if first_detail else "")
                     )
 
             # Parse JSON output

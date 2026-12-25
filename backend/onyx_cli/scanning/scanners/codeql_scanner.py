@@ -21,8 +21,86 @@ from ..base.config import ScanConfig
 from ..base.exceptions import ScannerError
 from ..base.models import Finding, ScanType, Severity, sanitize_evidence
 from .base_scanner import BaseScanner
+from .diagnostics import extract_failure_detail
 
 logger = logging.getLogger(__name__)
+
+_MIN_CODEQL_RAM_MB = 2048
+_DEFAULT_CODEQL_RAM_MB = 2048
+# cgroup "unlimited" values are usually near 2^63 bytes.
+_UNLIMITED_CGROUP_BYTES = 1 << 50
+_CGROUP_MEMORY_FILES = (
+    Path("/sys/fs/cgroup/memory.max"),
+    Path("/sys/fs/cgroup/memory/memory.limit_in_bytes"),
+)
+_CODEQL_EXIT_HINTS = {
+    32: "no source code was found",
+    33: "query evaluation timed out",
+    98: "query evaluation was canceled",
+    99: "ran out of memory",
+    100: "fatal internal error",
+}
+
+
+def _detect_container_memory_mb() -> Optional[int]:
+    """Read the container/cgroup memory limit when one is configured."""
+    for path in _CGROUP_MEMORY_FILES:
+        try:
+            raw = path.read_text(encoding="utf-8").strip()
+        except (OSError, UnicodeError):
+            continue
+        if not raw or raw == "max":
+            continue
+        try:
+            limit_bytes = int(raw)
+        except ValueError:
+            continue
+        if limit_bytes <= 0 or limit_bytes >= _UNLIMITED_CGROUP_BYTES:
+            continue
+        return max(1, limit_bytes // (1024 * 1024))
+    return None
+
+
+def _resolve_codeql_ram_mb(total_memory_mb: Optional[int] = None) -> int:
+    """Choose an explicit CodeQL memory budget for the current container.
+
+    Without ``--ram`` the JVM selects a 25% heap (about 1 GB in the 4 GB
+    backend container), which is below CodeQL's own minimum and exits 99
+    during query loading. Reserve headroom for the API process and sibling
+    scanners that run concurrently in the same container.
+    """
+    override = os.environ.get("ONYX_CODEQL_RAM_MB", "").strip()
+    if override:
+        try:
+            parsed = int(override)
+        except ValueError:
+            parsed = 0
+        if parsed > 0:
+            return max(_MIN_CODEQL_RAM_MB, parsed)
+
+    total = (
+        total_memory_mb
+        if total_memory_mb is not None
+        else _detect_container_memory_mb()
+    )
+    if not total or total <= 0:
+        return _DEFAULT_CODEQL_RAM_MB
+    budget = min(total // 2, total - 1536)
+    return max(_MIN_CODEQL_RAM_MB, int(budget))
+
+
+def _codeql_failure_detail(code: int, stderr: Any, stdout: Any) -> str:
+    detail = extract_failure_detail(stderr, stdout, limit=200)
+    if code == 99:
+        if not detail:
+            return _CODEQL_EXIT_HINTS[99]
+        if "out of memory" not in detail.lower():
+            return f"ran out of memory: {detail}"
+        return detail
+    if detail:
+        return detail
+    return _CODEQL_EXIT_HINTS.get(code, "no output")
+
 
 _EXCLUDED_DIRS = {
     ".git",
@@ -159,37 +237,40 @@ class CodeQLScanner(BaseScanner):
     ) -> str:
         """Create CodeQL databases, raising on failure and cleaning partials."""
         db_path = tempfile.mkdtemp(prefix=f"codeql-{scan_id}-")
+        ram_mb = _resolve_codeql_ram_mb()
 
-        for language in languages:
-            lang_db_path = Path(db_path) / language
-            cmd = [
-                self.codeql_path,
-                "database", "create",
-                str(lang_db_path),
-                "--language", language,
-                "--source-root", repo_path,
-                "--overwrite"
-            ]
-            logger.info("Creating CodeQL database for %s", language)
-            try:
-                stdout, stderr, code = await self.run_command(cmd, timeout=600)
-            except Exception as exc:
-                await self._cleanup_database(db_path)
-                detail = scrub_text(str(exc), limit=240) or type(exc).__name__
-                raise ScannerError(
-                    f"CodeQL database creation failed for {language}: {detail}",
-                    scanner_name=self.SCANNER_NAME,
-                ) from exc
-            if code != 0:
-                await self._cleanup_database(db_path)
-                detail = scrub_text(stderr or stdout or "no output", limit=240)
-                raise ScannerError(
-                    f"CodeQL database creation failed for {language} "
-                    f"(exit {code}): {detail}",
-                    scanner_name=self.SCANNER_NAME,
-                )
-
-        return db_path
+        try:
+            for language in languages:
+                lang_db_path = Path(db_path) / language
+                cmd = [
+                    self.codeql_path,
+                    "database", "create",
+                    str(lang_db_path),
+                    "--language", language,
+                    "--source-root", repo_path,
+                    "--overwrite",
+                    "--ram", str(ram_mb),
+                ]
+                logger.info("Creating CodeQL database for %s", language)
+                try:
+                    stdout, stderr, code = await self.run_command(cmd, timeout=600)
+                except Exception as exc:
+                    detail = scrub_text(str(exc), limit=240) or type(exc).__name__
+                    raise ScannerError(
+                        f"CodeQL database creation failed for {language}: {detail}",
+                        scanner_name=self.SCANNER_NAME,
+                    ) from exc
+                if code != 0:
+                    detail = _codeql_failure_detail(code, stderr, stdout)
+                    raise ScannerError(
+                        f"CodeQL database creation failed for {language} "
+                        f"(exit {code}): {detail}",
+                        scanner_name=self.SCANNER_NAME,
+                    )
+            return db_path
+        except BaseException:
+            await self._cleanup_database(db_path)
+            raise
 
     def _build_query_suite(self, language: str, query_suite: Optional[str] = None) -> str:
         if query_suite:
@@ -224,7 +305,8 @@ class CodeQLScanner(BaseScanner):
             str(lang_db_path),
             self._build_query_suite(language, query_suite),
             "--format", "sarif-latest",
-            "--output", str(output_file)
+            "--output", str(output_file),
+            "--ram", str(_resolve_codeql_ram_mb()),
         ]
 
         try:
@@ -237,7 +319,7 @@ class CodeQLScanner(BaseScanner):
             ) from exc
 
         if code != 0:
-            detail = scrub_text(stderr or stdout or "no output", limit=240)
+            detail = _codeql_failure_detail(code, stderr, stdout)
             raise ScannerError(
                 f"CodeQL analysis failed for {language} (exit {code}): {detail}",
                 scanner_name=self.SCANNER_NAME,

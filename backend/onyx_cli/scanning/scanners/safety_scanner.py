@@ -19,8 +19,39 @@ from ..base.config import ScanConfig
 from ..base.exceptions import ScannerError
 from ..base.models import Finding, ScanType, Severity, sanitize_evidence
 from .base_scanner import BaseScanner
+from .diagnostics import extract_failure_detail
 
 logger = logging.getLogger(__name__)
+
+_SAFETY_EXIT_REASONS = {
+    65: "invalid authentication credentials",
+    66: "too many requests",
+    67: "unable to load local vulnerability database",
+    68: "unable to fetch vulnerability database",
+    69: "malformed vulnerability database",
+    70: "invalid provided report",
+    71: "invalid requirement",
+    72: "email not verified",
+    73: "enrollment failed",
+    74: "machine identity unavailable",
+    75: "enrollment failed (retryable)",
+}
+
+
+def _safety_exit_reason(return_code: int) -> Optional[str]:
+    return _SAFETY_EXIT_REASONS.get(return_code)
+
+
+def _safety_failure_detail(return_code: int, detail: str) -> str:
+    reason = _safety_exit_reason(return_code)
+    if not reason:
+        return detail
+    if not detail:
+        return reason
+    if reason.lower() in detail.lower():
+        return detail
+    return f"{reason}: {detail}"
+
 
 EXCLUDED_DIRS = {
     ".git",
@@ -696,22 +727,26 @@ class SafetyScanner(BaseScanner):
             if return_code == 0 and not stdout_text.strip() and major >= 3:
                 # Valid "no output" only when Safety explicitly succeeds.
                 return []
-            detail = scrub_text(stderr_text or stdout_text, limit=240)
+            detail = extract_failure_detail(stderr_text, stdout_text, limit=200)
             if parse_error is not None:
                 detail = f"unparseable JSON output ({type(parse_error).__name__})" + (
                     f": {detail}" if detail else ""
                 )
             elif not detail:
                 detail = "no parseable JSON output"
+            detail = _safety_failure_detail(return_code, detail)
             raise ScannerError(
                 f"Safety scan failed (exit {return_code}): {detail}",
                 scanner_name=self.SCANNER_NAME,
             )
 
-        if return_code not in accepted_codes and not entries:
-            detail = scrub_text(stderr_text or stdout_text, limit=240)
+        if return_code not in accepted_codes:
+            detail = extract_failure_detail(stderr_text, "", limit=200)
+            if not detail:
+                detail = f"reported {len(entries)} finding(s) despite failure"
+            detail = _safety_failure_detail(return_code, detail)
             raise ScannerError(
-                f"Safety scan failed (exit {return_code}): {detail or 'no output'}",
+                f"Safety scan failed (exit {return_code}): {detail}",
                 scanner_name=self.SCANNER_NAME,
             )
 
