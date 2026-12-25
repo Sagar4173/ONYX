@@ -1,16 +1,17 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-23
-- **Last verified release:** `1337834`; deployed to `master` and `production`;
-  CI run `51416100778` passed all 12 jobs and live `/health` reported healthy
-  with the canonical 14-scanner inventory (14 active, all 14 available with
-  versions, 0 disabled), including the newly bundled Checkov, CodeQL, Lynis,
-  Nuclei, and OWASP ZAP integrations. Host-side Oracle backup, in-place
-  restore, automatic deploy rollback, and manual rollback drills were verified
-  at `b788880`. Backend (2384 passing, 15 skipped locally on Windows) and
-  frontend (679 tests across 108 files) counts are from `b4b3a85`; CI runs them
-  at `1337834`. Documentation-only follow-up commits promote through the same
-  CI path while `1337834` remains the verified code/operations release.
+- **Updated:** 2026-12-25
+- **Last verified release:** `d9d3516`; deployed to `master` and `production`;
+  CI run `51812848858` passed all 12 jobs and CodeQL run `51812847392`
+  completed successfully. Live `/health` reports healthy with the canonical
+  14-scanner inventory (14 active, all 14 available, 0 disabled), and a fresh
+  production scan ran all 14 scanners with 0 failed stages: non-test
+  high/medium findings fell from 252 at baseline to 8 (6 ZAP CSP directives and
+  2 Lynis host-audit items), with no non-test code high/medium findings left.
+  Backend (2607 passing, 16 skipped locally on Windows) and frontend (125 test
+  files / 747 tests) were re-run at `d9d3516`. Host-side Oracle backup,
+  in-place restore, automatic deploy rollback, and manual rollback drills were
+  verified at `b788880`.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -125,6 +126,16 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   `730ea06` with `/health` reporting the target commit, and auto-deploy resume
   to `b788880`; `restore.sh` database export/verification and `rollback.sh`
   commit metadata fixes are covered by host-run shell regression tests
+- Production scan hardening at `d9d3516`: pinned GitHub Actions to full commit
+  SHAs, added Dependabot cooldowns, hardened URL opens, ML artifact loading, log
+  sanitization, and dynamic SQL parameters, replaced broad secret noise with
+  exact false-positive fingerprints, and added non-root frontend nginx with CSP
+  and security headers. Fresh production scan
+  `3a61240d-8f5a-4e7a-a53c-441b87d32c35` ran all 14 scanners in 266s with 0
+  failed/skipped stages: 708 findings (0 critical, 123 high, 33 medium, 526 low,
+  26 info); overall high/medium fell from 264 baseline findings (262 groups) to
+  156 (152 groups), non-test high/medium fell from 252 to 8, and the 148
+  test-only high/medium findings remain visible rather than suppressed
 
 ---
 
@@ -202,7 +213,10 @@ No additional feature work is queued beyond the Now priorities.
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | Medium | Health, TLS, 14/14 scanner inventory, in-place restore, and rollback are verified at `1337834`/`b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
+| Hosted instance verification | Medium | Health, TLS, 14/14 scanner inventory, fresh production scan, in-place restore, and rollback are verified at `d9d3516`/`b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
+| Residual CSP directives | Medium | Fresh scan reports 6 ZAP medium findings for `style-src 'unsafe-inline'` and wildcard scheme sources in image/connect directives; the CSP header is present, but nonce/hash styles and explicit origins are future hardening |
+| Test-only scanner findings | Low | 148 high/medium findings remain in test fixtures/helpers (107 secrets, 22 CodeQL, 19 Bandit) and are deliberately not blanket-suppressed; two CodeQL rules on test helpers are analyzer/test-shape false positives |
+| Host-audit residual findings | Low | Lynis reports `FAILLOG_ENAB` failed test (high) and `klogd` not running (medium) on the Oracle host |
 | Oracle disk headroom | Medium | Preflight warns below 20 GiB free; images, backups, and models share the volume, so prune old images and build cache after large scanner-image upgrades |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |
