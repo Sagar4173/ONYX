@@ -32,7 +32,6 @@ def format_context(
             if budget <= 0:
                 break
             parts.append(block[:budget])
-            total = max_chars
             break
         parts.append(block)
         total += separator + len(block)

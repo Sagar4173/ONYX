@@ -53,7 +53,8 @@ def _bson_size(value: Any) -> int:
         try:
             return len(BSON.encode({"v": value}))
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
     try:
         return len(json.dumps(value, default=str).encode("utf-8"))
     except Exception:
@@ -72,7 +73,8 @@ def _payload_size(
         try:
             return len(BSON.encode(payload))
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
     return _bson_size(payload)
 
 

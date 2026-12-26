@@ -1,7 +1,6 @@
 """Regression tests for partial scan failures and enhanced workflow mapping."""
 from __future__ import annotations
 
-from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest

@@ -3,7 +3,7 @@ import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import services.ai.post_scan as post_scan_mod
+from services.ai import post_scan as post_scan_mod
 from services.ai.post_scan import (
     reset_post_scan_state,
     run_post_scan_ai,

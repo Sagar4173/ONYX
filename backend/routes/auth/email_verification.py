@@ -84,6 +84,7 @@ async def resend_verification_email(
         try:
             user = await auth_service.get_current_user_for_verification(credentials)
         except HTTPException:
+            # Intentional fallback for this recoverable condition.
             pass
 
     if not user and request_data and request_data.email:

@@ -809,7 +809,7 @@ class TestRouteContract:
         assert response.json() == {"status": "duplicate"}
 
     def test_invalid_signature_is_rejected(self, client, configured):
-        raw, headers = _signed(_payload(), secret="wrong")
+        raw, headers = _signed(_payload(), secret=synthetic('wrong'))
         response = client.post(
             "/api/github/webhook", content=raw, headers=headers
         )

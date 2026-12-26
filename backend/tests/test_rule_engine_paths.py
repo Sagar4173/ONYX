@@ -248,8 +248,11 @@ def test_resolve_test_repository_rejects_junction_escape(tmp_path, monkeypatch):
     outside.mkdir()
     (outside / "leak.py").write_text("secret\n", encoding="utf-8")
     junction = root / "linked"
+    cmd_exe = os.path.join(
+        os.environ.get("SystemRoot", r"C:\Windows"), "System32", "cmd.exe"
+    )
     result = subprocess.run(
-        ["cmd", "/c", "mklink", "/J", str(junction), str(outside)],
+        [cmd_exe, "/c", "mklink", "/J", str(junction), str(outside)],
         capture_output=True,
         text=True,
     )

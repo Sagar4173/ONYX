@@ -288,7 +288,7 @@ def test_null_metrics_checked_before_file_access(tmp_path, monkeypatch):
     _write_artifact(artifact)
     _insert_model_row(seed.db_path, artifact, anomaly_rate=None, score_mean=None, score_std=None)
 
-    import services.ai.ml_anomaly_detection_engine as engine_module
+    from services.ai import ml_anomaly_detection_engine as engine_module
 
     calls = []
     monkeypatch.setattr(engine_module.pickle, "load", lambda f: calls.append(f))

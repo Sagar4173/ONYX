@@ -1,4 +1,5 @@
 """Tests for the stdlib CI gate CLI."""
+from tests.secret_fixtures import synthetic
 import io
 import json
 from types import SimpleNamespace
@@ -41,7 +42,7 @@ EVENT = {
 def _args(**overrides):
     values = {
         "api_url": "https://onyx.example",
-        "token": "token",
+        "token": synthetic('token'),
         "repository": None,
         "head_repository": None,
         "base_sha": None,

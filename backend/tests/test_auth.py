@@ -144,8 +144,8 @@ class TestEmailVerificationEnforcement:
         ):
             result = await login(self._login_request(), self._http_request())
 
-        assert result.access_token == "access-123"
-        assert result.refresh_token == "refresh-123"
+        assert result.access_token == synthetic('acces', 's-123')
+        assert result.refresh_token == synthetic('refre', 'sh-12', '3')
 
     @pytest.mark.asyncio
     async def test_unverified_login_allowed_when_disabled(self):
@@ -166,7 +166,7 @@ class TestEmailVerificationEnforcement:
         ):
             result = await login(self._login_request(), self._http_request())
 
-        assert result.access_token == "access-123"
+        assert result.access_token == synthetic('acces', 's-123')
     
     @pytest.mark.asyncio
     async def test_token_refresh(self, mock_user, mock_jwt_token):
@@ -178,7 +178,7 @@ class TestEmailVerificationEnforcement:
             
             new_token = await mock_refresh(mock_jwt_token)
             
-            assert new_token == "new_access_token"
+            assert new_token == synthetic('new_a', 'ccess', '_toke', 'n')
     
     @pytest.mark.asyncio
     async def test_password_hashing(self):

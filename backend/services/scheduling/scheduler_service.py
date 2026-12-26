@@ -174,6 +174,7 @@ class ScanSchedulerService:
             try:
                 await sync_task
             except asyncio.CancelledError:
+                # Intentional fallback for this recoverable condition.
                 pass
 
         if self.scheduler and self._running:
@@ -446,10 +447,76 @@ class ScanSchedulerService:
                 if scan_config and scan_config.scan_timeout_minutes
                 else None
             )
-            project_name = (
-                _text_or_none(getattr(project, "name", None))
-                or _repository_name(repository_url)
+            dast_target = getattr(scan_config, "dast_target_url", None)
+            dast_target = (
+                dast_target.strip()
+                if isinstance(dast_target, str) and dast_target.strip()
+                else None
             )
+            dast_authorized = (
+                getattr(scan_config, "dast_authorized", False) is True
+            )
+            host_audit_enabled = (
+                getattr(scan_config, "host_audit_enabled", False) is True
+            )
+
+            from utils.scan_selection import (
+                DAST_SCANNER_NAMES,
+                HOST_AUDIT_SCANNER_NAMES,
+                REPOSITORY_SCAN_TYPES,
+                ScanMode,
+                infer_scan_mode,
+                normalize_scan_mode,
+            )
+
+            scan_mode = None
+            if project is not None:
+                effective_mode = getattr(project, "effective_scan_mode", None)
+                candidate_mode = (
+                    effective_mode() if callable(effective_mode) else None
+                )
+                if isinstance(candidate_mode, (ScanMode, str)):
+                    try:
+                        scan_mode = normalize_scan_mode(candidate_mode)
+                    except ValueError:
+                        scan_mode = None
+                if scan_mode is None:
+                    raw_mode = getattr(scan_config, "scan_mode", None)
+                    if not isinstance(raw_mode, (ScanMode, str)):
+                        raw_mode = None
+                    scan_mode = infer_scan_mode(
+                        raw_mode,
+                        repository_present=bool(repository_url),
+                        enabled_scanners=getattr(
+                            scan_config, "enabled_scanners", []
+                        )
+                        if isinstance(
+                            getattr(scan_config, "enabled_scanners", None), list
+                        )
+                        else [],
+                        dast_target_url=dast_target,
+                        host_audit_enabled=host_audit_enabled,
+                    )
+            else:
+                scan_mode = ScanMode.REPOSITORY
+
+            if scan_mode == ScanMode.LIVE:
+                repository_url = ""
+                branch = ""
+                project_name = (
+                    _text_or_none(getattr(project, "name", None))
+                    or (dast_target or getattr(schedule, "target", None) or "Live Application")
+                )
+            elif scan_mode == ScanMode.FULL_ASSESSMENT:
+                project_name = (
+                    _text_or_none(getattr(project, "name", None))
+                    or _repository_name(repository_url)
+                )
+            else:
+                project_name = (
+                    _text_or_none(getattr(project, "name", None))
+                    or _repository_name(repository_url)
+                )
 
             git_metadata = GitMetadata(
                 repository_url=repository_url,
@@ -476,7 +543,7 @@ class ScanSchedulerService:
             await scan_report.insert()
             scan_id = str(scan_report.scan_id)
 
-            scan_types = ensure_executable_scan_types(
+            scan_type_values = ensure_executable_scan_types(
                 [
                     scan_type.value
                     if hasattr(scan_type, "value")
@@ -484,19 +551,48 @@ class ScanSchedulerService:
                     for scan_type in (schedule.scan_types or [])
                 ]
             )
-            dast_target = getattr(scan_config, "dast_target_url", None)
+            if scan_mode == ScanMode.LIVE:
+                request_scan_types = list(DAST_SCANNER_NAMES)
+                request_repository_url = None
+            elif scan_mode == ScanMode.FULL_ASSESSMENT:
+                request_scan_types = [
+                    name
+                    for name in scan_type_values
+                    if host_audit_enabled
+                    or name not in HOST_AUDIT_SCANNER_NAMES
+                ]
+                if not any(
+                    name in DAST_SCANNER_NAMES for name in request_scan_types
+                ):
+                    request_scan_types.extend(DAST_SCANNER_NAMES)
+                if host_audit_enabled and "lynis" not in request_scan_types:
+                    request_scan_types.append("lynis")
+                request_repository_url = repository_url
+            else:
+                request_scan_types = [
+                    name
+                    for name in scan_type_values
+                    if name not in DAST_SCANNER_NAMES
+                    and name not in HOST_AUDIT_SCANNER_NAMES
+                ] or list(REPOSITORY_SCAN_TYPES)
+                request_repository_url = repository_url
+
             scan_request = ScanRequest(
-                repository_url=repository_url,
+                scan_mode=scan_mode,
+                repository_url=request_repository_url,
                 branch=branch,
-                scan_types=scan_types,
+                scan_types=request_scan_types,
                 project_id=schedule.project_id,
-                dast_target_url=(
-                    dast_target
-                    if isinstance(dast_target, str) and dast_target.strip()
-                    else None
+                dast_target_url=dast_target,
+                dast_authorized=(
+                    dast_authorized
+                    if scan_mode != ScanMode.REPOSITORY
+                    else False
                 ),
                 host_audit_enabled=(
-                    getattr(scan_config, "host_audit_enabled", False) is True
+                    host_audit_enabled
+                    if scan_mode == ScanMode.FULL_ASSESSMENT
+                    else False
                 ),
             )
 

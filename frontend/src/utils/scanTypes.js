@@ -10,9 +10,37 @@ export const PROJECT_SCANNER_CATEGORIES = [
   {
     key: "dast",
     label: "Dynamic testing (DAST)",
-    description: "Requires an allowlisted target URL",
+    description: "Requires an authorized target URL",
   },
 ];
+
+export const PROJECT_SCAN_MODES = [
+  {
+    value: "repository",
+    label: "Repository Scan",
+    description: "Static analysis of a repository only. No running application is contacted.",
+    requiresRepository: true,
+    requiresDast: false,
+  },
+  {
+    value: "live",
+    label: "Live Application Scan",
+    description:
+      "Authorized Nuclei and OWASP ZAP testing of a live URL or public IP. No repository required.",
+    requiresRepository: false,
+    requiresDast: true,
+  },
+  {
+    value: "full_assessment",
+    label: "Full Security Assessment",
+    description: "Repository analysis combined with authorized testing of the matching deployment.",
+    requiresRepository: true,
+    requiresDast: true,
+  },
+];
+
+export const DAST_SCANNER_VALUES = ["nuclei", "zap"];
+export const HOST_AUDIT_SCANNER_VALUES = ["lynis"];
 
 const SCANNER_OPTIONS = [
   {
@@ -132,9 +160,38 @@ export const PROJECT_AVAILABLE_SCANNERS = PROJECT_SCANNER_OPTIONS.filter(
   (scanner) => scanner.available
 );
 export const PROJECT_DEFAULT_SCANNERS = ["bandit", "ai-app", "detect-secrets", "safety"];
+export const PROJECT_DEFAULT_DAST_SCANNERS = ["nuclei", "zap"];
 export const PROJECT_SCANNER_OPTION_MAP = Object.fromEntries(
   PROJECT_SCANNER_OPTIONS.map((scanner) => [scanner.value, scanner])
 );
+export const STATIC_PROJECT_SCANNER_VALUES = PROJECT_AVAILABLE_SCANNERS.map(
+  (scanner) => scanner.value
+).filter(
+  (value) => !DAST_SCANNER_VALUES.includes(value) && !HOST_AUDIT_SCANNER_VALUES.includes(value)
+);
+
+export function scannerAllowedForMode(scanner, scanMode = "repository") {
+  const value = String(scanner || "")
+    .trim()
+    .toLowerCase();
+  if (scanMode === "live") return DAST_SCANNER_VALUES.includes(value);
+  if (scanMode === "repository") return STATIC_PROJECT_SCANNER_VALUES.includes(value);
+  return PROJECT_AVAILABLE_SCANNERS.some((option) => option.value === value);
+}
+
+export function scannersForMode(scanMode = "repository") {
+  return PROJECT_AVAILABLE_SCANNERS.filter((option) =>
+    scannerAllowedForMode(option.value, scanMode)
+  );
+}
+
+export function defaultScannersForMode(scanMode = "repository") {
+  if (scanMode === "live") return [...PROJECT_DEFAULT_DAST_SCANNERS];
+  if (scanMode === "full_assessment") {
+    return [...PROJECT_DEFAULT_SCANNERS, ...PROJECT_DEFAULT_DAST_SCANNERS];
+  }
+  return [...PROJECT_DEFAULT_SCANNERS];
+}
 
 export const SCHEDULE_SCAN_TYPE_OPTIONS = [
   { value: "sast", label: "SAST", desc: "Static analysis" },
@@ -186,6 +243,24 @@ export const normalizeProjectScanners = (values) => {
   });
   const ordered = PROJECT_AVAILABLE_VALUES.filter((value) => selected.has(value));
   return ordered.length > 0 ? ordered : [...PROJECT_DEFAULT_SCANNERS];
+};
+
+export const normalizeProjectScannersForMode = (values, scanMode = "repository") => {
+  const selected = new Set();
+  (values || []).forEach((raw) => {
+    const canonical = PROJECT_ALIASES[String(raw).trim().toLowerCase()];
+    if (!canonical) return;
+    const list = Array.isArray(canonical) ? canonical : [canonical];
+    list.forEach((item) => {
+      if (PROJECT_AVAILABLE_VALUES.includes(item) && scannerAllowedForMode(item, scanMode)) {
+        selected.add(item);
+      }
+    });
+  });
+  const ordered = PROJECT_AVAILABLE_VALUES.filter(
+    (value) => selected.has(value) && scannerAllowedForMode(value, scanMode)
+  );
+  return ordered.length > 0 ? ordered : defaultScannersForMode(scanMode);
 };
 
 export const normalizeScheduleScanTypes = (values) => {

@@ -35,12 +35,14 @@ def _compute_latest_posture(latest_docs: List[Dict[str, Any]]) -> Dict[str, Any]
             try:
                 distribution[key] += int(severities.get(key) or 0)
             except (TypeError, ValueError):
+                # Intentional fallback for this recoverable condition.
                 pass
         try:
             open_issues += int(severities.get("critical") or 0) + int(
                 severities.get("high") or 0
             )
         except (TypeError, ValueError):
+            # Intentional fallback for this recoverable condition.
             pass
         score = report_security_score(doc)
         if score is not None:

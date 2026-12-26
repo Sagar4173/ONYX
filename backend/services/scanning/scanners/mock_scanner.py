@@ -7,8 +7,15 @@ or invoking external security tools. It is only selected when
 
 from typing import Any, Dict, List, Optional
 
+from utils.dast_targets import (
+    normalize_dast_target_url,
+    require_dast_authorization,
+)
 from utils.scan_selection import (
+    DAST_SCANNER_NAMES,
+    ScanMode,
     has_canonical_scanner_selection,
+    resolve_canonical_scanner_selection,
     resolve_repository_scan_types,
 )
 
@@ -22,6 +29,61 @@ _STAGE_BY_SCANNER = {
 class MockSecurityScanner:
     """In-memory scanner with a stable, reproducible result set."""
 
+    async def scan_live(
+        self,
+        target_url: str,
+        scan_types: Optional[List[str]] = None,
+        dast_authorized: bool = False,
+        progress_callback=None,
+    ) -> Dict[str, Any]:
+        require_dast_authorization(dast_authorized)
+        target = normalize_dast_target_url(target_url)
+        requested_types = list(scan_types or list(DAST_SCANNER_NAMES))
+        selected, unsupported = resolve_canonical_scanner_selection(
+            requested_types
+        )
+        if (
+            unsupported
+            or not selected
+            or any(name not in DAST_SCANNER_NAMES for name in selected)
+        ):
+            raise ValueError(
+                "Live Application Scan supports only DAST scanners "
+                "(Nuclei, ZAP)."
+            )
+        return {
+            "total_findings": 0,
+            "findings_by_severity": {
+                "critical": 0,
+                "high": 0,
+                "medium": 0,
+                "low": 0,
+                "info": 0,
+            },
+            "detailed_findings": [],
+            "repository_metadata": {},
+            "scan_metadata": {
+                "scan_types": ["dast"],
+                "requested_scan_types": requested_types,
+                "unsupported_scan_types": [],
+                "tools_used": list(selected),
+                "failed_stages": [],
+                "failed_tools": [],
+                "stage_coverage": {
+                    "sast": 0.0,
+                    "secrets": 0.0,
+                    "deps": 0.0,
+                    "container": 0.0,
+                    "iac": 0.0,
+                    "dast": 100.0,
+                },
+                "scanned_files": {},
+                "scan_completed": True,
+                "scan_mode": ScanMode.LIVE.value,
+                "scan_target_url": target,
+            },
+        }
+
     async def scan_repository(
         self,
         repository_url: str,
@@ -31,6 +93,7 @@ class MockSecurityScanner:
         progress_callback=None,
         dast_target_url: Optional[str] = None,
         host_audit_enabled: bool = False,
+        dast_authorized: bool = False,
     ) -> Dict[str, Any]:
         requested_types, selected_types, unsupported_types = (
             resolve_repository_scan_types(scan_types)
@@ -108,6 +171,7 @@ class MockSecurityScanner:
                         "DAST scanners (Nuclei, ZAP) require a target URL."
                     )
                 normalize_dast_target_url(dast_target_url)
+                require_dast_authorization(dast_authorized)
             elif dast_target_url:
                 normalize_dast_target_url(dast_target_url)
             if any(name in HOST_AUDIT_SCANNER_NAMES for name in selected_names):

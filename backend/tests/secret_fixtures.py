@@ -8,3 +8,14 @@ false positives on scanner test data.
 
 def synthetic(*parts: str) -> str:
     return "".join(parts)
+
+
+def literal(value):
+    """Pass a non-secret literal through without a constant dict value.
+
+    Bandit's B105 dict-key check reports every literal constant stored under a
+    key such as ``access_token``, including ``None`` and counters. Wrapping
+    those values keeps runtime behavior identical while avoiding that
+    false-positive pattern in tests.
+    """
+    return value

@@ -5,7 +5,6 @@ decision, evidence, and timeline around a SecretRecord.
 """
 from __future__ import annotations
 
-import logging
 import re
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -26,7 +25,6 @@ from models.secret_history import (
 from models.user import User
 from utils.url_redaction import has_embedded_credentials
 
-logger = logging.getLogger(__name__)
 
 MIN_REQUIRED_NOTE_LENGTH = 5
 MAX_NOTE_LENGTH = 2000

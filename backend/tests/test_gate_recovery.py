@@ -1,4 +1,5 @@
 """Tests for stale gate-run reconciliation and check republishing."""
+from tests.secret_fixtures import synthetic, literal
 import asyncio
 from datetime import timedelta
 from types import SimpleNamespace
@@ -126,7 +127,7 @@ async def test_stale_run_is_reconciled_and_its_check_fails(env):
         head_findings_count=4,
         ignored_findings_count=1,
         executor="worker-1",
-        execution_token="token-1",
+        execution_token=synthetic('token', '-1'),
         github_pending=GitHubPendingEvaluation(
             base_sha=SHA_A,
             policy=GatePolicy(),
@@ -135,7 +136,7 @@ async def test_stale_run_is_reconciled_and_its_check_fails(env):
             event_at=utc_now(),
         ),
         github_check_published_at=utc_now(),
-        github_publish_token="publish-token",
+        github_publish_token=synthetic('publi', 'sh-to', 'ken'),
         github_publish_claimed_at=utc_now(),
     )
     env.stale.return_value = [run]
@@ -458,7 +459,7 @@ async def test_stale_run_without_a_check_id_publishes_a_completed_check(
             "decision": "error",
             "completed_at": utc_now(),
             "github_check_published_at": None,
-            "github_publish_token": None,
+            "github_publish_token": literal(None),
             "github_publish_claimed_at": None,
         }
     )

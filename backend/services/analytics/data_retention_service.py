@@ -15,6 +15,14 @@ from bson.errors import InvalidId
 
 from utils.datetime_utils import utc_now
 
+__all__ = [
+    "RetentionPolicyType",
+    "RetentionAction",
+    "build_retention_policy_filter",
+    "DataRetentionService",
+    "get_retention_service",
+]
+
 logger = structlog.get_logger()
 
 
@@ -41,6 +49,7 @@ def build_retention_policy_filter(policy_id: str) -> Dict[str, Any]:
     try:
         candidates.append({"_id": ObjectId(policy_id)})
     except (InvalidId, TypeError):
+        # Malformed identifier is handled by the caller not-found path.
         pass
     return {"$or": candidates}
 

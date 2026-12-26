@@ -20,6 +20,7 @@ try:
     from .security_trends import *
 except ImportError:
     # Will be available at runtime after all modules are loaded
+    # Optional dependency is unavailable; use the fallback path.
     pass
 
 __all__ = [

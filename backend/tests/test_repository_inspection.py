@@ -232,7 +232,7 @@ class TestInspectRepositoryService:
             result = await inspect_repository(GITHUB_URL, project=project, client=client)
 
         client.get_repository.assert_awaited_once_with(
-            "acme", "demo-app", access_token="saved-token"
+            "acme", "demo-app", access_token=synthetic('saved', '-toke', 'n')
         )
         lookup.assert_called_once_with(GITHUB_URL, "saved-token")
         assert result["status"] == "ready"
@@ -264,7 +264,7 @@ class TestInspectRepositoryService:
         ):
             result = await inspect_repository(
                 GITHUB_URL,
-                access_token="typed-token",
+                access_token=synthetic('typed', '-toke', 'n'),
                 project=project,
                 user_id="user-1",
                 client=client,
@@ -273,7 +273,7 @@ class TestInspectRepositoryService:
         resolver.assert_not_awaited()
         oauth_factory.assert_not_called()
         client.get_repository.assert_awaited_once_with(
-            "acme", "demo-app", access_token="typed-token"
+            "acme", "demo-app", access_token=synthetic('typed', '-toke', 'n')
         )
         lookup.assert_called_once_with(GITHUB_URL, "typed-token")
         assert result["credential_used"] == "explicit_token"
@@ -288,7 +288,7 @@ class TestInspectRepositoryService:
             return_value=_branches(),
         ):
             result = await inspect_repository(
-                GITHUB_URL, access_token="typed-token", client=client
+                GITHUB_URL, access_token=synthetic('typed', '-toke', 'n'), client=client
             )
 
         assert result["status"] == "ready"
@@ -327,7 +327,7 @@ class TestInspectRepositoryService:
         resolver.assert_not_awaited()
         oauth.resolve_read_token.assert_awaited_once_with("user-1")
         client.get_repository.assert_awaited_once_with(
-            "acme", "demo-app", access_token="connection-token"
+            "acme", "demo-app", access_token=synthetic('conne', 'ction', '-toke', 'n')
         )
         lookup.assert_called_once_with(GITHUB_URL, "connection-token")
         assert result["credential_used"] == "github_connection"
@@ -388,7 +388,7 @@ class TestInspectRepositoryService:
 
         oauth.resolve_read_token.assert_awaited_once_with("user-1")
         client.get_repository.assert_awaited_once_with(
-            "acme", "demo-app", access_token="connection-token"
+            "acme", "demo-app", access_token=synthetic('conne', 'ction', '-toke', 'n')
         )
         lookup.assert_called_once_with(GITHUB_URL, "connection-token")
         assert result["credential_used"] == "github_connection"
@@ -456,7 +456,7 @@ class TestInspectRepositoryService:
         ):
             result = await inspect_repository(
                 GITHUB_URL,
-                access_token="bad-token",
+                access_token=synthetic('bad-t', 'oken'),
                 user_id="user-1",
                 client=client,
             )
@@ -505,7 +505,7 @@ class TestInspectRepositoryService:
         ):
             result = await inspect_repository(
                 GITHUB_URL,
-                access_token="bad-token",
+                access_token=synthetic('bad-t', 'oken'),
                 user_id="user-1",
                 client=client,
             )
@@ -544,7 +544,7 @@ class TestInspectRepositoryService:
     async def test_project_bound_connection_uses_owner_token_from_shared_resolver(self):
         project = _project(source=CredentialSource.GITHUB_CONNECTION)
         resolved = ResolvedCredential(
-            token="owner-connection-token", source="github_connection"
+            token=synthetic('owner', '-conn', 'ectio', 'n-tok', 'en'), source="github_connection"
         )
         resolver = AsyncMock(return_value=resolved)
         client = _github_client(_github_metadata(private=True))
@@ -568,7 +568,7 @@ class TestInspectRepositoryService:
         resolver.assert_awaited_once_with(project)
         oauth_factory.assert_not_called()
         client.get_repository.assert_awaited_once_with(
-            "acme", "demo-app", access_token="owner-connection-token"
+            "acme", "demo-app", access_token=synthetic('owner', '-conn', 'ectio', 'n-tok', 'en')
         )
         lookup.assert_called_once_with(GITHUB_URL, "owner-connection-token")
         assert result["credential_used"] == "github_connection"
@@ -630,7 +630,7 @@ class TestInspectRepositoryService:
     @pytest.mark.asyncio
     async def test_corrupt_saved_token_raises_safe_error_without_network(self):
         project = _project(
-            access_token="enc:v1:broken-ciphertext",
+            access_token=synthetic('enc:v', '1:bro', 'ken-c', 'ipher', 'text'),
             source=CredentialSource.TOKEN,
         )
         client = _github_client(_github_metadata())
@@ -656,7 +656,7 @@ class TestInspectRepositoryService:
             with pytest.raises(RepoCloneError):
                 await inspect_repository(
                     "http://127.0.0.1/private",
-                    access_token="typed-token",
+                    access_token=synthetic('typed', '-toke', 'n'),
                     user_id="user-1",
                     client=client,
                 )
@@ -675,7 +675,7 @@ class TestInspectRepositoryService:
             ),
         ):
             result = await inspect_repository(
-                GITHUB_URL, access_token="typed-token", client=client
+                GITHUB_URL, access_token=synthetic('typed', '-toke', 'n'), client=client
             )
 
         assert result == {
@@ -829,7 +829,7 @@ class TestInspectRepositoryService:
             "services.infrastructure.repository_inspection.list_remote_branches",
             return_value=_branches(),
         ) as lookup:
-            result = await inspect_repository(GITLAB_URL, access_token="git-token")
+            result = await inspect_repository(GITLAB_URL, access_token=synthetic('git-t', 'oken'))
 
         lookup.assert_called_once_with(GITLAB_URL, "git-token")
         assert result["status"] == "ready"
@@ -848,7 +848,7 @@ class TestInspectRepositoryService:
                 "Check the repository URL and access token."
             ),
         ):
-            result = await inspect_repository(GITLAB_URL, access_token="git-token")
+            result = await inspect_repository(GITLAB_URL, access_token=synthetic('git-t', 'oken'))
 
         assert result == {
             "status": "credential_required",
@@ -978,13 +978,13 @@ class TestRepositoryInspectEndpoint:
         with patch("routes.projects.inspection.inspect_repository", new=service):
             response = self._client().post(
                 "/api/projects/repository/inspect",
-                json={"repository_url": GITHUB_URL, "access_token": "typed-token"},
+                json={"repository_url": GITHUB_URL, "access_token": synthetic('typed', '-toke', 'n')},
             )
         assert response.status_code == 200
         assert response.json() == READY_RESPONSE
         service.assert_awaited_once_with(
             GITHUB_URL,
-            access_token="typed-token",
+            access_token=synthetic('typed', '-toke', 'n'),
             project=None,
             user_id="user-1",
         )

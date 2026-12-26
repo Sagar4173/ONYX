@@ -53,12 +53,8 @@ def test_get_ai_processor_uses_factory(monkeypatch):
     monkeypatch.setattr(settings, "gemini_api_key", "g" * 20)
     monkeypatch.setattr(settings, "openai_api_key", None)
 
-    import services.ai.ai_processor as mod
+    from services.ai import ai_processor as mod
 
     monkeypatch.setattr(mod, "_ai_processor", None)
-    from services.ai.ai_processor import get_ai_processor
-
-    processor = get_ai_processor()
-    from services.ai.ai_processor import VulnerabilityAIProcessor
-
-    assert isinstance(processor, VulnerabilityAIProcessor)
+    processor = mod.get_ai_processor()
+    assert isinstance(processor, mod.VulnerabilityAIProcessor)

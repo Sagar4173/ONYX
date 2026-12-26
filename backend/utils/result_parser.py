@@ -1098,7 +1098,6 @@ class SafetyResultParser(BaseResultParser):
     
     def _extract_references_from_advisory(self, advisory: str) -> List[str]:
         """Extract reference URLs from advisory text"""
-        import re
         url_pattern = r'https?://[^\s<>"{}|\\^`\[\]]+'
         urls = re.findall(url_pattern, advisory)
         return urls[:5]  # Limit to first 5 URLs

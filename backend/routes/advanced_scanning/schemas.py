@@ -1,6 +1,6 @@
 from typing import Annotated, Any, Dict, List, Optional
 
-from pydantic import AfterValidator, BaseModel, HttpUrl
+from pydantic import AfterValidator, BaseModel, Field, HttpUrl
 
 from utils.url_redaction import has_embedded_credentials
 
@@ -19,31 +19,33 @@ RepositoryUrl = Annotated[HttpUrl, AfterValidator(_reject_embedded_credentials)]
 class ComprehensiveScanRequest(BaseModel):
     repository_url: RepositoryUrl
     target_url: Optional[HttpUrl] = None
-    config: Optional[Dict[str, Any]] = {}
+    dast_authorized: bool = False
+    config: Optional[Dict[str, Any]] = Field(default_factory=dict)
 
 
 class SASTScanRequest(BaseModel):
     repository_url: RepositoryUrl
-    languages: Optional[List[str]] = []
+    languages: Optional[List[str]] = Field(default_factory=list)
 
 
 class DASTScanRequest(BaseModel):
     target_url: HttpUrl
+    dast_authorized: bool = False
 
 
 class IaCScanRequest(BaseModel):
     repository_url: RepositoryUrl
-    frameworks: Optional[List[str]] = []
+    frameworks: Optional[List[str]] = Field(default_factory=list)
 
 
 class SuppressionRuleRequest(BaseModel):
     name: str
     description: str
     repository_url: RepositoryUrl
-    rule_ids: Optional[List[str]] = []
-    file_patterns: Optional[List[str]] = []
-    severities: Optional[List[str]] = []
-    scanners: Optional[List[str]] = []
+    rule_ids: Optional[List[str]] = Field(default_factory=list)
+    file_patterns: Optional[List[str]] = Field(default_factory=list)
+    severities: Optional[List[str]] = Field(default_factory=list)
+    scanners: Optional[List[str]] = Field(default_factory=list)
 
 
 class ScanResponse(BaseModel):

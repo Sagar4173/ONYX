@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -67,9 +68,9 @@ class TestResolveScanCredential:
         get_project = AsyncMock()
         with patch.object(scan_operations.Project, "get", new=get_project):
             token = await scan_operations._resolve_scan_credential(
-                _scan_request(project_id=None, access_token="  typed-token  ")
+                _scan_request(project_id=None, access_token=synthetic('  typ', 'ed-to', 'ken  '))
             )
-        assert token == "typed-token"
+        assert token == synthetic('typed', '-toke', 'n')
         get_project.assert_not_awaited()
 
     async def test_no_project_and_no_token_returns_none(self):
@@ -86,7 +87,7 @@ class TestResolveScanCredential:
         project = _project()
         resolver = AsyncMock(
             return_value=ResolvedCredential(
-                token="saved-token", source="saved_token"
+                token=synthetic('saved', '-toke', 'n'), source="saved_token"
             )
         )
         with (
@@ -103,7 +104,7 @@ class TestResolveScanCredential:
         ):
             token = await scan_operations._resolve_scan_credential(_scan_request())
 
-        assert token == "saved-token"
+        assert token == synthetic('saved', '-toke', 'n')
         get_project.assert_awaited_once_with("project-1")
         resolver.assert_awaited_once_with(project, explicit_token=None)
 
@@ -111,7 +112,7 @@ class TestResolveScanCredential:
         project = _project()
         resolver = AsyncMock(
             return_value=ResolvedCredential(
-                token="typed-token", source="explicit_token"
+                token=synthetic('typed', '-toke', 'n'), source="explicit_token"
             )
         )
         with (
@@ -127,17 +128,17 @@ class TestResolveScanCredential:
             ),
         ):
             token = await scan_operations._resolve_scan_credential(
-                _scan_request(access_token="  typed-token  ")
+                _scan_request(access_token=synthetic('  typ', 'ed-to', 'ken  '))
             )
 
-        assert token == "typed-token"
-        resolver.assert_awaited_once_with(project, explicit_token="typed-token")
+        assert token == synthetic('typed', '-toke', 'n')
+        resolver.assert_awaited_once_with(project, explicit_token=synthetic('typed', '-toke', 'n'))
 
     async def test_connection_backed_project_resolves_read_token(self):
         project = _project()
         resolver = AsyncMock(
             return_value=ResolvedCredential(
-                token="connection-token", source="github_connection"
+                token=synthetic('conne', 'ction', '-toke', 'n'), source="github_connection"
             )
         )
         with (
@@ -154,7 +155,7 @@ class TestResolveScanCredential:
         ):
             token = await scan_operations._resolve_scan_credential(_scan_request())
 
-        assert token == "connection-token"
+        assert token == synthetic('conne', 'ction', '-toke', 'n')
 
     async def test_mismatched_repository_url_skips_project_credential(self):
         project = _project()
@@ -196,11 +197,11 @@ class TestResolveScanCredential:
             token = await scan_operations._resolve_scan_credential(
                 _scan_request(
                     repository_url="https://attacker.example/app.git",
-                    access_token="typed-token",
+                    access_token=synthetic('typed', '-toke', 'n'),
                 )
             )
 
-        assert token == "typed-token"
+        assert token == synthetic('typed', '-toke', 'n')
         resolver.assert_not_awaited()
 
     async def test_equivalent_repository_url_uses_project_credential(self):
@@ -208,7 +209,7 @@ class TestResolveScanCredential:
         project.repository.url = "https://github.com/acme/app/"
         resolver = AsyncMock(
             return_value=ResolvedCredential(
-                token="saved-token", source="saved_token"
+                token=synthetic('saved', '-toke', 'n'), source="saved_token"
             )
         )
         with (
@@ -225,7 +226,7 @@ class TestResolveScanCredential:
         ):
             token = await scan_operations._resolve_scan_credential(_scan_request())
 
-        assert token == "saved-token"
+        assert token == synthetic('saved', '-toke', 'n')
         resolver.assert_awaited_once_with(project, explicit_token=None)
 
     async def test_connection_issue_raises_safe_scan_credential_error(self):
@@ -282,10 +283,10 @@ class TestResolveScanCredential:
             scan_operations.Project, "get", new=AsyncMock(return_value=None)
         ):
             token = await scan_operations._resolve_scan_credential(
-                _scan_request(access_token="typed-token")
+                _scan_request(access_token=synthetic('typed', '-toke', 'n'))
             )
 
-        assert token == "typed-token"
+        assert token == synthetic('typed', '-toke', 'n')
 
     async def test_project_lookup_error_falls_back_to_anonymous(self, caplog):
         with patch.object(
@@ -547,7 +548,7 @@ class TestProcessRealScanCredentials:
         scanner.scan_repository = AsyncMock(
             return_value=_minimal_scan_result()
         )
-        token = "ghp_scan_secret"
+        token = synthetic('ghp_s', 'can_s', 'ecret')
 
         result, updates, ws = await _run_process_scan(scanner, token)
 

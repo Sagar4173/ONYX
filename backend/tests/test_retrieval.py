@@ -1,7 +1,7 @@
 """Hybrid retrieval: query sanitizing, RRF, FTS/vector lanes, filters."""
 from unittest.mock import AsyncMock, patch
 
-import services.ai.retrieval as ret
+from services.ai import retrieval as ret
 from services.ai.knowledge_store import KnowledgeStore
 from services.ai.retrieval import build_fts_query, retrieve, retrieve_fts_only, rrf_fuse
 
@@ -56,6 +56,7 @@ def test_build_fts_query_or_mode_and_op_validation():
     try:
         build_fts_query("sql", op="XOR")
     except ValueError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
     else:
         raise AssertionError("invalid op must raise ValueError")

@@ -203,6 +203,7 @@ def _move_to_quarantine(source: Path, destination: Path) -> None:
             try:
                 os.unlink(destination)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             raise
         return
@@ -213,6 +214,7 @@ def _move_to_quarantine(source: Path, destination: Path) -> None:
         try:
             destination.unlink()
         except OSError:
+            # Malformed or unavailable input; ignore this recoverable error and continue.
             pass
         raise
 
@@ -248,6 +250,7 @@ def _cleanup_quarantine_directory(directory: Path) -> None:
     try:
         directory.rmdir()
     except OSError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
 
 

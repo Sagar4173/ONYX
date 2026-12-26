@@ -76,6 +76,7 @@ def format_scan_result(
     lines.extend(_info("Path", result.root, width))
     lines.extend(_info("Scope", scope, width))
     lines.extend(_info("Profile", result.profile, width))
+    lines.extend(_info("Mode", getattr(result, "scan_mode", "repository"), width))
     lines.extend(_info("Scanners", scanners, width))
     if result.scanners_skipped:
         for index, name in enumerate(result.scanners_skipped):

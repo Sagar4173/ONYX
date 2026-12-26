@@ -1,8 +1,6 @@
 """Tests for orchestrator scanner enable/disable selection and skip reasons."""
 from __future__ import annotations
 
-import pytest
-
 from services.scanning.base.config import ScanConfig
 from services.scanning.base.models import ScanType
 from services.scanning.engine.orchestrator import ScanOrchestrator, ScanRequest

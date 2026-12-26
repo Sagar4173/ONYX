@@ -60,7 +60,8 @@ def _agent_spec():
     if spec is None:
         raise FixAgentError(
             "No OpenAI-compatible provider configured for the fix-agent "
-            "(set GROQ_API_KEY, OPENROUTER_API_KEY, OPENAI_API_KEY, or AI_PROVIDER=ollama)"
+            "(set GROQ_API_KEY, OPENROUTER_API_KEY, or AI_PROVIDER=ollama; "
+            "paid OPENAI_API_KEY is not used by agents)"
         )
     return spec
 

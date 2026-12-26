@@ -398,8 +398,6 @@ class TestScanCancellationOperations:
 
     @pytest.mark.asyncio
     async def test_scan_status_reports_shared_cancellation(self):
-        import json
-
         from routes.webhook import scan_operations
 
         report = self._report(None)

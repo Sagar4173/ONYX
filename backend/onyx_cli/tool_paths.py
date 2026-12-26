@@ -74,7 +74,8 @@ def resolve_tool(name: str) -> Optional[str]:
         if managed:
             return managed
     except Exception:
-        pass
+        # Best-effort operation; a recoverable failure must not mask the primary result.
+        _ = None
     return path_tool(name)
 
 

@@ -429,8 +429,8 @@ remains stdlib-only and never loads `backend/.env`.
 onyx doctor
 onyx scan
 onyx scan --profile full
-onyx scan --profile full --target-url https://staging.example.com
-onyx scan --profile full --host-audit
+onyx scan --mode live --target-url https://staging.example.com --authorize-target
+onyx scan --mode full_assessment --profile full --target-url https://staging.example.com --authorize-target --host-audit
 onyx scan --scanners bandit,trivy
 onyx scan --no-install
 onyx scan --base origin/main
@@ -439,6 +439,10 @@ onyx scanners list
 onyx scanners install --all
 ```
 
+- `--mode` selects `repository` (default; static repository analysis only),
+  `live` (Nuclei/OWASP ZAP only against an authorized `--target-url`, no
+  repository required), or `full_assessment` (repository plus authorized
+  deployment). Live and full-assessment modes require `--authorize-target`.
 - The default `gate` profile runs Bandit, detect-secrets, Semgrep, and GitLeaks.
   `--profile full` runs AI App Security, Bandit, Checkov, CodeQL, Dependency
   Governance, detect-secrets, GitLeaks, Lynis, Nuclei, OWASP ZAP, Safety,
@@ -446,12 +450,10 @@ onyx scanners install --all
 - `--scanners LIST` selects a comma-separated subset and overrides the profile
   defaults. Common aliases such as `detect_secrets`, `dependency_governance`,
   `ai_app`, and `owasp_zap` are normalized; unknown names are input errors.
-- In the full profile, OWASP ZAP and Nuclei are skipped with reasons unless
-  `--target-url` supplies an explicit credential-free `http://` or `https://`
-  target (that URL becomes the DAST allowlist). Lynis is skipped with a reason
-  unless `--host-audit` is passed (Linux/macOS only). Explicitly selecting a
-  DAST scanner without `--target-url`, or `lynis` without `--host-audit`, is an
-  input error.
+- DAST scanners run only in `live` or `full_assessment` mode with an explicit
+  credential-free `--target-url` and `--authorize-target`; that URL becomes the
+  DAST allowlist. Lynis runs only in `full_assessment` with `--host-audit`
+  (Linux/macOS only). Invalid mode/scanner/target combinations are input errors.
 - Missing tools selected for the run are automatically downloaded from pinned
   upstream versions (release assets are SHA-256 verified) into
   `~/.onyx/scanners/<platform-arch>/` (override with `ONYX_SCANNER_CACHE`);
@@ -517,10 +519,11 @@ replace, then re-scans that file with the gate profile.
 - The finding must match a fresh local scan. A rule ID plus file path that is
   not currently reported is refused; pass `--line` when the rule matches more
   than once in the file.
-- The fix-agent needs an OpenAI-compatible provider lane (`GROQ_API_KEY`,
-  `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, or Ollama). Its deterministic patch
-  gates still enforce the finding-file allowlist, syntax validation, diff-size
-  limits, and added-line secret scanning.
+- The fix-agent needs a free OpenAI-compatible provider lane (`GROQ_API_KEY`,
+  `OPENROUTER_API_KEY`, or Ollama). Paid `OPENAI_API_KEY` is never selected
+  for agents, even when it is the only configured provider. Its deterministic
+  patch gates still enforce the finding-file allowlist, syntax validation,
+  diff-size limits, and added-line secret scanning.
 - Only regular UTF-8 files inside the scan root are eligible. Symlinks,
   traversal paths, non-UTF-8 files, and files larger than 1 MB are refused.
 - If the file changes while the proposal is being prepared, `--apply` refuses

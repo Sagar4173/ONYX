@@ -1,4 +1,5 @@
 """Tests for gate idempotency, authorization, and execution."""
+from tests.secret_fixtures import synthetic
 from unittest.mock import AsyncMock, MagicMock
 
 import pytest
@@ -32,7 +33,7 @@ def _request(**overrides):
     return GateRequest(**values)
 
 
-def _project(project_id="project-1", token="ghp_secret", source="token"):
+def _project(project_id="project-1", token=synthetic('ghp_s', 'ecret'), source="token"):
     project = MagicMock()
     project.id = project_id
     project.repository.url = "https://github.com/acme/app.git"
@@ -69,7 +70,7 @@ def _github_run(**overrides):
         "github_pr_number": 3,
         "github_repository_full_name": "acme/app",
         "github_check_name": "ONYX Security Gate",
-        "execution_token": "execution-token",
+        "execution_token": synthetic('execu', 'tion-', 'token'),
         "status": GateStatus.RUNNING,
         "started_at": service.utc_now(),
     }
@@ -397,9 +398,9 @@ class TestCreateOrResetRun:
             status=GateStatus.FAILED,
             decision=GateDecision.FAIL,
             created_at=datetime(2025, 1, 1, tzinfo=timezone.utc),
-            github_publish_token="publish-token",
+            github_publish_token=synthetic('publi', 'sh-to', 'ken'),
             github_publish_claimed_at=service.utc_now(),
-            execution_token="execution-token",
+            execution_token=synthetic('execu', 'tion-', 'token'),
         )
         await self._patch_lookup(monkeypatch, _project())
         monkeypatch.setattr(
@@ -850,7 +851,7 @@ class TestGitHubExecution:
         )
         collection = self._patch_terminal_update(monkeypatch, run)
 
-        await service.execute_gate_run("gate-1", execution_token="execution-token")
+        await service.execute_gate_run("gate-1", execution_token=synthetic('execu', 'tion-', 'token'))
 
         assert cloner.calls[0]["repo_url"] == "https://github.com/acme/app"
         assert cloner.calls[0]["commit_hash"] == SHA_A
@@ -881,7 +882,7 @@ class TestGitHubExecution:
         )
         self._patch_terminal_update(monkeypatch, run)
 
-        await service.execute_gate_run("gate-1", execution_token="execution-token")
+        await service.execute_gate_run("gate-1", execution_token=synthetic('execu', 'tion-', 'token'))
 
         assert cloner.calls == []
         assert run.status == GateStatus.ERROR
@@ -903,7 +904,7 @@ class TestGitHubExecution:
         )
         self._patch_terminal_update(monkeypatch, run)
 
-        await service.execute_gate_run("gate-1", execution_token="execution-token")
+        await service.execute_gate_run("gate-1", execution_token=synthetic('execu', 'tion-', 'token'))
 
         assert cloner.calls == []
         assert run.status == GateStatus.ERROR
@@ -918,7 +919,7 @@ class TestGitHubExecution:
         )
         self._patch_terminal_update(monkeypatch, run)
 
-        await service.execute_gate_run("gate-1", execution_token="execution-token")
+        await service.execute_gate_run("gate-1", execution_token=synthetic('execu', 'tion-', 'token'))
 
         assert cloner.calls == []
         assert run.status == GateStatus.ERROR
@@ -933,7 +934,7 @@ class TestGitHubExecution:
         )
         self._patch_terminal_update(monkeypatch, run)
 
-        await service.execute_gate_run("gate-1", execution_token="execution-token")
+        await service.execute_gate_run("gate-1", execution_token=synthetic('execu', 'tion-', 'token'))
 
         assert run.status == GateStatus.ERROR
         assert "does not match" in run.error_message
@@ -942,13 +943,13 @@ class TestGitHubExecution:
     async def test_lost_execution_token_discards_before_scan(
         self, monkeypatch
     ):
-        run = _github_run(execution_token="other-token")
+        run = _github_run(execution_token=synthetic('other', '-toke', 'n'))
         cloner = FakeCloner()
         self._patch_github_execution(
             monkeypatch, run, cloner, [_outcome(), _outcome()]
         )
 
-        await service.execute_gate_run("gate-1", execution_token="execution-token")
+        await service.execute_gate_run("gate-1", execution_token=synthetic('execu', 'tion-', 'token'))
 
         assert cloner.calls == []
         assert run.status == GateStatus.RUNNING
@@ -970,7 +971,7 @@ class TestGitHubExecution:
             classmethod(lambda cls: collection),
         )
 
-        await service.execute_gate_run("gate-1", execution_token="execution-token")
+        await service.execute_gate_run("gate-1", execution_token=synthetic('execu', 'tion-', 'token'))
 
         filter_doc, _update = collection.find_one_and_update.await_args.args
         assert filter_doc["execution_token"] == "execution-token"

@@ -15,6 +15,7 @@ import socket
 import subprocess
 import time
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 
@@ -33,6 +34,56 @@ _SENSITIVE_ASSIGNMENT_RE = re.compile(
     r"authorization|auth|session|credential)[\"']?\s*[=:]\s*[\"']?)"
     r"(?:(?:Bearer|Basic)\s+)?[^\s&\"'<>]+"
 )
+
+# ZAP emits informational alerts for scanner introspection rather than
+# application weaknesses. These IDs are not vulnerability findings:
+# - 10104 User Agent Fuzzer: reports that responses differ by UA.
+# - 10109 Modern Web Application: detects SPA/framework usage.
+_ZAP_NON_FINDING_PLUGIN_IDS = frozenset({"10104", "10109"})
+
+# 10027 Suspicious Comments flags any JavaScript comment. Minified vendor code
+# legitimately carries third-party licence/attribution comments; ignore only
+# evidence that contains these reviewed licence markers.
+_ZAP_LICENSED_COMMENT_MARKERS = (
+    "Borrows fro",  # ZAP evidence truncates the Modernizr attribution comment
+    "Borrows from Modernizr",
+    "@license Modernizr",
+)
+
+_ZAP_STATIC_ASSET_SUFFIXES = (
+    ".js",
+    ".mjs",
+    ".css",
+    ".png",
+    ".jpg",
+    ".jpeg",
+    ".gif",
+    ".ico",
+    ".svg",
+    ".webp",
+    ".woff",
+    ".woff2",
+    ".ttf",
+    ".map",
+    ".webmanifest",
+)
+
+
+def should_skip_zap_alert(alert: Dict[str, Any]) -> bool:
+    """Return True for narrowly reviewed informational ZAP observations."""
+    plugin_id = str(alert.get("pluginId", "")).strip()
+    if plugin_id in _ZAP_NON_FINDING_PLUGIN_IDS:
+        return True
+    if plugin_id == "10027":
+        evidence = str(alert.get("evidence") or "")
+        return any(marker in evidence for marker in _ZAP_LICENSED_COMMENT_MARKERS)
+    if plugin_id == "10050":
+        # Shared-cache hits are expected for public fingerprinted static
+        # assets; dynamic/API responses are protected by no-store headers.
+        url = str(alert.get("url") or "")
+        path = urlparse(url).path.lower()
+        return path.endswith(_ZAP_STATIC_ASSET_SUFFIXES)
+    return False
 
 
 class ZAPScanner(BaseScanner):
@@ -342,13 +393,22 @@ class ZAPScanner(BaseScanner):
                 "ZAP API returned malformed alerts payload",
                 scanner_name=self.SCANNER_NAME,
             )
+        skipped_policy = 0
         for idx, alert in enumerate(alerts):
             if not isinstance(alert, dict):
+                continue
+            if should_skip_zap_alert(alert):
+                skipped_policy += 1
                 continue
             finding = self._alert_to_finding(alert, scan_id, idx)
             if finding:
                 findings.append(finding)
 
+        if skipped_policy:
+            logger.info(
+                "Filtered %d informational ZAP policy alert(s)",
+                skipped_policy,
+            )
         logger.info("ZAP returned %d findings from %d alerts", len(findings), len(alerts))
         return findings
 

@@ -35,6 +35,45 @@ def _container_marker_present() -> bool:
     return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
 
 
+# Host-only Lynis probes that cannot be meaningfully remediated from inside an
+# application container. The container shares the host kernel and does not own
+# boot, PAM/OS accounts, partition layout, host audit daemons, or host package
+# managers; those controls belong to the host image/deployment instead.
+_CONTAINER_HOST_ONLY_TESTS = frozenset(
+    {
+        "BOOT-5180",  # host runlevel/services
+        "KRNL-5788",  # /boot/vmlinuz
+        "KRNL-5820",  # host core dump limits
+        "KRNL-6000",  # host sysctl profile
+        "AUTH-9228",  # host password file pwck
+        "AUTH-9230",  # host login.defs hashing rounds
+        "AUTH-9262",  # host PAM password strength module
+        "AUTH-9286",  # host password age
+        "AUTH-9328",  # host login.defs umask
+        "FILE-6310",  # host /home /var partition layout
+        "USB-1000",  # host USB storage drivers
+        "STRG-1846",  # host firewire storage drivers
+        "NAME-4028",  # host DNS domain
+        "PKGS-7370",  # host debsums package verification
+        "PKGS-7394",  # host apt-show-versions
+        "PKGS-7398",  # host package audit tool
+        "PKGS-7420",  # host automatic upgrades
+        "NETW-3200",  # host kernel protocols
+        "LOGG-2130",  # host syslog daemon
+        "BANN-7126",  # host /etc/issue banner
+        "BANN-7130",  # host /etc/issue.net banner
+        "ACCT-9622",  # host process accounting
+        "ACCT-9626",  # host sysstat
+        "ACCT-9628",  # host auditd
+        "FINT-4350",  # host file-integrity tool
+        "TOOL-5002",  # host configuration-management tooling
+        "HRDN-7230",  # host malware scanner
+    }
+)
+
+_LYNIS_TEST_ID_RE = re.compile(r"\[test:([^\]]+)\]")
+
+
 class LynisScanner(BaseScanner):
     """
     Lynis infrastructure security auditor.
@@ -113,6 +152,7 @@ class LynisScanner(BaseScanner):
                     try:
                         Path(temp_path).unlink(missing_ok=True)
                     except OSError:
+                        # Malformed or unavailable input; ignore this recoverable error and continue.
                         pass
 
         duration = asyncio.get_event_loop().time() - start_time
@@ -239,12 +279,20 @@ class LynisScanner(BaseScanner):
                 line_stripped
             )
             if suggestion_match:
+                suggestion_message = suggestion_match.group(1)
+                test_id_match = _LYNIS_TEST_ID_RE.search(suggestion_message)
+                if (
+                    in_container
+                    and test_id_match
+                    and test_id_match.group(1) in _CONTAINER_HOST_ONLY_TESTS
+                ):
+                    continue
                 finding = Finding(
                     id=f"lynis-{scan_id}-sug-{suggestion_index}",
                     source="lynis",
                     rule_id=f"LYN-SUG-{suggestion_index}",
-                    title=f"Lynis Suggestion: {suggestion_match.group(1)[:80]}",
-                    description=suggestion_match.group(1),
+                    title=f"Lynis Suggestion: {suggestion_message[:80]}",
+                    description=suggestion_message,
                     severity=Severity.LOW,
                     confidence="Medium",
                     location={
@@ -252,9 +300,9 @@ class LynisScanner(BaseScanner):
                         "host": host,
                         "line": line_no,
                     },
-                    recommendation=suggestion_match.group(1),
+                    recommendation=suggestion_message,
                     scan_type=ScanType.IAC,
-                    raw_output={"type": "suggestion", "message": suggestion_match.group(1)}
+                    raw_output={"type": "suggestion", "message": suggestion_message}
                 )
                 findings.append(finding)
                 suggestion_index += 1

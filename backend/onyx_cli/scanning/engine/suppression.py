@@ -177,6 +177,7 @@ class SuppressionEngine:
             try:
                 return datetime.fromisoformat(expires)
             except ValueError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             
             # Try parsing as duration (e.g., "30d", "1w")

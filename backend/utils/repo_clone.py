@@ -43,6 +43,7 @@ def _reject_non_canonical_numeric_host(host: str) -> None:
         ipaddress.ip_address(host)
         return
     except ValueError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
     try:
         socket.inet_aton(host)

@@ -10,7 +10,6 @@ from typing import Any, Dict, Iterable, Mapping, Optional
 from utils.scan_selection import (
     ALL_STAGE_TYPES,
     CANONICAL_SCANNER_CATEGORIES,
-    PROJECT_SCANNER_NAMES,
 )
 
 SEVERITY_WEIGHTS: Dict[str, int] = {
@@ -178,7 +177,6 @@ def calculate_scanner_coverage(
     """Return per-stage coverage from a canonical scanner selection."""
     selected = list(dict.fromkeys(str(n) for n in (selected_scanners or [])))
     used = set(str(n) for n in (tools_used or []))
-    failed = set(str(n) for n in (failed_scanners or []))
     coverage: Dict[str, float] = {
         "sast": 0.0,
         "secrets": 0.0,

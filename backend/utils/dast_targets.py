@@ -20,6 +20,23 @@ _TARGET_ERROR = (
     "Enter a valid public http:// or https:// target URL without credentials."
 )
 
+_AUTHORIZATION_ERROR = (
+    "DAST target authorization is required: confirm you own the target or "
+    "have explicit permission to test it."
+)
+
+
+def require_dast_authorization(authorized: object) -> None:
+    """Require an explicit ownership/authorization attestation before DAST."""
+    if authorized is not True:
+        raise ValueError(_AUTHORIZATION_ERROR)
+
+
+def validate_authorized_dast_target(value: object, authorized: object) -> str:
+    """Validate both an explicit attestation and the target URL itself."""
+    require_dast_authorization(authorized)
+    return normalize_dast_target_url(value)
+
 
 def configured_allowlist() -> List[str]:
     from config import settings

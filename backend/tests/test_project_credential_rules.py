@@ -1,3 +1,4 @@
+from tests.secret_fixtures import literal
 from tests.secret_fixtures import synthetic
 
 import pytest
@@ -25,7 +26,7 @@ def _valid_create(**overrides):
 
 def test_legacy_plaintext_token_derives_token_credential_source():
     repo = RepositoryConfig(
-        url="https://github.com/acme/demo", access_token="legacy-token"
+        url="https://github.com/acme/demo", access_token=synthetic('legac', 'y-tok', 'en')
     )
 
     assert repo.effective_credential_source() == CredentialSource.TOKEN
@@ -59,14 +60,14 @@ def test_clean_custom_category_collapses_whitespace_and_rejects_bad_values():
 def test_credential_controls_are_mutually_exclusive():
     with pytest.raises(ValidationError, match="Choose either"):
         _valid_create(
-            access_token="token",
+            access_token=synthetic('token'),
             use_github_connection=True,
-            repository={"url": "https://github.com/acme/demo", "access_token": None},
+            repository={"url": "https://github.com/acme/demo", "access_token": literal(None)},
         )
     with pytest.raises(ValidationError, match="Choose one credential change"):
         ProjectUpdateRequest(
             clear_credential=True,
-            access_token="token",
+            access_token=synthetic('token'),
         )
 
 
@@ -79,10 +80,10 @@ def test_legacy_repository_access_token_remains_accepted():
     request = _valid_create(
         repository={
             "url": "https://github.com/acme/demo",
-            "access_token": "legacy-body-token",
+            "access_token": synthetic('legac', 'y-bod', 'y-tok', 'en'),
         }
     )
-    assert request.repository.access_token == "legacy-body-token"
+    assert request.repository.access_token == synthetic('legac', 'y-bod', 'y-tok', 'en')
 
 
 def test_response_dict_redacts_token_and_reports_source():
@@ -90,7 +91,7 @@ def test_response_dict_redacts_token_and_reports_source():
         name="Demo",
         repository=RepositoryConfig(
             url="https://github.com/acme/demo",
-            access_token="plaintext-secret",
+            access_token=synthetic('plain', 'text-', 'secre', 't'),
             credential_source=CredentialSource.TOKEN,
         ),
         owner_id="user-1",

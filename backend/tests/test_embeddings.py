@@ -3,7 +3,7 @@ from unittest.mock import patch
 
 import pytest
 
-import services.ai.embeddings as emb
+from services.ai import embeddings as emb
 from services.ai.embeddings import EmbeddingError, embed_query, embed_texts
 
 

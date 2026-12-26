@@ -46,7 +46,7 @@ def test_compliance_auth_dependency_can_be_authenticated():
     from routes.enterprise import get_current_user
 
     client = _client()
-    app.dependency_overrides[get_current_user] = lambda: object()
+    app.dependency_overrides[get_current_user] = object
 
     try:
         response = client.get("/api/enterprise/compliance/frameworks")

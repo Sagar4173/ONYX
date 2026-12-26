@@ -46,14 +46,24 @@ account lacks permission.
 
 ### Manual scan
 
-1. Open a project or use the scan action on the dashboard.
-2. Enter or confirm the repository URL and branch.
-3. Select the scan types.
-4. Start the scan.
-5. Watch progress in real time. Results appear in the report when complete.
+1. Create a project and choose a **scan mode**:
+   - **Repository Scan** requires a repository and runs static analysis only.
+   - **Live Application Scan** requires no repository; it runs Nuclei and OWASP
+     ZAP against an authorized target URL or public IP.
+   - **Full Security Assessment** combines repository analysis with the
+     authorized target deployment (Nuclei/OWASP ZAP and optional Lynis host
+     audit).
+2. For Live or Full mode, enter the target URL and confirm that you own the
+   target or have explicit permission to test it. Changing the target clears
+   the confirmation.
+3. Open the project and start the scan.
+4. Watch progress in real time. Results appear in the report when complete.
 
 Repository URLs must not contain embedded credentials. Use the configured SCM
-access token instead. A scan can be stopped while it is running.
+access token instead. A scan can be stopped while it is running. DAST targets
+must be public `http://` or `https://` URLs without credentials; loopback,
+private, and internal hosts are rejected unless the server allowlist permits
+them.
 
 ### Local CLI scan
 
@@ -64,17 +74,23 @@ and run it from the project directory:
 onyx doctor
 onyx scan
 onyx scan --profile full
+onyx scan --mode live --target-url https://staging.example.com --authorize-target
+onyx scan --mode full_assessment --target-url https://staging.example.com --authorize-target --host-audit
 onyx scanners list
 ```
 
-`onyx scan` uses the four-scanner `gate` profile by default. `--profile full`
-runs all 14 local scanners: AI App Security, Bandit, Checkov, CodeQL,
-Dependency Governance, detect-secrets, GitLeaks, Lynis, Nuclei, OWASP ZAP,
-Safety, Semgrep, SOPS, and Trivy. DAST scanners (OWASP ZAP and Nuclei) need an
-explicit credential-free `--target-url http(s)://...`, and Lynis needs
-`--host-audit` (Linux/macOS only); otherwise they are reported as skipped with
-reasons. `--scanners` selects a comma-separated subset. No ONYX account or API
-token is needed. Missing tools selected for the run are automatically downloaded
+`onyx scan` uses the three explicit modes and the four-scanner `gate` profile
+by default. `--mode repository` (or omitting `--mode` without a target) runs
+static repository analysis and never contacts a live application.
+`--mode live` requires no repository and runs only the DAST scanners (Nuclei
+and OWASP ZAP) against `--target-url`. `--mode full_assessment` combines the
+repository with the authorized deployment; `--host-audit` adds Lynis on
+Linux/macOS. Both DAST modes require `--authorize-target` to confirm you own the
+target or are authorized to test it, plus a credential-free `http://` or
+`https://` target URL. `--profile full` runs all 14 local scanners; in
+repository mode DAST and Lynis are reported as skipped with reasons, and in
+live mode only DAST scanners run. `--scanners` selects a comma-separated subset.
+No ONYX account or API token is needed. Missing tools selected for the run are automatically downloaded
 from pinned upstream versions (release assets are SHA-256 verified) into
 `~/.onyx/scanners/` (override with
 `ONYX_SCANNER_CACHE`). Use `onyx scanners install --all` to pre-install them, or
@@ -239,8 +255,10 @@ Gemini -> Groq -> OpenRouter -> Ollama
 ```
 
 Unconfigured providers are skipped. OpenAI remains available when explicitly
-configured or included in the chain. If all providers fail, AI features may be
-unavailable while scanning and reporting continue.
+configured or included in the chain for chat and other gateway surfaces, but
+the fix and investigate agents only select free/local lanes (`groq`,
+`openrouter`, or `ollama`) and never call paid OpenAI. If all providers fail,
+AI features may be unavailable while scanning and reporting continue.
 
 ---
 

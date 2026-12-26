@@ -10,12 +10,16 @@ from beanie import Document
 from pydantic import BaseModel, Field, field_validator, model_validator
 from pymongo import IndexModel
 
-from utils.dast_targets import normalize_dast_target_url
+from utils.dast_targets import normalize_dast_target_url, require_dast_authorization
 from utils.scan_selection import (
     DAST_SCANNER_NAMES,
     HOST_AUDIT_SCANNER_NAMES,
     PROJECT_SCANNER_NAMES,
     REPOSITORY_SCAN_TYPES,
+    ScanMode,
+    default_scanners_for_mode,
+    infer_scan_mode,
+    normalize_scan_mode,
     resolve_canonical_scanner_selection,
     resolve_repository_scan_types,
 )
@@ -83,6 +87,10 @@ class RepositoryConfig(BaseModel):
 
 class ScanConfiguration(BaseModel):
     """Scan configuration for project"""
+    scan_mode: Optional[ScanMode] = Field(
+        default=None,
+        description="Scan mode: repository, live, or full_assessment",
+    )
     enabled_scanners: List[str] = Field(
         default_factory=lambda: list(REPOSITORY_SCAN_TYPES),
         description="List of enabled security scanners"
@@ -99,6 +107,21 @@ class ScanConfiguration(BaseModel):
         default=None,
         max_length=2048,
         description="Target URL for DAST scanners (ZAP, Nuclei)",
+    )
+    dast_authorized: bool = Field(
+        default=False,
+        description=(
+            "Explicit attestation that the user owns or is authorized to "
+            "test the DAST target"
+        ),
+    )
+    dast_authorized_by: Optional[str] = Field(
+        default=None,
+        description="User ID that recorded the DAST authorization attestation",
+    )
+    dast_authorized_at: Optional[datetime] = Field(
+        default=None,
+        description="When the DAST authorization attestation was recorded",
     )
     host_audit_enabled: bool = Field(
         default=False,
@@ -169,7 +192,10 @@ class Project(Document):
     status: ProjectStatus = Field(default=ProjectStatus.ACTIVE, description="Project status")
     
     # Repository and Scanning Configuration
-    repository: RepositoryConfig = Field(..., description="Repository configuration")
+    repository: Optional[RepositoryConfig] = Field(
+        default=None,
+        description="Repository configuration (required for repository/full scans)",
+    )
     scan_config: ScanConfiguration = Field(default_factory=ScanConfiguration, description="Scan configuration")
     
     # Team and Permissions
@@ -278,22 +304,54 @@ class Project(Document):
         
         return None
 
+    def effective_scan_mode(self) -> ScanMode:
+        """Resolve the project mode, including documents created before modes."""
+        if not isinstance(self.scan_config, ScanConfiguration):
+            return ScanMode.REPOSITORY
+        return infer_scan_mode(
+            self.scan_config.scan_mode,
+            repository_present=self.repository is not None,
+            enabled_scanners=self.scan_config.enabled_scanners,
+            dast_target_url=self.scan_config.dast_target_url,
+            host_audit_enabled=self.scan_config.host_audit_enabled,
+        )
+
     def to_dict_summary(self) -> Dict[str, Any]:
         """Convert to dictionary with summary information"""
+        repo = self.repository
+        source_getter = getattr(repo, "effective_credential_source", None)
+        if callable(source_getter):
+            source = source_getter()
+            source_value = getattr(source, "value", source)
+        else:
+            source = getattr(repo, "credential_source", CredentialSource.NONE)
+            source_value = getattr(source, "value", source)
+        mode_getter = getattr(self, "effective_scan_mode", None)
+        if callable(mode_getter):
+            effective_mode = mode_getter()
+            scan_mode_value = getattr(effective_mode, "value", effective_mode)
+        else:
+            scan_mode_value = "repository" if repo is not None else "live"
+        scan_config = getattr(self, "scan_config", None)
+        dast_target_url = (
+            getattr(scan_config, "dast_target_url", None)
+            if scan_mode_value != "repository" and scan_config is not None
+            else None
+        )
         return {
             "id": str(self.id),
             "name": self.name,
             "description": self.description,
             "category": self.category,
             "custom_category": getattr(self, "custom_category", None),
-            "credential_source": getattr(
-                self.repository,
-                "effective_credential_source",
-                lambda: CredentialSource.NONE,
-            )().value,
+            "credential_source": source_value,
             "priority": self.priority,
             "status": self.status,
-            "repository_url": strip_url_credentials(self.repository.url),
+            "scan_mode": scan_mode_value,
+            "repository_url": (
+                strip_url_credentials(repo.url) if repo is not None else None
+            ),
+            "dast_target_url": dast_target_url,
             "total_scans": self.stats.total_scans,
             "last_scan": self.stats.last_scan_date,
             "security_score": self.stats.security_score,
@@ -310,19 +368,32 @@ class Project(Document):
     def to_response_dict(self) -> Dict[str, Any]:
         """Serialize without ever exposing stored credential material."""
         data = self.model_dump()
-        source = self.repository.effective_credential_source()
+        repo = self.repository
         data["id"] = str(self.id)
         data["custom_category"] = getattr(self, "custom_category", None)
-        data["repository"] = {
-            "url": self.repository.url,
-            "branch": self.repository.branch,
-            "credential_source": source,
-            "has_saved_token": (
-                source == CredentialSource.TOKEN and bool(self.repository.access_token)
-            ),
-            "scan_paths": list(self.repository.scan_paths),
-            "exclude_paths": list(self.repository.exclude_paths),
-        }
+        if repo is None:
+            data["repository"] = None
+        else:
+            source = repo.effective_credential_source()
+            data["repository"] = {
+                "url": repo.url,
+                "branch": repo.branch,
+                "credential_source": source,
+                "has_saved_token": (
+                    source == CredentialSource.TOKEN and bool(repo.access_token)
+                ),
+                "scan_paths": list(repo.scan_paths),
+                "exclude_paths": list(repo.exclude_paths),
+            }
+        effective_mode = self.effective_scan_mode()
+        scan_data = data.get("scan_config")
+        if isinstance(scan_data, dict):
+            scan_data["scan_mode"] = effective_mode
+            scan_data["dast_authorized"] = bool(
+                scan_data.get("dast_authorized")
+                if effective_mode != ScanMode.REPOSITORY
+                else False
+            )
         return data
 
 
@@ -330,6 +401,8 @@ def _validated_scan_configuration(
     value: Optional[ScanConfiguration],
     *,
     check_prerequisites: bool = True,
+    repository_present: Optional[bool] = None,
+    mode: Optional[ScanMode] = None,
 ) -> Optional[ScanConfiguration]:
     """Reject unsupported project scanners and store the canonical selection."""
     if value is None:
@@ -362,21 +435,136 @@ def _validated_scan_configuration(
         except ValueError:
             if any(name in DAST_SCANNER_NAMES for name in final_scanners):
                 raise
+            if check_prerequisites:
+                # In repository mode stale targets are cleared below; for DAST
+                # modes an invalid target must still be rejected.
+                requested_mode = mode if mode is not None else value.scan_mode
+                try:
+                    requested_scan_mode = (
+                        normalize_scan_mode(requested_mode)
+                        if requested_mode is not None
+                        else infer_scan_mode(
+                            None,
+                            repository_present=(
+                                True
+                                if repository_present is None
+                                else repository_present
+                            ),
+                            enabled_scanners=final_scanners,
+                            host_audit_enabled=value.host_audit_enabled,
+                        )
+                    )
+                except ValueError:
+                    requested_scan_mode = ScanMode.REPOSITORY
+                if requested_scan_mode != ScanMode.REPOSITORY:
+                    raise
             value.dast_target_url = None
-    if check_prerequisites:
-        if any(name in DAST_SCANNER_NAMES for name in final_scanners):
-            if not value.dast_target_url:
-                raise ValueError(
-                    "DAST scanners (Nuclei, ZAP) require a target URL."
-                )
-            value.dast_target_url = normalize_dast_target_url(
-                value.dast_target_url
+
+    if not check_prerequisites:
+        # Partial updates are validated against the merged project config in
+        # ProjectService so a partial scanner update can reuse a stored target.
+        value.model_fields_set.clear()
+        value.model_fields_set.update(original_fields_set)
+        return value
+
+    repo_present = True if repository_present is None else repository_present
+    resolved_mode = mode if mode is not None else value.scan_mode
+    if resolved_mode is None:
+        resolved_mode = infer_scan_mode(
+            None,
+            repository_present=repo_present,
+            enabled_scanners=(
+                value.enabled_scanners
+                if "enabled_scanners" in original_fields_set
+                else []
+            ),
+            dast_target_url=value.dast_target_url,
+            host_audit_enabled=value.host_audit_enabled,
+        )
+    else:
+        resolved_mode = normalize_scan_mode(resolved_mode)
+
+    if (
+        "enabled_scanners" not in original_fields_set
+        or not value.enabled_scanners
+    ):
+        value.enabled_scanners = default_scanners_for_mode(resolved_mode)
+    final_scanners, _ = resolve_canonical_scanner_selection(
+        value.enabled_scanners
+    )
+    if not final_scanners and resolved_mode != ScanMode.REPOSITORY:
+        value.enabled_scanners = default_scanners_for_mode(resolved_mode)
+        final_scanners, _ = resolve_canonical_scanner_selection(
+            value.enabled_scanners
+        )
+
+    dast_selected = any(
+        name in DAST_SCANNER_NAMES for name in final_scanners
+    )
+    host_selected = any(
+        name in HOST_AUDIT_SCANNER_NAMES for name in final_scanners
+    )
+    only_dast_selected = bool(final_scanners) and all(
+        name in DAST_SCANNER_NAMES for name in final_scanners
+    )
+
+    if resolved_mode == ScanMode.LIVE:
+        if repo_present:
+            raise ValueError("Live Application Scan does not use a repository.")
+        if not final_scanners or not only_dast_selected:
+            raise ValueError(
+                "Live Application Scan supports only DAST scanners (Nuclei, ZAP)."
             )
-        if any(name in HOST_AUDIT_SCANNER_NAMES for name in final_scanners):
-            if not value.host_audit_enabled:
-                raise ValueError(
-                    "Lynis requires explicit host audit opt-in for this project."
-                )
+        if not value.dast_target_url:
+            raise ValueError("DAST scanners (Nuclei, ZAP) require a target URL.")
+        value.dast_target_url = normalize_dast_target_url(
+            value.dast_target_url
+        )
+        require_dast_authorization(value.dast_authorized)
+        value.host_audit_enabled = False
+    elif resolved_mode == ScanMode.REPOSITORY:
+        if not repo_present:
+            raise ValueError(
+                "Repository URL is required for Repository Scans."
+            )
+        if dast_selected:
+            raise ValueError(
+                "DAST scanners require full_assessment or live scan mode."
+            )
+        if host_selected:
+            raise ValueError(
+                "Lynis host audit requires full_assessment scan mode."
+            )
+        value.dast_target_url = None
+        value.dast_authorized = False
+        value.dast_authorized_by = None
+        value.dast_authorized_at = None
+        value.host_audit_enabled = False
+    else:
+        if not repo_present:
+            raise ValueError(
+                "Repository URL is required for Full Security Assessments."
+            )
+        if not dast_selected:
+            raise ValueError(
+                "Full Security Assessment requires at least one DAST scanner "
+                "(Nuclei or ZAP)."
+            )
+        if not value.dast_target_url:
+            raise ValueError("DAST scanners (Nuclei, ZAP) require a target URL.")
+        value.dast_target_url = normalize_dast_target_url(
+            value.dast_target_url
+        )
+        require_dast_authorization(value.dast_authorized)
+        value.host_audit_enabled = bool(
+            host_selected and value.host_audit_enabled
+        )
+        if host_selected and not value.host_audit_enabled:
+            raise ValueError(
+                "Lynis requires explicit host audit opt-in for this project."
+            )
+
+    value.scan_mode = resolved_mode
     # Validation normalizes values but must not make defaults look like
     # explicitly submitted fields on partial project updates.
     value.model_fields_set.clear()
@@ -391,7 +579,10 @@ class ProjectCreateRequest(BaseModel):
     description: Optional[str] = Field(default=None, max_length=500, description="Project description")
     category: ProjectCategory = Field(default=ProjectCategory.OTHER, description="Project category")
     priority: ProjectPriority = Field(default=ProjectPriority.MEDIUM, description="Project priority")
-    repository: RepositoryConfig = Field(..., description="Repository configuration")
+    repository: Optional[RepositoryConfig] = Field(
+        default=None,
+        description="Repository configuration (omit for Live Application Scan)",
+    )
     scan_config: Optional[ScanConfiguration] = Field(default=None, description="Scan configuration")
     tags: List[str] = Field(default_factory=list, description="Project tags")
     custom_category: Optional[str] = Field(default=None, description="Custom category when category is other")
@@ -400,8 +591,10 @@ class ProjectCreateRequest(BaseModel):
 
     @field_validator("repository")
     @classmethod
-    def _reject_embedded_credentials(cls, value: RepositoryConfig) -> RepositoryConfig:
-        if has_embedded_credentials(value.url):
+    def _reject_embedded_credentials(
+        cls, value: Optional[RepositoryConfig]
+    ) -> Optional[RepositoryConfig]:
+        if value is not None and has_embedded_credentials(value.url):
             raise ValueError(
                 "Repository URL must not embed credentials; use access_token instead"
             )
@@ -417,15 +610,29 @@ class ProjectCreateRequest(BaseModel):
     def _validate_scan_config(
         cls, value: Optional[ScanConfiguration]
     ) -> Optional[ScanConfiguration]:
-        return _validated_scan_configuration(value)
+        return _validated_scan_configuration(value, check_prerequisites=False)
 
     @model_validator(mode="after")
-    def _validate_credential_choice(self) -> "ProjectCreateRequest":
-        body_token = self.repository.access_token or None
-        if self.access_token and body_token:
-            raise ValueError("Choose either a project access token or a GitHub connection")
-        if self.use_github_connection and (self.access_token or body_token):
-            raise ValueError("Choose either a project access token or a GitHub connection")
+    def _validate_request(self) -> "ProjectCreateRequest":
+        repo = self.repository
+        body_token = (repo.access_token or None) if repo is not None else None
+        if repo is None:
+            if self.access_token or self.use_github_connection:
+                raise ValueError(
+                    "Live Application Scan does not use repository credentials"
+                )
+        else:
+            if self.access_token and body_token:
+                raise ValueError("Choose either a project access token or a GitHub connection")
+            if self.use_github_connection and (self.access_token or body_token):
+                raise ValueError("Choose either a project access token or a GitHub connection")
+
+        cfg = self.scan_config or ScanConfiguration()
+        self.scan_config = _validated_scan_configuration(
+            cfg,
+            repository_present=repo is not None,
+            mode=cfg.scan_mode,
+        )
         return self
 
     class Config:
@@ -553,7 +760,7 @@ class ProjectResponse(BaseModel):
     custom_category: Optional[str] = None
     priority: ProjectPriority
     status: ProjectStatus
-    repository: RepositoryConfigResponse
+    repository: Optional[RepositoryConfigResponse]
     scan_config: ScanConfiguration
     owner_id: str
     team_members: List[ProjectMember]

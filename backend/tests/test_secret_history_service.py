@@ -378,10 +378,10 @@ async def test_get_summary_counts_unanswered_as_needs_review(service, monkeypatc
     service.response_service.get_for_project = AsyncMock(
         return_value=[
             SimpleNamespace(
-                secret_record_id="a", status=SecretResponseStatus.CONFIRMED
+                secret_record_id=synthetic('a'), status=SecretResponseStatus.CONFIRMED
             ),
             SimpleNamespace(
-                secret_record_id="b", status=SecretResponseStatus.ROTATED
+                secret_record_id=synthetic('b'), status=SecretResponseStatus.ROTATED
             ),
         ]
     )

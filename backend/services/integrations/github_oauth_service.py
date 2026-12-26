@@ -18,7 +18,6 @@ from models.github_oauth import (
 )
 from models.project import CredentialSource, Project
 from services.integrations.github_oauth_client import (
-    GITHUB_SCOPE_LIST,
     GitHubAuthError,
     GitHubOAuthClient,
     GitHubOAuthError,

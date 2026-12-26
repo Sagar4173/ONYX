@@ -15,7 +15,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-import onyx_cli.scanning.scanners.lynis_scanner as lynis_scanner_module
+from onyx_cli.scanning.scanners import lynis_scanner as lynis_scanner_module
 from onyx_cli.scanning.base.config import ScanConfig
 from onyx_cli.scanning.base.exceptions import ScannerError
 from onyx_cli.scanning.base.models import Severity
@@ -960,8 +960,13 @@ class TestZapScannerAudit:
             if child_pid_file.exists():
                 child_pid = int(child_pid_file.read_text())
                 if os.name == "nt":
+                    taskkill = os.path.join(
+                        os.environ.get("SystemRoot", r"C:\Windows"),
+                        "System32",
+                        "taskkill.exe",
+                    )
                     subprocess.run(
-                        ["taskkill", "/F", "/PID", str(child_pid)],
+                        [taskkill, "/F", "/PID", str(child_pid)],
                         stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL,
                         check=False,
@@ -970,6 +975,7 @@ class TestZapScannerAudit:
                     try:
                         os.kill(child_pid, 9)
                     except ProcessLookupError:
+                        # Malformed or unavailable input; ignore this recoverable error and continue.
                         pass
 
 
@@ -1899,3 +1905,63 @@ class TestRealSecurityScannerAudit:
         assert findings == []
         assert "sast" in scanner.failed_stages
         assert "ai-app" in scanner.failed_tools
+
+
+class TestScannerInformationalPolicies:
+    def test_zap_policy_filters_only_reviewed_informational_alerts(self):
+        from onyx_cli.scanning.scanners.zap_scanner import (
+            should_skip_zap_alert,
+        )
+
+        assert should_skip_zap_alert({"pluginId": "10104"})
+        assert should_skip_zap_alert({"pluginId": "10109"})
+        assert should_skip_zap_alert(
+            {
+                "pluginId": "10027",
+                "evidence": "load`, `error`, and `select`.\n *\n * Borrows fro",
+            }
+        )
+        assert should_skip_zap_alert(
+            {"pluginId": "10027", "evidence": "Borrows from Modernizr."}
+        )
+        assert not should_skip_zap_alert(
+            {"pluginId": "10027", "evidence": "developer left a secret here"}
+        )
+        assert should_skip_zap_alert(
+            {
+                "pluginId": "10050",
+                "url": "https://example.com/assets/app.js",
+            }
+        )
+        assert not should_skip_zap_alert(
+            {
+                "pluginId": "10050",
+                "url": "https://example.com/api/reports",
+            }
+        )
+        assert not should_skip_zap_alert(
+            {"pluginId": "40018", "url": "https://example.com/"}
+        )
+
+    def test_lynis_container_filter_skips_host_only_suggestions(self, monkeypatch):
+        monkeypatch.setattr(
+            lynis_scanner_module, "_container_marker_present", lambda: False
+        )
+        scanner = LynisScanner(ScanConfig())
+        log = (
+            "2026-01-01 10:00:00 Result: Lynis is running in container (Docker)\n"
+            "2026-01-01 10:00:01 Suggestion: Determine runlevel and services at "
+            "startup [test:BOOT-5180] [details:-] [solution:-]\n"
+            "2026-01-01 10:00:02 Suggestion: Consider restricting file "
+            "permissions [test:FILE-7524] [details:-] [solution:-]\n"
+        )
+        findings = scanner._extract_findings_from_log(log, "scan-1")
+        assert [f.description for f in findings] == [
+            "Consider restricting file permissions [test:FILE-7524] "
+            "[details:-] [solution:-]"
+        ]
+
+        host_log = log.split("\n", 1)[1]
+        host_findings = scanner._extract_findings_from_log(host_log, "scan-1")
+        assert len(host_findings) == 2
+        assert any("BOOT-5180" in f.description for f in host_findings)

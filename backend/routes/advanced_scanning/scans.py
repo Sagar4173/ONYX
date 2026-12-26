@@ -5,15 +5,16 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
 
 from models.user import User
 from routes.dependencies import get_current_user
+from utils.dast_targets import validate_authorized_dast_target
 from utils.error_handling import get_safe_error_detail
 
+from .engine import validate_scanner_config_overrides
 from .background_tasks import (
     start_comprehensive_scan_task,
     start_dast_scan_task,
     start_iac_scan_task,
     start_sast_scan_task,
 )
-from .engine import is_target_allowed
 from .schemas import (
     ComprehensiveScanRequest,
     DASTScanRequest,
@@ -38,16 +39,34 @@ async def comprehensive_scan(
         repository_url = str(request.repository_url)
         target_url = str(request.target_url) if request.target_url else None
 
-        if target_url and not is_target_allowed(target_url):
-            raise HTTPException(
-                status_code=403,
-                detail=f"Target URL {target_url} is not in allowlist"
-            )
+        if target_url:
+            try:
+                target_url = validate_authorized_dast_target(
+                    target_url, request.dast_authorized
+                )
+            except ValueError as exc:
+                status_code = (
+                    403
+                    if "authorization is required" in str(exc)
+                    else 422
+                )
+                raise HTTPException(
+                    status_code=status_code,
+                    detail=str(exc),
+                ) from exc
 
-        scan_task = start_comprehensive_scan_task(
-            repository_url, target_url, request.config, user_id
+        try:
+            scan_config = validate_scanner_config_overrides(request.config)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+        background_tasks.add_task(
+            start_comprehensive_scan_task,
+            repository_url,
+            target_url,
+            scan_config,
+            user_id,
         )
-        background_tasks.add_task(scan_task)
 
         scan_id = f"comp_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
@@ -59,6 +78,8 @@ async def comprehensive_scan(
             duration=0.0
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"Comprehensive scan failed: {e}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e, "Scan failed"))
@@ -73,9 +94,20 @@ async def sast_scan(
     try:
         user_id = str(current_user.id)
         repository_url = str(request.repository_url)
+        try:
+            if request.languages:
+                validate_scanner_config_overrides(
+                    {"sast_languages": request.languages}
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-        scan_task = start_sast_scan_task(repository_url, request.languages, user_id)
-        background_tasks.add_task(scan_task)
+        background_tasks.add_task(
+            start_sast_scan_task,
+            repository_url,
+            request.languages,
+            user_id,
+        )
 
         scan_id = f"sast_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
@@ -87,6 +119,8 @@ async def sast_scan(
             duration=0.0
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"SAST scan failed: {e}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e, "SAST scan failed"))
@@ -100,16 +134,22 @@ async def dast_scan(
 ):
     try:
         user_id = str(current_user.id)
-        target_url = str(request.target_url)
-
-        if not is_target_allowed(target_url):
-            raise HTTPException(
-                status_code=403,
-                detail=f"Target URL {target_url} is not in allowlist"
+        raw_target = str(request.target_url)
+        try:
+            target_url = validate_authorized_dast_target(
+                raw_target, request.dast_authorized
             )
+        except ValueError as exc:
+            status_code = (
+                403 if "authorization is required" in str(exc) else 422
+            )
+            raise HTTPException(status_code=status_code, detail=str(exc)) from exc
 
-        scan_task = start_dast_scan_task(target_url, user_id)
-        background_tasks.add_task(scan_task)
+        background_tasks.add_task(
+            start_dast_scan_task,
+            target_url,
+            user_id,
+        )
 
         scan_id = f"dast_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
@@ -121,6 +161,8 @@ async def dast_scan(
             duration=0.0
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"DAST scan failed: {e}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e, "DAST scan failed"))
@@ -135,9 +177,20 @@ async def iac_scan(
     try:
         user_id = str(current_user.id)
         repository_url = str(request.repository_url)
+        try:
+            if request.frameworks:
+                validate_scanner_config_overrides(
+                    {"iac_frameworks": request.frameworks}
+                )
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
 
-        scan_task = start_iac_scan_task(repository_url, request.frameworks, user_id)
-        background_tasks.add_task(scan_task)
+        background_tasks.add_task(
+            start_iac_scan_task,
+            repository_url,
+            request.frameworks,
+            user_id,
+        )
 
         scan_id = f"iac_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
@@ -149,6 +202,8 @@ async def iac_scan(
             duration=0.0
         )
 
+    except HTTPException:
+        raise
     except Exception as e:
         logger.error(f"IaC scan failed: {e}")
         raise HTTPException(status_code=500, detail=get_safe_error_detail(e, "IaC scan failed"))

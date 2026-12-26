@@ -341,24 +341,64 @@ class WebhookProcessor:
 
             from routes.webhook.scan_operations import process_real_scan
             from routes.webhook.schemas import ScanRequest
+            from utils.scan_selection import ScanMode, infer_scan_mode
 
             dast_target = getattr(scan_config, "dast_target_url", None)
+            dast_target = (
+                dast_target.strip()
+                if isinstance(dast_target, str) and dast_target.strip()
+                else None
+            )
+            host_audit_enabled = (
+                getattr(scan_config, "host_audit_enabled", False) is True
+            )
+            dast_authorized = (
+                getattr(scan_config, "dast_authorized", False) is True
+            )
+            enabled_scanners = (
+                getattr(scan_config, "enabled_scanners", None)
+                if scan_config
+                else None
+            )
+            normalized_enabled = (
+                ensure_executable_scan_types(enabled_scanners)
+                if enabled_scanners
+                else None
+            )
+            raw_mode = getattr(scan_config, "scan_mode", None)
+            if not isinstance(raw_mode, (ScanMode, str)):
+                raw_mode = None
+            scan_mode = infer_scan_mode(
+                raw_mode,
+                repository_present=bool(git_metadata.repository_url),
+                enabled_scanners=(
+                    enabled_scanners
+                    if isinstance(enabled_scanners, list)
+                    else []
+                ),
+                dast_target_url=dast_target,
+                host_audit_enabled=host_audit_enabled,
+            )
             scan_request = ScanRequest(
-                repository_url=git_metadata.repository_url,
-                branch=git_metadata.branch or "main",
-                scan_types=ensure_executable_scan_types(
-                    scan_config.enabled_scanners
-                    if scan_config and scan_config.enabled_scanners
+                scan_mode=scan_mode,
+                repository_url=(
+                    git_metadata.repository_url
+                    if scan_mode != ScanMode.LIVE
                     else None
                 ),
+                branch=git_metadata.branch or "main",
+                scan_types=normalized_enabled or [],
                 project_id=project_id,
-                dast_target_url=(
-                    dast_target
-                    if isinstance(dast_target, str) and dast_target.strip()
-                    else None
+                dast_target_url=dast_target,
+                dast_authorized=(
+                    dast_authorized
+                    if scan_mode != ScanMode.REPOSITORY
+                    else False
                 ),
                 host_audit_enabled=(
-                    getattr(scan_config, "host_audit_enabled", False) is True
+                    host_audit_enabled
+                    if scan_mode == ScanMode.FULL_ASSESSMENT
+                    else False
                 ),
             )
             timeout_seconds = (

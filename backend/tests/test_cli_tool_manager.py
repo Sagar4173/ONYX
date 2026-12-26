@@ -171,7 +171,7 @@ def test_extract_tar_allows_internal_relative_symlinks(tmp_path):
 
 
 def test_managed_binary_install_from_archive(monkeypatch, tmp_path):
-    cache = _configure_cache(monkeypatch, tmp_path)
+    _configure_cache(monkeypatch, tmp_path)
     target = tool_manager.current_target()
     root = tool_manager.target_root(target)
     exe = "gitleaks.exe" if target.startswith("win32") else "gitleaks"
@@ -529,6 +529,7 @@ def test_local_scan_provisions_only_selected_eligible_scanners(
         profile="full",
         target_url="https://example.com/app",
         host_audit=True,
+        authorize_target=True,
     )
     assert {"zap", "nuclei", "lynis"} <= set(captured["scanners"])
 
@@ -1210,7 +1211,10 @@ def test_local_scan_propagates_dependency_failure_to_skip_reason(
     monkeypatch.setattr(local_scan, "run_gate_scan", fake_run_gate_scan)
 
     result = local_scan.run_local_scan(
-        tmp_path, profile="full", target_url="https://example.com/app"
+        tmp_path,
+        profile="full",
+        target_url="https://example.com/app",
+        authorize_target=True,
     )
     assert result.skip_reasons["nuclei"].startswith(
         "could not provision nuclei-templates: "

@@ -26,10 +26,14 @@ ONYX orchestrates 14 scanner integrations:
   Nuclei `3.11.1` with templates `v10.5.4`, and OWASP ZAP `2.17.1` with a
   headless Java 21 runtime. Release assets are pinned and checksum-verified
   where the upstream projects publish checksums.
-- **Opt-in safety controls:** OWASP ZAP and Nuclei require an explicitly
-  allowlisted target URL, and Lynis requires explicit host-audit opt-in.
-  The Oracle production stack enables all 14 scanners; other deployments can
-  enable the five optional integrations with `ENABLE_*=true`.
+- **Scan modes and opt-in safety controls:** Repository Scans run static
+  analysis only. Live Application Scans require an authorized public web app
+  URL or IP and no repository; Full Security Assessments combine a repository
+  with its authorized deployment. DAST modes require an explicit
+  ownership/authorization attestation and honor the server allowlist. Lynis
+  requires explicit host-audit opt-in. The Oracle production stack enables all
+  14 scanners; other deployments can enable the five optional integrations with
+  `ENABLE_*=true`.
 
 Bandit, Safety, and Detect-Secrets ship with the backend requirements; the AI
 App Security and Dependency Governance scanners are pure Python and always
@@ -53,8 +57,9 @@ inventory with enabled/disabled state, availability, and redacted errors.
 
 `AI_PROVIDER=auto` follows `AI_PROVIDER_CHAIN` from left to right. The default
 chain is **Gemini → Groq → OpenRouter → Ollama**, with OpenAI available as a
-legacy provider. Ollama is the final fallback and is used when it is reachable;
-it is not required in production.
+legacy gateway provider (the fix and investigate agents exclude paid OpenAI
+and only use free/local lanes). Ollama is the final fallback and is used when
+it is reachable; it is not required in production.
 
 ### Automation and reporting
 
@@ -109,7 +114,11 @@ website remains the only graphical interface. The default `gate` profile runs
 the four gate scanners; `onyx scan --profile full` adds the other local
 scanners and automatically downloads pinned tools on first use (verifying
 SHA-256 digests for release assets) unless they are already available.
-`onyx scanners list` shows cache status,
+`--mode repository` (default) runs static analysis only; `--mode live` scans
+only an authorized `--target-url` with Nuclei/ZAP and needs no repository;
+`--mode full_assessment` combines the repository with the authorized
+deployment. DAST modes require `--authorize-target` to confirm ownership or
+permission to test the target. `onyx scanners list` shows cache status,
 and `onyx scan --no-install` disables downloads and reports missing tools as
 skipped with reasons.
 

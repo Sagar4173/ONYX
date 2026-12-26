@@ -57,6 +57,7 @@ def _reject_invalid_host(host: str) -> None:
     try:
         ipaddress.ip_address(host)
     except ValueError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
     else:
         # IP literals are allowed only when the resolution guard accepts them.

@@ -206,6 +206,11 @@ async def put_gate_config(
 ):
     _ensure_app_enabled()
     project = await _require_manage_settings(project_id, current_user)
+    if project.repository is None:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="GitHub gate configuration requires a repository project.",
+        )
 
     try:
         derived = github_service.derive_repository_full_name(

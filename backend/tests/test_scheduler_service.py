@@ -1,6 +1,6 @@
 import importlib
-import os
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -344,6 +344,7 @@ async def test_execute_scan_uses_the_project_branch_and_timeout(monkeypatch):
     project.repository.branch = "develop"
     project.scan_config.scan_timeout_minutes = 30
     project.scan_config.dast_target_url = "https://staging.example.com/app"
+    project.scan_config.dast_authorized = True
     project.scan_config.host_audit_enabled = True
 
     with (
@@ -669,3 +670,149 @@ async def test_start_runs_sync_loop_and_stop_cancels_it(monkeypatch):
 
         await service.stop()
         assert task.cancelled() or task.done()
+
+
+def _mode_project(
+    mode,
+    *,
+    repository_url="https://github.com/acme/app",
+    dast_target_url="https://app.example.com/",
+    dast_authorized=True,
+    host_audit_enabled=False,
+):
+    repository = (
+        SimpleNamespace(url=repository_url, branch="main")
+        if repository_url is not None
+        else None
+    )
+    scan_config = SimpleNamespace(
+        scan_timeout_minutes=None,
+        scan_mode=mode,
+        enabled_scanners=[],
+        dast_target_url=dast_target_url,
+        dast_authorized=dast_authorized,
+        host_audit_enabled=host_audit_enabled,
+    )
+    return SimpleNamespace(
+        id="proj-1",
+        name="Demo Project",
+        owner_id="owner-1",
+        repository=repository,
+        scan_config=scan_config,
+        effective_scan_mode=lambda: mode,
+    )
+
+
+async def _run_scheduled_scan_for_project(schedule, project, monkeypatch):
+    with (
+        patch.object(schedule, "save", AsyncMock()),
+        patch("models.report.ScanReport") as scan_cls,
+        patch(
+            "models.project.Project.get",
+            new_callable=AsyncMock,
+            return_value=project,
+        ),
+        patch(
+            "routes.webhook.scan_operations.process_real_scan",
+            new_callable=AsyncMock,
+            return_value="completed",
+        ) as run_scan,
+    ):
+        scan_cls.return_value.insert = AsyncMock()
+        from services.scheduling.scheduler_service import ScanSchedulerService
+
+        service = ScanSchedulerService()
+        await service._execute_scan(schedule)
+    assert run_scan.await_count == 1
+    return run_scan.await_args.args[1]
+
+
+@pytest.mark.asyncio
+async def test_execute_scan_full_assessment_filters_lynis_without_opt_in(monkeypatch):
+    monkeypatch.setattr(
+        "config.settings.dast_target_allowlist", "https://app.example.com/"
+    )
+    schedule = _make_mock_schedule()
+    schedule.project_id = "proj-1"
+    schedule.scan_types = ["sast", "lynis", "nuclei"]
+    project = _mode_project("full_assessment", host_audit_enabled=False)
+
+    request = await _run_scheduled_scan_for_project(
+        schedule, project, monkeypatch
+    )
+
+    assert request.scan_mode.value == "full_assessment"
+    assert str(request.repository_url) == "https://github.com/acme/app"
+    assert "lynis" not in request.scan_types
+    assert any(name in request.scan_types for name in ("nuclei", "zap"))
+    assert request.host_audit_enabled is False
+    assert request.dast_authorized is True
+    assert request.dast_target_url == "https://app.example.com/"
+
+
+@pytest.mark.asyncio
+async def test_execute_scan_full_assessment_adds_dast_when_schedule_only_repo(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "config.settings.dast_target_allowlist", "https://app.example.com/"
+    )
+    schedule = _make_mock_schedule()
+    schedule.project_id = "proj-1"
+    schedule.scan_types = ["sast", "secrets"]
+    project = _mode_project("full_assessment", host_audit_enabled=True)
+
+    request = await _run_scheduled_scan_for_project(
+        schedule, project, monkeypatch
+    )
+
+    assert "lynis" in request.scan_types
+    assert "nuclei" in request.scan_types
+    assert "zap" in request.scan_types
+    assert "sast" in request.scan_types
+    assert request.host_audit_enabled is True
+
+
+@pytest.mark.asyncio
+async def test_execute_scan_live_mode_drops_repository_and_uses_dast_only(
+    monkeypatch,
+):
+    monkeypatch.setattr(
+        "config.settings.dast_target_allowlist", "https://app.example.com/"
+    )
+    schedule = _make_mock_schedule()
+    schedule.project_id = "proj-1"
+    schedule.scan_types = ["sast", "secrets"]
+    project = _mode_project("live", repository_url=None)
+
+    request = await _run_scheduled_scan_for_project(
+        schedule, project, monkeypatch
+    )
+
+    assert request.scan_mode.value == "live"
+    assert request.repository_url is None
+    assert request.scan_types == ["nuclei", "zap"]
+    assert request.dast_target_url == "https://app.example.com/"
+    assert request.dast_authorized is True
+    assert request.host_audit_enabled is False
+
+
+@pytest.mark.asyncio
+async def test_execute_scan_repository_mode_strips_dast_and_lynis(monkeypatch):
+    schedule = _make_mock_schedule()
+    schedule.project_id = "proj-1"
+    schedule.scan_types = ["sast", "nuclei", "lynis"]
+    project = _mode_project(
+        "repository", host_audit_enabled=True, dast_authorized=True
+    )
+
+    request = await _run_scheduled_scan_for_project(
+        schedule, project, monkeypatch
+    )
+
+    assert request.scan_mode.value == "repository"
+    assert str(request.repository_url) == "https://github.com/acme/app"
+    assert request.scan_types == ["sast"]
+    assert request.dast_target_url is None
+    assert request.dast_authorized is False
+    assert request.host_audit_enabled is False

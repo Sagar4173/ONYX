@@ -86,6 +86,7 @@ class EncryptionService:
                 try:
                     result[field] = self.decrypt(result[field])
                 except InvalidToken:
+                    # Intentional fallback for this recoverable condition.
                     pass
         return result
 

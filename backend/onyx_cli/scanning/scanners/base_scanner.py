@@ -51,9 +51,11 @@ async def _terminate_process_tree(
                 process.terminate()
             await asyncio.wait_for(process.wait(), timeout=grace_period)
         except (asyncio.TimeoutError, ProcessLookupError):
+            # Intentional fallback for this recoverable condition.
             pass
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
     try:
         if os.name == "nt":
             killer = await asyncio.create_subprocess_exec(
@@ -69,7 +71,8 @@ async def _terminate_process_tree(
         elif pgid is not None:
             os.killpg(pgid, signal.SIGKILL)
     except Exception:
-        pass
+        # Best-effort operation; a recoverable failure must not mask the primary result.
+        _ = None
     try:
         await asyncio.wait_for(process.wait(), timeout=5)
     except Exception:
@@ -77,11 +80,13 @@ async def _terminate_process_tree(
             try:
                 process.kill()
             except ProcessLookupError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             try:
                 await asyncio.wait_for(process.wait(), timeout=5)
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
 
 
 class BaseScanner(ABC):

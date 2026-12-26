@@ -1,7 +1,7 @@
 """Ingest pipeline: chunking, cache-aware embedding, XML, CLI."""
 from unittest.mock import patch
 
-import services.ai.ingest as ingest
+from services.ai import ingest
 from services.ai.embeddings import EmbeddingError
 from services.ai.ingest import build, chunk_doc, parse_cwe_xml
 from services.ai.knowledge_sources import KnowledgeDoc, KnowledgeSection
@@ -133,6 +133,7 @@ async def test_failed_rebuild_preserves_previous_db(tmp_path):
         try:
             await build(db_path=db)
         except RuntimeError:
+            # Intentional fallback for this recoverable condition.
             pass
         else:
             raise AssertionError("unexpected build failure must propagate")

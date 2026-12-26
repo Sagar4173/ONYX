@@ -64,6 +64,7 @@ def _secret_failures(added: List[str], target_path: str) -> List[GateFailure]:
             try:
                 os.unlink(tmp)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
     if flagged:
         return [GateFailure("secrets", f"detected {flagged} secret-like string(s) on added lines")]

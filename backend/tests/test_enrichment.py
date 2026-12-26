@@ -1,7 +1,7 @@
 """Severity-stratified top-N remediation enrichment."""
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import services.ai.enrichment as enrichment_mod
+from services.ai import enrichment as enrichment_mod
 from services.ai.enrichment import enrich_detailed_findings, select_findings_for_enrichment
 
 

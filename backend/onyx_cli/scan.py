@@ -9,6 +9,7 @@ import asyncio
 import json
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set
@@ -25,8 +26,6 @@ from onyx_cli.gate_scanner import (
 from onyx_cli.scan_report import format_scan_result
 from onyx_cli.scan_result import (
     EXIT_ERROR,
-    EXIT_FAILED,  # noqa: F401 - re-exported for compatibility
-    EXIT_PASSED,  # noqa: F401 - re-exported for compatibility
     SEVERITIES,
     LocalScanResult,
 )
@@ -45,6 +44,16 @@ from onyx_cli.tool_paths import path_tool, resolve_tool, unavailable_tool_path
 
 DEFAULT_FAIL_ON = ("critical", "high")
 PROFILES = ("gate", "full")
+SCAN_MODES = ("repository", "live", "full_assessment")
+_SCAN_MODE_ALIASES = {
+    "repository": "repository",
+    "repo": "repository",
+    "live": "live",
+    "live_application": "live",
+    "full": "full_assessment",
+    "full_assessment": "full_assessment",
+    "assessment": "full_assessment",
+}
 GATE_SCANNERS = ("bandit", "detect-secrets", "gitleaks", "semgrep")
 FULL_SCANNERS = (
     "ai-app",
@@ -144,6 +153,34 @@ def _normalize_profile(profile: Optional[str]) -> str:
             f"Unknown profile: {profile}. Use one of: {', '.join(PROFILES)}"
         )
     return value
+
+
+def _normalize_scan_mode(mode: Optional[str]) -> Optional[str]:
+    if mode is None:
+        return None
+    value = str(mode).strip().lower()
+    if not value:
+        return None
+    normalized = _SCAN_MODE_ALIASES.get(value)
+    if normalized is None:
+        raise LocalScanError(
+            f"Unknown scan mode: {mode}. Use one of: {', '.join(SCAN_MODES)}"
+        )
+    return normalized
+
+
+def _resolve_scan_mode(
+    mode: Optional[str],
+    *,
+    target_url: Optional[str],
+    host_audit: bool,
+) -> str:
+    normalized = _normalize_scan_mode(mode)
+    if normalized is not None:
+        return normalized
+    if target_url or host_audit:
+        return "full_assessment"
+    return "repository"
 
 
 def _validate_target_url(value: str) -> str:
@@ -390,24 +427,35 @@ def _provisionable_scanner_names(
     requested: Optional[Sequence[str] | Dict[str, Any]],
     target_url: Optional[str],
     host_audit: bool,
+    mode: str = "repository",
 ) -> List[str]:
     """Return selected scanners that will actually run and need tool checks."""
     if isinstance(requested, dict):
         names = _normalize_scanners([str(name) for name in requested])
     elif requested is not None:
         names = _normalize_scanners(requested)
+    elif mode == "live":
+        names = list(DAST_SCANNERS)
     elif profile == "full":
         names = list(FULL_SCANNERS)
     else:
         names = list(GATE_SCANNERS)
-    selected: List[str] = []
-    for name in names:
-        if name in DAST_SCANNERS and not target_url:
-            continue
-        if name == "lynis" and not host_audit:
-            continue
-        selected.append(name)
-    return selected
+    if mode == "live":
+        return [name for name in names if name in DAST_SCANNERS]
+    if mode == "full_assessment":
+        if requested is None:
+            if profile != "full":
+                names = [*GATE_SCANNERS, "nuclei", "zap"]
+        return [
+            name
+            for name in names
+            if not (name == "lynis" and not host_audit)
+        ]
+    return [
+        name
+        for name in names
+        if name not in DAST_SCANNERS and name != "lynis"
+    ]
 
 
 def _prepare_scan_selection(
@@ -417,87 +465,180 @@ def _prepare_scan_selection(
     target_url: Optional[str],
     host_audit: bool,
     options: GateScanOptions,
+    mode: str = "repository",
+    authorized: bool = False,
 ) -> tuple[Dict[str, Any], Dict[str, str], Dict[str, str]]:
     """Build scanners, per-scanner targets, and pre-scan skip reasons."""
     validated_url = _validate_target_url(target_url) if target_url else None
     pre_skip_reasons: Dict[str, str] = {}
 
-    if isinstance(requested, dict):
-        names = _normalize_scanners([str(name) for name in requested.keys()])
+    def dict_scanner_map() -> Dict[str, Any]:
         scanner_map: Dict[str, Any] = {}
-        for raw_name, scanner in requested.items():
+        for raw_name, scanner in requested.items():  # type: ignore[union-attr]
             normalized = _normalize_scanner_name(str(raw_name))
             if normalized not in scanner_map:
                 scanner_map[normalized] = scanner
-        explicit = True
-        for name in names:
-            if name in DAST_SCANNERS and not validated_url:
-                raise LocalScanError(
-                    f"{name} requires --target-url: DAST scanners need a reachable target."
-                )
-            if name == "lynis" and not host_audit:
-                raise LocalScanError(
-                    "lynis requires --host-audit: host auditing needs explicit opt-in."
-                )
-    else:
-        if requested is not None:
-            names = _normalize_scanners(requested)
-            explicit = True
-        elif profile == "full":
-            names = list(FULL_SCANNERS)
-            explicit = False
-        else:
-            names = list(GATE_SCANNERS)
-            explicit = False
+        return scanner_map
 
-        if (
-            profile == "gate"
-            and not explicit
-            and not host_audit
-            and validated_url is None
-        ):
-            scanner_map = build_gate_scanners(options)
+    requested_names: Optional[List[str]] = None
+    if isinstance(requested, dict):
+        requested_names = _normalize_scanners(
+            [str(name) for name in requested.keys()]
+        )
+    elif requested is not None:
+        requested_names = _normalize_scanners(requested)
+
+    if mode == "live":
+        if not validated_url:
+            raise LocalScanError(
+                "Live Application Scan requires --target-url with an authorized "
+                "http(s) target URL."
+            )
+        if not authorized:
+            raise LocalScanError(
+                "Live Application Scan requires --authorize-target to confirm "
+                "you own or are authorized to test the target."
+            )
+        names = requested_names or list(DAST_SCANNERS)
+        disallowed = [name for name in names if name not in DAST_SCANNERS]
+        if disallowed:
+            raise LocalScanError(
+                "Live Application Scan supports only DAST scanners (nuclei, zap): "
+                + ", ".join(disallowed)
+            )
+        if isinstance(requested, dict):
+            scanner_map = dict_scanner_map()
+            scanner_map = {
+                name: scanner
+                for name, scanner in scanner_map.items()
+                if name in DAST_SCANNERS
+            }
         else:
+            config = _full_scan_config(
+                options, target_url=validated_url, host_audit=False
+            )
+            full_map = _build_full_scanners(config)
+            scanner_map = {name: full_map[name] for name in names}
+        scanner_targets = {name: validated_url for name in scanner_map}
+        return scanner_map, scanner_targets, pre_skip_reasons
+
+    if mode == "full_assessment":
+        if not validated_url:
+            raise LocalScanError(
+                "Full Security Assessment requires --target-url with the "
+                "authorized deployment URL."
+            )
+        if not authorized:
+            raise LocalScanError(
+                "Full Security Assessment DAST requires --authorize-target to "
+                "confirm you own or are authorized to test the target."
+            )
+        if isinstance(requested, dict):
+            names = requested_names or []
+            scanner_map = dict_scanner_map()
+        else:
+            explicit = requested_names is not None
+            if requested_names is not None:
+                names = list(requested_names)
+            elif profile == "full":
+                names = list(FULL_SCANNERS)
+            else:
+                names = [*GATE_SCANNERS, "nuclei", "zap"]
+            if not any(name in DAST_SCANNERS for name in names):
+                raise LocalScanError(
+                    "Full Security Assessment requires at least one DAST scanner "
+                    "(nuclei or zap)."
+                )
+            selected: List[str] = []
+            for name in names:
+                if name == "lynis" and not host_audit:
+                    if explicit:
+                        raise LocalScanError(
+                            "lynis requires --host-audit: host auditing needs "
+                            "explicit opt-in."
+                        )
+                    pre_skip_reasons[name] = (
+                        "requires --host-audit (host audit opt-in)"
+                    )
+                    continue
+                selected.append(name)
+            names = selected
             config = _full_scan_config(
                 options, target_url=validated_url, host_audit=host_audit
             )
             full_map = _build_full_scanners(config)
-            if explicit:
-                selected: List[str] = []
-                for name in names:
-                    if name in DAST_SCANNERS and not validated_url:
-                        raise LocalScanError(
-                            f"{name} requires --target-url: DAST scanners need a reachable target."
-                        )
-                    if name == "lynis" and not host_audit:
-                        raise LocalScanError(
-                            "lynis requires --host-audit: host auditing needs explicit opt-in."
-                        )
-                    selected.append(name)
-                names = selected
-            else:
-                selected = []
-                for name in names:
-                    if name in DAST_SCANNERS and not validated_url:
-                        pre_skip_reasons[name] = (
-                            "requires --target-url (DAST needs a reachable target)"
-                        )
-                        continue
-                    if name == "lynis" and not host_audit:
-                        pre_skip_reasons[name] = (
-                            "requires --host-audit (host audit opt-in)"
-                        )
-                        continue
-                    selected.append(name)
-                names = selected
             scanner_map = {name: full_map[name] for name in names}
+        if not any(name in DAST_SCANNERS for name in names):
+            raise LocalScanError(
+                "Full Security Assessment requires at least one DAST scanner "
+                "(nuclei or zap)."
+            )
+        if "lynis" in names and not host_audit:
+            raise LocalScanError(
+                "lynis requires --host-audit: host auditing needs explicit opt-in."
+            )
+        scanner_targets = {
+            name: validated_url
+            for name in scanner_map
+            if _normalize_scanner_name(str(name)) in DAST_SCANNERS
+        }
+        return scanner_map, scanner_targets, pre_skip_reasons
 
-    scanner_targets: Dict[str, str] = {}
+    # Repository Scan: static analysis only, never DAST or host audit.
     if validated_url:
-        for name in scanner_map:
-            if _normalize_scanner_name(str(name)) in DAST_SCANNERS:
-                scanner_targets[name] = validated_url
-    return scanner_map, scanner_targets, pre_skip_reasons
+        raise LocalScanError(
+            "Repository Scan is static-only and does not use --target-url; "
+            "use --mode live or --mode full_assessment with --authorize-target."
+        )
+    if host_audit:
+        raise LocalScanError(
+            "Lynis host audit requires --mode full_assessment with --target-url "
+            "and --authorize-target."
+        )
+    if requested_names is not None:
+        for name in requested_names:
+            if name in DAST_SCANNERS:
+                raise LocalScanError(
+                    f"{name} requires --mode live or full_assessment with "
+                    "--target-url and --authorize-target."
+                )
+            if name == "lynis":
+                raise LocalScanError(
+                    "lynis requires --mode full_assessment with --host-audit, "
+                    "--target-url, and --authorize-target."
+                )
+        if isinstance(requested, dict):
+            return dict_scanner_map(), {}, pre_skip_reasons
+        config = _full_scan_config(options)
+        full_map = _build_full_scanners(config)
+        return (
+            {name: full_map[name] for name in requested_names},
+            {},
+            pre_skip_reasons,
+        )
+    if profile == "gate":
+        return build_gate_scanners(options), {}, pre_skip_reasons
+    names = [
+        name
+        for name in FULL_SCANNERS
+        if name not in DAST_SCANNERS and name != "lynis"
+    ]
+    for name in DAST_SCANNERS:
+        pre_skip_reasons[name] = (
+            "requires --mode full_assessment or --mode live with --target-url "
+            "and --authorize-target (DAST needs an authorized target)"
+        )
+    pre_skip_reasons["lynis"] = (
+        "requires --mode full_assessment with --host-audit, --target-url, and "
+        "--authorize-target (host audit opt-in)"
+    )
+    config = _full_scan_config(options)
+    full_map = _build_full_scanners(config)
+    return (
+        {name: full_map[name] for name in names},
+        {},
+        pre_skip_reasons,
+    )
 
 
 def run_local_scan(
@@ -511,141 +652,169 @@ def run_local_scan(
     target_url: Optional[str] = None,
     host_audit: bool = False,
     auto_install: bool = True,
+    mode: Optional[str] = None,
+    authorize_target: bool = False,
 ) -> LocalScanResult:
-    """Run a local repository scan with the gate or full scanner profile."""
+    """Run a local scan using repository, live, or full-assessment mode."""
     started = time.monotonic()
     normalized_profile = _normalize_profile(profile)
-    raw_root = Path(path).resolve()
-    if not raw_root.exists():
-        raise LocalScanError(f"Path does not exist: {raw_root}")
-    if not raw_root.is_dir():
-        raise LocalScanError(f"Path is not a directory: {raw_root}")
-
-    provisioning_errors: Dict[str, str] = {}
-    if auto_install and not install_disabled():
-        validated_target = None
-        if target_url:
-            try:
-                validated_target = _validate_target_url(target_url)
-            except LocalScanError:
-                validated_target = None
-        provision_names = _provisionable_scanner_names(
-            profile=normalized_profile,
-            requested=scanners,
-            target_url=validated_target,
-            host_audit=host_audit,
-        )
-        ensure_tools_for_scanners(
-            provision_names,
-            auto_install=True,
-            errors=provisioning_errors,
-        )
-    configure_environment()
-
-    options = local_gate_options()
-    scanner_map, scanner_targets, pre_skip_reasons = _prepare_scan_selection(
-        profile=normalized_profile,
-        requested=scanners,
-        target_url=target_url,
-        host_audit=host_audit,
-        options=options,
+    normalized_mode = _resolve_scan_mode(
+        mode, target_url=target_url, host_audit=host_audit
     )
-
-    if base or staged:
-        include_paths: Optional[Set[str]] = git_changed_files(
-            raw_root, base=base, staged=staged
-        )
-        root = repository_root(raw_root) or raw_root
+    live_dir: Optional[tempfile.TemporaryDirectory] = None
+    if normalized_mode == "live":
+        if base or staged:
+            raise LocalScanError(
+                "Live Application Scan cannot combine --base or --staged."
+            )
+        live_dir = tempfile.TemporaryDirectory(prefix="onyx-live-")
+        raw_root = Path(live_dir.name)
+        root = raw_root
     else:
-        include_paths = None
+        raw_root = Path(path).resolve()
+        if not raw_root.exists():
+            raise LocalScanError(f"Path does not exist: {raw_root}")
+        if not raw_root.is_dir():
+            raise LocalScanError(f"Path is not a directory: {raw_root}")
         root = raw_root
 
     try:
-        outcome = asyncio.run(
-            run_gate_scan(
-                root,
-                scanners=scanner_map,
-                include_paths=include_paths,
-                options=options,
-                scanner_targets=scanner_targets or None,
+        provisioning_errors: Dict[str, str] = {}
+        if auto_install and not install_disabled():
+            validated_target = None
+            if target_url:
+                try:
+                    validated_target = _validate_target_url(target_url)
+                except LocalScanError:
+                    validated_target = None
+            provision_names = _provisionable_scanner_names(
+                profile=normalized_profile,
+                requested=scanners,
+                target_url=validated_target,
+                host_audit=host_audit,
+                mode=normalized_mode,
             )
-        )
-    except LocalScanError:
-        raise
-    except Exception as exc:
-        detail = scrub_text(str(exc), limit=500) or type(exc).__name__
-        raise LocalScanError(f"Local scan failed: {detail}") from exc
+            ensure_tools_for_scanners(
+                provision_names,
+                auto_install=True,
+                errors=provisioning_errors,
+            )
+        configure_environment()
 
-    scan_root = Path(outcome.scan_root) if outcome.scan_root else root
-    try:
-        findings = _sort_findings(
-            [
-                _finding_payload(finding, scan_root)
-                for finding in outcome.findings
-            ]
+        options = local_gate_options()
+        scanner_map, scanner_targets, pre_skip_reasons = _prepare_scan_selection(
+            profile=normalized_profile,
+            requested=scanners,
+            target_url=target_url,
+            host_audit=host_audit,
+            options=options,
+            mode=normalized_mode,
+            authorized=authorize_target,
+        )
+
+        if normalized_mode != "live" and (base or staged):
+            include_paths: Optional[Set[str]] = git_changed_files(
+                root, base=base, staged=staged
+            )
+            root = repository_root(root) or root
+        else:
+            include_paths = None
+            if normalized_mode != "live":
+                root = raw_root
+
+        try:
+            outcome = asyncio.run(
+                run_gate_scan(
+                    root,
+                    scanners=scanner_map,
+                    include_paths=include_paths,
+                    options=options,
+                    scanner_targets=scanner_targets or None,
+                )
+            )
+        except LocalScanError:
+            raise
+        except Exception as exc:
+            detail = scrub_text(str(exc), limit=500) or type(exc).__name__
+            raise LocalScanError(f"Local scan failed: {detail}") from exc
+
+        scan_root = Path(outcome.scan_root) if outcome.scan_root else root
+        try:
+            findings = _sort_findings(
+                [
+                    _finding_payload(finding, scan_root)
+                    for finding in outcome.findings
+                ]
+            )
+        finally:
+            discard_scan_mirror(outcome.scan_root)
+        scanner_errors = list(outcome.scanner_errors)
+        fail_on_values = list(fail_on)
+
+        outcome_skips = list(getattr(outcome, "scanners_skipped", []))
+        skip_reasons: Dict[str, str] = {}
+        outcome_reasons = getattr(outcome, "skip_reasons", {}) or {}
+        for name in outcome_skips:
+            skip_reasons[name] = outcome_reasons.get(
+                name, "not installed or not available on PATH"
+            )
+        for name, reason in outcome_reasons.items():
+            skip_reasons.setdefault(name, reason)
+        skip_reasons.update(pre_skip_reasons)
+
+        skipped_names = list(
+            dict.fromkeys([*pre_skip_reasons.keys(), *outcome_skips])
+        )
+        if provisioning_errors:
+            for raw_name in scanner_map:
+                name = _normalize_scanner_name(str(raw_name))
+                if name is None or name not in skipped_names:
+                    continue
+                tool = SCANNER_TO_TOOL.get(name)
+                if not tool:
+                    continue
+                for candidate in (tool, *TOOL_DEPENDENCIES.get(tool, ())):
+                    detail = provisioning_errors.get(candidate)
+                    if detail:
+                        skip_reasons[name] = (
+                            f"could not provision {candidate}: "
+                            f"{scrub_text(detail, limit=240)}"
+                        )
+                        break
+
+        if scanner_errors and fail_on_scan_error:
+            status = "error"
+        elif any(
+            finding["severity"] in fail_on_values for finding in findings
+        ):
+            status = "failed"
+        else:
+            status = "passed"
+
+        result_root = (
+            str(target_url) if normalized_mode == "live" else str(root)
+        )
+        return LocalScanResult(
+            status=status,
+            root=result_root,
+            findings=findings,
+            scanners_used=list(outcome.scanners_used),
+            scanners_skipped=skipped_names,
+            skip_reasons=skip_reasons,
+            profile=normalized_profile,
+            scan_mode=normalized_mode,
+            scanner_errors=scanner_errors,
+            changed_files=(
+                len(include_paths) if include_paths is not None else None
+            ),
+            fail_on=fail_on_values,
+            duration_seconds=time.monotonic() - started,
+            base=base,
+            staged=staged,
         )
     finally:
-        discard_scan_mirror(outcome.scan_root)
-    scanner_errors = list(outcome.scanner_errors)
-    fail_on_values = list(fail_on)
-
-    outcome_skips = list(getattr(outcome, "scanners_skipped", []))
-    skip_reasons: Dict[str, str] = {}
-    outcome_reasons = getattr(outcome, "skip_reasons", {}) or {}
-    for name in outcome_skips:
-        skip_reasons[name] = outcome_reasons.get(
-            name, "not installed or not available on PATH"
-        )
-    for name, reason in outcome_reasons.items():
-        skip_reasons.setdefault(name, reason)
-    skip_reasons.update(pre_skip_reasons)
-
-    skipped_names = list(
-        dict.fromkeys([*pre_skip_reasons.keys(), *outcome_skips])
-    )
-    if provisioning_errors:
-        for raw_name in scanner_map:
-            name = _normalize_scanner_name(str(raw_name))
-            if name is None or name not in skipped_names:
-                continue
-            tool = SCANNER_TO_TOOL.get(name)
-            if not tool:
-                continue
-            for candidate in (tool, *TOOL_DEPENDENCIES.get(tool, ())):
-                detail = provisioning_errors.get(candidate)
-                if detail:
-                    skip_reasons[name] = (
-                        f"could not provision {candidate}: "
-                        f"{scrub_text(detail, limit=240)}"
-                    )
-                    break
-
-    if scanner_errors and fail_on_scan_error:
-        status = "error"
-    elif any(
-        finding["severity"] in fail_on_values for finding in findings
-    ):
-        status = "failed"
-    else:
-        status = "passed"
-
-    return LocalScanResult(
-        status=status,
-        root=str(root),
-        findings=findings,
-        scanners_used=list(outcome.scanners_used),
-        scanners_skipped=skipped_names,
-        skip_reasons=skip_reasons,
-        profile=normalized_profile,
-        scanner_errors=scanner_errors,
-        changed_files=(
-            len(include_paths) if include_paths is not None else None
-        ),
-        fail_on=fail_on_values,
-        duration_seconds=time.monotonic() - started,
-        base=base,
-        staged=staged,
-    )
+        if live_dir is not None:
+            live_dir.cleanup()
 
 
 def print_result(result: LocalScanResult, *, no_color: bool = False) -> None:
@@ -674,14 +843,28 @@ def _print_scan_error(exc: LocalScanError) -> None:
             "or run inside a Git repository for --staged/--base.",
             file=sys.stderr,
         )
-    elif "--target-url" in message:
+    elif "Live Application Scan" in message and "--authorize-target" in message:
         print(
-            "Try: onyx scan --profile full --target-url https://example.com",
+            "Try: onyx scan --mode live --target-url https://your-app.example "
+            "--authorize-target",
+            file=sys.stderr,
+        )
+    elif "--authorize-target" in message:
+        print(
+            "Try: onyx scan --mode full_assessment --target-url https://your-app.example "
+            "--authorize-target",
+            file=sys.stderr,
+        )
+    elif "--target-url" in message or "--mode" in message:
+        print(
+            "Try: onyx scan --mode live --target-url https://your-app.example "
+            "--authorize-target (or --mode full_assessment with a repository)",
             file=sys.stderr,
         )
     elif "--host-audit" in message:
         print(
-            "Try: onyx scan --scanners lynis --host-audit (audits this host)",
+            "Try: onyx scan --mode full_assessment --host-audit --target-url "
+            "https://your-app.example --authorize-target",
             file=sys.stderr,
         )
 
@@ -699,10 +882,17 @@ def run_scan_command(args: Any) -> int:
         fail_on = parse_fail_on(getattr(args, "fail_on", None))
         selected_scanners = parse_scanners(getattr(args, "scanners", None))
         profile = getattr(args, "profile", "gate") or "gate"
+        mode = getattr(args, "mode", None)
+        target_url = getattr(args, "target_url", None)
+        authorize_target = bool(getattr(args, "authorize_target", False))
+        path = getattr(args, "path", None) or "."
         if not json_output and sys.stderr.isatty():
-            print("ONYX: scanning local source...", file=sys.stderr, flush=True)
+            if str(mode or "").strip().lower() == "live":
+                print("ONYX: scanning live target...", file=sys.stderr, flush=True)
+            else:
+                print("ONYX: scanning local source...", file=sys.stderr, flush=True)
         result = run_local_scan(
-            path=args.path,
+            path=path,
             base=getattr(args, "base", None),
             staged=getattr(args, "staged", False),
             fail_on=fail_on,
@@ -711,17 +901,30 @@ def run_scan_command(args: Any) -> int:
             ),
             scanners=selected_scanners,
             profile=profile,
-            target_url=getattr(args, "target_url", None),
+            target_url=target_url,
             host_audit=bool(getattr(args, "host_audit", False)),
             auto_install=not bool(getattr(args, "no_install", False)),
+            mode=mode,
+            authorize_target=authorize_target,
         )
     except LocalScanError as exc:
         _print_scan_error(exc)
         if json_output:
+            try:
+                error_mode = _normalize_scan_mode(
+                    getattr(args, "mode", None)
+                ) or "repository"
+            except LocalScanError:
+                error_mode = "repository"
             result = LocalScanResult(
                 status="error",
-                root=str(args.path),
+                root=str(
+                    getattr(args, "path", None)
+                    or getattr(args, "target_url", None)
+                    or "."
+                ),
                 profile=_error_profile(getattr(args, "profile", "gate")),
+                scan_mode=error_mode,
                 base=getattr(args, "base", None),
                 staged=getattr(args, "staged", False),
             )

@@ -9,7 +9,7 @@ def _settings(**overrides):
         "mongodb_uri": "mongodb://localhost:27017/onyx",
         "secret_key": "x" * 32,
         "github_oauth_client_id": "",
-        "github_oauth_client_secret": "",
+        "github_oauth_client_secret": synthetic(),
         "github_oauth_redirect_uri": "",
     }
     values.update(overrides)

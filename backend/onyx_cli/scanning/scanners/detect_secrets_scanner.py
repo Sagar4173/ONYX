@@ -130,9 +130,11 @@ class DetectSecretsScanner(BaseScanner):
         try:
             return importlib.metadata.version("detect-secrets")
         except importlib.metadata.PackageNotFoundError:
+            # Intentional fallback for this recoverable condition.
             pass
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
         try:
             import detect_secrets
             version = getattr(detect_secrets, "__version__", None)

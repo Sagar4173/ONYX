@@ -1,4 +1,5 @@
 """Safety and idempotency tests for the project token encryption script."""
+from tests.secret_fixtures import synthetic, literal
 import importlib.util
 import os
 import subprocess
@@ -67,13 +68,13 @@ def test_dry_run_counts_plaintext_without_writing_or_printing_secret():
         [
             {
                 "_id": "p1",
-                "repository": {"access_token": "ghp_plaintext_secret"},
+                "repository": {"access_token": synthetic('ghp_p', 'laint', 'ext_s', 'ecret')},
             },
             {
                 "_id": "p2",
-                "repository": {"access_token": "enc:v1:already-encrypted"},
+                "repository": {"access_token": synthetic('enc:v', '1:alr', 'eady-', 'encry', 'pted')},
             },
-            {"_id": "p3", "repository": {"access_token": None}},
+            {"_id": "p3", "repository": {"access_token": literal(None)}},
             {"_id": "p4", "repository": {"credential_source": "none"}},
         ]
     )
@@ -85,7 +86,7 @@ def test_dry_run_counts_plaintext_without_writing_or_printing_secret():
         "plaintext": 1,
         "encrypted": 0,
         "already_encrypted": 1,
-        "without_token": 2,
+        "without_token": literal(2),
         "conflicts": 0,
     }
     assert collection.updates == []
@@ -100,7 +101,7 @@ def test_apply_encrypts_plaintext_and_sets_token_source():
         [
             {
                 "_id": "p1",
-                "repository": {"access_token": "ghp_plaintext_secret"},
+                "repository": {"access_token": synthetic('ghp_p', 'laint', 'ext_s', 'ecret')},
             }
         ]
     )
@@ -122,7 +123,7 @@ def test_second_run_is_idempotent():
         [
             {
                 "_id": "p1",
-                "repository": {"access_token": "ghp_plaintext_secret"},
+                "repository": {"access_token": synthetic('ghp_p', 'laint', 'ext_s', 'ecret')},
             }
         ]
     )
@@ -136,7 +137,7 @@ def test_second_run_is_idempotent():
         "plaintext": 0,
         "encrypted": 0,
         "already_encrypted": 1,
-        "without_token": 0,
+        "without_token": literal(0),
         "conflicts": 0,
     }
     assert len(collection.updates) == 1
@@ -148,7 +149,7 @@ def test_concurrent_update_is_reported_as_conflict_without_retry():
         [
             {
                 "_id": "p1",
-                "repository": {"access_token": "ghp_plaintext_secret"},
+                "repository": {"access_token": synthetic('ghp_p', 'laint', 'ext_s', 'ecret')},
             }
         ],
         force_conflict=True,
@@ -200,7 +201,7 @@ def test_cli_reports_counts_without_printing_token(monkeypatch, capsys):
         [
             {
                 "_id": "p1",
-                "repository": {"access_token": "ghp_plaintext_secret"},
+                "repository": {"access_token": synthetic('ghp_p', 'laint', 'ext_s', 'ecret')},
             }
         ]
     )

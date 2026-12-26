@@ -76,6 +76,7 @@ class GitLeaksScanner(BaseScanner):
             try:
                 os.close(fd)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
 
             # GitLeaks has no CLI exclude flag. Supply a trusted config that
@@ -95,6 +96,7 @@ class GitLeaksScanner(BaseScanner):
                     try:
                         os.close(fd)
                     except OSError:
+                        # Malformed or unavailable input; ignore this recoverable error and continue.
                         pass
                     config_path.write_text(
                         "[extend]\nuseDefault = true\n\n"
@@ -158,6 +160,7 @@ class GitLeaksScanner(BaseScanner):
                     try:
                         temp_path.unlink(missing_ok=True)
                     except OSError:
+                        # Malformed or unavailable input; ignore this recoverable error and continue.
                         pass
         
         duration = asyncio.get_event_loop().time() - start_time
@@ -296,6 +299,7 @@ class GitLeaksScanner(BaseScanner):
             try:
                 file_path = str(Path(file_path).relative_to(repo_path))
             except ValueError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             
             # Mask the secret value; never keep raw Match text around.

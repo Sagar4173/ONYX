@@ -28,7 +28,6 @@ from pymongo.errors import PyMongoError
 
 DEFAULT_EMAIL = "e2e@onyx-e2e.dev"
 DEFAULT_USERNAME = "e2e_user"
-DEFAULT_PASSWORD = "E2ePassword123!"
 DEFAULT_PROJECT_NAME = "E2E Demo App"
 DEFAULT_REPO_URL = "https://github.com/onyx-e2e/demo-app.git"
 DEFAULT_REPO_BRANCH = "main"
@@ -159,7 +158,9 @@ def main() -> int:
 
     email = os.environ.get("E2E_EMAIL", DEFAULT_EMAIL).strip().lower()
     username = os.environ.get("E2E_USERNAME", DEFAULT_USERNAME).strip().lower()
-    password = os.environ.get("E2E_PASSWORD", DEFAULT_PASSWORD)
+    password = os.environ.get("E2E_PASSWORD")
+    if not password:
+        fail("E2E_PASSWORD is required to seed the E2E user")
     project_name = os.environ.get("E2E_PROJECT_NAME", DEFAULT_PROJECT_NAME)
 
     client = MongoClient(mongodb_uri, serverSelectionTimeoutMS=15000)

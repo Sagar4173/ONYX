@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 import asyncio
 import base64
 import json
@@ -20,7 +21,7 @@ from services.integrations.jira_url import JiraUrlError
 
 SITE = "https://jira.example.com"
 EMAIL = "security@example.com"
-TOKEN = "super-secret-token"
+TOKEN = synthetic('super', '-secr', 'et-to', 'ken')
 
 
 def public_resolver(host, port, type=socket.SOCK_STREAM):

@@ -93,7 +93,7 @@ def effective_credential_source(project: Project) -> CredentialSource:
 
 
 def _saved_token(project: Project) -> Optional[str]:
-    stored = getattr(project.repository, "access_token", None)
+    stored = getattr(getattr(project, "repository", None), "access_token", None)
     if not stored:
         return None
     try:
@@ -114,7 +114,7 @@ async def resolve_project_read_credential(
             return ResolvedCredential(token=token, source="saved_token")
         return ResolvedCredential(token=None, source="none")
     if source == CredentialSource.GITHUB_CONNECTION:
-        url = getattr(project.repository, "url", "")
+        url = getattr(getattr(project, "repository", None), "url", "")
         if not is_canonical_github_url(url):
             return ResolvedCredential(token=None, source="none")
         owner_id = getattr(project, "owner_id", None)

@@ -45,6 +45,7 @@ def _parse_label(content: str) -> Optional[str]:
             if label in ("BENIGN", "MALICIOUS"):
                 return label.lower()
     except (ValueError, TypeError):
+        # Intentional fallback for this recoverable condition.
         pass
     match = _LABEL_RE.search(content or "")
     if match:

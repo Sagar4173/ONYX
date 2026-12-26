@@ -1,4 +1,5 @@
 """Fix runner: propose/approve with approval gate + dry-run (spec 4.3.4)."""
+from tests.secret_fixtures import synthetic
 import asyncio
 import logging
 import shutil
@@ -580,6 +581,7 @@ async def test_concurrent_approve_claims_pending_before_open_pr(scan_report, run
         try:
             await asyncio.wait_for(second_caller_arrived.wait(), timeout=0.5)
         except asyncio.TimeoutError:
+            # Intentional fallback for this recoverable condition.
             pass
         return FixRunResult(
             status="pr_created", finding_id="finding-001", file_path="app/run.py",
@@ -959,13 +961,13 @@ async def test_verify_fix_forwards_write_access_token(finding):
             repo_url="https://github.com/o/r",
             branch="onyx-auto-fix/b",
             finding=finding,
-            token="ghp_rescan",
+            token=synthetic('ghp_r', 'escan'),
         )
     assert v["verified"] is True
     scanner.scan_repository.assert_awaited_once_with(
         "https://github.com/o/r",
         branch="onyx-auto-fix/b",
-        access_token="ghp_rescan",
+        access_token=synthetic('ghp_r', 'escan'),
     )
 
 

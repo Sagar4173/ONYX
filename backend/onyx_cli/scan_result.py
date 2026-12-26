@@ -23,6 +23,7 @@ class LocalScanResult:
     scanners_skipped: List[str] = field(default_factory=list)
     skip_reasons: Dict[str, str] = field(default_factory=dict)
     profile: str = "gate"
+    scan_mode: str = "repository"
     base: Optional[str] = None
     staged: bool = False
 
@@ -66,6 +67,7 @@ class LocalScanResult:
             "exit_code": self.exit_code,
             "path": self.root,
             "profile": self.profile,
+            "scan_mode": self.scan_mode,
             "scope": self._scope(),
             "changed_files": self.changed_files,
             "fail_on": list(self.fail_on),

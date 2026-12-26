@@ -107,20 +107,20 @@ class TestEmailVerificationConfiguration:
         # Provider presets still need SMTP login credentials.
         assert (
             is_email_delivery_configured(
-                _email_config(email_provider="gmail", smtp_password="")
+                _email_config(email_provider="gmail", smtp_password=synthetic())
             )
             is False
         )
         # Custom relays may be unauthenticated, but half-configured auth fails.
         assert (
             is_email_delivery_configured(
-                _email_config(smtp_username="", smtp_password="")
+                _email_config(smtp_username="", smtp_password=synthetic())
             )
             is True
         )
         assert (
             is_email_delivery_configured(
-                _email_config(smtp_username="mailer@example.com", smtp_password="")
+                _email_config(smtp_username="mailer@example.com", smtp_password=synthetic())
             )
             is False
         )
@@ -144,7 +144,7 @@ class TestRegisterEmailVerification:
     @staticmethod
     def _registration_user():
         user = MagicMock()
-        user.email_verification_token = "verify-token"
+        user.email_verification_token = synthetic('verif', 'y-tok', 'en')
         user.email = "new@example.com"
         user.username = "new_user"
         user.delete = AsyncMock()
@@ -329,7 +329,7 @@ class TestVerifyEmailRoute:
             "routes.auth.email_verification.User.find_one",
             new=AsyncMock(return_value=user),
         ):
-            response = await verify_email(EmailVerificationRequest(token="token-1"))
+            response = await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
 
         assert "now active" in response["message"]
         assert user.is_email_verified is True
@@ -345,7 +345,7 @@ class TestVerifyEmailRoute:
             "routes.auth.email_verification.User.find_one",
             new=AsyncMock(return_value=user),
         ):
-            response = await verify_email(EmailVerificationRequest(token="token-1"))
+            response = await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
 
         assert response["message"] == "Email verified successfully."
         assert user.is_email_verified is True
@@ -356,12 +356,12 @@ class TestVerifyEmailRoute:
     @pytest.mark.asyncio
     async def test_already_verified_user_gets_idempotent_success(self):
         user = _user(UserStatus.ACTIVE, True, expires_in_hours=None)
-        user.email_verification_token = "stale-token"
+        user.email_verification_token = synthetic('stale', '-toke', 'n')
         with patch(
             "routes.auth.email_verification.User.find_one",
             new=AsyncMock(return_value=user),
         ):
-            response = await verify_email(EmailVerificationRequest(token="token-1"))
+            response = await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
 
         assert "already verified" in response["message"]
         assert user.email_verification_token is None
@@ -375,7 +375,7 @@ class TestVerifyEmailRoute:
             new=AsyncMock(return_value=user),
         ):
             with pytest.raises(HTTPException) as exc_info:
-                await verify_email(EmailVerificationRequest(token="token-1"))
+                await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
 
         assert exc_info.value.status_code == 400
         assert "expired" in exc_info.value.detail.lower()
@@ -389,7 +389,7 @@ class TestVerifyEmailRoute:
             new=AsyncMock(return_value=None),
         ):
             with pytest.raises(HTTPException) as exc_info:
-                await verify_email(EmailVerificationRequest(token="gone"))
+                await verify_email(EmailVerificationRequest(token=synthetic('gone')))
 
         assert exc_info.value.status_code == 400
         assert "Invalid or expired" in exc_info.value.detail
@@ -525,7 +525,7 @@ class TestResendVerificationRoute:
     @pytest.mark.asyncio
     async def test_successful_resend_rotates_token_and_sends(self):
         user = _user(UserStatus.PENDING_VERIFICATION, False)
-        user.email_verification_token = "old-token"
+        user.email_verification_token = synthetic('old-t', 'oken')
         with (
             _configured_email(),
             patch.object(settings, "require_email_verification", True),

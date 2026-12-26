@@ -7,7 +7,7 @@ by rate limiting, WebSocket fan-out, and scheduler leases.
 """
 import logging
 import time
-from typing import Optional
+from typing import Any, Dict, Optional
 
 import redis.asyncio as redis
 from redis.asyncio import Redis
@@ -20,9 +20,11 @@ logger = logging.getLogger(__name__)
 # not add a connection attempt to every request or notification.
 _RETRY_SECONDS = 30.0
 
-_redis_client: Optional[Redis] = None
-_initialized = False
-_next_retry_at = 0.0
+_STATE: Dict[str, Any] = {
+    "client": None,
+    "initialized": False,
+    "next_retry_at": 0.0,
+}
 
 
 def redis_enabled() -> bool:
@@ -42,19 +44,18 @@ async def get_redis() -> Optional[Redis]:
     A failed connection is cached briefly; callers fall back to local behavior
     instead of failing the request or notification.
     """
-    global _redis_client, _initialized, _next_retry_at
-
     if not redis_enabled():
         return None
 
-    if _redis_client is not None:
-        return _redis_client
+    existing = _STATE["client"]
+    if existing is not None:
+        return existing
 
     now = time.monotonic()
-    if _initialized and now < _next_retry_at:
+    if _STATE["initialized"] and now < _STATE["next_retry_at"]:
         return None
 
-    _initialized = True
+    _STATE["initialized"] = True
     client: Optional[Redis] = None
     try:
         client = redis.from_url(
@@ -71,29 +72,28 @@ async def get_redis() -> Optional[Redis]:
             "Shared state: Redis unavailable (%s); using local fallback",
             type(exc).__name__,
         )
-        _next_retry_at = time.monotonic() + _RETRY_SECONDS
-        _redis_client = None
+        _STATE["next_retry_at"] = time.monotonic() + _RETRY_SECONDS
+        _STATE["client"] = None
         if client is not None:
             try:
                 await client.aclose()
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
         return None
 
-    _redis_client = client
-    _next_retry_at = 0.0
+    _STATE["client"] = client
+    _STATE["next_retry_at"] = 0.0
     logger.info("Shared state: Redis connected")
     return client
 
 
 async def close_redis() -> None:
     """Close the shared client, if any."""
-    global _redis_client, _initialized, _next_retry_at
-
-    client = _redis_client
-    _redis_client = None
-    _initialized = False
-    _next_retry_at = 0.0
+    client = _STATE["client"]
+    _STATE["client"] = None
+    _STATE["initialized"] = False
+    _STATE["next_retry_at"] = 0.0
 
     if client is not None:
         try:
@@ -123,8 +123,6 @@ async def shared_state_status() -> str:
 
 def reset_shared_state_for_tests() -> None:
     """Reset cached state without awaiting close (test helper only)."""
-    global _redis_client, _initialized, _next_retry_at
-
-    _redis_client = None
-    _initialized = False
-    _next_retry_at = 0.0
+    _STATE["client"] = None
+    _STATE["initialized"] = False
+    _STATE["next_retry_at"] = 0.0

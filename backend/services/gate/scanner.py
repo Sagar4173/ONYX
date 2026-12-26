@@ -6,7 +6,7 @@ safe standalone defaults and never import server settings.
 """
 from __future__ import annotations
 
-import os  # noqa: F401  (compatibility for callers patching os.replace)
+import os  # Re-exported for callers that patch os.replace/path.
 
 from config import settings
 from onyx_cli.gate_scanner import (
@@ -18,6 +18,18 @@ from onyx_cli.gate_scanner import (
     discard_scan_mirror,
     run_gate_scan as _run_gate_scan,
 )
+
+__all__ = [
+    "DEFAULT_GATE_SCAN_OPTIONS",
+    "GateScanOptions",
+    "GateScanOutcome",
+    "build_gate_scan_config",
+    "build_gate_scanners",
+    "discard_scan_mirror",
+    "gate_scan_options_from_settings",
+    "os",
+    "run_gate_scan",
+]
 
 def gate_scan_options_from_settings() -> GateScanOptions:
     return GateScanOptions(

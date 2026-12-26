@@ -119,6 +119,14 @@ async def test_no_compatible_lane_raises(workspace, finding, monkeypatch):
         await run_fix_agent(workspace=workspace, finding=finding)
 
 
+async def test_paid_openai_only_chain_is_rejected(workspace, finding, monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(type(settings), "configured_provider_chain", lambda self: ["openai"])
+    with pytest.raises(FixAgentError, match="paid OPENAI_API_KEY is not used by agents"):
+        await run_fix_agent(workspace=workspace, finding=finding)
+
+
 async def test_quota_exhausted_raises(workspace, finding, monkeypatch):
     quota = AsyncMock()
     quota.try_consume = AsyncMock(return_value=False)

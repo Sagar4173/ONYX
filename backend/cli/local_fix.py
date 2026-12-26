@@ -412,6 +412,7 @@ def _write_atomic_bytes(path: Path, data: bytes) -> None:
         try:
             tmp.unlink()
         except OSError:
+            # Malformed or unavailable input; ignore this recoverable error and continue.
             pass
         raise
 
@@ -468,23 +469,31 @@ def _kill_process_tree(process: subprocess.Popen) -> None:
     """Best-effort termination of a timed-out test process and its children."""
     if os.name == "nt":
         try:
+            taskkill = os.path.join(
+                os.environ.get("SystemRoot", r"C:\Windows"),
+                "System32",
+                "taskkill.exe",
+            )
             subprocess.run(
-                ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+                [taskkill, "/F", "/T", "/PID", str(process.pid)],
                 capture_output=True,
                 check=False,
             )
             return
         except OSError:
+            # Malformed or unavailable input; ignore this recoverable error and continue.
             pass
     else:
         try:
             os.killpg(os.getpgid(process.pid), signal.SIGKILL)
             return
         except (OSError, ProcessLookupError):
+            # Intentional fallback for this recoverable condition.
             pass
     try:
         process.kill()
     except OSError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
 
 
@@ -707,6 +716,7 @@ def detect_test_command(root: Path) -> Optional[str]:
         if next(root.glob("*.sln"), None) or next(root.glob("*.csproj"), None):
             return "dotnet test"
     except OSError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
     makefile = root / "Makefile"
     if makefile.is_file():

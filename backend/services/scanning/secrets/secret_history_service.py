@@ -116,7 +116,7 @@ class SecretHistoryService:
             )
             if not existing:
                 legacy = await SecretRecord.find_one(
-                    SecretRecord.project_id == None,  # noqa: E711
+                    {"project_id": None},
                     SecretRecord.project_name == project_name,
                     SecretRecord.secret_hash == secret["secret_hash"],
                     SecretRecord.file_path == secret["file_path"],
@@ -265,7 +265,7 @@ class SecretHistoryService:
 
         claimed = 0
         candidates = await SecretRecord.find(
-            SecretRecord.project_id == None,  # noqa: E711
+            {"project_id": None},
             In(SecretRecord.scan_ids, list(scan_ids)),
         ).limit(limit).to_list()
         if not candidates:
@@ -528,7 +528,8 @@ def _object_ids(values) -> List[ObjectId]:
     for value in values:
         try:
             result.append(ObjectId(str(value)))
-        except Exception:
+        except Exception as exc:
+            logger.debug("Skipping invalid object identifier: %s", type(exc).__name__)
             continue
     return result
 

@@ -6,7 +6,6 @@ import pytest
 
 from models.report import (
     GitMetadata,
-    ScanReport,
     ScanResult,
     ScanStatus,
     ScannerType,

@@ -272,6 +272,7 @@ class JiraClient:
                 if int(declared) > MAX_RESPONSE_BYTES:
                     raise JiraRequestError("Jira returned an oversized response")
             except ValueError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
 
         chunks = []

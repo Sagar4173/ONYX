@@ -14,7 +14,9 @@ from services.ai.chat_grounding import format_context
 from services.ai.gateway import _scrub, spec_for
 from services.ai.retrieval import retrieve
 
-AGENT_LANES = ("groq", "openrouter", "openai", "ollama")
+# Fixed live agents (fix/investigate) are restricted to free/local lanes;
+# paid OpenAI is never selected by openai_compatible_spec().
+AGENT_LANES = ("groq", "openrouter", "ollama")
 _SKIPPED_DIRS = {".git", "node_modules", "vendor", "__pycache__", ".venv", "venv", "dist", "build"}
 _MAX_SEARCH_HITS = 50
 _MAX_SEARCH_FILES = 2000

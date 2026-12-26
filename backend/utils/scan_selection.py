@@ -7,7 +7,29 @@ scanner names map to their stage category. Unknown categories are reported as
 unsupported instead of silently claiming coverage.
 """
 
+from enum import Enum
 from typing import Iterable, List, Optional, Tuple
+
+
+class ScanMode(str, Enum):
+    """Supported project scan modes.
+
+    - REPOSITORY: repository static analysis only.
+    - LIVE: authorized live web application scan (DAST only), no repository.
+    - FULL_ASSESSMENT: repository static analysis plus authorized deployment
+      testing (DAST and optional host audit).
+    """
+
+    REPOSITORY = "repository"
+    LIVE = "live"
+    FULL_ASSESSMENT = "full_assessment"
+
+
+SCAN_MODE_LABELS = {
+    ScanMode.REPOSITORY: "Repository Scan",
+    ScanMode.LIVE: "Live Application Scan",
+    ScanMode.FULL_ASSESSMENT: "Full Security Assessment",
+}
 
 REPOSITORY_SCAN_TYPES = ("sast", "secrets", "dependency")
 ALL_STAGE_TYPES = ("sast", "secrets", "dependency", "container", "iac", "dast")
@@ -50,6 +72,70 @@ PROJECT_SCANNER_NAMES = (
 
 DAST_SCANNER_NAMES = ("nuclei", "zap")
 HOST_AUDIT_SCANNER_NAMES = ("lynis",)
+STATIC_SCANNER_NAMES = tuple(
+    name
+    for name in PROJECT_SCANNER_NAMES
+    if name not in DAST_SCANNER_NAMES and name not in HOST_AUDIT_SCANNER_NAMES
+)
+
+
+def normalize_scan_mode(value: object) -> ScanMode:
+    """Normalize a mode value or raise a clear validation error."""
+    raw = str(getattr(value, "value", value) or "").strip().lower()
+    aliases = {
+        "repo": ScanMode.REPOSITORY,
+        "repository": ScanMode.REPOSITORY,
+        "live": ScanMode.LIVE,
+        "live_application": ScanMode.LIVE,
+        "full": ScanMode.FULL_ASSESSMENT,
+        "full_assessment": ScanMode.FULL_ASSESSMENT,
+        "assessment": ScanMode.FULL_ASSESSMENT,
+    }
+    mode = aliases.get(raw)
+    if mode is None:
+        raise ValueError(
+            "Unsupported scan mode. Use repository, live, or full_assessment."
+        )
+    return mode
+
+
+def default_scanners_for_mode(mode: ScanMode) -> List[str]:
+    """Return canonical scanner names used when a mode omits selection."""
+    if mode == ScanMode.LIVE:
+        return list(DAST_SCANNER_NAMES)
+    if mode == ScanMode.FULL_ASSESSMENT:
+        return [*STATIC_SCANNER_NAMES, *DAST_SCANNER_NAMES]
+    return list(REPOSITORY_SCAN_TYPES)
+
+
+def infer_scan_mode(
+    explicit_mode: object,
+    *,
+    repository_present: bool,
+    enabled_scanners: Optional[Iterable[object]] = None,
+    dast_target_url: Optional[str] = None,
+    host_audit_enabled: bool = False,
+) -> ScanMode:
+    """Resolve an explicit mode or infer one for legacy payloads/documents."""
+    if explicit_mode is not None and str(getattr(explicit_mode, "value", explicit_mode)).strip():
+        return normalize_scan_mode(explicit_mode)
+    names = {
+        str(getattr(raw, "value", raw)).strip().lower()
+        for raw in (enabled_scanners or [])
+        if str(getattr(raw, "value", raw)).strip()
+    }
+    uses_dast = bool(dast_target_url) or bool(
+        names.intersection(DAST_SCANNER_NAMES) | names.intersection({"dast"})
+    )
+    uses_host_audit = bool(host_audit_enabled) or bool(
+        names.intersection(HOST_AUDIT_SCANNER_NAMES)
+    )
+    if not repository_present:
+        return ScanMode.LIVE
+    if uses_dast or uses_host_audit:
+        return ScanMode.FULL_ASSESSMENT
+    return ScanMode.REPOSITORY
+
 
 LEGACY_CATEGORY_TO_SCANNERS = {
     "sast": ("bandit", "ai-app"),

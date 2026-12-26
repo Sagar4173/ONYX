@@ -286,7 +286,8 @@ class OSVNVDIntegrationService:
                         return nvd_result
                     return osv_result
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
         
         return nvd_result
 

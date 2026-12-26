@@ -34,6 +34,7 @@ from utils.scan_scoring import (
     coverage_fields,
     report_security_score,
 )
+from utils.scan_selection import ScanMode, infer_scan_mode, normalize_scan_mode
 from utils.secret_storage import SecretStorageError, encrypt_secret, is_encrypted_secret
 
 logger = logging.getLogger(__name__)
@@ -97,20 +98,40 @@ class ProjectService:
                 detail=f"Project '{project_data.name}' already exists",
             )
 
-        scan_config = project_data.scan_config or ScanConfiguration()
-        repository = project_data.repository.model_copy(deep=True)
-        repository.scan_paths = list(repository.scan_paths)
-        repository.exclude_paths = list(repository.exclude_paths)
-        repository.access_token = None
-        repository.credential_source = CredentialSource.NONE
+        repository = None
+        if project_data.repository is not None:
+            repository = project_data.repository.model_copy(deep=True)
+            repository.scan_paths = list(repository.scan_paths)
+            repository.exclude_paths = list(repository.exclude_paths)
+            repository.access_token = None
+            repository.credential_source = CredentialSource.NONE
 
-        token = project_data.access_token or project_data.repository.access_token or None
-        if project_data.use_github_connection:
-            await _ensure_connection_binding_allowed(repository.url, owner_id)
-            repository.credential_source = CredentialSource.GITHUB_CONNECTION
-        elif token:
-            repository.access_token = _encrypt_token_or_400(token)
-            repository.credential_source = CredentialSource.TOKEN
+            token = (
+                project_data.access_token
+                or project_data.repository.access_token
+                or None
+            )
+            if project_data.use_github_connection:
+                await _ensure_connection_binding_allowed(repository.url, owner_id)
+                repository.credential_source = CredentialSource.GITHUB_CONNECTION
+            elif token:
+                repository.access_token = _encrypt_token_or_400(token)
+                repository.credential_source = CredentialSource.TOKEN
+
+        if project_data.scan_config is not None:
+            scan_config = project_data.scan_config.model_copy(deep=True)
+        else:
+            scan_config = _validated_scan_configuration(
+                ScanConfiguration(),
+                repository_present=repository is not None,
+            )
+        now = datetime.now(timezone.utc)
+        if scan_config.dast_authorized:
+            scan_config.dast_authorized_by = owner_id
+            scan_config.dast_authorized_at = now
+        else:
+            scan_config.dast_authorized_by = None
+            scan_config.dast_authorized_at = None
 
         custom_category = (
             clean_custom_category(project_data.custom_category)
@@ -236,30 +257,159 @@ class ProjectService:
             )
 
         fields_set = update_data.model_fields_set
-        incoming_repo = (
-            update_data.repository
-            if "repository" in fields_set and update_data.repository is not None
+        now = datetime.now(timezone.utc)
+        current_repo = project.repository
+        current_scan = project.scan_config
+        current_mode = project.effective_scan_mode()
+
+        incoming_scan = (
+            update_data.scan_config
+            if "scan_config" in fields_set and update_data.scan_config is not None
             else None
         )
-        current_repo = project.repository
+        incoming_repo_provided = "repository" in fields_set
+        incoming_repo = (
+            update_data.repository if incoming_repo_provided else None
+        )
 
-        updated_repo = current_repo.model_copy(deep=True)
-        updated_repo.scan_paths = list(current_repo.scan_paths)
-        updated_repo.exclude_paths = list(current_repo.exclude_paths)
-        if incoming_repo is not None:
-            if "url" in incoming_repo.model_fields_set:
-                updated_repo.url = incoming_repo.url
-            if "branch" in incoming_repo.model_fields_set:
-                updated_repo.branch = incoming_repo.branch
-            if "scan_paths" in incoming_repo.model_fields_set:
-                updated_repo.scan_paths = list(incoming_repo.scan_paths)
-            if "exclude_paths" in incoming_repo.model_fields_set:
-                updated_repo.exclude_paths = list(incoming_repo.exclude_paths)
+        merged_scan = current_scan.model_copy(deep=True)
+        if incoming_scan is not None:
+            for field in incoming_scan.model_fields_set:
+                setattr(merged_scan, field, getattr(incoming_scan, field))
 
-        old_url = (current_repo.url or "").strip()
-        new_url = (updated_repo.url or "").strip()
-        url_changed = old_url != new_url
-        current_source = current_repo.effective_credential_source()
+        if incoming_repo_provided and incoming_repo is None:
+            updated_repo = None
+        elif incoming_repo is not None:
+            if current_repo is None:
+                updated_repo = incoming_repo.model_copy(deep=True)
+                updated_repo.scan_paths = list(updated_repo.scan_paths)
+                updated_repo.exclude_paths = list(updated_repo.exclude_paths)
+                updated_repo.access_token = None
+                updated_repo.credential_source = CredentialSource.NONE
+            else:
+                updated_repo = current_repo.model_copy(deep=True)
+                updated_repo.scan_paths = list(current_repo.scan_paths)
+                updated_repo.exclude_paths = list(current_repo.exclude_paths)
+                if "url" in incoming_repo.model_fields_set:
+                    updated_repo.url = incoming_repo.url
+                if "branch" in incoming_repo.model_fields_set:
+                    updated_repo.branch = incoming_repo.branch
+                if "scan_paths" in incoming_repo.model_fields_set:
+                    updated_repo.scan_paths = list(incoming_repo.scan_paths)
+                if "exclude_paths" in incoming_repo.model_fields_set:
+                    updated_repo.exclude_paths = list(incoming_repo.exclude_paths)
+        else:
+            updated_repo = (
+                current_repo.model_copy(deep=True)
+                if current_repo is not None
+                else None
+            )
+
+        if incoming_repo is not None and current_repo is None:
+            updated_repo.scan_paths = list(updated_repo.scan_paths)
+            updated_repo.exclude_paths = list(updated_repo.exclude_paths)
+        elif updated_repo is not None and current_repo is not None:
+            updated_repo.scan_paths = list(updated_repo.scan_paths)
+            updated_repo.exclude_paths = list(updated_repo.exclude_paths)
+
+        explicit_mode_field = (
+            incoming_scan is not None
+            and "scan_mode" in incoming_scan.model_fields_set
+        )
+        requested_mode = (
+            incoming_scan.scan_mode if explicit_mode_field else current_mode
+        )
+        if requested_mode is None:
+            mode = infer_scan_mode(
+                None,
+                repository_present=updated_repo is not None,
+                enabled_scanners=merged_scan.enabled_scanners,
+                dast_target_url=merged_scan.dast_target_url,
+                host_audit_enabled=merged_scan.host_audit_enabled,
+            )
+        else:
+            try:
+                mode = normalize_scan_mode(requested_mode)
+            except ValueError as exc:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=str(exc),
+                ) from exc
+
+        if mode == ScanMode.LIVE:
+            if incoming_repo_provided and incoming_repo is not None:
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="Live Application Scan does not use a repository.",
+                )
+            if (
+                update_data.access_token
+                or update_data.use_github_connection
+                or (incoming_repo is not None and incoming_repo.access_token)
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail=(
+                        "Live Application Scan does not use repository "
+                        "credentials."
+                    ),
+                )
+            updated_repo = None
+        elif updated_repo is None:
+            label = (
+                "Full Security Assessments"
+                if mode == ScanMode.FULL_ASSESSMENT
+                else "Repository Scans"
+            )
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=f"Repository URL is required for {label}.",
+            )
+
+        mode_changed = mode != current_mode
+        if mode_changed and (
+            incoming_scan is None
+            or "enabled_scanners" not in incoming_scan.model_fields_set
+        ):
+            merged_scan.enabled_scanners = []
+
+        old_target = (current_scan.dast_target_url or "").strip()
+        new_target = (merged_scan.dast_target_url or "").strip()
+        target_changed = old_target != new_target
+        auth_explicit = (
+            incoming_scan is not None
+            and "dast_authorized" in incoming_scan.model_fields_set
+        )
+        if target_changed and not (
+            auth_explicit and bool(incoming_scan.dast_authorized)
+        ):
+            merged_scan.dast_authorized = False
+            merged_scan.dast_authorized_by = None
+            merged_scan.dast_authorized_at = None
+        if merged_scan.dast_authorized:
+            if (
+                target_changed
+                or auth_explicit
+                or mode_changed
+                or not merged_scan.dast_authorized_by
+            ):
+                merged_scan.dast_authorized_by = user_id
+                merged_scan.dast_authorized_at = now
+        else:
+            merged_scan.dast_authorized_by = None
+            merged_scan.dast_authorized_at = None
+
+        try:
+            merged_scan = _validated_scan_configuration(
+                merged_scan,
+                repository_present=updated_repo is not None,
+                mode=mode,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail=str(exc),
+            ) from exc
 
         explicit_token = update_data.access_token or None
         if (
@@ -269,22 +419,61 @@ class ProjectService:
         ):
             explicit_token = incoming_repo.access_token or None
 
-        if (
-            update_data.clear_credential
-            and current_source == CredentialSource.GITHUB_CONNECTION
-            and project.owner_id != user_id
-        ):
-            raise HTTPException(
-                status_code=status.HTTP_403_FORBIDDEN,
-                detail="Only the project owner can remove a GitHub connection from this project.",
+        if updated_repo is not None:
+            old_url = (
+                (current_repo.url or "").strip()
+                if current_repo is not None
+                else ""
             )
-        if update_data.use_github_connection:
-            if project.owner_id != user_id:
+            new_url = (updated_repo.url or "").strip()
+            url_changed = old_url != new_url
+            current_source = (
+                current_repo.effective_credential_source()
+                if current_repo is not None
+                else CredentialSource.NONE
+            )
+
+            if (
+                update_data.clear_credential
+                and current_source == CredentialSource.GITHUB_CONNECTION
+                and project.owner_id != user_id
+            ):
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
-                    detail="Only the project owner can bind a GitHub connection.",
+                    detail=(
+                        "Only the project owner can remove a GitHub "
+                        "connection from this project."
+                    ),
                 )
-            await _ensure_connection_binding_allowed(new_url, project.owner_id)
+            if update_data.use_github_connection:
+                if project.owner_id != user_id:
+                    raise HTTPException(
+                        status_code=status.HTTP_403_FORBIDDEN,
+                        detail=(
+                            "Only the project owner can bind a GitHub "
+                            "connection."
+                        ),
+                    )
+                await _ensure_connection_binding_allowed(
+                    new_url, project.owner_id
+                )
+
+            if url_changed or update_data.clear_credential:
+                updated_repo.access_token = None
+                updated_repo.credential_source = CredentialSource.NONE
+            if update_data.use_github_connection:
+                updated_repo.access_token = None
+                updated_repo.credential_source = CredentialSource.GITHUB_CONNECTION
+            elif explicit_token:
+                updated_repo.access_token = _encrypt_token_or_400(explicit_token)
+                updated_repo.credential_source = CredentialSource.TOKEN
+            elif not (url_changed or update_data.clear_credential):
+                stored = updated_repo.access_token
+                if stored:
+                    if not is_encrypted_secret(stored):
+                        stored = _encrypt_token_or_400(stored)
+                    updated_repo.access_token = stored
+                    updated_repo.credential_source = CredentialSource.TOKEN
 
         excluded = {
             "repository",
@@ -308,30 +497,8 @@ class ProjectService:
         elif previous_category != ProjectCategory.OTHER:
             project.custom_category = None
 
-        if url_changed or update_data.clear_credential:
-            updated_repo.access_token = None
-            updated_repo.credential_source = CredentialSource.NONE
-        if update_data.use_github_connection:
-            updated_repo.access_token = None
-            updated_repo.credential_source = CredentialSource.GITHUB_CONNECTION
-        elif explicit_token:
-            updated_repo.access_token = _encrypt_token_or_400(explicit_token)
-            updated_repo.credential_source = CredentialSource.TOKEN
-        elif not (url_changed or update_data.clear_credential):
-            stored = updated_repo.access_token
-            if stored:
-                if not is_encrypted_secret(stored):
-                    stored = _encrypt_token_or_400(stored)
-                updated_repo.access_token = stored
-                updated_repo.credential_source = CredentialSource.TOKEN
-
         project.repository = updated_repo
-
-        if "scan_config" in fields_set and update_data.scan_config is not None:
-            merged_scan = project.scan_config.model_copy(deep=True)
-            for field in update_data.scan_config.model_fields_set:
-                setattr(merged_scan, field, getattr(update_data.scan_config, field))
-            project.scan_config = _validated_scan_configuration(merged_scan)
+        project.scan_config = merged_scan
 
         project.updated_at = datetime.now(timezone.utc)
         project.updated_by = user_id
@@ -689,7 +856,8 @@ class ProjectService:
             try:
                 project = await Project.get(ObjectId(project_name))
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
         
         # If not found, try by project name
         if not project and project_name:

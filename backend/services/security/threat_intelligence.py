@@ -1198,7 +1198,7 @@ class ThreatIntelligenceEngine:
         """Store individual CVE data record"""
         try:
             with sqlite3.connect(self.cve_db_path) as conn:
-                _cursor = conn.execute("""
+                conn.execute("""
                 INSERT OR REPLACE INTO cves (
                     cve_id, description, severity, cvss_score, cvss_vector,
                     published_date, modified_date, affected_products, reference_urls,
@@ -1276,8 +1276,7 @@ class ThreatIntelligenceEngine:
             file_patterns = ["*.py", "*.js", "*.yaml", "*.yml", "*.json", "*.txt"]
             
             import glob
-            import re
-            
+
             for pattern in file_patterns:
                 file_paths = glob.glob(f"{repository_path}/**/{pattern}", recursive=True)
                 

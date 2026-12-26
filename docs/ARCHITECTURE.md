@@ -290,14 +290,14 @@ implementations for all 14 integrations are in
 `onyx_cli/scanning/scanners/`; the server modules under
 `services/scanning/scanners/` are compatibility shims except for
 `RealSecurityScanner`, which remains the project/webhook scan path. Local
-`onyx scan` defaults to the `gate` profile (Bandit, detect-secrets, Semgrep,
-GitLeaks) and adds `--profile full` for all 14 scanners. The `--scanners` list
-normalizes aliases and overrides the profile. Full-profile DAST scanners
-(OWASP ZAP, Nuclei) are skipped with reasons unless `--target-url` supplies a
-credential-free HTTP(S) URL that becomes the shared target allowlist; Lynis is
-skipped unless `--host-audit` opts in. External tool paths are resolved
-explicitly and missing tools produce skipped entries with reasons rather than
-empty results. Tools resolve in order: bundled executables, managed cache, then
+`onyx scan` defaults to `--mode repository` (static analysis only) with the
+`gate` profile (Bandit, detect-secrets, Semgrep, GitLeaks). `--profile full`
+adds the other local scanners. `--mode live` requires no repository and runs
+only Nuclei and OWASP ZAP against `--target-url`; `--mode full_assessment`
+combines the repository with the authorized deployment and optional
+`--host-audit` Lynis checks. Live and full-assessment DAST runs require
+`--authorize-target`. External tool paths are resolved explicitly and missing
+tools produce skipped entries with reasons rather than empty results. Tools resolve in order: bundled executables, managed cache, then
 absolute PATH entries. Before scanning, missing tools for eligible selected
 scanners are provisioned into a per-user cache (`ONYX_SCANNER_CACHE`, default
 `~/.onyx/scanners/<platform-arch>`) from pinned upstream versions; release

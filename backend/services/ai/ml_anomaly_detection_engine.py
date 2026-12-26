@@ -24,6 +24,15 @@ import numpy as np
 
 from utils.datetime_utils import utc_now
 
+__all__ = [
+    "FEATURE_NAMES",
+    "FindingPattern",
+    "AnomalyAlert",
+    "MLModelMetrics",
+    "MLAnomalyDetectionEngine",
+    "get_ml_engine",
+]
+
 # Configure logger (logging.basicConfig is called in app.py)
 logger = logging.getLogger(__name__)
 
@@ -342,7 +351,8 @@ class MLAnomalyDetectionEngine:
             try:
                 ts = datetime.fromisoformat(finding.get('discovered_time', finding.get('timestamp', '')))
                 timestamps.append(ts)
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping malformed finding timestamp: %s", type(exc).__name__)
                 continue
         
         if not timestamps:

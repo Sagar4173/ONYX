@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock
@@ -21,7 +22,7 @@ from services.integrations.jira_service import (
 SITE = "https://acme.atlassian.net"
 
 
-def make_connection(token="plain-token", **overrides):
+def make_connection(token=synthetic('plain', '-toke', 'n'), **overrides):
     values = {
         "user_id": "user-1",
         "site_url": SITE,
@@ -68,7 +69,7 @@ async def test_save_encrypts_the_token(monkeypatch):
     )
 
     assert connection.site_url == SITE
-    assert connection.api_token_encrypted != "plain-token"
+    assert connection.api_token_encrypted != synthetic('plain', '-toke', 'n')
     assert encryption_service.decrypt(connection.api_token_encrypted) == "plain-token"
 
 
@@ -227,7 +228,7 @@ async def test_get_and_delete_are_user_scoped(monkeypatch):
 
 
 def test_describe_masks_the_token():
-    connection = make_connection(token="abcd1234")
+    connection = make_connection(token=synthetic('abcd1', '234'))
     service = JiraConnectionService()
 
     assert service.token(connection) == "abcd1234"

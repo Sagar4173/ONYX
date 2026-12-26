@@ -621,7 +621,6 @@ class TestRunGateScan:
         try:
             link.symlink_to(outside)
         except OSError:
-            link = None
             pytest.skip("symlinks are unavailable on this host")
 
         outcome = await run_gate_scan(

@@ -434,6 +434,9 @@ async def resolve_project_config(
     if project is None:
         await _disable_config(config, "project no longer exists")
         return None
+    if project.repository is None:
+        await _disable_config(config, "project has no repository")
+        return None
 
     try:
         derived = derive_repository_full_name(project.repository.url)

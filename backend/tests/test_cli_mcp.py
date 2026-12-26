@@ -1,4 +1,5 @@
 """Tests for the ONYX MCP stdio server."""
+from tests.secret_fixtures import synthetic
 import io
 import json
 import urllib.parse
@@ -12,7 +13,7 @@ from onyx_cli import scan as local_scan
 def _server(**overrides):
     values = {
         "api_url": "https://onyx.example",
-        "token": "token",
+        "token": synthetic('token'),
         "stdin": io.StringIO(),
         "stdout": io.StringIO(),
         "stderr": io.StringIO(),
@@ -255,6 +256,55 @@ class TestLocalScanTool:
             tool for tool in tools if tool["name"] == "onyx_local_scan"
         )["inputSchema"]["properties"]
         assert schema["auto_install"]["default"] is True
+
+    def test_mode_arguments_are_forwarded(self, monkeypatch):
+        captured = {}
+
+        def fake_scan(**kwargs):
+            captured.update(kwargs)
+            return local_scan.LocalScanResult(
+                status="passed", root="https://example.com", scan_mode="live"
+            )
+
+        monkeypatch.setattr(local_scan, "run_local_scan", fake_scan)
+
+        response = _call(
+            _server(),
+            "onyx_local_scan",
+            {
+                "mode": "live",
+                "profile": "full",
+                "target_url": "https://example.com",
+                "authorize_target": True,
+                "host_audit": True,
+            },
+        )
+
+        assert response["result"]["isError"] is False
+        assert captured["mode"] == "live"
+        assert captured["profile"] == "full"
+        assert captured["target_url"] == "https://example.com"
+        assert captured["authorize_target"] is True
+        assert captured["host_audit"] is True
+        assert captured["auto_install"] is True
+        payload = _tool_text(response)
+        assert payload["scan_mode"] == "live"
+
+    def test_schema_exposes_scan_mode_controls(self):
+        tools = _server().handle(
+            {"id": 1, "method": "tools/list", "jsonrpc": "2.0"}
+        )["result"]["tools"]
+        tool = next(tool for tool in tools if tool["name"] == "onyx_local_scan")
+        properties = tool["inputSchema"]["properties"]
+        assert properties["mode"]["enum"] == [
+            "repository",
+            "live",
+            "full_assessment",
+        ]
+        assert properties["profile"]["enum"] == ["gate", "full"]
+        assert "target_url" in properties
+        assert properties["authorize_target"]["default"] is False
+        assert properties["host_audit"]["default"] is False
 
 
 class TestLocalFixTool:
@@ -535,7 +585,7 @@ class TestApiTools:
 
     def test_missing_api_configuration_is_a_tool_error(self):
         response = _call(
-            _server(api_url="", token=""),
+            _server(api_url="", token=synthetic()),
             "onyx_list_projects",
         )
         assert response["result"]["isError"] is True
@@ -544,7 +594,7 @@ class TestApiTools:
     def test_gate_sarif_returns_parsed_json(self, monkeypatch):
         def fake_bytes(url, token, timeout=30):
             assert url == "https://onyx.example/api/ci/gate/gate-1/sarif"
-            assert token == "token"
+            assert token == synthetic('token')
             return b'{"version": "2.1.0"}'
 
         monkeypatch.setattr(mcp, "_request_bytes", fake_bytes)
@@ -625,7 +675,7 @@ class TestRunCommand:
 
         monkeypatch.setattr(mcp.McpServer, "serve", fake_serve)
         args = type(
-            "Args", (), {"api_url": "https://onyx.example", "token": "t"}
+            "Args", (), {"api_url": "https://onyx.example", "token": synthetic('t')}
         )()
 
         assert mcp.run_mcp_command(args) == 0

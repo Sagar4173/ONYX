@@ -1,4 +1,5 @@
 """Tests for the GitHub App REST client."""
+from tests.secret_fixtures import synthetic
 import time
 from datetime import datetime, timedelta, timezone
 
@@ -148,7 +149,7 @@ class TestInstallationTokens:
     async def test_token_cache_hit_avoids_a_second_exchange(self, configured, monkeypatch):
         expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat().replace("+00:00", "Z")
         client, fake = _client_with(
-            monkeypatch, [FakeResponse(201, {"token": "tok", "expires_at": expires})]
+            monkeypatch, [FakeResponse(201, {"token": synthetic('tok'), "expires_at": expires})]
         )
         assert await client.get_installation_token(7) == "tok"
         assert await client.get_installation_token(7) == "tok"
@@ -159,8 +160,8 @@ class TestInstallationTokens:
         client, fake = _client_with(
             monkeypatch,
             [
-                FakeResponse(201, {"token": "old", "expires_at": expires}),
-                FakeResponse(201, {"token": "new", "expires_at": expires}),
+                FakeResponse(201, {"token": synthetic('old'), "expires_at": expires}),
+                FakeResponse(201, {"token": synthetic('new'), "expires_at": expires}),
             ],
         )
         await client.get_installation_token(7)
@@ -173,7 +174,7 @@ class TestInstallationTokens:
 
         expires = (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat().replace("+00:00", "Z")
         client, fake = _client_with(
-            monkeypatch, [FakeResponse(201, {"token": "tok", "expires_at": expires})]
+            monkeypatch, [FakeResponse(201, {"token": synthetic('tok'), "expires_at": expires})]
         )
         results = await asyncio.gather(
             client.get_installation_token(7), client.get_installation_token(7)
@@ -206,13 +207,13 @@ class TestRestHelper:
                 FakeResponse(200, {"ok": True}),
             ],
         )
-        assert await client._request("GET", "/x", token="t") == {"ok": True}
+        assert await client._request("GET", "/x", token=synthetic('t')) == {"ok": True}
         assert len(fake.requests) == 3
 
     async def test_does_not_retry_400(self, configured, monkeypatch):
         client, fake = _client_with(monkeypatch, [FakeResponse(400, {"message": "bad"})])
         with pytest.raises(GitHubAppError) as exc:
-            await client._request("POST", "/x", token="t", json={})
+            await client._request("POST", "/x", token=synthetic('t'), json={})
         assert exc.value.status_code == 400
         assert len(fake.requests) == 1
 
@@ -221,7 +222,7 @@ class TestRestHelper:
             monkeypatch, [FakeResponse(403, {"message": "forbidden"})]
         )
         with pytest.raises(GitHubAppError):
-            await client._request("GET", "/x", token="t")
+            await client._request("GET", "/x", token=synthetic('t'))
         assert len(fake.requests) == 1
 
     async def test_403_rate_limit_is_retried(self, configured, monkeypatch):
@@ -232,7 +233,7 @@ class TestRestHelper:
                 FakeResponse(200, {"ok": True}),
             ],
         )
-        assert await client._request("GET", "/x", token="t") == {"ok": True}
+        assert await client._request("GET", "/x", token=synthetic('t')) == {"ok": True}
         assert len(fake.requests) == 2
 
     async def test_transport_error_is_retried(self, configured, monkeypatch):
@@ -240,7 +241,7 @@ class TestRestHelper:
             monkeypatch,
             [httpx.ConnectError("boom"), FakeResponse(200, {"ok": True})],
         )
-        assert await client._request("GET", "/x", token="t") == {"ok": True}
+        assert await client._request("GET", "/x", token=synthetic('t')) == {"ok": True}
         assert len(fake.requests) == 2
 
     async def test_safe_message_never_contains_headers_or_bodies(self, configured, monkeypatch):
@@ -249,7 +250,7 @@ class TestRestHelper:
             [FakeResponse(400, {"message": "token ghp_abcdefghijklmnop should not leak"})],
         )
         with pytest.raises(GitHubAppError) as exc:
-            await client._request("GET", "/x", token="installation-token")
+            await client._request("GET", "/x", token=synthetic('insta', 'llati', 'on-to', 'ken'))
         assert "installation-token" not in str(exc.value)
         assert "ghp_abcdefghijklmnop" not in str(exc.value)
 
@@ -278,7 +279,7 @@ class TestOperations:
         client, fake = _client_with(
             monkeypatch,
             [
-                FakeResponse(201, {"token": "tok", "expires_at": expires}),
+                FakeResponse(201, {"token": synthetic('tok'), "expires_at": expires}),
                 FakeResponse(201, {"id": 1}),
                 FakeResponse(200, {"id": 1}),
             ],

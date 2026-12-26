@@ -93,6 +93,7 @@ def _is_venv_install(package_file: Path, prefix: str, base_prefix: str) -> bool:
             if (Path(prefix) / "pyvenv.cfg").is_file():
                 return True
         except OSError:
+            # Malformed or unavailable input; ignore this recoverable error and continue.
             pass
     for parent in package_file.parents:
         if parent.name not in {"site-packages", "dist-packages"}:
@@ -132,12 +133,10 @@ def detect_install_method() -> str:
     override = os.environ.get("ONYX_INSTALL_METHOD", "").strip().lower()
     if override in _INSTALL_METHODS:
         return override
-    try:
-        import onyx_cli
-
-        package_file = os.path.abspath(onyx_cli.__file__ or __file__)
-    except Exception:
-        package_file = os.path.abspath(__file__)
+    package = sys.modules.get("onyx_cli")
+    package_file = os.path.abspath(
+        getattr(package, "__file__", None) or __file__
+    )
     return _classify_install_method(
         package_file,
         frozen=bool(getattr(sys, "frozen", False)),

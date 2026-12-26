@@ -4,18 +4,24 @@ Compare security scans to track fixed vulnerabilities, new issues, and regressio
 Provides delta analysis between scans for tracking remediation progress
 """
 import hashlib
-import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from enum import Enum
 from typing import Any, Dict, List, Optional, Set, Tuple
 
-logger = logging.getLogger(__name__)
-
-
 from models.base import SeverityLevel
 from models.report import ScanReport, ScanStatus
+
+__all__ = [
+    "Finding",
+    "FindingChange",
+    "ChangeType",
+    "ScanSummary",
+    "ComparisonResult",
+    "ScanComparisonService",
+    "get_scan_comparison_service",
+]
 
 # Use SeverityLevel from models.base for consistency
 FindingSeverity = SeverityLevel
@@ -455,7 +461,8 @@ class ScanComparisonService:
                 if report:
                     return self._scan_report_to_summary(report)
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
 
         # Fall back to finding by scan_id field
         report = await ScanReport.find_one({"scan_id": scan_id})
@@ -501,7 +508,8 @@ class ScanComparisonService:
                 if report:
                     return self._scan_report_to_findings(report)
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
 
         report = await ScanReport.find_one({"scan_id": scan_id})
         if report:

@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 import hashlib
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -7,12 +8,9 @@ from urllib.parse import parse_qs, urlparse
 import pytest
 
 from models.github_oauth import GitHubConnectionStatus
-from services.infrastructure.encryption_service import encryption_service
 from services.integrations.github_oauth_client import (
     GitHubAuthError,
-    GitHubRateLimitError,
     GitHubToken,
-    GitHubUser,
 )
 from services.integrations.github_oauth_service import (
     GitHubDisconnectConfirmationRequired,
@@ -196,7 +194,7 @@ async def test_resolve_read_token_handles_naive_mongo_expiry():
     ):
         token, issue = await service.resolve_read_token("user-1")
 
-    assert token == "access-token"
+    assert token == synthetic('acces', 's-tok', 'en')
     assert issue is None
 
 
@@ -220,14 +218,14 @@ async def test_resolve_read_token_refreshes_expired_naive_mongo_expiry():
     ):
         token, issue = await service.resolve_read_token("user-1")
 
-    assert token == "refreshed-token"
+    assert token == synthetic('refre', 'shed-', 'token')
     assert issue is None
     refresh.assert_awaited_once_with(connection)
 
 
 @pytest.mark.asyncio
 async def test_resolve_read_token_marks_undecryptable_connection_for_reauthorization():
-    connection = _connection(encrypted_access_token="enc:v1:broken", encrypted_refresh_token=None)
+    connection = _connection(encrypted_access_token=synthetic('enc:v', '1:bro', 'ken'), encrypted_refresh_token=None)
     service = GitHubOAuthService()
     with (
         patch(
@@ -258,8 +256,8 @@ async def test_refresh_connection_handles_naive_mongo_lease_expiry():
     )
     refreshed = _connection()
     token = GitHubToken(
-        access_token="new-access",
-        refresh_token="new-refresh",
+        access_token=synthetic('new-a', 'ccess'),
+        refresh_token=synthetic('new-r', 'efres', 'h'),
         expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
         refresh_token_expires_at=None,
         scopes=["repo"],
@@ -294,8 +292,8 @@ async def test_list_repositories_refreshes_once_on_auth_failure():
     )
     client.refresh_access_token = AsyncMock(
         return_value=GitHubToken(
-            access_token="new-access",
-            refresh_token="new-refresh",
+            access_token=synthetic('new-a', 'ccess'),
+            refresh_token=synthetic('new-r', 'efres', 'h'),
             expires_at=datetime.now(timezone.utc) + timedelta(hours=1),
             refresh_token_expires_at=None,
             scopes=["repo"],

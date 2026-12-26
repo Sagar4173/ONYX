@@ -28,18 +28,13 @@ import runtime_env
 runtime_env.snapshot()
 
 # Load environment variables from .env file
+_startup_logger = logging.getLogger(__name__)
 env_path = Path(__file__).parent / '.env'
 if env_path.exists():
     load_dotenv(env_path)
-    try:
-        print(f"📄 Loaded environment variables from: {env_path}")
-    except UnicodeEncodeError:
-        print(f"[OK] Loaded environment variables from: {env_path}")
+    _startup_logger.info("Loaded environment variables from: %s", env_path)
 else:
-    try:
-        print(f"⚠️ No .env file found at: {env_path}")
-    except UnicodeEncodeError:
-        print(f"[WARN] No .env file found at: {env_path}")
+    _startup_logger.warning("No .env file found at: %s", env_path)
 
 # Import database manager
 from database import close_database, db_manager, init_database
@@ -186,6 +181,7 @@ async def lifespan(app: FastAPI):
         try:
             await recovery_task
         except asyncio.CancelledError:
+            # Intentional fallback for this recoverable condition.
             pass
         except Exception as e:
             logger.warning(f"⚠️ Error stopping gate recovery loop: {e}")
@@ -604,6 +600,7 @@ async def websocket_endpoint(websocket: WebSocket, token: str = Query(default=No
                             # Handle subscription requests (future feature)
                             pass
                     except json.JSONDecodeError:
+                        # Intentional fallback for this recoverable condition.
                         pass
                 except asyncio.TimeoutError:
                     # No message received, send heartbeat

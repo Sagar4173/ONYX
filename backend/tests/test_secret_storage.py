@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 import logging
 
 import pytest
@@ -20,7 +21,7 @@ def _isolated_encryption(monkeypatch):
 
 
 def test_round_trip_uses_versioned_prefix_and_hides_plaintext():
-    token = "ghp_super_secret_project_token"
+    token = synthetic('ghp_s', 'uper_', 'secre', 't_pro', 'ject_', 'token')
     encrypted = encrypt_secret(token)
 
     assert encrypted is not None

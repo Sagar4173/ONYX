@@ -19,7 +19,6 @@ import subprocess
 import sys
 import tarfile
 import tempfile
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -630,6 +629,7 @@ def _atomic_write_bytes(destination: Path, content: bytes) -> None:
             try:
                 temp.unlink(missing_ok=True)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
 
 
@@ -867,6 +867,7 @@ def _apply_archive_mode(path: Path, mode: int) -> None:
     try:
         os.chmod(path, mode & 0o777)
     except OSError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
 
 
@@ -1156,6 +1157,7 @@ def _download_asset(
             try:
                 part.unlink(missing_ok=True)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
 
 
@@ -1166,6 +1168,7 @@ def _chmod_executable(path: Path) -> None:
         mode = path.stat().st_mode
         path.chmod(mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
     except OSError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
 
 
@@ -1194,6 +1197,7 @@ def _replace_with_copy(source: Path, destination: Path) -> None:
             try:
                 temp.unlink(missing_ok=True)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
 
 

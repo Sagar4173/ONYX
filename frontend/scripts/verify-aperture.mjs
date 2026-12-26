@@ -300,7 +300,6 @@ try {
         };
       };
       const live = document.querySelector('[data-testid="aperture-live"]');
-      const stage = live?.closest(".sticky");
       const frame = live?.closest(".rounded-panel");
       const figure = [...document.querySelectorAll("#lens figure")].find(
         (el) => el.getBoundingClientRect().width > 0

@@ -362,7 +362,6 @@ async def test_version_check_parses_zap_release_not_java_version(monkeypatch):
 
 def test_summarize_scanner_health_excludes_disabled_scanners():
     available = list(EXPECTED_SCANNERS[:9])
-    disabled = list(EXPECTED_SCANNERS[9:])
     results = {
         name: {
             "status": "available" if name in available else "disabled",

@@ -551,8 +551,9 @@ async def create_github_run(
         "github_check_name": check_name,
     }
 
+    repository = project.repository
     payload = GateRequest(
-        repository_url=project.repository.url,
+        repository_url=repository.url,
         base_sha=base_sha,
         head_sha=head_sha,
         policy=config.policy,

@@ -15,6 +15,20 @@ from typing import Any, Dict, List, Optional
 
 from services.infrastructure.osv_nvd_integration import Ecosystem
 
+__all__ = [
+    "SBOMFormat",
+    "ComponentType",
+    "LicenseType",
+    "ComponentHash",
+    "ExternalReference",
+    "Vulnerability",
+    "Component",
+    "SBOMMetadata",
+    "SBOM",
+    "SBOMGeneratorService",
+    "get_sbom_service",
+]
+
 logger = logging.getLogger(__name__)
 
 

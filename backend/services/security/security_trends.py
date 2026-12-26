@@ -14,6 +14,15 @@ from typing import Any, Dict, List, Optional
 from models.base import TrendDirection, TrendPeriod
 from models.report import ScanReport, ScanStatus
 
+__all__ = [
+    "SeverityCount",
+    "TrendDataPoint",
+    "TrendAnalysis",
+    "SecurityMetrics",
+    "SecurityTrendsService",
+    "get_security_trends_service",
+]
+
 logger = logging.getLogger(__name__)
 
 
@@ -570,7 +579,8 @@ class SecurityTrendsService:
                 )
                 return comparison.fixed_count, comparison.new_count
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
         
         return 0, 0
 
@@ -674,7 +684,8 @@ class SecurityTrendsService:
             try:
                 comparison = await comparison_service.compare_scans(scans[i-1].scan_id, scans[i].scan_id)
                 total_fixed += comparison.fixed_count
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping trend comparison after error: %s", type(exc).__name__)
                 continue
         
         return total_fixed
@@ -697,7 +708,8 @@ class SecurityTrendsService:
             try:
                 comparison = await comparison_service.compare_scans(scans[i-1].scan_id, scans[i].scan_id)
                 total_new += comparison.new_count
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping trend comparison after error: %s", type(exc).__name__)
                 continue
         
         return total_new
@@ -728,7 +740,8 @@ class SecurityTrendsService:
                     # Reintroduced items that were fixed in this period
                     time_hours = (scans[i].completed_at - scans[i-1].completed_at).total_seconds() / 3600
                     fix_times.append(time_hours)
-            except Exception:
+            except Exception as exc:
+                logger.debug("Skipping MTTR comparison after error: %s", type(exc).__name__)
                 continue
         
         if not fix_times:

@@ -101,6 +101,7 @@ def test_full_profile_with_target_url_and_host_audit_enables_dast_and_lynis(
         profile="full",
         target_url=target_url,
         host_audit=True,
+        authorize_target=True,
     )
 
     assert _scanner_names(captured) == ALL_SCANNERS
@@ -202,6 +203,7 @@ def test_dict_scanner_selection_enforces_dast_and_lynis_prerequisites(
         scanners={"zap": fake_scanner, "lynis": fake_scanner},
         target_url=target_url,
         host_audit=True,
+        authorize_target=True,
     )
     assert _scanner_names(captured) == {"zap", "lynis"}
     assert captured["scanner_targets"]["zap"] == target_url
@@ -254,6 +256,7 @@ def test_dict_scanner_selection_routes_dast_alias_target(tmp_path, monkeypatch):
         tmp_path,
         scanners={"owasp-zap": object()},
         target_url=target_url,
+        authorize_target=True,
     )
 
     assert list(captured["scanners"]) == ["zap"]
@@ -270,6 +273,99 @@ def test_dast_target_url_rejects_control_characters(tmp_path):
             local_scan.run_local_scan(
                 tmp_path, scanners=["nuclei"], target_url=bad_url
             )
+
+
+def test_live_mode_runs_only_dast_without_requiring_a_repository_path(
+    tmp_path, monkeypatch
+):
+    captured = {}
+    monkeypatch.setattr(
+        local_scan, "run_gate_scan", _fake_run_gate_scan(captured)
+    )
+    target_url = "https://app.example.com"
+
+    result = local_scan.run_local_scan(
+        tmp_path / "missing-path-is-ignored",
+        mode="live",
+        target_url=target_url,
+        authorize_target=True,
+    )
+
+    assert _scanner_names(captured) == {"nuclei", "zap"}
+    assert captured["scanner_targets"] == {
+        "nuclei": target_url,
+        "zap": target_url,
+    }
+    assert result.scan_mode == "live"
+    assert result.root == target_url
+    assert result.as_dict()["scan_mode"] == "live"
+    assert result.scanners_skipped == []
+
+
+def test_live_mode_requires_explicit_authorization_and_target(tmp_path):
+    with pytest.raises(local_scan.LocalScanError, match="--target-url"):
+        local_scan.run_local_scan(tmp_path, mode="live")
+    with pytest.raises(local_scan.LocalScanError, match="--authorize-target"):
+        local_scan.run_local_scan(
+            tmp_path,
+            mode="live",
+            target_url="https://app.example.com",
+        )
+    with pytest.raises(local_scan.LocalScanError, match="only DAST scanners"):
+        local_scan.run_local_scan(
+            tmp_path,
+            mode="live",
+            target_url="https://app.example.com",
+            authorize_target=True,
+            scanners=["bandit"],
+        )
+
+
+def test_repository_mode_rejects_dast_target_and_scanners(tmp_path):
+    with pytest.raises(local_scan.LocalScanError, match="static-only"):
+        local_scan.run_local_scan(
+            tmp_path,
+            mode="repository",
+            target_url="https://app.example.com",
+            authorize_target=True,
+        )
+    with pytest.raises(local_scan.LocalScanError, match="--mode live"):
+        local_scan.run_local_scan(
+            tmp_path, mode="repository", scanners=["zap"]
+        )
+    with pytest.raises(local_scan.LocalScanError, match="--mode full_assessment"):
+        local_scan.run_local_scan(tmp_path, mode="repository", host_audit=True)
+
+
+def test_full_assessment_requires_dast_and_target_authorization(
+    tmp_path, monkeypatch
+):
+    captured = {}
+    monkeypatch.setattr(
+        local_scan, "run_gate_scan", _fake_run_gate_scan(captured)
+    )
+    with pytest.raises(local_scan.LocalScanError, match="--authorize-target"):
+        local_scan.run_local_scan(
+            tmp_path,
+            mode="full_assessment",
+            target_url="https://app.example.com",
+        )
+    with pytest.raises(local_scan.LocalScanError, match="at least one DAST"):
+        local_scan.run_local_scan(
+            tmp_path,
+            mode="full_assessment",
+            target_url="https://app.example.com",
+            authorize_target=True,
+            scanners=["bandit"],
+        )
+    result = local_scan.run_local_scan(
+        tmp_path,
+        mode="full_assessment",
+        target_url="https://app.example.com",
+        authorize_target=True,
+    )
+    assert {"bandit", "nuclei", "zap"}.issubset(_scanner_names(captured))
+    assert result.scan_mode == "full_assessment"
 
 
 def test_scan_error_json_normalizes_default_and_invalid_profile(

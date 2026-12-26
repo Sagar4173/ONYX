@@ -170,6 +170,7 @@ def main() -> int:
         try:
             client.close()
         except UnboundLocalError:
+            # Intentional fallback for this recoverable condition.
             pass
 
     print(f"Created administrator {email} ({username}).")

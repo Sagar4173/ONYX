@@ -115,6 +115,20 @@ const ProjectSidebar = ({ project, vulnCounts, securityScore, isScanActive, onEd
           </div>
         </div>
       )}
+      {!project.repository?.url &&
+        project.scan_config?.scan_mode &&
+        project.scan_config.scan_mode !== "repository" &&
+        project.scan_config?.dast_target_url && (
+          <div className="border-t border-gray-800/80 pt-5">
+            <h4 className="eyebrow mb-2.5">Live target</h4>
+            <div className="flex items-start gap-2">
+              <GlobeAltIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-gray-600" />
+              <p className="min-w-0 break-all text-xs text-brass-300">
+                {project.scan_config.dast_target_url}
+              </p>
+            </div>
+          </div>
+        )}
 
       {scanners.length > 0 && (
         <div className="border-t border-gray-800/80 pt-5">

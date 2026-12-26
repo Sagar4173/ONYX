@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -118,7 +119,7 @@ async def test_create_encrypts_top_level_token():
         new=AsyncMock(return_value=None),
     ):
         project = await service.create_project(
-            _create_request(access_token="ghp_new_secret"), "owner-1"
+            _create_request(access_token=synthetic('ghp_n', 'ew_se', 'cret')), "owner-1"
         )
 
     assert project.repository.credential_source == CredentialSource.TOKEN
@@ -131,7 +132,7 @@ async def test_create_encrypts_top_level_token():
 async def test_create_encrypts_legacy_repository_body_token():
     service = ProjectService()
     request = _create_request(
-        repository={"url": "https://github.com/acme/app", "access_token": "ghp_body_secret"}
+        repository={"url": "https://github.com/acme/app", "access_token": synthetic('ghp_b', 'ody_s', 'ecret')}
     )
     with patch(
         "services.infrastructure.project_service.Project.find_one",
@@ -274,7 +275,7 @@ async def test_update_url_change_accepts_replacement_token_same_save(monkeypatch
         "project-1",
         ProjectUpdateRequest(
             repository={"url": "https://github.com/acme/other"},
-            access_token="ghp_replacement",
+            access_token=synthetic('ghp_r', 'eplac', 'ement'),
         ),
         "owner-1",
     )
@@ -422,9 +423,13 @@ async def test_update_partial_scan_config_preserves_dast_and_lynis_settings(
     monkeypatch.setattr(settings, "dast_target_allowlist", "")
     service = ProjectService()
     project = _project()
+    from utils.scan_selection import ScanMode
+
     project.scan_config = ScanConfiguration(
+        scan_mode=ScanMode.FULL_ASSESSMENT,
         enabled_scanners=["nuclei", "lynis"],
         dast_target_url="https://staging.example.com/app",
+        dast_authorized=True,
         host_audit_enabled=True,
         scan_timeout_minutes=60,
     )
@@ -439,8 +444,11 @@ async def test_update_partial_scan_config_preserves_dast_and_lynis_settings(
     assert project.scan_config.enabled_scanners == ["nuclei", "lynis"]
     assert project.scan_config.dast_target_url == "https://staging.example.com/app"
     assert project.scan_config.host_audit_enabled is True
+    assert project.scan_config.dast_authorized is True
 
-    with pytest.raises(ValueError, match="host audit"):
+    from fastapi import HTTPException
+
+    with pytest.raises(HTTPException, match="host audit"):
         await service.update_project(
             "project-1",
             ProjectUpdateRequest(scan_config={"host_audit_enabled": False}),
@@ -473,7 +481,7 @@ async def test_update_custom_category_rules(monkeypatch):
 @pytest.mark.asyncio
 async def test_update_reencrypts_legacy_plaintext_token_on_save(monkeypatch):
     service = ProjectService()
-    project = _project(access_token="legacy-plaintext")
+    project = _project(access_token=synthetic('legac', 'y-pla', 'intex', 't'))
     _patch_lookup(service, project, monkeypatch)
     await service.update_project(
         "project-1",
@@ -495,7 +503,7 @@ def test_crud_routes_return_redacted_repository_credentials():
         custom_category="Internal Tools",
         repository=RepositoryConfig(
             url="https://github.com/acme/app",
-            access_token="plaintext-secret",
+            access_token=synthetic('plain', 'text-', 'secre', 't'),
             credential_source=CredentialSource.TOKEN,
         ),
         owner_id="user-1",

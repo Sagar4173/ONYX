@@ -761,6 +761,7 @@ class SafetyScanner(BaseScanner):
                     if candidate.resolve() != filter_file.resolve():
                         continue
                 except OSError:
+                    # Malformed or unavailable input; ignore this recoverable error and continue.
                     pass
             finding = self._create_finding(
                 entry,

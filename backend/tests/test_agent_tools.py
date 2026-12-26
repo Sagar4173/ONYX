@@ -39,3 +39,18 @@ def test_registry_workspace_none_registers_intel_only(tmp_path):
     names = _registered_names(None)
     assert {"get_cwe", "get_vuln_intel"} <= names
     assert "read_file" not in names and "search_repo" not in names
+
+
+def test_openai_compatible_spec_excludes_paid_openai(monkeypatch):
+    from config import settings
+    from services.ai.agent_tools import openai_compatible_spec
+
+    monkeypatch.setattr(
+        type(settings), "configured_provider_chain", lambda self: ["openai"]
+    )
+    assert openai_compatible_spec() is None
+
+    monkeypatch.setattr(
+        type(settings), "configured_provider_chain", lambda self: ["openai", "groq"]
+    )
+    assert openai_compatible_spec().name == "groq"

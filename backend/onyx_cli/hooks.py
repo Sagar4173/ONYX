@@ -195,6 +195,7 @@ def _write_hook(path: Path, content: str) -> None:
             try:
                 os.unlink(temporary)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             raise
     except OSError as exc:

@@ -13,7 +13,7 @@ import {
 } from "@heroicons/react/24/outline";
 import toast from "@/lib/toast";
 import { projectsAPI, reportsAPI, websocketService } from "../../services/api";
-import { normalizeProjectScanners } from "../../utils/scanTypes";
+import { normalizeProjectScannersForMode } from "../../utils/scanTypes";
 import { useOnboarding } from "../../hooks/useOnboarding";
 import { PageContainer, PageHeader } from "../../layouts";
 import ProjectOnboardingCallout from "../onboarding/ProjectOnboardingCallout";
@@ -418,14 +418,23 @@ const ProjectDetails = () => {
     const current = activeScanRef.current;
     const hasActiveScan = current && !TERMINAL_SCAN_STATUSES.has(current.status);
     if (!project || hasActiveScan) return;
-    startScanMutation.mutate({
-      repository_url: project.repository?.url,
-      branch: project.repository?.branch || "main",
-      scan_types: normalizeProjectScanners(project.scan_config?.enabled_scanners),
-      dast_target_url: project.scan_config?.dast_target_url || undefined,
-      host_audit_enabled: Boolean(project.scan_config?.host_audit_enabled),
+    const scanMode = project.scan_config?.scan_mode || (project.repository ? "repository" : "live");
+    const payload = {
+      scan_mode: scanMode,
+      scan_types: normalizeProjectScannersForMode(project.scan_config?.enabled_scanners, scanMode),
       project_id: projectId,
-    });
+    };
+    if (scanMode !== "live") {
+      payload.repository_url = project.repository?.url;
+      payload.branch = project.repository?.branch || "main";
+    }
+    if (scanMode !== "repository") {
+      payload.dast_target_url = project.scan_config?.dast_target_url || undefined;
+      payload.dast_authorized = Boolean(project.scan_config?.dast_authorized);
+      payload.host_audit_enabled =
+        scanMode === "full_assessment" && Boolean(project.scan_config?.host_audit_enabled);
+    }
+    startScanMutation.mutate(payload);
   };
 
   const handleStopScan = () => {

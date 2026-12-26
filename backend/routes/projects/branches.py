@@ -70,7 +70,7 @@ async def _resolve_access_token(
         return None
 
     repository = project.repository
-    if (repository.url or "").strip() != payload.repository_url:
+    if repository is None or (repository.url or "").strip() != payload.repository_url:
         return None
     resolved = await resolve_project_read_credential(project)
     if resolved.issue:

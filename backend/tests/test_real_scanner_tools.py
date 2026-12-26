@@ -57,6 +57,7 @@ def _tool(name: str) -> str:
             f"{name} is required when ONYX_REQUIRE_REAL_SCANNERS=1"
         )
     pytest.skip(f"{name} is not installed")
+    return ""
 
 
 def _require_module(module_name: str, distribution_name: str) -> None:
@@ -72,6 +73,7 @@ def _require_module(module_name: str, distribution_name: str) -> None:
             "ONYX_REQUIRE_REAL_SCANNERS=1"
         )
     pytest.skip(f"{distribution_name} is not installed")
+    return None
 
 
 def _write(path: Path, content: str) -> None:

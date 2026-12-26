@@ -205,13 +205,14 @@ npm install -g onyx-security-cli
 onyx doctor
 onyx scan
 onyx scan --profile full
+onyx scan --mode live --target-url https://staging.example.com --authorize-target
 onyx scanners list
 ```
 
 The npm bundle includes Bandit, detect-secrets, AI App Security, and Dependency
 Governance. The default `gate` profile runs Bandit, detect-secrets, Semgrep, and
-GitLeaks; `--profile full` covers all 14 local scanners. OWASP ZAP and Nuclei
-require `--target-url`; Lynis requires `--host-audit` and is available on Linux
+GitLeaks; `--profile full` covers all 14 local scanners. Repository mode is
+static-only; Live Application Scan requires `--mode live --target-url ... --authorize-target` (no repository); Full Security Assessment uses `--mode full_assessment` with both the repository and an authorized target. Lynis requires `--host-audit` in full-assessment mode and is available on Linux
 and macOS only. Missing external tools selected for a run are automatically
 downloaded from pinned upstream versions (release assets are SHA-256 verified)
 into `~/.onyx/scanners/<platform-arch>/` (override with `ONYX_SCANNER_CACHE`), while

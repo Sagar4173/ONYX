@@ -79,33 +79,160 @@ def test_project_scan_configuration_enforces_dast_and_lynis_prerequisites(monkey
     monkeypatch.setattr(settings, "dast_target_allowlist", "")
     with pytest.raises(ValueError, match="target URL"):
         _validated_scan_configuration(
-            ScanConfiguration(enabled_scanners=["nuclei"])
+            ScanConfiguration(enabled_scanners=["nuclei"], dast_authorized=True)
         )
-    with pytest.raises(ValueError, match="target URL"):
+    with pytest.raises(ValueError, match="public"):
         _validated_scan_configuration(
             ScanConfiguration(
                 enabled_scanners=["zap"],
                 dast_target_url="http://127.0.0.1",
+                dast_authorized=True,
+            )
+        )
+    with pytest.raises(ValueError, match="authorization is required"):
+        _validated_scan_configuration(
+            ScanConfiguration(
+                enabled_scanners=["nuclei", "zap"],
+                dast_target_url="https://staging.example.com",
             )
         )
     dast = _validated_scan_configuration(
         ScanConfiguration(
             enabled_scanners=["nuclei", "zap"],
             dast_target_url="https://staging.example.com",
+            dast_authorized=True,
         )
     )
     assert dast.enabled_scanners == ["nuclei", "zap"]
     assert dast.dast_target_url == "https://staging.example.com"
+    assert dast.scan_mode.value == "full_assessment"
 
+    with pytest.raises(ValueError, match="at least one DAST scanner"):
+        _validated_scan_configuration(
+            ScanConfiguration(
+                enabled_scanners=["bandit"],
+                dast_target_url="https://staging.example.com",
+                dast_authorized=True,
+            )
+        )
     with pytest.raises(ValueError, match="host audit"):
         _validated_scan_configuration(
-            ScanConfiguration(enabled_scanners=["lynis"])
+            ScanConfiguration(
+                enabled_scanners=["nuclei", "lynis"],
+                dast_target_url="https://staging.example.com",
+                dast_authorized=True,
+            )
         )
     lynis = _validated_scan_configuration(
-        ScanConfiguration(enabled_scanners=["lynis"], host_audit_enabled=True)
+        ScanConfiguration(
+            enabled_scanners=["nuclei", "lynis"],
+            dast_target_url="https://staging.example.com",
+            dast_authorized=True,
+            host_audit_enabled=True,
+        )
     )
-    assert lynis.enabled_scanners == ["lynis"]
+    assert lynis.enabled_scanners == ["nuclei", "lynis"]
     assert lynis.host_audit_enabled is True
+
+
+def test_scan_configuration_modes_enforce_repository_and_target_rules(monkeypatch):
+    from config import settings
+    from models.project import ProjectCreateRequest
+
+    monkeypatch.setattr(settings, "dast_target_allowlist", "")
+    repository = _validated_scan_configuration(
+        ScanConfiguration(enabled_scanners=["bandit"])
+    )
+    assert repository.scan_mode.value == "repository"
+    assert repository.enabled_scanners == ["bandit"]
+    assert repository.dast_target_url is None
+
+    with pytest.raises(ValueError, match="at least one DAST scanner"):
+        _validated_scan_configuration(
+            ScanConfiguration(
+                enabled_scanners=["bandit"],
+                dast_target_url="https://staging.example.com",
+            )
+        )
+    repository_with_stale_target = _validated_scan_configuration(
+        ScanConfiguration(
+            scan_mode="repository",
+            enabled_scanners=["bandit"],
+            dast_target_url="https://staging.example.com",
+        )
+    )
+    assert repository_with_stale_target.dast_target_url is None
+    assert repository_with_stale_target.dast_authorized is False
+    with pytest.raises(ValueError, match="DAST scanners require"):
+        _validated_scan_configuration(
+            ScanConfiguration(
+                scan_mode="repository",
+                enabled_scanners=["bandit", "nuclei"],
+            )
+        )
+
+    live = _validated_scan_configuration(
+        ScanConfiguration(
+            scan_mode="live",
+            enabled_scanners=["nuclei", "zap"],
+            dast_target_url="https://staging.example.com",
+            dast_authorized=True,
+        ),
+        repository_present=False,
+    )
+    assert live.scan_mode.value == "live"
+    assert live.enabled_scanners == ["nuclei", "zap"]
+
+    with pytest.raises(ValueError, match="does not use a repository"):
+        _validated_scan_configuration(
+            ScanConfiguration(
+                scan_mode="live",
+                enabled_scanners=["nuclei"],
+                dast_target_url="https://staging.example.com",
+                dast_authorized=True,
+            ),
+            repository_present=True,
+        )
+    with pytest.raises(ValueError, match="only DAST scanners"):
+        _validated_scan_configuration(
+            ScanConfiguration(
+                scan_mode="live",
+                enabled_scanners=["bandit", "nuclei"],
+                dast_target_url="https://staging.example.com",
+                dast_authorized=True,
+            ),
+            repository_present=False,
+        )
+
+    created = ProjectCreateRequest(
+        name="Live site",
+        scan_config={
+            "scan_mode": "live",
+            "dast_target_url": "https://staging.example.com",
+            "dast_authorized": True,
+        },
+    )
+    assert created.repository is None
+    assert created.scan_config.enabled_scanners == ["nuclei", "zap"]
+    with pytest.raises(ValueError, match="does not use repository credentials"):
+        ProjectCreateRequest(
+            name="Bad live site",
+            access_token=synthetic('not-a', 'llowe', 'd'),
+            scan_config={
+                "scan_mode": "live",
+                "dast_target_url": "https://staging.example.com",
+                "dast_authorized": True,
+            },
+        )
+    with pytest.raises(ValueError, match="Repository URL is required"):
+        ProjectCreateRequest(
+            name="Missing repo",
+            scan_config={
+                "scan_mode": "full_assessment",
+                "dast_target_url": "https://staging.example.com",
+                "dast_authorized": True,
+            },
+        )
 
 
 def test_project_update_partial_scan_config_preserves_explicit_fields():
@@ -137,26 +264,74 @@ def test_scan_request_enforces_dast_and_host_audit_prerequisites(monkeypatch):
     monkeypatch.setattr(settings, "dast_target_allowlist", "")
     repo = "https://github.com/acme/demo.git"
     with pytest.raises(ValueError, match="target URL"):
-        ScanRequest(repository_url=repo, scan_types=["nuclei"])
+        ScanRequest(
+            repository_url=repo,
+            scan_types=["nuclei"],
+            dast_authorized=True,
+        )
     with pytest.raises(ValueError, match="public"):
         ScanRequest(
             repository_url=repo,
             scan_types=["bandit"],
             dast_target_url="http://127.0.0.1",
         )
+    with pytest.raises(ValueError, match="authorization is required"):
+        ScanRequest(
+            repository_url=repo,
+            scan_types=["nuclei", "zap"],
+            dast_target_url="https://staging.example.com/app",
+        )
     request = ScanRequest(
         repository_url=repo,
         scan_types=["nuclei", "zap"],
         dast_target_url="https://staging.example.com/app",
+        dast_authorized=True,
     )
     assert request.dast_target_url == "https://staging.example.com/app"
+    assert request.scan_mode.value == "full_assessment"
 
     with pytest.raises(ValueError, match="host audit"):
-        ScanRequest(repository_url=repo, scan_types=["lynis"])
+        ScanRequest(
+            repository_url=repo,
+            scan_types=["nuclei", "lynis"],
+            dast_target_url="https://staging.example.com/app",
+            dast_authorized=True,
+        )
     host_audit = ScanRequest(
-        repository_url=repo, scan_types=["lynis"], host_audit_enabled=True
+        repository_url=repo,
+        scan_types=["nuclei", "lynis"],
+        dast_target_url="https://staging.example.com/app",
+        dast_authorized=True,
+        host_audit_enabled=True,
     )
     assert host_audit.host_audit_enabled is True
+
+    repository_only = ScanRequest(
+        repository_url=repo,
+        scan_types=["bandit"],
+    )
+    assert repository_only.scan_mode.value == "repository"
+    assert repository_only.dast_target_url is None
+    with pytest.raises(ValueError, match="does not accept a repository URL"):
+        ScanRequest(
+            scan_mode="live",
+            repository_url=repo,
+            scan_types=["nuclei", "zap"],
+            dast_target_url="https://staging.example.com/app",
+            dast_authorized=True,
+        )
+    live = ScanRequest(
+        scan_mode="live",
+        dast_target_url="https://staging.example.com/app",
+        dast_authorized=True,
+    )
+    assert live.repository_url is None
+    assert live.scan_types == ["nuclei", "zap"]
+    with pytest.raises(ValueError, match="authorization is required"):
+        ScanRequest(
+            scan_mode="live",
+            dast_target_url="https://staging.example.com/app",
+        )
 
 
 def test_project_scan_configuration_accepts_canonical_scanner_names():
@@ -194,9 +369,19 @@ async def test_mock_scanner_enforces_dast_and_host_audit_prerequisites(monkeypat
         "main",
         scan_types=["nuclei"],
         dast_target_url="https://staging.example.com/app",
+        dast_authorized=True,
     )
     assert result["scan_metadata"]["tools_used"] == ["nuclei"]
     assert result["scan_metadata"]["scan_types"] == ["dast"]
+
+    live = await scanner.scan_live(
+        "https://staging.example.com/app",
+        dast_authorized=True,
+    )
+    assert live["repository_metadata"] == {}
+    assert live["scan_metadata"]["scan_mode"] == "live"
+    with pytest.raises(ValueError, match="authorization is required"):
+        await scanner.scan_live("https://staging.example.com/app")
 
 
 @pytest.mark.asyncio
@@ -308,6 +493,7 @@ async def test_real_scanner_forwards_dast_target_and_lynis_opt_in(tmp_path, monk
             "main",
             scan_types=["nuclei", "lynis"],
             dast_target_url=target,
+            dast_authorized=True,
             host_audit_enabled=True,
         )
 
@@ -323,7 +509,94 @@ async def test_real_scanner_forwards_dast_target_and_lynis_opt_in(tmp_path, monk
         await scanner._run_canonical_scanners(
             str(repo), ["nuclei"], ["nuclei"], []
         )
+    with pytest.raises(ValueError, match="authorization is required"):
+        await scanner._run_canonical_scanners(
+            str(repo),
+            ["nuclei"],
+            ["nuclei"],
+            [],
+            dast_target_url=target,
+        )
     with pytest.raises(ValueError, match="host audit"):
         await scanner._run_canonical_scanners(
             str(repo), ["lynis"], ["lynis"], []
         )
+
+
+@pytest.mark.asyncio
+async def test_real_scanner_live_scan_requires_authorized_target(tmp_path, monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(settings, "dast_target_allowlist", "")
+    scanner = RealSecurityScanner(temp_dir=str(tmp_path))
+    outcome = SimpleNamespace(
+        findings=[],
+        scanners_used=["nuclei"],
+        scanners_skipped=[],
+        scanner_errors=[],
+        skip_reasons={},
+    )
+    gate_mock = AsyncMock(return_value=outcome)
+    target = "https://staging.example.com/app"
+    with patch(
+        "services.scanning.scanners.real_scanner.run_gate_scan", gate_mock
+    ):
+        result = await scanner.scan_live(
+            target, scan_types=["nuclei"], dast_authorized=True
+        )
+    gate_mock.assert_awaited_once()
+    call_kwargs = gate_mock.await_args.kwargs
+    assert list(call_kwargs["scanners"]) == ["nuclei"]
+    assert call_kwargs["scanner_targets"] == {"nuclei": target}
+    assert result["repository_metadata"] == {}
+    assert result["scan_metadata"]["scan_mode"] == "live"
+    assert result["scan_metadata"]["scan_target_url"] == target
+    assert result["scan_metadata"]["scan_types"] == ["dast"]
+    with pytest.raises(ValueError, match="authorization is required"):
+        await scanner.scan_live(target, scan_types=["nuclei"])
+    with pytest.raises(ValueError, match="only DAST scanners"):
+        await scanner.scan_live(
+            target, scan_types=["bandit", "nuclei"], dast_authorized=True
+        )
+
+
+def test_bandit_policy_is_narrow_about_pickle_and_password_false_positives():
+    from onyx_cli.scanning.scanners.bandit_scanner import (
+        is_bandit_policy_filtered,
+    )
+
+    assert is_bandit_policy_filtered(
+        {"test_id": "B404"},
+        "services/scanning/scanners/real_scanner.py",
+    )
+    assert is_bandit_policy_filtered(
+        {"test_id": "B603"},
+        "services/scanning/scanners/real_scanner.py",
+    )
+    assert not is_bandit_policy_filtered(
+        {"test_id": "B602"},
+        "services/scanning/scanners/real_scanner.py",
+    )
+    assert is_bandit_policy_filtered(
+        {"test_id": "B403"},
+        "tests/test_ml_engine.py",
+    )
+    assert is_bandit_policy_filtered(
+        {"test_id": "B403"},
+        "services/ai/ml_anomaly_detection_engine.py",
+    )
+    assert not is_bandit_policy_filtered(
+        {"test_id": "B403"},
+        "services/other.py",
+    )
+    reviewed = {
+        "test_id": "B105",
+        "issue_text": synthetic("Possible hardcoded pass", "word: 'pass'"),
+    }
+    assert is_bandit_policy_filtered(reviewed, "models/gate.py")
+    unknown_secret = {
+        "test_id": "B105",
+        "issue_text": synthetic("Possible hardcoded pass", "word: 'real-secret'"),
+    }
+    assert not is_bandit_policy_filtered(unknown_secret, "models/gate.py")
+    assert not is_bandit_policy_filtered(unknown_secret, "services/other.py")

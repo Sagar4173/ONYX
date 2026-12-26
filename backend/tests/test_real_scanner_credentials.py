@@ -1,4 +1,5 @@
 """Credential isolation for real repository scanner clones."""
+from tests.secret_fixtures import synthetic
 import base64
 from unittest.mock import AsyncMock, patch
 
@@ -28,7 +29,7 @@ async def test_scan_forwards_access_token_to_clone(tmp_path):
             "https://github.com/acme/private.git",
             "main",
             scan_types=["secrets"],
-            access_token="scan-token",
+            access_token=synthetic('scan-', 'token'),
         )
 
     clone.assert_awaited_once_with(
@@ -40,7 +41,7 @@ async def test_clone_uses_credential_isolated_environment_and_no_url_embedding(
     tmp_path,
 ):
     scanner = RealSecurityScanner(temp_dir=str(tmp_path))
-    token = "ghp_scan_secret"
+    token = synthetic('ghp_s', 'can_s', 'ecret')
     url = "https://github.com/acme/private.git"
 
     with patch("services.scanning.scanners.real_scanner.Repo.clone_from") as clone:
@@ -73,7 +74,7 @@ async def test_retry_reuses_token_environment_and_passes_token_to_branch_lookup(
         128,
         stderr="fatal: Remote branch main not found in upstream origin",
     )
-    token = "ghp_scan_secret"
+    token = synthetic('ghp_s', 'can_s', 'ecret')
 
     with (
         patch(

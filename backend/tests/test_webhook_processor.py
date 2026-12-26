@@ -274,6 +274,7 @@ class TestProcessScanWorkflow:
         project.scan_config.scan_timeout_minutes = 15
         project.scan_config.enabled_scanners = ["nuclei", "lynis"]
         project.scan_config.dast_target_url = "https://staging.example.com/app"
+        project.scan_config.dast_authorized = True
         project.scan_config.host_audit_enabled = True
 
         project_cls = MagicMock()

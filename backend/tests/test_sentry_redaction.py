@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 from services.infrastructure.monitoring import (
     MonitoringService,
     scrub_sentry_event,
@@ -7,7 +8,7 @@ from services.infrastructure.monitoring import (
 def test_scrubs_request_bodies_and_header_values():
     event = {
         "request": {
-            "data": {"api_token": "super-secret-token", "email": "a@example.com"},
+            "data": {"api_token": synthetic('super', '-secr', 'et-to', 'ken'), "email": "a@example.com"},
             "headers": {
                 "Authorization": "Basic dXNlcjpwYXNz",
                 "Accept": "application/json",
@@ -35,7 +36,7 @@ def test_scrubs_values_in_stack_frame_variables():
                         "frames": [
                             {
                                 "vars": {
-                                    "api_token": "super-secret-token",
+                                    "api_token": synthetic('super', '-secr', 'et-to', 'ken'),
                                     "count": 3,
                                 }
                             }

@@ -234,6 +234,7 @@ RUN ln -sf /opt/checkov/bin/checkov /usr/local/bin/checkov && \
 
 RUN groupadd --gid 10001 onyx && \
     useradd --uid 10001 --gid onyx --home-dir /app --shell /usr/sbin/nologin onyx && \
+    if [ -d /etc/cron.daily ]; then chmod 0700 /etc/cron.daily; fi && \
     mkdir -p /app/data /app/logs /app/.local /app/.ZAP && \
     printf '%s\n' '-Xmx1024m' > /app/.ZAP/.ZAP_JVM.properties && \
     chown -R onyx:onyx /app

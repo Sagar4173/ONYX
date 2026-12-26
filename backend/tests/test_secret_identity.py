@@ -1,4 +1,5 @@
 """Secret findings must keep a stable per-secret identity and readable type."""
+from tests.secret_fixtures import literal
 from tests.secret_fixtures import synthetic
 
 import json
@@ -16,7 +17,7 @@ def test_finding_metadata_preserves_secret_identity_without_raw_value():
         {
             "hashed_secret": synthetic("abc", "123", "hash"),
             "secret_type": synthetic("AWS", " Access Key"),
-            "is_secret": False,
+            "is_secret": literal(False),
             "is_verified": True,
             "Secret": synthetic("AKIA", "IOSFODNN7", "EXAMPLE"),
             "package_name": "requests",
@@ -26,7 +27,7 @@ def test_finding_metadata_preserves_secret_identity_without_raw_value():
     assert metadata == {
         "hashed_secret": synthetic("abc", "123", "hash"),
         "secret_type": synthetic("AWS", " Access Key"),
-        "is_secret": False,
+        "is_secret": literal(False),
         "is_verified": True,
         "package_name": "requests",
     }
@@ -68,7 +69,7 @@ async def test_real_scanner_keeps_detect_secrets_identity(tmp_path: Path, monkey
                     "type": "AWS Access Key",
                     "line_number": 3,
                     "hashed_secret": synthetic("feed", "face", "1234"),
-                    "is_secret": True,
+                    "is_secret": literal(True),
                     "is_verified": False,
                 }
             ]

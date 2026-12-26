@@ -13,6 +13,13 @@ from pymongo import ASCENDING, DESCENDING
 
 from utils.datetime_utils import utc_now
 
+__all__ = [
+    "AuditEventType",
+    "AuditSeverity",
+    "AuditLoggingService",
+    "get_audit_service",
+]
+
 logger = structlog.get_logger()
 
 

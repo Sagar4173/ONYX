@@ -131,6 +131,7 @@ describe("ProjectSetupForm details and scanning", () => {
   it("renders numbered sections, associated labels, sticky summary and missing requirements", () => {
     renderForm();
 
+    expect(screen.getByRole("heading", { level: 2, name: "Scan mode" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Source" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Project details" })).toBeInTheDocument();
     expect(screen.getByRole("heading", { level: 2, name: "Scanning" })).toBeInTheDocument();
@@ -150,10 +151,9 @@ describe("ProjectSetupForm details and scanning", () => {
       expect(screen.getByRole("checkbox", { name: scanner })).toBeChecked();
     }
     for (const scanner of ["Nuclei", "OWASP ZAP", "Lynis"]) {
-      const checkbox = screen.getByRole("checkbox", { name: scanner });
-      expect(checkbox).toBeEnabled();
-      expect(checkbox).not.toBeChecked();
+      expect(screen.queryByRole("checkbox", { name: scanner })).toBeNull();
     }
+    expect(screen.getByRole("radio", { name: /Repository Scan/ })).toBeChecked();
     expect(screen.getByRole("button", { name: "Create project" })).toBeDisabled();
     const missing = document.getElementById("setup-missing-requirements");
     expect(missing).toHaveAttribute("aria-live", "polite");
@@ -460,10 +460,12 @@ describe("ProjectSetupForm details and scanning", () => {
       priority: "high",
       tags: ["payments"],
       scan_config: {
+        scan_mode: "repository",
         enabled_scanners: ["ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: true,
         scan_timeout_minutes: 45,
         dast_target_url: null,
+        dast_authorized: false,
         host_audit_enabled: false,
       },
       repository: { url: QUERY, branch: "release" },
@@ -479,7 +481,7 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ["projectTemplates"] });
   });
 
-  it("requires a valid DAST target URL and explicit host-audit opt-in before saving", async () => {
+  it("requires an authorized DAST target and explicit host-audit opt-in before saving", async () => {
     projectsAPI.inspectRepository.mockResolvedValue(makeReady());
     projectsAPI.createProject.mockResolvedValue({ id: "proj-advanced" });
     renderForm();
@@ -490,15 +492,17 @@ describe("ProjectSetupForm details and scanning", () => {
     );
     const createButton = screen.getByRole("button", { name: "Create project" });
     await waitFor(() => expect(createButton).toBeEnabled());
-    expect(screen.queryByLabelText("Public web app URL to scan")).toBeNull();
+    expect(screen.queryByLabelText("Authorized target URL")).toBeNull();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: "Nuclei" }));
-    const targetInput = screen.getByLabelText("Public web app URL to scan");
+    fireEvent.click(screen.getByRole("radio", { name: /Full Security Assessment/ }));
+    expect(screen.getByRole("checkbox", { name: "Nuclei" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "OWASP ZAP" })).toBeChecked();
+    const targetInput = screen.getByLabelText("Authorized target URL");
     expect(targetInput).toHaveAttribute("placeholder", "https://staging.yourdomain.com");
     expect(createButton).toBeDisabled();
     expect(
       within(document.getElementById("setup-missing-requirements")).getByText(
-        "Enter a public http(s) web app URL to run Nuclei or OWASP ZAP."
+        "Enter a public http(s) web app URL for the authorized target."
       )
     ).toBeInTheDocument();
     expect(
@@ -506,7 +510,6 @@ describe("ProjectSetupForm details and scanning", () => {
         /Not your GitHub repository URL/
       )
     ).toBeInTheDocument();
-    expect(screen.getByText(/Not testing a live website\?/)).toBeInTheDocument();
 
     fireEvent.change(targetInput, { target: { value: "ftp://staging.example.com" } });
     expect(createButton).toBeDisabled();
@@ -514,6 +517,25 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(createButton).toBeDisabled();
 
     fireEvent.change(targetInput, { target: { value: "https://staging.example.com/app" } });
+    expect(createButton).toBeDisabled();
+    expect(
+      within(document.getElementById("setup-missing-requirements")).getByText(
+        "Confirm you own the target or have explicit permission to test it before running DAST."
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Confirm target ownership or authorization" })
+    );
+    await waitFor(() => expect(createButton).toBeEnabled());
+
+    fireEvent.change(targetInput, { target: { value: "https://staging.example.com/v2" } });
+    expect(createButton).toBeDisabled();
+    expect(
+      screen.getByRole("checkbox", { name: "Confirm target ownership or authorization" })
+    ).not.toBeChecked();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Confirm target ownership or authorization" })
+    );
     await waitFor(() => expect(createButton).toBeEnabled());
 
     fireEvent.click(screen.getByRole("checkbox", { name: "Lynis" }));
@@ -547,10 +569,12 @@ describe("ProjectSetupForm details and scanning", () => {
 
     await waitFor(() => expect(projectsAPI.createProject).toHaveBeenCalledTimes(1));
     expect(projectsAPI.createProject.mock.calls[0][0].scan_config).toEqual({
-      enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety", "nuclei", "lynis"],
+      scan_mode: "full_assessment",
+      enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety", "nuclei", "zap", "lynis"],
       auto_scan_on_push: false,
       scan_timeout_minutes: 60,
-      dast_target_url: "https://staging.example.com/app",
+      dast_target_url: "https://staging.example.com/v2",
+      dast_authorized: true,
       host_audit_enabled: true,
     });
   });
@@ -575,6 +599,47 @@ describe("ProjectSetupForm details and scanning", () => {
     expect(screen.getByLabelText("Project name")).toHaveValue("Payments Service");
     await waitFor(() => expect(createButton).toBeEnabled());
     expect(screen.queryByText("Project proj-9")).toBeNull();
+  });
+
+  it("creates a live application project without repository fields", async () => {
+    projectsAPI.createProject.mockResolvedValue({ id: "proj-live" });
+    renderForm();
+
+    fireEvent.click(screen.getByRole("radio", { name: /Live Application Scan/ }));
+    expect(screen.queryByLabelText("Repository URL")).toBeNull();
+    expect(screen.getByRole("checkbox", { name: "Nuclei" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "OWASP ZAP" })).toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Bandit" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Project name"), {
+      target: { value: "Live Storefront" },
+    });
+    fireEvent.change(screen.getByLabelText("Category"), {
+      target: { value: "web_application" },
+    });
+    fireEvent.change(screen.getByLabelText("Authorized target URL"), {
+      target: { value: "https://shop.example.com" },
+    });
+    const createButton = screen.getByRole("button", { name: "Create project" });
+    expect(createButton).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "Confirm target ownership or authorization" })
+    );
+    await waitFor(() => expect(createButton).toBeEnabled());
+    fireEvent.click(createButton);
+
+    await waitFor(() => expect(projectsAPI.createProject).toHaveBeenCalledTimes(1));
+    const payload = projectsAPI.createProject.mock.calls[0][0];
+    expect(payload).not.toHaveProperty("repository");
+    expect(payload.scan_config).toEqual({
+      scan_mode: "live",
+      enabled_scanners: ["nuclei", "zap"],
+      auto_scan_on_push: false,
+      scan_timeout_minutes: 60,
+      dast_target_url: "https://shop.example.com",
+      dast_authorized: true,
+      host_audit_enabled: false,
+    });
   });
 
   it("blocks creation honestly for an empty repository", async () => {

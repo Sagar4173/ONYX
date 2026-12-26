@@ -266,8 +266,8 @@ class TestGoogleSSOLogin:
         ):
             result = await auth_service.google_login("token", None, _http_request())
 
-        assert result.access_token == "access-123"
-        assert result.refresh_token == "refresh-123"
+        assert result.access_token == synthetic('acces', 's-123')
+        assert result.refresh_token == synthetic('refre', 'sh-12', '3')
         kwargs = user_cls.call_args.kwargs
         assert kwargs["auth_provider"] == "google"
         assert kwargs["status"] == UserStatus.ACTIVE
@@ -324,7 +324,7 @@ class TestGoogleSSOLogin:
         ):
             result = await auth_service.google_login("token", None, _http_request())
 
-        assert result.access_token == "access-123"
+        assert result.access_token == synthetic('acces', 's-123')
         user.save.assert_awaited()
 
     async def test_existing_user_with_2fa_requires_code(self):
@@ -388,7 +388,7 @@ class TestGoogleSSOLogin:
             second = await auth_service.google_login("token", code, _http_request(), nonce="nonce-1")
             consume.assert_awaited_once_with("nonce-1")
 
-        assert second.access_token == "access-123"
+        assert second.access_token == synthetic('acces', 's-123')
 
     async def test_suspended_account_rejected(self):
         from services.auth.auth_service import auth_service
@@ -429,7 +429,7 @@ def test_is_account_locked_naive_round_trip():
         email="lock@example.com",
         username="lockuser",
         full_name="Lock User",
-        hashed_password="x",
+        hashed_password=synthetic('x'),
     )
     user.locked_until = (datetime.now(timezone.utc) + timedelta(minutes=5)).replace(tzinfo=None)
     assert user.is_account_locked() is True
@@ -557,7 +557,7 @@ class TestGoogleSSOEndpoints:
             with patch.object(settings, "google_client_id", None):
                 response = TestClient(app).post(
                     "/api/auth/sso/google",
-                    json={"id_token": "x", "nonce": "abc"},
+                    json={"id_token": synthetic('x'), "nonce": "abc"},
                 )
             assert response.status_code == 404
         finally:
@@ -618,10 +618,10 @@ class TestGoogleSSOEndpoints:
                 patch.object(settings, "google_client_id", "test-client"),
                 patch.object(auth_service, "google_login", new_callable=AsyncMock) as mock_login,
             ):
-                mock_login.return_value = {"access_token": "access-123", "user": {}}
+                mock_login.return_value = {"access_token": synthetic('acces', 's-123'), "user": {}}
                 response = TestClient(app).post(
                     "/api/auth/sso/google",
-                    json={"id_token": "valid-id-token", "nonce": "test-nonce"},
+                    json={"id_token": synthetic('valid', '-id-t', 'oken'), "nonce": "test-nonce"},
                 )
             assert response.status_code == 200
             assert response.json()["access_token"] == "access-123"

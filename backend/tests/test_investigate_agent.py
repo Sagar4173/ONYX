@@ -178,3 +178,11 @@ async def test_quota_exhausted_message_precedes_model(report, finding, monkeypat
         )
     assert "Daily AI quota exhausted" in str(exc.value)
     assert called == []  # quota is consumed BEFORE the agent runs
+
+
+async def test_paid_openai_only_chain_is_rejected(report, finding, monkeypatch):
+    from config import settings
+
+    monkeypatch.setattr(type(settings), "configured_provider_chain", lambda self: ["openai"])
+    with pytest.raises(InvestigateAgentError, match="paid OPENAI_API_KEY is not used by agents"):
+        await run_investigate_agent(finding=finding, report=report)

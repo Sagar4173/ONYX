@@ -31,13 +31,13 @@ async def start_comprehensive_scan_task(
             temp_dir,
         )
         validate_repo_url(repository_url)
-        _repo = git.Repo.clone_from(repository_url, temp_dir)
+        git.Repo.clone_from(repository_url, temp_dir)
 
-        from .engine import get_scanner_engine
-        engine = get_scanner_engine()
-        if scan_config:
-            from .engine import update_scanner_config
-            update_scanner_config(engine.config, scan_config)
+        from .engine import create_scanner_engine
+        engine = create_scanner_engine(
+            target_url=target_url,
+            config_overrides=scan_config,
+        )
 
         logger.info(
             "Starting comprehensive scan for %s",
@@ -81,12 +81,14 @@ async def start_sast_scan_task(
     try:
         temp_dir = tempfile.mkdtemp(prefix='sast_scan_')
         validate_repo_url(repository_url)
-        _repo = git.Repo.clone_from(repository_url, temp_dir)
+        git.Repo.clone_from(repository_url, temp_dir)
 
-        from .engine import generate_findings_summary, get_scanner_engine
-        engine = get_scanner_engine()
-        if languages:
-            engine.config.sast_languages = languages
+        from .engine import create_scanner_engine, generate_findings_summary
+        engine = create_scanner_engine(
+            config_overrides=(
+                {"sast_languages": languages} if languages else None
+            )
+        )
 
         scan_id = f"sast_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         findings = await engine.codeql_scanner.scan(temp_dir, scan_id)
@@ -128,8 +130,8 @@ async def start_sast_scan_task(
 
 async def start_dast_scan_task(target_url: str, user_id: str):
     try:
-        from .engine import generate_findings_summary, get_scanner_engine
-        engine = get_scanner_engine()
+        from .engine import create_scanner_engine, generate_findings_summary
+        engine = create_scanner_engine(target_url=target_url)
         scan_id = f"dast_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
 
         tasks = [
@@ -190,12 +192,14 @@ async def start_iac_scan_task(
     try:
         temp_dir = tempfile.mkdtemp(prefix='iac_scan_')
         validate_repo_url(repository_url)
-        _repo = git.Repo.clone_from(repository_url, temp_dir)
+        git.Repo.clone_from(repository_url, temp_dir)
 
-        from .engine import generate_findings_summary, get_scanner_engine
-        engine = get_scanner_engine()
-        if frameworks:
-            engine.config.iac_frameworks = frameworks
+        from .engine import create_scanner_engine, generate_findings_summary
+        engine = create_scanner_engine(
+            config_overrides=(
+                {"iac_frameworks": frameworks} if frameworks else None
+            )
+        )
 
         scan_id = f"iac_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
         findings = await engine.checkov_scanner.scan(temp_dir, scan_id)

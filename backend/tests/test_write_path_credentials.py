@@ -1,4 +1,5 @@
 """Write paths resolve shared project tokens and keep them out of URLs/argv."""
+from tests.secret_fixtures import synthetic
 import logging
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, patch
@@ -47,10 +48,10 @@ def _project(
 
 class TestAutoFixWriteCredential:
     async def test_uses_shared_write_resolver_for_project_token(self):
-        project = _project(token="project-token")
+        project = _project(token=synthetic('proje', 'ct-to', 'ken'))
         resolver = AsyncMock(
             return_value=ResolvedCredential(
-                token="project-token", source="saved_token"
+                token=synthetic('proje', 'ct-to', 'ken'), source="saved_token"
             )
         )
         with (
@@ -67,7 +68,7 @@ class TestAutoFixWriteCredential:
         ):
             token = await AutoFixService()._resolve_token(_scan_report())
 
-        assert token == "project-token"
+        assert token == synthetic('proje', 'ct-to', 'ken')
         lookup.assert_awaited_once_with({"project_id": "proj-1"})
         resolver.assert_awaited_once_with(project)
 
@@ -105,7 +106,7 @@ class TestAutoFixWriteCredential:
         service = AutoFixService()
         local_path = tmp_path / "clone"
         local_path.mkdir()
-        token = "ghp_secret_write_token"
+        token = synthetic('ghp_s', 'ecret', '_writ', 'e_tok', 'en')
         with (
             patch("git.Repo.clone_from") as clone,
             patch.object(

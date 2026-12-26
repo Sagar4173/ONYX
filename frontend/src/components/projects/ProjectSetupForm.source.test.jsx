@@ -226,10 +226,12 @@ describe("ProjectSetupForm source step", () => {
       priority: "medium",
       tags: [],
       scan_config: {
+        scan_mode: "repository",
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
         dast_target_url: null,
+        dast_authorized: false,
         host_audit_enabled: false,
       },
       repository: { url: QUERY, branch: "main" },

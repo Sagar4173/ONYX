@@ -127,7 +127,7 @@ describe("projectSetupHelpers state", () => {
     expect(isValidDastTargetUrl("https://example.com/\u0001")).toBe(false);
   });
 
-  it("requires DAST target URL and Lynis host-audit opt-in and resets opt-in on removal", () => {
+  it("requires DAST authorization, target URL and Lynis host-audit opt-in and resets opt-in on removal", () => {
     const base = {
       ...createSetupState(),
       name: "Billing",
@@ -138,9 +138,12 @@ describe("projectSetupHelpers state", () => {
         access_token: "",
       },
     };
-    let state = reduce(base, { type: "TOGGLE_SCANNER", scanner: "nuclei" });
+    let state = reduce(base, { type: "SET_SCAN_MODE", mode: "full_assessment" });
     const options = { mode: "create", inspectionState: READY_PUBLIC };
     expect(getSetupMissingRequirements(state, options)).toContain(MISSING_REQUIREMENTS.DAST_TARGET);
+    expect(getSetupMissingRequirements(state, options)).toContain(
+      MISSING_REQUIREMENTS.DAST_AUTHORIZATION
+    );
 
     state = reduce(state, {
       type: "SET_SCAN_FIELD",
@@ -157,6 +160,17 @@ describe("projectSetupHelpers state", () => {
     expect(getSetupMissingRequirements(state, options)).not.toContain(
       MISSING_REQUIREMENTS.DAST_TARGET
     );
+    expect(getSetupMissingRequirements(state, options)).toContain(
+      MISSING_REQUIREMENTS.DAST_AUTHORIZATION
+    );
+    state = reduce(state, {
+      type: "SET_SCAN_FIELD",
+      field: "dast_authorized",
+      value: true,
+    });
+    expect(getSetupMissingRequirements(state, options)).not.toContain(
+      MISSING_REQUIREMENTS.DAST_AUTHORIZATION
+    );
 
     state = reduce(state, { type: "TOGGLE_SCANNER", scanner: "lynis" });
     expect(getSetupMissingRequirements(state, options)).toContain(MISSING_REQUIREMENTS.HOST_AUDIT);
@@ -171,13 +185,82 @@ describe("projectSetupHelpers state", () => {
 
     const payload = buildProjectPayload(state, options);
     expect(payload.scan_config).toMatchObject({
-      enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety", "nuclei", "lynis"],
+      scan_mode: "full_assessment",
+      enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety", "nuclei", "zap", "lynis"],
       dast_target_url: "https://staging.example.com/app",
+      dast_authorized: true,
       host_audit_enabled: true,
     });
 
     state = reduce(state, { type: "TOGGLE_SCANNER", scanner: "lynis" });
     expect(state.scan_config.host_audit_enabled).toBe(false);
+
+    // Changing the target clears the authorization attestation.
+    state = reduce(state, {
+      type: "SET_SCAN_FIELD",
+      field: "dast_target_url",
+      value: "https://other.example.com",
+    });
+    expect(state.scan_config.dast_authorized).toBe(false);
+  });
+
+  it("supports live application scans without a repository", () => {
+    let state = reduce(
+      createSetupState(),
+      { type: "SET_FIELD", field: "name", value: "Live App" },
+      { type: "SET_CATEGORY", category: "web_application" },
+      { type: "SET_SCAN_MODE", mode: "live" }
+    );
+    expect(state.scan_config.enabled_scanners).toEqual(["nuclei", "zap"]);
+    const options = { mode: "create" };
+    let missing = getSetupMissingRequirements(state, options);
+    expect(missing).not.toContain(MISSING_REQUIREMENTS.REPO_URL);
+    expect(missing).not.toContain(MISSING_REQUIREMENTS.REPO_CHECK);
+    expect(missing).toContain(MISSING_REQUIREMENTS.DAST_TARGET);
+    expect(missing).toContain(MISSING_REQUIREMENTS.DAST_AUTHORIZATION);
+
+    state = reduce(
+      state,
+      {
+        type: "SET_SCAN_FIELD",
+        field: "dast_target_url",
+        value: "https://app.example.com",
+      },
+      { type: "SET_SCAN_FIELD", field: "dast_authorized", value: true }
+    );
+    missing = getSetupMissingRequirements(state, options);
+    expect(missing).toEqual([]);
+    const payload = buildProjectPayload(state, options);
+    expect(payload).not.toHaveProperty("repository");
+    expect(payload.scan_config).toEqual({
+      scan_mode: "live",
+      enabled_scanners: ["nuclei", "zap"],
+      auto_scan_on_push: false,
+      scan_timeout_minutes: 60,
+      dast_target_url: "https://app.example.com",
+      dast_authorized: true,
+      host_audit_enabled: false,
+    });
+  });
+
+  it("keeps repository scans static-only", () => {
+    const state = createSetupState();
+    expect(state.scan_config.scan_mode).toBe("repository");
+    const options = { mode: "create", inspectionState: READY_PUBLIC };
+    const missing = getSetupMissingRequirements(
+      {
+        ...state,
+        name: "Billing",
+        category: "web_application",
+        repository: {
+          ...state.repository,
+          url: "https://github.com/acme/billing-api",
+          branch: "main",
+        },
+      },
+      options
+    );
+    expect(missing).toEqual([]);
   });
 
   it("hydrates a custom category as an active custom input", () => {
@@ -515,10 +598,12 @@ describe("projectSetupHelpers requirements and payloads", () => {
       tags: [],
       repository: { url: "https://github.com/acme/billing-api", branch: "main" },
       scan_config: {
+        scan_mode: "repository",
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: false,
         scan_timeout_minutes: 60,
         dast_target_url: null,
+        dast_authorized: false,
         host_audit_enabled: false,
       },
     });
@@ -566,10 +651,12 @@ describe("projectSetupHelpers requirements and payloads", () => {
       status: "active",
       tags: ["prod"],
       scan_config: {
+        scan_mode: "repository",
         enabled_scanners: ["bandit", "ai-app", "detect-secrets", "safety"],
         auto_scan_on_push: true,
         scan_timeout_minutes: 45,
         dast_target_url: null,
+        dast_authorized: false,
         host_audit_enabled: false,
       },
     });

@@ -1,4 +1,12 @@
-import { PROJECT_DEFAULT_SCANNERS, normalizeProjectScanners } from "../../utils/scanTypes";
+import {
+  DAST_SCANNER_VALUES,
+  HOST_AUDIT_SCANNER_VALUES,
+  PROJECT_DEFAULT_DAST_SCANNERS,
+  PROJECT_DEFAULT_SCANNERS,
+  PROJECT_SCAN_MODES,
+  normalizeProjectScannersForMode,
+  scannerAllowedForMode,
+} from "../../utils/scanTypes";
 import {
   CUSTOM_CATEGORY_SELECT_VALUE,
   categoryLabelForValue,
@@ -16,12 +24,36 @@ export const MISSING_REQUIREMENTS = {
   BRANCH: "Choose a branch.",
   CATEGORY: "Choose a category.",
   SCANNERS: "Enable at least one scanner.",
+  DAST_SCANNER: "Select at least one DAST scanner (Nuclei or OWASP ZAP).",
   TIMEOUT: "Scan timeout must be between 5 and 180 minutes.",
-  DAST_TARGET: "Enter a public http(s) web app URL to run Nuclei or OWASP ZAP.",
+  DAST_TARGET: "Enter a public http(s) web app URL for the authorized target.",
+  DAST_AUTHORIZATION:
+    "Confirm you own the target or have explicit permission to test it before running DAST.",
   HOST_AUDIT: "Confirm the Lynis host-audit opt-in to run Lynis, or uncheck Lynis.",
   TOKEN_REQUIRED: "Enter an access token.",
   TOKEN_CHECK: "Check the access token before saving.",
 };
+
+export function inferProjectScanMode(project) {
+  const explicit = project?.scan_config?.scan_mode;
+  if (PROJECT_SCAN_MODES.some((mode) => mode.value === explicit)) return explicit;
+  if (project && !project.repository) return "live";
+  const scanners = project?.scan_config?.enabled_scanners || [];
+  if (
+    project?.scan_config?.dast_target_url ||
+    scanners.some(
+      (scanner) =>
+        DAST_SCANNER_VALUES.includes(scanner) || HOST_AUDIT_SCANNER_VALUES.includes(scanner)
+    )
+  ) {
+    return "full_assessment";
+  }
+  return "repository";
+}
+
+export function getScanModeMeta(scanMode) {
+  return PROJECT_SCAN_MODES.find((mode) => mode.value === scanMode) || PROJECT_SCAN_MODES[0];
+}
 
 export function isValidDastTargetUrl(value) {
   const raw = String(value || "").trim();
@@ -106,6 +138,8 @@ export function createSetupState(project = null) {
   const source = repository.credential_source || "none";
   const rawUrl = project ? repository.url || project.repository_url || "" : "";
   const savedBranch = project ? repository.branch || "main" : "";
+  const scanMode = inferProjectScanMode(project);
+  const savedScanners = project?.scan_config?.enabled_scanners;
   return {
     name: project?.name || "",
     description: project?.description || "",
@@ -121,8 +155,9 @@ export function createSetupState(project = null) {
       access_token: "",
     },
     scan_config: {
+      scan_mode: scanMode,
       enabled_scanners: project
-        ? normalizeProjectScanners(project.scan_config?.enabled_scanners)
+        ? normalizeProjectScannersForMode(savedScanners, scanMode)
         : [...PROJECT_DEFAULT_SCANNERS],
       auto_scan_on_push: Boolean(project?.scan_config?.auto_scan_on_push),
       scan_timeout_minutes:
@@ -130,6 +165,7 @@ export function createSetupState(project = null) {
           ? project.scan_config.scan_timeout_minutes
           : 60,
       dast_target_url: project?.scan_config?.dast_target_url || "",
+      dast_authorized: Boolean(project?.scan_config?.dast_authorized),
       host_audit_enabled: Boolean(project?.scan_config?.host_audit_enabled),
     },
     name_pristine: !project,
@@ -247,6 +283,40 @@ export function setupFormReducer(state, action) {
       };
     case "TOKEN_VERIFIED":
       return { ...state, token_verified: true };
+    case "SET_SCAN_MODE": {
+      const nextMode = action.mode;
+      if (!PROJECT_SCAN_MODES.some((mode) => mode.value === nextMode)) return state;
+      const current = state.scan_config;
+      const currentMode = current.scan_mode || "repository";
+      let enabled = (current.enabled_scanners || []).filter((scanner) =>
+        scannerAllowedForMode(scanner, nextMode)
+      );
+      if (nextMode === "repository") {
+        if (enabled.length === 0) enabled = [...PROJECT_DEFAULT_SCANNERS];
+      } else if (nextMode === "live") {
+        if (enabled.length === 0) enabled = [...PROJECT_DEFAULT_DAST_SCANNERS];
+      } else {
+        if (!enabled.some((scanner) => scannerAllowedForMode(scanner, "repository"))) {
+          enabled = [
+            ...new Set([...enabled, ...(currentMode === "live" ? PROJECT_DEFAULT_SCANNERS : [])]),
+          ];
+        }
+        if (!enabled.some((scanner) => DAST_SCANNER_VALUES.includes(scanner))) {
+          enabled = [...new Set([...enabled, ...PROJECT_DEFAULT_DAST_SCANNERS])];
+        }
+      }
+      return {
+        ...state,
+        scan_config: {
+          ...current,
+          scan_mode: nextMode,
+          enabled_scanners: enabled,
+          dast_authorized: nextMode === currentMode ? Boolean(current.dast_authorized) : false,
+          host_audit_enabled:
+            nextMode === "full_assessment" ? Boolean(current.host_audit_enabled) : false,
+        },
+      };
+    }
     case "TOGGLE_SCANNER": {
       const selected = state.scan_config.enabled_scanners;
       const enabled_scanners = selected.includes(action.scanner)
@@ -258,11 +328,23 @@ export function setupFormReducer(state, action) {
       }
       return { ...state, scan_config };
     }
-    case "SET_SCAN_FIELD":
+    case "SET_SCAN_FIELD": {
+      const current = state.scan_config;
+      if (action.field === "dast_target_url" && action.value !== current.dast_target_url) {
+        return {
+          ...state,
+          scan_config: {
+            ...current,
+            dast_target_url: action.value,
+            dast_authorized: false,
+          },
+        };
+      }
       return {
         ...state,
-        scan_config: { ...state.scan_config, [action.field]: action.value },
+        scan_config: { ...current, [action.field]: action.value },
       };
+    }
     case "ADD_TAG": {
       const tag = String(action.tag || "").trim();
       if (!tag || state.tags.includes(tag)) return state;
@@ -276,9 +358,28 @@ export function setupFormReducer(state, action) {
       const savedUrl = repository.url ?? state.repository.url;
       const savedBranch = repository.branch ?? state.repository.branch;
       const savedSource = repository.credential_source ?? state.credential_source ?? "none";
+      const savedScanConfig = saved.scan_config;
+      const savedMode = savedScanConfig?.scan_mode || state.scan_config.scan_mode || "repository";
       return {
         ...state,
         repository: { ...state.repository, url: savedUrl, branch: savedBranch, access_token: "" },
+        scan_config: savedScanConfig
+          ? {
+              scan_mode: savedMode,
+              enabled_scanners: normalizeProjectScannersForMode(
+                savedScanConfig.enabled_scanners,
+                savedMode
+              ),
+              auto_scan_on_push: Boolean(savedScanConfig.auto_scan_on_push),
+              scan_timeout_minutes:
+                typeof savedScanConfig.scan_timeout_minutes === "number"
+                  ? savedScanConfig.scan_timeout_minutes
+                  : state.scan_config.scan_timeout_minutes,
+              dast_target_url: savedScanConfig.dast_target_url || "",
+              dast_authorized: Boolean(savedScanConfig.dast_authorized),
+              host_audit_enabled: Boolean(savedScanConfig.host_audit_enabled),
+            }
+          : { ...state.scan_config, scan_mode: savedMode },
         has_saved_token: Boolean(repository.has_saved_token ?? savedSource === "token"),
         credential_source: savedSource,
         credential_action: "keep",
@@ -363,51 +464,57 @@ export function getSetupMissingRequirements(
   const status = inspectionState?.status || "idle";
   const result = inspectionState?.result || null;
   const url = state.repository.url.trim();
+  const scanMode = state.scan_config.scan_mode || "repository";
+  const requiresRepository = scanMode !== "live";
+  const requiresDast = scanMode !== "repository";
 
   if (!state.name.trim()) missing.push(MISSING_REQUIREMENTS.NAME);
-  if (!url) missing.push(MISSING_REQUIREMENTS.REPO_URL);
 
-  const urlChanged = mode === "edit" && repositoryUrlChanged(state, project);
-  const branchChanged = mode === "edit" && repositoryBranchChanged(state, project);
-  const requiresInspection = mode === "create" || urlChanged || branchChanged;
+  if (requiresRepository) {
+    if (!url) missing.push(MISSING_REQUIREMENTS.REPO_URL);
 
-  if (requiresInspection && url) {
-    if (status !== "ready" || !result) {
-      missing.push(MISSING_REQUIREMENTS.REPO_CHECK);
-    } else if (!Array.isArray(result.branches) || result.branches.length === 0) {
-      missing.push(EMPTY_REPOSITORY_MESSAGE);
-    } else if (!state.repository.branch) {
-      missing.push(MISSING_REQUIREMENTS.BRANCH);
+    const urlChanged = mode === "edit" && repositoryUrlChanged(state, project);
+    const branchChanged = mode === "edit" && repositoryBranchChanged(state, project);
+    const requiresInspection = mode === "create" || urlChanged || branchChanged;
+
+    if (requiresInspection && url) {
+      if (status !== "ready" || !result) {
+        missing.push(MISSING_REQUIREMENTS.REPO_CHECK);
+      } else if (!Array.isArray(result.branches) || result.branches.length === 0) {
+        missing.push(EMPTY_REPOSITORY_MESSAGE);
+      } else if (!state.repository.branch) {
+        missing.push(MISSING_REQUIREMENTS.BRANCH);
+      }
     }
-  }
 
-  const action = state.credential_action || "keep";
-  const token = state.repository.access_token.trim();
-  if (mode === "edit" && action === "replace_token") {
-    if (!token) missing.push(MISSING_REQUIREMENTS.TOKEN_REQUIRED);
-    else if (
-      !state.token_verified ||
-      status !== "ready" ||
-      result?.credential_used !== "explicit_token"
+    const action = state.credential_action || "keep";
+    const token = state.repository.access_token.trim();
+    if (mode === "edit" && action === "replace_token") {
+      if (!token) missing.push(MISSING_REQUIREMENTS.TOKEN_REQUIRED);
+      else if (
+        !state.token_verified ||
+        status !== "ready" ||
+        result?.credential_used !== "explicit_token"
+      ) {
+        missing.push(MISSING_REQUIREMENTS.TOKEN_CHECK);
+      }
+    }
+    if (
+      mode === "create" &&
+      token &&
+      result?.credential_used === "explicit_token" &&
+      !state.token_verified
     ) {
       missing.push(MISSING_REQUIREMENTS.TOKEN_CHECK);
     }
-  }
-  if (
-    mode === "create" &&
-    token &&
-    result?.credential_used === "explicit_token" &&
-    !state.token_verified
-  ) {
-    missing.push(MISSING_REQUIREMENTS.TOKEN_CHECK);
-  }
-  if (mode === "edit" && action === "use_connection") {
-    if (githubState !== "connected") {
-      missing.push("Connect GitHub before using the GitHub connection.");
-    } else if (!isCanonicalGitHubUrl(url)) {
-      missing.push(
-        "GitHub connection can only be used with https://github.com/owner/repo repositories."
-      );
+    if (mode === "edit" && action === "use_connection") {
+      if (githubState !== "connected") {
+        missing.push("Connect GitHub before using the GitHub connection.");
+      } else if (!isCanonicalGitHubUrl(url)) {
+        missing.push(
+          "GitHub connection can only be used with https://github.com/owner/repo repositories."
+        );
+      }
     }
   }
 
@@ -418,26 +525,34 @@ export function getSetupMissingRequirements(
     if (validation.error) missing.push(validation.error);
   }
 
-  if (
-    !Array.isArray(state.scan_config.enabled_scanners) ||
-    state.scan_config.enabled_scanners.length === 0
-  ) {
+  const selectedScanners = Array.isArray(state.scan_config.enabled_scanners)
+    ? state.scan_config.enabled_scanners.filter((scanner) =>
+        scannerAllowedForMode(scanner, scanMode)
+      )
+    : [];
+  if (selectedScanners.length === 0) {
     missing.push(MISSING_REQUIREMENTS.SCANNERS);
   }
   const timeout = Number(state.scan_config.scan_timeout_minutes);
   if (!Number.isFinite(timeout) || timeout < SCAN_TIMEOUT_MIN || timeout > SCAN_TIMEOUT_MAX) {
     missing.push(MISSING_REQUIREMENTS.TIMEOUT);
   }
-  const selectedScanners = Array.isArray(state.scan_config.enabled_scanners)
-    ? state.scan_config.enabled_scanners
-    : [];
-  if (
-    (selectedScanners.includes("nuclei") || selectedScanners.includes("zap")) &&
-    !isValidDastTargetUrl(state.scan_config.dast_target_url)
-  ) {
-    missing.push(MISSING_REQUIREMENTS.DAST_TARGET);
+  if (requiresDast) {
+    if (!selectedScanners.some((scanner) => DAST_SCANNER_VALUES.includes(scanner))) {
+      missing.push(MISSING_REQUIREMENTS.DAST_SCANNER);
+    }
+    if (!isValidDastTargetUrl(state.scan_config.dast_target_url)) {
+      missing.push(MISSING_REQUIREMENTS.DAST_TARGET);
+    }
+    if (!state.scan_config.dast_authorized) {
+      missing.push(MISSING_REQUIREMENTS.DAST_AUTHORIZATION);
+    }
   }
-  if (selectedScanners.includes("lynis") && !state.scan_config.host_audit_enabled) {
+  if (
+    scanMode === "full_assessment" &&
+    selectedScanners.includes("lynis") &&
+    !state.scan_config.host_audit_enabled
+  ) {
     missing.push(MISSING_REQUIREMENTS.HOST_AUDIT);
   }
   return missing;
@@ -455,12 +570,26 @@ export function buildProjectPayload(
     category === "other" && state.custom_category_active
       ? validateCustomCategory(state.custom_category).value
       : null;
+  const scanMode = state.scan_config.scan_mode || "repository";
+  const requiresRepository = scanMode !== "live";
+  const requiresDast = scanMode !== "repository";
+  const enabledScanners = normalizeProjectScannersForMode(
+    state.scan_config.enabled_scanners,
+    scanMode
+  );
   const scanConfig = {
-    enabled_scanners: [...state.scan_config.enabled_scanners],
-    auto_scan_on_push: Boolean(state.scan_config.auto_scan_on_push),
+    scan_mode: scanMode,
+    enabled_scanners: enabledScanners,
+    auto_scan_on_push: requiresRepository && Boolean(state.scan_config.auto_scan_on_push),
     scan_timeout_minutes: Number(state.scan_config.scan_timeout_minutes),
-    dast_target_url: String(state.scan_config.dast_target_url || "").trim() || null,
-    host_audit_enabled: Boolean(state.scan_config.host_audit_enabled),
+    dast_target_url: requiresDast
+      ? String(state.scan_config.dast_target_url || "").trim() || null
+      : null,
+    dast_authorized: requiresDast ? Boolean(state.scan_config.dast_authorized) : false,
+    host_audit_enabled:
+      scanMode === "full_assessment" &&
+      enabledScanners.includes("lynis") &&
+      Boolean(state.scan_config.host_audit_enabled),
   };
   const metadata = {
     name: state.name.trim(),
@@ -474,6 +603,9 @@ export function buildProjectPayload(
   const result = inspectionState?.result || null;
 
   if (mode === "create") {
+    if (!requiresRepository) {
+      return { ...metadata };
+    }
     const payload = { ...metadata, repository: { url, branch } };
     if (token && state.token_verified) payload.access_token = token;
     else if (result?.credential_used === "github_connection") {
@@ -483,6 +615,10 @@ export function buildProjectPayload(
   }
 
   const payload = { ...metadata, status: state.status };
+  if (!requiresRepository) {
+    payload.repository = null;
+    return payload;
+  }
   const urlChanged = repositoryUrlChanged(state, project);
   const branchChanged = repositoryBranchChanged(state, project);
   if (urlChanged || branchChanged) {

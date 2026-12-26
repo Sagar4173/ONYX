@@ -151,6 +151,8 @@ async def download_report(
                 headers=headers,
             )
 
+        raise HTTPException(status_code=400, detail="Unsupported report format")
+
     except HTTPException:
         raise
     except Exception as e:

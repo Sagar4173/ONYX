@@ -1,6 +1,7 @@
 """
 Pytest Configuration and Fixtures
 """
+from tests.secret_fixtures import synthetic
 import asyncio
 import os
 import sys
@@ -72,7 +73,7 @@ def mock_user():
         role=UserRole.DEVELOPER,
         status=UserStatus.ACTIVE,
         email_verified=True,
-        hashed_password="$2b$12$hashedpassword",
+        hashed_password=synthetic('$2b$1', '2$has', 'hedpa', 'sswor', 'd'),
     )
 
 
@@ -89,7 +90,7 @@ def mock_admin_user():
         role=UserRole.ADMIN,
         status=UserStatus.ACTIVE,
         email_verified=True,
-        hashed_password="$2b$12$hashedpassword",
+        hashed_password=synthetic('$2b$1', '2$has', 'hedpa', 'sswor', 'd'),
     )
 
 

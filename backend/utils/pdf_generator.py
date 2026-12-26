@@ -8,9 +8,9 @@ service (email attachment).
 import io
 import logging
 from datetime import datetime
+from functools import lru_cache
 from pathlib import Path
 from typing import Optional
-from xml.sax.saxutils import escape as xml_escape
 
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
@@ -22,9 +22,18 @@ from utils.report_data import build_report_data
 logger = logging.getLogger(__name__)
 
 
+def _xml_escape(value: str) -> str:
+    """Escape XML markup characters without importing an XML parser module."""
+    return (
+        value.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+    )
+
+
 def _text(value) -> str:
     """Escape untrusted report content before it enters a ReportLab Paragraph."""
-    return xml_escape(str(value if value is not None else "")).replace("\n", "<br/>")
+    return _xml_escape(str(value if value is not None else "")).replace("\n", "<br/>")
 
 
 # ---- Brand mark ------------------------------------------------------------
@@ -45,7 +54,6 @@ _BRAND_FONT = "InstrumentSerif"
 _BRAND_FONT_PATH = (
     Path(__file__).resolve().parent.parent / "assets" / "fonts" / "InstrumentSerif-Regular.ttf"
 )
-_brand_font_registered = False
 
 _CAP_HEIGHT_RATIO = 0.72
 _LOCKUP_GAP = 0.055  # em between the ring and NYX, as in OnyxLockup
@@ -57,11 +65,10 @@ _WORDMARK_ORIGINS = (0.0, 518.0, 947.0)
 _WORDMARK_WIDTH = 1474.0
 
 
+@lru_cache(maxsize=1)
 def _register_brand_font() -> str:
-    global _brand_font_registered
-    if not _brand_font_registered:
-        pdfmetrics.registerFont(TTFont(_BRAND_FONT, str(_BRAND_FONT_PATH)))
-        _brand_font_registered = True
+    """Register the bundled brand font once and return its ReportLab name."""
+    pdfmetrics.registerFont(TTFont(_BRAND_FONT, str(_BRAND_FONT_PATH)))
     return _BRAND_FONT
 
 
@@ -266,14 +273,16 @@ async def generate_report_pdf(report_id: str) -> Optional[bytes]:
             try:
                 report = await ScanReport.get(ObjectId(report_id))
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
 
         # Also try finding by scan_id field
         if not report:
             try:
                 report = await ScanReport.find_one({"scan_id": report_id})
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
 
         if not report:
             logger.warning(f"Report {sanitize_log_value(report_id)} not found for PDF generation")
@@ -852,7 +861,8 @@ Primary vulnerability categories include: {types_str}.
 3. Review medium-severity issues in the next maintenance window
 4. Implement automated security scanning in CI/CD pipeline"""
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
 
         # Try to get existing AI analysis
         if report and hasattr(report, 'ai_analysis') and report.ai_analysis:

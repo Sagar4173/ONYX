@@ -21,8 +21,9 @@ def _isolate_git_discovery(monkeypatch, tmp_path):
 
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess:
+    git = shutil.which("git") or "git"
     return subprocess.run(
-        ["git", "-C", str(root), *args],
+        [git, "-C", str(root), *args],
         capture_output=True,
         text=True,
         check=False,

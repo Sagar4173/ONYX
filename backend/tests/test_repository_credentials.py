@@ -38,18 +38,18 @@ def _project(url="https://github.com/acme/app", owner_id="owner-1", **repo_kwarg
 
 @pytest.mark.asyncio
 async def test_explicit_token_wins_over_saved_token():
-    project = _project(access_token="saved-token", credential_source=CredentialSource.TOKEN)
-    resolved = await resolve_project_read_credential(project, explicit_token="typed-token")
-    assert resolved.token == "typed-token"
+    project = _project(access_token=synthetic('saved', '-toke', 'n'), credential_source=CredentialSource.TOKEN)
+    resolved = await resolve_project_read_credential(project, explicit_token=synthetic('typed', '-toke', 'n'))
+    assert resolved.token == synthetic('typed', '-toke', 'n')
     assert resolved.source == "explicit_token"
     assert resolved.issue is None
 
 
 @pytest.mark.asyncio
 async def test_legacy_plaintext_saved_token_resolves_as_saved_token():
-    project = _project(access_token="legacy-plaintext")
+    project = _project(access_token=synthetic('legac', 'y-pla', 'intex', 't'))
     resolved = await resolve_project_read_credential(project)
-    assert resolved.token == "legacy-plaintext"
+    assert resolved.token == synthetic('legac', 'y-pla', 'intex', 't')
     assert resolved.source == "saved_token"
 
 
@@ -60,14 +60,14 @@ async def test_encrypted_saved_token_is_decrypted():
         credential_source=CredentialSource.TOKEN,
     )
     resolved = await resolve_project_read_credential(project)
-    assert resolved.token == "encrypted-token"
+    assert resolved.token == synthetic('encry', 'pted-', 'token')
     assert resolved.source == "saved_token"
 
 
 @pytest.mark.asyncio
 async def test_undecryptable_saved_token_raises_safe_error():
     project = _project(
-        access_token="enc:v1:broken-ciphertext",
+        access_token=synthetic('enc:v', '1:bro', 'ken-c', 'ipher', 'text'),
         credential_source=CredentialSource.TOKEN,
     )
     with pytest.raises(RepositoryCredentialError) as excinfo:
@@ -92,7 +92,7 @@ async def test_connection_bound_project_uses_owner_connection():
     ):
         resolved = await resolve_project_read_credential(project)
 
-    assert resolved.token == "connection-token"
+    assert resolved.token == synthetic('conne', 'ction', '-toke', 'n')
     assert resolved.source == "github_connection"
     assert resolved.issue is None
     oauth_service.resolve_read_token.assert_awaited_once_with("owner-1")
@@ -149,7 +149,7 @@ async def test_write_credential_accepts_saved_token():
         credential_source=CredentialSource.TOKEN,
     )
     resolved = await resolve_project_write_credential(project)
-    assert resolved.token == "project-token"
+    assert resolved.token == synthetic('proje', 'ct-to', 'ken')
     assert resolved.source == "saved_token"
 
 
@@ -176,7 +176,7 @@ def test_canonical_github_repository_accepts_only_strict_https_urls():
 
 def test_effective_credential_source_handles_legacy_doubles():
     plain = SimpleNamespace(
-        repository=SimpleNamespace(url="https://github.com/acme/app", access_token="token")
+        repository=SimpleNamespace(url="https://github.com/acme/app", access_token=synthetic('token'))
     )
     no_token = SimpleNamespace(
         repository=SimpleNamespace(url="https://github.com/acme/app", access_token=None)

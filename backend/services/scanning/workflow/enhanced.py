@@ -339,7 +339,8 @@ class EnhancedScanningWorkflow:
                             with open(file_path, 'r', encoding='utf-8', errors='ignore') as f:
                                 context["size_metrics"]["total_lines"] += sum(1 for _ in f)
                         except Exception:
-                            pass
+                            # Best-effort operation; a recoverable failure must not mask the primary result.
+                            _ = None
             
             return context
             

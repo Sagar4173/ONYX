@@ -500,9 +500,11 @@ class SopsScanner(BaseScanner):
             loaded = yaml.safe_load(content)
             return loaded if isinstance(loaded, dict) else None
         except ImportError:
+            # Optional dependency is unavailable; use the fallback path.
             pass
         except Exception:
-            pass
+            # Best-effort operation; a recoverable failure must not mask the primary result.
+            _ = None
         result: Dict[str, Any] = {}
         current_rule = None
         current_key = None

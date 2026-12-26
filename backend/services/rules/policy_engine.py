@@ -46,6 +46,7 @@ class PolicyCondition(BaseModel):
     value: Any = Field(..., description="Value to compare against")
     
     @validator('operator')
+    @classmethod
     def validate_operator(cls, v):
         valid_operators = ['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'in', 'not_in', 'contains', 'regex']
         if v not in valid_operators:
@@ -73,6 +74,7 @@ class PolicyRule(BaseModel):
     enabled: bool = Field(default=True, description="Whether rule is enabled")
     
     @validator('condition_logic')
+    @classmethod
     def validate_condition_logic(cls, v):
         if v.upper() not in ['AND', 'OR']:
             raise ValueError("condition_logic must be 'AND' or 'OR'")

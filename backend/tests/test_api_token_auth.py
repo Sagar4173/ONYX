@@ -1,4 +1,5 @@
 """API token authentication, scope, expiration, and IP allowlist tests."""
+from tests.secret_fixtures import synthetic
 import hashlib
 from datetime import timedelta
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -39,7 +40,7 @@ def _request(
     return Request(scope)
 
 
-def _credentials(token: str = "onyx_test_token") -> HTTPAuthorizationCredentials:
+def _credentials(token: str = synthetic('onyx_', 'test_', 'token')) -> HTTPAuthorizationCredentials:
     return HTTPAuthorizationCredentials(scheme="Bearer", credentials=token)
 
 

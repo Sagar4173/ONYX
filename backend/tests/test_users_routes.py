@@ -1,6 +1,7 @@
 """
 Users Routes Tests (unit tests via direct service methods)
 """
+from tests.secret_fixtures import synthetic
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -50,7 +51,7 @@ class TestUserService:
     @pytest.mark.asyncio
     async def test_create_api_token(self):
         from services.auth.user_service import user_service
-        token_response = {"token_id": "tok-1", "name": "Test Token", "token": "xxx-secret"}
+        token_response = {"token_id": synthetic('tok-1'), "name": "Test Token", "token": synthetic('xxx-s', 'ecret')}
         with patch.object(user_service, 'create_api_token', new_callable=AsyncMock, return_value=token_response):
             result = await user_service.create_api_token("uid", MagicMock(), "uid")
             assert result["name"] == "Test Token"

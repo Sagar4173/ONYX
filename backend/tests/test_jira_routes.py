@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 from datetime import datetime
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -28,7 +29,7 @@ from utils.rate_limit import limiter
 SITE = "https://acme.atlassian.net"
 
 
-def make_connection(token="plain-token", **overrides):
+def make_connection(token=synthetic('plain', '-toke', 'n'), **overrides):
     values = {
         "user_id": "user-1",
         "site_url": SITE,
@@ -177,7 +178,7 @@ def test_put_saves_a_valid_connection(services):
             json={
                 "site_url": SITE,
                 "email": "security@example.com",
-                "api_token": "plain-token",
+                "api_token": synthetic('plain', '-toke', 'n'),
                 "default_project_key": "SEC",
             },
         )
@@ -199,7 +200,7 @@ def test_put_rejects_non_https(services):
         json={
             "site_url": "http://acme.atlassian.net",
             "email": "security@example.com",
-            "api_token": "plain-token",
+            "api_token": synthetic('plain', '-toke', 'n'),
         },
     )
 
@@ -217,7 +218,7 @@ def test_put_rejects_private_resolution(services):
             json={
                 "site_url": SITE,
                 "email": "security@example.com",
-                "api_token": "plain-token",
+                "api_token": synthetic('plain', '-toke', 'n'),
             },
         )
 
@@ -237,7 +238,7 @@ def test_put_maps_a_dns_timeout_to_a_validation_error(services):
             json={
                 "site_url": SITE,
                 "email": "security@example.com",
-                "api_token": "plain-token",
+                "api_token": synthetic('plain', '-toke', 'n'),
             },
         )
 

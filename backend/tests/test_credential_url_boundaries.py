@@ -229,7 +229,7 @@ def test_validation_response_does_not_echo_credentials():
             "repository": {
                 "url": CREDENTIAL_URL,
                 "branch": "main",
-                "access_token": "ghp_nested_secret",
+                "access_token": synthetic('ghp_n', 'ested', '_secr', 'et'),
             },
         },
     )

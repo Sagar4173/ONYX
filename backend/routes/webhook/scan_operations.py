@@ -6,6 +6,7 @@ import traceback
 import uuid
 from datetime import datetime, timedelta, timezone
 from typing import Dict, Optional
+from urllib.parse import urlparse
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
@@ -58,6 +59,7 @@ from utils.scan_scoring import (
 )
 from utils.scan_selection import (
     REPOSITORY_SCAN_TYPES,
+    ScanMode,
     resolve_repository_scan_types,
 )
 from utils.scrub import scrub_text
@@ -79,6 +81,18 @@ _SCAN_STAGE_PROGRESS = {
     "dependency": (
         "Analyzing dependencies for known vulnerabilities...",
         "Dependency Analysis",
+    ),
+    "container": (
+        "Scanning container and filesystem artifacts...",
+        "Container Analysis",
+    ),
+    "iac": (
+        "Checking infrastructure and host configuration...",
+        "IaC Analysis",
+    ),
+    "dast": (
+        "Running dynamic application security testing...",
+        "DAST Analysis",
     ),
 }
 
@@ -161,6 +175,28 @@ async def _scan_with_timeout(
         raise RuntimeError(f"Scan timed out after {label}") from exc
 
 
+async def _scan_live_with_timeout(
+    scanner,
+    target_url: str,
+    timeout_seconds: Optional[float],
+    **scan_kwargs,
+):
+    """Run an authorized live application scan under an optional deadline."""
+    if timeout_seconds is None:
+        return await scanner.scan_live(target_url=target_url, **scan_kwargs)
+    try:
+        return await asyncio.wait_for(
+            scanner.scan_live(target_url=target_url, **scan_kwargs),
+            timeout=timeout_seconds,
+        )
+    except asyncio.TimeoutError as exc:
+        if timeout_seconds >= 60:
+            label = f"{timeout_seconds / 60:g} minute(s)"
+        else:
+            label = f"{timeout_seconds:g} second(s)"
+        raise RuntimeError(f"Scan timed out after {label}") from exc
+
+
 async def _project_scan_timeout(project_id: Optional[str]) -> Optional[int]:
     """Return a project's configured scan timeout in seconds."""
     if not project_id:
@@ -184,10 +220,10 @@ _SCAN_CREDENTIAL_ERROR = "GitHub reconnection or project token required"
 
 async def _verify_scan_project_access(
     project_id: Optional[str], user_id: str
-) -> None:
+) -> Optional[Project]:
     """Require project visibility and scan permission for project scans."""
     if not project_id:
-        return
+        return None
     project = await project_service.get_project_by_id(project_id, user_id)
     if project is None:
         raise HTTPException(
@@ -201,10 +237,12 @@ async def _verify_scan_project_access(
             status_code=403,
             detail="You don't have permission to scan this project",
         )
+    return project
 
 
 def _scan_url_matches_project(project: Project, requested_url: str) -> bool:
-    stored_url = (getattr(project.repository, "url", "") or "").strip()
+    repo = getattr(project, "repository", None)
+    stored_url = (getattr(repo, "url", "") or "").strip()
     if not stored_url or not requested_url:
         return False
     try:
@@ -213,6 +251,84 @@ def _scan_url_matches_project(project: Project, requested_url: str) -> bool:
         )
     except ValueError:
         return False
+
+
+def _verify_scan_request_matches_project(
+    project: Optional[Project], scan_request: ScanRequest
+) -> None:
+    """Keep project scans bound to the stored repository/target/mode."""
+    if project is None:
+        return
+    project_mode = project.effective_scan_mode()
+    if scan_request.scan_mode != project_mode:
+        raise HTTPException(
+            status_code=422,
+            detail="Scan mode does not match this project's configuration.",
+        )
+    if project_mode == ScanMode.LIVE:
+        if scan_request.repository_url is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="Live Application Scan does not use a repository.",
+            )
+    else:
+        if scan_request.repository_url is None or not _scan_url_matches_project(
+            project, str(scan_request.repository_url)
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Scan repository does not match this project.",
+            )
+    if project_mode in (ScanMode.LIVE, ScanMode.FULL_ASSESSMENT):
+        stored_target = (
+            project.scan_config.dast_target_url or ""
+        ).strip()
+        requested_target = (scan_request.dast_target_url or "").strip()
+        if not stored_target or requested_target != stored_target:
+            raise HTTPException(
+                status_code=422,
+                detail="DAST target does not match this project.",
+            )
+        if (
+            not project.scan_config.dast_authorized
+            or not scan_request.dast_authorized
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    "DAST target authorization is not recorded for this "
+                    "project. Update the project configuration to confirm "
+                    "ownership or authorization."
+                ),
+            )
+        if (
+            scan_request.host_audit_enabled
+            and not project.scan_config.host_audit_enabled
+        ):
+            raise HTTPException(
+                status_code=422,
+                detail="Host audit is not enabled for this project.",
+            )
+
+
+def _scan_display_name(
+    scan_request: ScanRequest, project: Optional[Project] = None
+) -> str:
+    if project is not None and project.name:
+        return project.name
+    if scan_request.repository_url:
+        name = (
+            str(scan_request.repository_url)
+            .split("/")[-1]
+            .replace(".git", "")
+        )
+        if name:
+            return name
+    if scan_request.dast_target_url:
+        host = urlparse(scan_request.dast_target_url).hostname
+        if host:
+            return host
+    return "Unknown Project"
 
 
 async def _resolve_scan_credential(
@@ -233,6 +349,9 @@ async def _resolve_scan_credential(
         return explicit_token
     if not project:
         return explicit_token
+    if project.repository is None or scan_request.repository_url is None:
+        # Live projects have no repository to attach stored credentials to.
+        return None if scan_request.project_id else explicit_token
     requested_url = str(scan_request.repository_url).strip()
     if not _scan_url_matches_project(project, requested_url):
         # Never forward a stored project credential to a different repository.
@@ -373,6 +492,8 @@ async def get_scan_status(
                 "failed_stages": report_metadata.get("failed_stages", []),
                 "partial_scan": report_metadata.get("partial_scan", False),
                 "stage_coverage": report_metadata.get("stage_coverage", {}),
+                "scan_mode": report_metadata.get("scan_mode"),
+                "scan_target_url": report_metadata.get("scan_target_url"),
             }
         )
     except HTTPException:
@@ -478,11 +599,12 @@ async def submit_scan(
         scan_id = str(uuid.uuid4())
         user_id = str(current_user.id)
 
-        await _verify_scan_project_access(scan_request.project_id, user_id)
+        project = await _verify_scan_project_access(
+            scan_request.project_id, user_id
+        )
+        _verify_scan_request_matches_project(project, scan_request)
 
-        project_name = str(scan_request.repository_url).split('/')[-1].replace('.git', '')
-        if not project_name:
-            project_name = "Unknown Project"
+        project_name = _scan_display_name(scan_request, project)
 
         logger.info(
             f"Manual scan submitted by user {sanitize_log_value(current_user.username)} "
@@ -490,9 +612,15 @@ async def submit_scan(
         )
 
         try:
+            repository_url = (
+                str(scan_request.repository_url)
+                if scan_request.repository_url
+                else ""
+            )
+            branch = scan_request.branch if repository_url else ""
             git_metadata = GitMetadata(
-                repository_url=str(scan_request.repository_url),
-                branch=scan_request.branch,
+                repository_url=repository_url,
+                branch=branch,
                 commit_hash="pending",
                 commit_message="Manual scan initiated",
                 commit_author="Manual Scan",
@@ -501,6 +629,25 @@ async def submit_scan(
                 event_type="manual_scan"
             )
 
+            tags = [project_name.lower().replace('-', '_')]
+            tags.append(
+                branch.replace('/', '_')
+                if repository_url
+                else scan_request.scan_mode.value
+            )
+            report_metadata = {
+                "scan_types": scan_request.scan_types,
+                "scan_mode": scan_request.scan_mode.value,
+                "initiated_by": current_user.username,
+                "initiated_by_user_id": user_id,
+                "source": "webhook_api",
+                "host_audit_enabled": bool(scan_request.host_audit_enabled),
+            }
+            if scan_request.dast_target_url:
+                report_metadata["scan_target_url"] = scan_request.dast_target_url
+                report_metadata["dast_authorized"] = bool(
+                    scan_request.dast_authorized
+                )
             scan_report = ScanReport(
                 scan_id=scan_id,
                 project_name=project_name,
@@ -518,13 +665,8 @@ async def submit_scan(
                     "low": 0,
                     "info": 0
                 },
-                tags=[project_name.lower().replace('-', '_'), scan_request.branch.replace('/', '_')],
-                metadata={
-                    "scan_types": scan_request.scan_types,
-                    "initiated_by": current_user.username,
-                    "initiated_by_user_id": user_id,
-                    "source": "webhook_api"
-                }
+                tags=tags,
+                metadata=report_metadata
             )
 
             await scan_report.insert()
@@ -562,8 +704,14 @@ async def submit_scan(
                 "scan_id": scan_id,
                 "status": "pending",
                 "project_name": project_name,
-                "repository_url": strip_url_credentials(str(scan_request.repository_url)),
-                "branch": scan_request.branch,
+                "scan_mode": scan_request.scan_mode.value,
+                "repository_url": (
+                    strip_url_credentials(str(scan_request.repository_url))
+                    if scan_request.repository_url
+                    else None
+                ),
+                "branch": scan_request.branch if scan_request.repository_url else None,
+                "dast_target_url": scan_request.dast_target_url,
                 "scan_types": selected_stage_types or scan_request.scan_types,
             },
         )
@@ -623,12 +771,19 @@ async def process_real_scan(
     git_metadata: GitMetadata,
     timeout_seconds: Optional[float] = None,
 ) -> str:
-    project_name = str(scan_request.repository_url).split('/')[-1].replace('.git', '')
+    project_name = "Unknown Project"
     scan_user_id = None
     scan_report = None
     tracker: Optional[ScanProgressTracker] = None
 
     try:
+        project_for_scan = None
+        if scan_request.project_id:
+            try:
+                project_for_scan = await Project.get(scan_request.project_id)
+            except Exception:
+                project_for_scan = None
+        project_name = _scan_display_name(scan_request, project_for_scan)
         # A stop request may arrive before this task starts. Preserve that
         # cancellation instead of overwriting it with a fresh RUNNING state.
         active_scans.setdefault(scan_id, True)
@@ -679,12 +834,22 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
-        clone_update = tracker.set_checkpoint(
-            10,
-            "cloning",
-            "Cloning repository and preparing codebase...",
-            current_scanner="Cloning repository",
-        )
+        if scan_request.scan_mode == ScanMode.LIVE:
+            clone_update = tracker.set_checkpoint(
+                10,
+                "initializing",
+                "Preparing authorized live application scan...",
+                current_scanner="Preparing live target",
+            )
+            checkpoint_log = "Preparing authorized live application scan"
+        else:
+            clone_update = tracker.set_checkpoint(
+                10,
+                "cloning",
+                "Cloning repository and preparing codebase...",
+                current_scanner="Cloning repository",
+            )
+            checkpoint_log = "Cloning repository"
         await ScanReport.find_one(ScanReport.scan_id == scan_id).update(
             {"$set": _progress_update_fields(clone_update)}
         )
@@ -692,11 +857,11 @@ async def process_real_scan(
             scan_id,
             project_name,
             clone_update.progress,
-            clone_update.current_scanner or "Cloning repository",
+            clone_update.current_scanner or "Preparing scan",
             user_id=scan_user_id,
             scan_state=clone_update.scan_state,
         )
-        add_scan_log(scan_id, "SCAN", "Cloning repository")
+        add_scan_log(scan_id, "SCAN", checkpoint_log)
 
         scanner = get_security_scanner()
 
@@ -707,7 +872,12 @@ async def process_real_scan(
             await _persist_cancelled(scan_id)
             return "cancelled"
 
-        resolved_token = await _resolve_scan_credential(scan_request)
+        resolved_token = (
+            None
+            if scan_request.scan_mode == ScanMode.LIVE
+            or scan_request.repository_url is None
+            else await _resolve_scan_credential(scan_request)
+        )
 
         _, upstream_selected, _ = resolve_repository_scan_types(
             scan_request.scan_types
@@ -775,12 +945,19 @@ async def process_real_scan(
         scan_kwargs = {"scan_types": list(scan_request.scan_types or [])}
         if resolved_token:
             scan_kwargs["access_token"] = resolved_token
-        if scan_request.dast_target_url:
+        is_live_scan = scan_request.scan_mode == ScanMode.LIVE
+        if scan_request.dast_target_url and not is_live_scan:
             scan_kwargs["dast_target_url"] = scan_request.dast_target_url
-        if scan_request.host_audit_enabled:
+        if scan_request.dast_authorized:
+            scan_kwargs["dast_authorized"] = True
+        if scan_request.host_audit_enabled and not is_live_scan:
             scan_kwargs["host_audit_enabled"] = True
+
+        scan_entrypoint = (
+            scanner.scan_live if is_live_scan else scanner.scan_repository
+        )
         try:
-            scanner_params = inspect.signature(scanner.scan_repository).parameters
+            scanner_params = inspect.signature(scan_entrypoint).parameters
             accepts_progress = "progress_callback" in scanner_params or any(
                 param.kind == inspect.Parameter.VAR_KEYWORD
                 for param in scanner_params.values()
@@ -789,13 +966,29 @@ async def process_real_scan(
             accepts_progress = True
         if accepts_progress:
             scan_kwargs["progress_callback"] = forward_progress
-        scan_results = await _scan_with_timeout(
-            scanner,
-            str(scan_request.repository_url),
-            scan_request.branch,
-            timeout_seconds,
-            **scan_kwargs,
-        )
+        if is_live_scan:
+            if not scan_request.dast_target_url:
+                raise ValueError(
+                    "DAST target URL is required for Live Application Scan."
+                )
+            scan_results = await _scan_live_with_timeout(
+                scanner,
+                scan_request.dast_target_url,
+                timeout_seconds,
+                **scan_kwargs,
+            )
+        else:
+            if scan_request.repository_url is None:
+                raise ValueError(
+                    "Repository URL is required for Repository Scans."
+                )
+            scan_results = await _scan_with_timeout(
+                scanner,
+                str(scan_request.repository_url),
+                scan_request.branch,
+                timeout_seconds,
+                **scan_kwargs,
+            )
 
         if await is_scan_cancelled(
             scan_id, local=not active_scans.get(scan_id, True)
@@ -1009,6 +1202,12 @@ async def process_real_scan(
                 "metadata.security_score": security_score,
                 "metadata.compliance_score": compliance_score,
                 "metadata.scanned_files": scan_metadata.get('scanned_files', {}),
+                "metadata.scan_mode": scan_request.scan_mode.value,
+                "metadata.scan_target_url": scan_request.dast_target_url,
+                "metadata.dast_authorized": bool(
+                    scan_request.dast_authorized
+                    and scan_request.scan_mode != ScanMode.REPOSITORY
+                ),
                 "metadata.real_scan": True
             }
         })
@@ -1184,17 +1383,33 @@ async def process_real_scan(
                 "scan_status": terminal_status.value,
             }
 
+            repository_url_for_update = (
+                str(scan_request.repository_url)
+                if scan_request.repository_url
+                else None
+            )
             updated_project = await project_service.update_project_from_scan(
                 project_name=scan_request.project_id or "",
                 scan_results=scan_results_for_project,
-                repository_url=str(scan_request.repository_url)
+                repository_url=repository_url_for_update
             )
             if updated_project:
-                logger.info(f"Updated project stats for: {updated_project.name}")
+                logger.info(
+                    "Updated project stats for: %s",
+                    sanitize_log_value(updated_project.name),
+                )
             else:
                 logger.warning(
-                    "Could not find project to update stats for repo: %s",
-                    scrub_text(str(scan_request.repository_url), limit=500),
+                    "Could not find project to update stats for %s: %s",
+                    sanitize_log_value(str(scan_request.scan_mode.value)),
+                    scrub_text(
+                        str(
+                            repository_url_for_update
+                            or scan_request.dast_target_url
+                            or project_name
+                        ),
+                        limit=500,
+                    ),
                 )
         except Exception as proj_error:
             logger.warning(

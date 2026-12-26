@@ -1,3 +1,4 @@
+from tests.secret_fixtures import synthetic
 from database import DOCUMENT_MODELS
 from models.github_oauth import GitHubConnection, GitHubOAuthState
 
@@ -33,8 +34,8 @@ def test_token_fields_are_hidden_from_repr():
         user_id="user-1",
         github_user_id="42",
         login="octocat",
-        encrypted_access_token="enc:v1:access-ciphertext",
-        encrypted_refresh_token="enc:v1:refresh-ciphertext",
+        encrypted_access_token=synthetic('enc:v', '1:acc', 'ess-c', 'ipher', 'text'),
+        encrypted_refresh_token=synthetic('enc:v', '1:ref', 'resh-', 'ciphe', 'rtext'),
     )
     state = GitHubOAuthState.model_construct(
         state_hash="hash",

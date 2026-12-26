@@ -1062,6 +1062,7 @@ def _parse_config(text: str) -> Any:
     try:
         return json.loads(text)
     except json.JSONDecodeError:
+        # Intentional fallback for this recoverable condition.
         pass
     try:
         import yaml

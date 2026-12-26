@@ -235,7 +235,7 @@ This repository contains security policies that are enforced across all projects
                 logger.info(f"Initialized policy Git repository at {self.git_repo_path}")
             else:
                 # Open existing repository
-                repo = git.Repo(self.git_repo_path)
+                git.Repo(self.git_repo_path)
                 logger.info(f"Using existing policy Git repository at {self.git_repo_path}")
                 
         except Exception as e:

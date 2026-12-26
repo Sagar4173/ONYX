@@ -46,6 +46,7 @@ async def get_scipy():
             logger.info("✅ scipy already available")
             return _scipy_module
         except ImportError:
+            # Optional dependency is unavailable; use the fallback path.
             pass
     
     # Already being installed
@@ -110,6 +111,7 @@ async def get_docker():
             logger.info("✅ docker SDK already available")
             return _docker_module
         except ImportError:
+            # Optional dependency is unavailable; use the fallback path.
             pass
     
     # Already being installed

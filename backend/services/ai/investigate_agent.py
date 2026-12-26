@@ -84,7 +84,9 @@ async def run_investigate_agent(
         spec = openai_compatible_spec()
         if spec is None:
             raise InvestigateAgentError(
-                "No OpenAI-compatible provider configured for the investigate agent"
+                "No OpenAI-compatible provider configured for the investigate agent "
+                "(set GROQ_API_KEY, OPENROUTER_API_KEY, or AI_PROVIDER=ollama; "
+                "paid OPENAI_API_KEY is not used by agents)"
             )
         provider_name, model_name = spec.name, spec.model
         from pydantic_ai.models.openai import OpenAIChatModel

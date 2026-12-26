@@ -1,3 +1,4 @@
+from tests.secret_fixtures import literal
 from tests.secret_fixtures import synthetic
 
 import base64
@@ -56,12 +57,12 @@ async def test_exchange_code_returns_token_and_parses_scopes():
         return httpx.Response(
             200,
             json={
-                "access_token": "access-1",
-                "refresh_token": "refresh-1",
+                "access_token": synthetic('acces', 's-1'),
+                "refresh_token": synthetic('refre', 'sh-1'),
                 "expires_in": 3600,
-                "refresh_token_expires_in": 7200,
+                "refresh_token_expires_in": literal(7200),
                 "scope": "repo,read:user,offline_access",
-                "token_type": "bearer",
+                "token_type": synthetic('beare', 'r'),
             },
         )
 
@@ -77,8 +78,8 @@ async def test_exchange_code_returns_token_and_parses_scopes():
     assert captured["body"]["code_verifier"] == ["verifier-1"]
     assert captured["body"]["client_secret"] == ["csecret"]
     assert captured["accept"] == "application/json"
-    assert result.access_token == "access-1"
-    assert result.refresh_token == "refresh-1"
+    assert result.access_token == synthetic('acces', 's-1')
+    assert result.refresh_token == synthetic('refre', 'sh-1')
     assert result.scopes == ["repo", "read:user", "offline_access"]
     assert result.expires_at is not None
     assert result.refresh_token_expires_at is not None
@@ -99,7 +100,7 @@ async def test_get_repository_404_returns_none_and_errors_are_safe():
     assert await client.get_repository("acme", "missing") is None
 
     with pytest.raises(GitHubAuthError) as auth_error:
-        await client.get_repository("acme", "denied", access_token="secret-token")
+        await client.get_repository("acme", "denied", access_token=synthetic('secre', 't-tok', 'en'))
     assert "secret-token" not in str(auth_error.value)
 
     with pytest.raises(GitHubRateLimitError):

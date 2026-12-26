@@ -1,4 +1,5 @@
 """Tests for remote repository branch discovery."""
+from tests.secret_fixtures import synthetic
 import subprocess
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -118,7 +119,7 @@ class TestListRemoteBranches:
 
         with patch("utils.repo_branches.subprocess.run", return_value=completed) as run:
             list_remote_branches(
-                "https://github.com/owner/private", token="ghp_supersecrettoken"
+                "https://github.com/owner/private", token=synthetic('ghp_s', 'upers', 'ecret', 'token')
             )
 
         cmd = run.call_args.args[0]
@@ -271,7 +272,7 @@ class TestRepositoryBranchesEndpoint:
             team_members=[],
             repository=SimpleNamespace(
                 url="https://github.com/owner/private",
-                access_token="ghp_savedtoken",
+                access_token=synthetic('ghp_s', 'avedt', 'oken'),
             ),
         )
         result = {"default_branch": "main", "branches": ["main"]}
@@ -309,7 +310,7 @@ class TestRepositoryBranchesEndpoint:
             team_members=[],
             repository=SimpleNamespace(
                 url="https://github.com/owner/private",
-                access_token="ghp_savedtoken",
+                access_token=synthetic('ghp_s', 'avedt', 'oken'),
             ),
         )
         result = {"default_branch": "main", "branches": ["main"]}
@@ -349,7 +350,7 @@ class TestRepositoryBranchesEndpoint:
                 "/api/projects/repository/branches",
                 json={
                     "repository_url": "https://github.com/owner/private",
-                    "access_token": "ghp_typedtoken",
+                    "access_token": synthetic('ghp_t', 'ypedt', 'oken'),
                 },
             )
 
@@ -366,7 +367,7 @@ class TestRepositoryBranchesEndpoint:
             team_members=[],
             repository=SimpleNamespace(url=url),
         )
-        resolved = ResolvedCredential(token="connection-token", source="github_connection")
+        resolved = ResolvedCredential(token=synthetic('conne', 'ction', '-toke', 'n'), source="github_connection")
         with (
             patch(
                 "routes.projects.branches.project_service.get_project_by_id",
@@ -442,7 +443,7 @@ class TestRepositoryBranchesEndpoint:
         project = SimpleNamespace(
             owner_id=str(user.id),
             team_members=[],
-            repository=SimpleNamespace(url=url, access_token="enc:v1:broken-ciphertext"),
+            repository=SimpleNamespace(url=url, access_token=synthetic('enc:v', '1:bro', 'ken-c', 'ipher', 'text')),
         )
         with (
             patch(

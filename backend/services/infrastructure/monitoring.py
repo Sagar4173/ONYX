@@ -1,9 +1,6 @@
 import logging
 import re
-from typing import TYPE_CHECKING, Any, Dict, Optional
-
-if TYPE_CHECKING:
-    from prometheus_fastapi_instrumentator import Instrumentator
+from typing import Any, Dict, Optional
 
 logger = logging.getLogger(__name__)
 

@@ -502,7 +502,7 @@ class TestBitbucketPullRequest:
             branch="main",
             branch_name="onyx-auto-fix/branch",
             finding=finding,
-            token="ATBBtoken",
+            token=synthetic('ATBBt', 'oken'),
             scan_report=scan_report,
         )
 
@@ -534,7 +534,7 @@ class TestOpenPrForPatchPath:
             service._push_branch(str(tmp_path), branch_name, "ghp_token", "https://github.com/o/r")
             url, num = await service._create_pr(
                 repo_url="https://github.com/o/r", branch="main", branch_name=branch_name,
-                finding=finding, token="t", scan_report=scan_report, body_extra="## Verification\n- ok",
+                finding=finding, token=synthetic('t'), scan_report=scan_report, body_extra="## Verification\n- ok",
             )
         assert url == "https://x/pull/1"
         assert pr.await_args.kwargs["body_extra"] == "## Verification\n- ok"

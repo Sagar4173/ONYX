@@ -38,8 +38,8 @@ cache.
 ```sh
 onyx scan
 onyx scan --profile full
-onyx scan --profile full --target-url https://staging.example.com
-onyx scan --profile full --host-audit
+onyx scan --mode live --target-url https://staging.example.com --authorize-target
+onyx scan --mode full_assessment --profile full --target-url https://staging.example.com --authorize-target --host-audit
 onyx scan --scanners bandit,trivy
 onyx scan --no-install
 onyx scan --staged
@@ -49,37 +49,50 @@ onyx scanners list
 onyx hooks install
 ```
 
-`onyx scan` scans the current directory. `--staged` selects staged paths, but
+`onyx scan` scans the current directory in `repository` mode (static analysis
+only). `--mode live` uses no repository and runs only Nuclei and OWASP ZAP
+against `--target-url`; `--mode full_assessment` combines repository analysis
+with authorized DAST and optional `--host-audit` Lynis checks. Live and
+full-assessment modes require `--authorize-target` to attest that you own the
+target or have explicit permission to test it. `--staged` selects staged paths, but
 reads their current working-tree contents. `--base` selects paths changed since
 the specified Git revision. The hook uses the installed interpreter, even when
 `onyx` is not on the hook's PATH. Remove it with `onyx hooks uninstall` before
 uninstalling the CLI.
 
-### Profiles and scanner selection
+### Modes, profiles, and scanner selection
 
+- `--mode repository` (default): static repository analysis only. DAST and
+  Lynis are not run; the `full` profile lists them as skipped with reasons.
+- `--mode live`: no repository or `--path` is required. Only Nuclei and OWASP
+  ZAP run against `--target-url`; `--authorize-target` is required.
+- `--mode full_assessment`: repository analysis plus authorized DAST against
+  `--target-url`; `--authorize-target` is required and `--host-audit` adds
+  Lynis on Linux/macOS. Passing `--target-url` or `--host-audit` without
+  `--mode` selects this mode.
 - `gate` (default, also accepted as `default`): Bandit, detect-secrets, Semgrep,
   and GitLeaks. This is the same scanner set as the hosted `gate-v1` profile.
 - `full`: every locally applicable scanner: AI App Security, Bandit, Checkov,
   CodeQL, Dependency Governance, detect-secrets, GitLeaks, Lynis, Nuclei,
   OWASP ZAP, Safety, Semgrep, SOPS, and Trivy.
-  - OWASP ZAP and Nuclei are DAST scanners. They are skipped with a reason
-    unless `--target-url` supplies an explicit `http://` or `https://` target
-    without embedded credentials. Only that URL is added to the scanner
+  - OWASP ZAP and Nuclei are DAST scanners. They run only in `live` or
+    `full_assessment` mode with an explicit authorized `http://` or `https://`
+    target URL without embedded credentials; that URL becomes the scanner
     target allowlist. Nuclei uses bounded defaults: 21 curated low-request
     HTTP templates, a 2 requests/second rate limit, a 10-second request
     timeout, no retries, a 300-second maximum runtime, no Interactsh, and
     exclusion tags for intrusive, fuzzing, brute-force, OAST, and
     authenticated templates. ZAP runs its standard active scan against the
     allowlisted target.
-  - Lynis audits the local host. It is skipped with a reason unless
-    `--host-audit` is passed, and is supported on Linux and macOS only.
-  - Without those flags, the full profile still runs the other eleven local
+  - Lynis audits the local host. It runs only in `full_assessment` with
+    `--host-audit`, and is supported on Linux and macOS only.
+  - In `repository` mode, the `full` profile runs the eleven static local
     scanners and lists DAST and Lynis as skipped.
 - `--scanners LIST` overrides the profile defaults with a comma-separated list.
   Names are case-insensitive and common aliases normalize (`detect_secrets`,
   `dependency_governance`, `ai_app`, `owasp_zap`, `owasp-zap`). Selecting a DAST
-  scanner without `--target-url`, or `lynis` without `--host-audit`, is an
-  input error (exit 2).
+  scanner in repository mode, using a live target without `--authorize-target`,
+  or selecting `lynis` without `--host-audit`, is an input error (exit 2).
 
 The npm bundle ships Bandit, detect-secrets, and the two built-in scanners
 (AI App Security and Dependency Governance), so those four need no external

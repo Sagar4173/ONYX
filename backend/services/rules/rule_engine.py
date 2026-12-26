@@ -244,6 +244,7 @@ class CustomRule(BaseModel):
     test_results: Optional[Dict[str, Any]] = Field(None, description="Test results")
     
     @validator('id')
+    @classmethod
     def validate_id(cls, v):
         # Enhanced ID validation for security
         if not re.match(r'^[a-z0-9-_]+$', v):
@@ -253,6 +254,7 @@ class CustomRule(BaseModel):
         return v
     
     @validator('name')
+    @classmethod
     def validate_name(cls, v):
         if len(v) < 5:
             raise ValueError('Rule name too short (minimum 5 characters)')
@@ -261,6 +263,7 @@ class CustomRule(BaseModel):
         return v
     
     @validator('description')
+    @classmethod
     def validate_description(cls, v):
         if len(v) < 10:
             raise ValueError('Rule description too short (minimum 10 characters)')
@@ -269,6 +272,7 @@ class CustomRule(BaseModel):
         return v
     
     @validator('test_cases')
+    @classmethod
     def validate_test_cases(cls, v):
         if not v:
             raise ValueError('At least one test case is required')
@@ -284,18 +288,21 @@ class CustomRule(BaseModel):
         return v
     
     @validator('languages')
+    @classmethod
     def validate_languages(cls, v):
         if not v:
             raise ValueError('At least one language must be specified')
         return v
     
     @validator('file_patterns')
+    @classmethod
     def validate_file_patterns(cls, v):
         if not v:
             raise ValueError('At least one file pattern must be specified')
         return v
     
     @validator('pattern')
+    @classmethod
     def validate_pattern(cls, v, values):
         if values.get('type') == RuleType.REGEX and not v:
             raise ValueError('Pattern is required for regex rules')

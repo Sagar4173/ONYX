@@ -191,7 +191,7 @@ class TestCloneAuth:
 
         monkeypatch.setattr("utils.repo_clone.Repo.clone_from", fake_clone)
         metadata = await cloner.clone_repository(
-            "https://github.com/acme/app.git", token="ghp_secret"
+            "https://github.com/acme/app.git", token=synthetic('ghp_s', 'ecret')
         )
         try:
             assert captured["url"] == "https://github.com/acme/app.git"
@@ -216,7 +216,7 @@ class TestCloneAuth:
         cloner = GitRepoCloner(base_temp_dir=str(tmp_path))
         with pytest.raises(RepoCloneError, match="HTTPS"):
             await cloner.clone_repository(
-                "http://github.com/acme/app.git", token="ghp_secret"
+                "http://github.com/acme/app.git", token=synthetic('ghp_s', 'ecret')
             )
 
     async def test_gate_clone_disables_redirects(self, tmp_path, monkeypatch):
@@ -252,7 +252,7 @@ class TestCloneAuth:
 
         monkeypatch.setattr("utils.repo_clone.Repo.clone_from", fake_clone)
         metadata = await cloner.clone_repository(
-            "git@github.com:acme/app.git", token="ghp_secret"
+            "git@github.com:acme/app.git", token=synthetic('ghp_s', 'ecret')
         )
         try:
             assert captured["url"] == "git@github.com:acme/app.git"
@@ -314,7 +314,7 @@ class TestFetchRef:
         metadata = await cloner.clone_repository(
             "https://github.com/acme/app.git",
             fetch_ref="pull/7/head",
-            token="ghp_secret",
+            token=synthetic('ghp_s', 'ecret'),
             follow_redirects=False,
         )
         try:

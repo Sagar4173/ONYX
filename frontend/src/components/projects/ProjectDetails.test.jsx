@@ -309,6 +309,43 @@ describe("ProjectDetails settings routing and shared form", () => {
     await waitFor(() => expect(reportsAPI.startScan).toHaveBeenCalledTimes(1));
   });
 
+  it("starts a live application scan with only the authorized target", async () => {
+    projectsAPI.getProject.mockResolvedValue({
+      ...PROJECT,
+      repository: null,
+      scan_config: {
+        scan_mode: "live",
+        enabled_scanners: ["nuclei", "zap"],
+        dast_target_url: "https://shop.example.com",
+        dast_authorized: true,
+        host_audit_enabled: false,
+      },
+    });
+    reportsAPI.startScan.mockResolvedValue({
+      scan_id: "scan-live-mode",
+      status: "pending",
+      project_name: "Payments Service",
+      scan_types: ["dast"],
+    });
+    reportsAPI.getScanStatus.mockReturnValue(new Promise(() => {}));
+
+    renderProjectDetails();
+    await screen.findByTestId("overview-tab");
+    fireEvent.click(screen.getByRole("button", { name: /Start Scan/ }));
+
+    await waitFor(() => expect(reportsAPI.startScan).toHaveBeenCalledTimes(1));
+    const payload = reportsAPI.startScan.mock.calls[0][0];
+    expect(payload).toMatchObject({
+      scan_mode: "live",
+      scan_types: ["nuclei", "zap"],
+      project_id: "proj-1",
+      dast_target_url: "https://shop.example.com",
+      dast_authorized: true,
+    });
+    expect(payload).not.toHaveProperty("repository_url");
+    expect(payload).not.toHaveProperty("branch");
+  });
+
   it("opens the delete dialog from the Settings Danger Zone without a legacy edit modal", async () => {
     renderProjectDetails("/project/proj-1?tab=settings");
 

@@ -131,6 +131,7 @@ class SemgrepScanner(BaseScanner):
             try:
                 os.close(fd)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             ignore_path = Path(ignore_name)
             extra_env = {EXPLICIT_SEMGREPIGNORE_ENV: str(ignore_path)}
@@ -190,6 +191,7 @@ class SemgrepScanner(BaseScanner):
                 try:
                     ignore_path.unlink(missing_ok=True)
                 except OSError:
+                    # Malformed or unavailable input; ignore this recoverable error and continue.
                     pass
         
         duration = asyncio.get_event_loop().time() - start_time
@@ -300,6 +302,7 @@ class SemgrepScanner(BaseScanner):
             try:
                 file_path = str(Path(file_path).relative_to(repo_path))
             except ValueError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             
             # Get metadata

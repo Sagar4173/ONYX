@@ -10,6 +10,7 @@ Entry point: ``onyx <scan|doctor|gate|fix|hooks|mcp>``.
 from __future__ import annotations
 
 import argparse
+import importlib
 import json
 import os
 import sys
@@ -28,6 +29,7 @@ EXIT_PASSED = 0
 EXIT_FAILED = 1
 EXIT_ERROR = 2
 SEVERITIES = ("critical", "high", "medium", "low", "info")
+SCAN_MODES = ("repository", "live", "full_assessment")
 
 
 class CliError(Exception):
@@ -266,6 +268,7 @@ def write_sarif(path: str, content: bytes) -> None:
         try:
             os.unlink(temporary)
         except OSError:
+            # Malformed or unavailable input; ignore this recoverable error and continue.
             pass
         raise
 
@@ -442,6 +445,7 @@ def write_step_summary(body: Dict[str, Any]) -> None:
         with open(path, "a", encoding="utf-8") as handle:
             handle.write("\n".join(lines) + "\n")
     except OSError:
+        # Malformed or unavailable input; ignore this recoverable error and continue.
         pass
 
 
@@ -474,11 +478,26 @@ def build_parser() -> argparse.ArgumentParser:
 
     scan = subparsers.add_parser(
         "scan",
-        help="Scan a local repository with the gate or full scanner profile",
+        help="Scan a repository, a live authorized application, or both",
     )
     scan.add_argument(
-        "--path", default=".", metavar="PATH",
-        help="Directory to scan (default: current directory)",
+        "--mode",
+        choices=SCAN_MODES,
+        default=None,
+        help=(
+            "Scan mode: repository (static repository analysis only), live "
+            "(authorized DAST target only; no repository required), or "
+            "full_assessment (repository plus authorized deployment). "
+            "Defaults to repository, or full_assessment when --target-url/"
+            "--host-audit is supplied."
+        ),
+    )
+    scan.add_argument(
+        "--path", default=None, metavar="PATH",
+        help=(
+            "Directory to scan for repository/full_assessment scans "
+            "(default: current directory; not used by live mode)"
+        ),
     )
     scan.add_argument(
         "--profile",
@@ -486,8 +505,8 @@ def build_parser() -> argparse.ArgumentParser:
         default="gate",
         help=(
             "Scanner profile: gate (Bandit, detect-secrets, Semgrep, GitLeaks) "
-            "or full (all local scanners; DAST needs --target-url, Lynis needs "
-            "--host-audit)"
+            "or full (all local scanners). In live mode only DAST scanners run; "
+            "Lynis requires --host-audit in full_assessment mode."
         ),
     )
     scan.add_argument(
@@ -500,12 +519,23 @@ def build_parser() -> argparse.ArgumentParser:
         "--target-url",
         default=None,
         metavar="URL",
-        help="Explicit http(s) target for DAST scanners (ZAP, Nuclei)",
+        help=(
+            "Explicit authorized http(s) target for Live Application Scan or "
+            "Full Security Assessment DAST scanners (ZAP, Nuclei)"
+        ),
+    )
+    scan.add_argument(
+        "--authorize-target",
+        action="store_true",
+        help=(
+            "Confirm you own --target-url or have explicit permission to test "
+            "it (required for live and full_assessment DAST scans)"
+        ),
     )
     scan.add_argument(
         "--host-audit",
         action="store_true",
-        help="Allow the Lynis scanner to audit this host (explicit opt-in)",
+        help="Allow the Lynis scanner to audit this host (full_assessment opt-in)",
     )
     scope = scan.add_mutually_exclusive_group()
     scope.add_argument(
@@ -758,6 +788,7 @@ def _configure_output(stdout=None, stderr=None) -> None:
         try:
             stream.reconfigure(errors="replace")
         except (AttributeError, OSError, ValueError):
+            # Intentional fallback for this recoverable condition.
             pass
 
 
@@ -780,7 +811,8 @@ def main(
 
         configure_environment()
     except Exception:
-        pass
+        # Best-effort operation; a recoverable failure must not mask the primary result.
+        _ = None
 
     if args.command == "gate":
         return _run_gate_command(args)
@@ -812,9 +844,8 @@ def main(
     if args.command == "mcp":
         if run_mcp:
             return run_mcp(args)
-        from onyx_cli.mcp import run_mcp_command
-
-        return run_mcp_command(args)
+        mcp_module = importlib.import_module("onyx_cli.mcp")
+        return mcp_module.run_mcp_command(args)
 
     parser.error(f"Unknown command: {args.command}")
     return EXIT_ERROR

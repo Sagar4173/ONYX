@@ -150,7 +150,7 @@ async def test_record_response_creates_document(monkeypatch):
     )
 
     assert response.status == SecretResponseStatus.CONFIRMED
-    assert response.secret_record_id == "record-1"
+    assert response.secret_record_id == synthetic('recor', 'd-1')
     assert response.project_id == "project-1"
     assert response.events[0].action == SecretResponseAction.CONFIRMED
     assert response.events[0].from_status == SecretResponseStatus.NEEDS_REVIEW
@@ -190,7 +190,7 @@ async def test_record_response_updates_with_revision_guard(monkeypatch):
     )
     updated = SimpleNamespace(
         id="response-1",
-        secret_record_id="record-1",
+        secret_record_id=synthetic('recor', 'd-1'),
         project_id="project-1",
         status=SecretResponseStatus.ROTATED,
         revision=3,
@@ -270,7 +270,7 @@ def test_serialize_includes_events_only_when_requested():
         to_status=SecretResponseStatus.CONFIRMED,
     )
     response = SimpleNamespace(
-        secret_record_id="record-1",
+        secret_record_id=synthetic('recor', 'd-1'),
         project_id="project-1",
         status=SecretResponseStatus.CONFIRMED,
         owner=None,

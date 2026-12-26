@@ -88,6 +88,7 @@ class User(Document):
         ]
     
     @validator('username')
+    @classmethod
     def validate_username(cls, v):
         """Validate username format"""
         if len(v) < 3:
@@ -99,6 +100,7 @@ class User(Document):
         return v.lower()
     
     @validator('full_name')
+    @classmethod
     def validate_full_name(cls, v):
         """Validate full name"""
         if len(v.strip()) < 2:
@@ -248,6 +250,7 @@ class UserCreate(BaseModel):
     department: Optional[str] = None
     
     @validator('password')
+    @classmethod
     def validate_password(cls, v):
         """Validate password strength"""
         if len(v) < 8:
@@ -317,6 +320,7 @@ class UserPasswordChange(BaseModel):
     new_password: str
     
     @validator('new_password')
+    @classmethod
     def validate_new_password(cls, v):
         """Validate new password strength"""
         if len(v) < 8:
@@ -391,6 +395,7 @@ class PasswordResetConfirm(BaseModel):
     new_password: str
     
     @validator('new_password')
+    @classmethod
     def validate_new_password(cls, v):
         """Validate new password strength"""
         if len(v) < 8:

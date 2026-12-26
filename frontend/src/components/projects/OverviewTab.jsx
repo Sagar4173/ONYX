@@ -6,8 +6,16 @@ import SecurityRadar from "./SecurityRadar";
 import VulnerabilityMatrix from "./VulnerabilityMatrix";
 import ActivityTimeline from "./ActivityTimeline";
 
+const MODE_LABELS = {
+  repository: "Repository Scan",
+  live: "Live Application Scan",
+  full_assessment: "Full Security Assessment",
+};
+
 const OverviewTab = ({ project, stats: statsProp, vulnCounts, events = [] }) => {
   const stats = statsProp || project.stats || {};
+  const scanMode = project.scan_config?.scan_mode || (project.repository ? "repository" : "live");
+  const liveTarget = scanMode === "repository" ? "" : project.scan_config?.dast_target_url || "";
   const radarData = [
     { label: "SAST", value: stats.sast_coverage || 0 },
     { label: "Secrets", value: stats.secrets_coverage || 0 },
@@ -75,6 +83,12 @@ const OverviewTab = ({ project, stats: statsProp, vulnCounts, events = [] }) => 
             </div>
             <div className="flex items-center justify-between gap-4">
               <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                Mode
+              </dt>
+              <dd className="text-sm text-gray-300">{MODE_LABELS[scanMode] || scanMode}</dd>
+            </div>
+            <div className="flex items-center justify-between gap-4">
+              <dt className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
                 Priority
               </dt>
               <dd>
@@ -117,6 +131,19 @@ const OverviewTab = ({ project, stats: statsProp, vulnCounts, events = [] }) => 
                   <p className="mt-1 font-mono text-[10px] text-gray-600">
                     Branch: {project.repository.branch || "main"}
                   </p>
+                </div>
+              </div>
+            </div>
+          )}
+          {liveTarget && (
+            <div className="mt-5 border-t border-gray-800/80 pt-4">
+              <div className="flex items-start gap-2">
+                <GlobeAltIcon className="mt-0.5 h-4 w-4 flex-shrink-0 text-gray-600" />
+                <div className="min-w-0">
+                  <p className="font-mono text-[10px] uppercase tracking-eyebrow text-gray-600">
+                    Authorized live target
+                  </p>
+                  <p className="mt-1 break-all text-xs text-brass-300">{liveTarget}</p>
                 </div>
               </div>
             </div>

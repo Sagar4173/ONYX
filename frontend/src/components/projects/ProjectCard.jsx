@@ -39,9 +39,8 @@ const ProjectCard = ({ project, selected, onSelect, onView, onEdit, onDelete }) 
   const displayTags = (project.tags || []).slice(0, 3);
   const extraTags = (project.tags || []).length - 3;
 
-  const repoDisplay = project.repository_url
-    ? project.repository_url.replace(/^https?:\/\//, "").replace(/\/$/, "")
-    : "";
+  const repositoryOrTarget = project.repository_url || project.dast_target_url || "";
+  const repoDisplay = repositoryOrTarget.replace(/^https?:\/\//, "").replace(/\/$/, "");
 
   return (
     <motion.div

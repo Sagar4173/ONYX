@@ -56,10 +56,14 @@ TOOLS: List[Dict[str, Any]] = [
         "name": "onyx_local_scan",
         "title": "Scan a local repository",
         "description": (
-            "Run the ONYX gate scanner profile (Semgrep, Bandit, GitLeaks, "
-            "detect-secrets) against a local directory. Pass base or staged "
-            "to scan only changed files. Returns findings and a pass/fail "
-            "status; findings are informational to the caller."
+            "Run the ONYX local scanner against a repository, an authorized live "
+            "target, or both (Repository, Live Application, or Full Security "
+            "Assessment mode). Repository mode runs the gate profile (Semgrep, "
+            "Bandit, GitLeaks, detect-secrets) by default. Live mode needs "
+            "target_url plus authorize_target=true and runs only DAST scanners. "
+            "Full Assessment needs a repository path, target_url, and "
+            "authorize_target=true. Pass base or staged to scan only changed "
+            "files. Returns findings and a pass/fail status."
         ),
         "inputSchema": {
             "type": "object",
@@ -68,6 +72,44 @@ TOOLS: List[Dict[str, Any]] = [
                     "Directory to scan. Defaults to the server working directory.",
                     ".",
                 ),
+                "mode": {
+                    "type": "string",
+                    "enum": ["repository", "live", "full_assessment"],
+                    "description": (
+                        "Scan mode. Defaults to repository, or full_assessment "
+                        "when target_url or host_audit is supplied."
+                    ),
+                },
+                "profile": {
+                    "type": "string",
+                    "enum": ["gate", "full"],
+                    "description": (
+                        "Scanner profile. gate runs the fixed baseline scanners; "
+                        "full enables all local scanners (Lynis requires "
+                        "host_audit=true in full_assessment mode)."
+                    ),
+                    "default": "gate",
+                },
+                "target_url": _str_schema(
+                    "Authorized public http(s) target URL for Live Application "
+                    "Scan or Full Security Assessment DAST scanners."
+                ),
+                "authorize_target": {
+                    "type": "boolean",
+                    "description": (
+                        "Confirm you own target_url or have explicit permission "
+                        "to test it. Required for live and full_assessment DAST."
+                    ),
+                    "default": False,
+                },
+                "host_audit": {
+                    "type": "boolean",
+                    "description": (
+                        "Allow the Lynis scanner to audit this host "
+                        "(full_assessment opt-in)."
+                    ),
+                    "default": False,
+                },
                 "base": _str_schema(
                     "Git revision; scans files changed between it and the "
                     "working tree."
@@ -101,11 +143,11 @@ TOOLS: List[Dict[str, Any]] = [
             "additionalProperties": False,
         },
         "annotations": {
-            "title": "Scan a local repository",
+            "title": "Scan a repository or authorized target",
             "readOnlyHint": True,
             "destructiveHint": False,
             "idempotentHint": True,
-            "openWorldHint": False,
+            "openWorldHint": True,
         },
     },
     {
@@ -593,7 +635,14 @@ class McpServer:
                 fail_on_scan_error=not bool(
                     arguments.get("allow_scan_errors", False)
                 ),
+                profile=arguments.get("profile") or "gate",
+                target_url=arguments.get("target_url"),
+                host_audit=bool(arguments.get("host_audit", False)),
                 auto_install=bool(arguments.get("auto_install", True)),
+                mode=arguments.get("mode"),
+                authorize_target=bool(
+                    arguments.get("authorize_target", False)
+                ),
             )
         except LocalScanError as exc:
             raise ToolError(str(exc)) from exc

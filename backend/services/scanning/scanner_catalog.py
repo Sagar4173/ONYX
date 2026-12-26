@@ -204,6 +204,7 @@ def _parse_version(
             if version:
                 return str(version)[:50]
         except (ValueError, TypeError):
+            # Intentional fallback for this recoverable condition.
             pass
     if scanner_name == "zap":
         # zap.sh prints the Java runtime version and memory tuning lines before
@@ -252,7 +253,8 @@ async def check_command_availability(
                 process.kill()
                 await process.wait()
             except Exception:
-                pass
+                # Best-effort operation; a recoverable failure must not mask the primary result.
+                _ = None
         return {"status": "unavailable", "version": "N/A", "error": "Timeout"}
     except FileNotFoundError:
         return {

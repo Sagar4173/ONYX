@@ -22,13 +22,16 @@ from onyx_cli.gate_scanner import (
     GateScanOptions,
     run_gate_scan,
 )
-from onyx_cli.scanning.scanners.bandit_scanner import is_bandit_test_assertion
+from onyx_cli.scanning.scanners.bandit_scanner import (
+    is_bandit_policy_filtered,
+    is_bandit_test_assertion,
+)
 from onyx_cli.scanning.scanners.safety_scanner import (
     parse_safety_output,
     severity_from_safety,
 )
 from onyx_cli.tool_paths import resolve_tool, unavailable_tool_path
-from utils.dast_targets import normalize_dast_target_url
+from utils.dast_targets import normalize_dast_target_url, require_dast_authorization
 from utils.repo_branches import list_remote_branches
 from utils.repo_clone import GitRepoCloner, validate_repo_url
 from utils.scan_scoring import (
@@ -40,6 +43,7 @@ from utils.scan_selection import (
     CANONICAL_SCANNER_CATEGORIES,
     DAST_SCANNER_NAMES,
     HOST_AUDIT_SCANNER_NAMES,
+    ScanMode,
     has_canonical_scanner_selection,
     resolve_canonical_scanner_selection,
     resolve_repository_scan_types,
@@ -454,6 +458,7 @@ class RealSecurityScanner:
         unsupported_scan_types: List[str],
         dast_target_url: Optional[str] = None,
         host_audit_enabled: bool = False,
+        dast_authorized: bool = False,
     ) -> Dict[str, Any]:
         dast_selected = [
             name for name in selected_names if name in DAST_SCANNER_NAMES
@@ -463,10 +468,12 @@ class RealSecurityScanner:
             if dast_target_url
             else None
         )
-        if dast_selected and not target_url:
-            raise ValueError(
-                "DAST scanners (Nuclei, ZAP) require a target URL."
-            )
+        if dast_selected:
+            if not target_url:
+                raise ValueError(
+                    "DAST scanners (Nuclei, ZAP) require a target URL."
+                )
+            require_dast_authorization(dast_authorized)
         if any(name in HOST_AUDIT_SCANNER_NAMES for name in selected_names):
             if not host_audit_enabled:
                 raise ValueError(
@@ -570,6 +577,61 @@ class RealSecurityScanner:
             },
         }
 
+    async def scan_live(
+        self,
+        target_url: str,
+        scan_types: Optional[List[str]] = None,
+        dast_authorized: bool = False,
+        progress_callback=None,
+    ) -> Dict[str, Any]:
+        """Run an authorized Live Application Scan without cloning a repo."""
+        require_dast_authorization(dast_authorized)
+        normalized = normalize_dast_target_url(target_url)
+        requested_types = list(scan_types or list(DAST_SCANNER_NAMES))
+        selected_canonical, unsupported = resolve_canonical_scanner_selection(
+            requested_types
+        )
+        if (
+            unsupported
+            or not selected_canonical
+            or any(
+                name not in DAST_SCANNER_NAMES
+                for name in selected_canonical
+            )
+        ):
+            raise ValueError(
+                "Live Application Scan supports only DAST scanners "
+                "(Nuclei, ZAP)."
+            )
+        self._progress_callback = progress_callback
+        self.failed_stages = []
+        self.failed_tools = set()
+        live_root = tempfile.mkdtemp(prefix="onyx_live_")
+        try:
+            await self._emit_progress(
+                18,
+                "Authorized live target verified; preparing DAST scanners",
+                current_scanner="Live target ready",
+                event="target_verified",
+            )
+            result = await self._run_canonical_scanners(
+                live_root,
+                selected_canonical,
+                requested_types,
+                [],
+                dast_target_url=normalized,
+                host_audit_enabled=False,
+                dast_authorized=True,
+            )
+            result["repository_metadata"] = {}
+            result["scan_metadata"]["scan_mode"] = ScanMode.LIVE.value
+            result["scan_metadata"]["scan_target_url"] = normalized
+            result["scan_metadata"]["scanned_files"] = {}
+            return result
+        finally:
+            self._progress_callback = None
+            await self._cleanup(live_root)
+
     async def scan_repository(
         self,
         repository_url: str,
@@ -579,6 +641,7 @@ class RealSecurityScanner:
         progress_callback=None,
         dast_target_url: Optional[str] = None,
         host_audit_enabled: bool = False,
+        dast_authorized: bool = False,
     ) -> Dict[str, Any]:
         """
         Perform comprehensive security scan of a repository
@@ -656,6 +719,7 @@ class RealSecurityScanner:
                     unsupported_types,
                     dast_target_url=dast_target_url,
                     host_audit_enabled=host_audit_enabled,
+                    dast_authorized=dast_authorized,
                 )
                 logger.info(
                     "Scan completed: %d findings found",
@@ -987,6 +1051,7 @@ class RealSecurityScanner:
             try:
                 os.close(fd)
             except OSError:
+                # Malformed or unavailable input; ignore this recoverable error and continue.
                 pass
             ini_path.write_text("[bandit]\n", encoding="utf-8")
             bandit_cmd = [
@@ -1038,6 +1103,7 @@ class RealSecurityScanner:
                 return findings
 
             filtered_test_assertions = 0
+            filtered_policy = 0
             for issue in bandit_data.get('results', []) or []:
                 if not isinstance(issue, dict):
                     continue
@@ -1047,6 +1113,9 @@ class RealSecurityScanner:
                 rule_id = issue.get('test_id', 'UNKNOWN')
                 if is_bandit_test_assertion(rule_id, relative_path):
                     filtered_test_assertions += 1
+                    continue
+                if is_bandit_policy_filtered(issue, relative_path):
+                    filtered_policy += 1
                     continue
                 finding = {
                     'title': issue.get('test_name', 'Unknown Security Issue'),
@@ -1068,6 +1137,11 @@ class RealSecurityScanner:
                     "Filtered %d Bandit B101 test assertion finding(s)",
                     filtered_test_assertions,
                 )
+            if filtered_policy:
+                logger.info(
+                    "Filtered %d reviewed Bandit policy finding(s)",
+                    filtered_policy,
+                )
                 
             logger.info("Bandit found %d security issues", len(findings))
             
@@ -1080,6 +1154,7 @@ class RealSecurityScanner:
                 try:
                     ini_path.unlink(missing_ok=True)
                 except OSError:
+                    # Malformed or unavailable input; ignore this recoverable error and continue.
                     pass
         
         return findings
