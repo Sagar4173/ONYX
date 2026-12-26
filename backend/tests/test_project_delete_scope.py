@@ -3,8 +3,7 @@ from unittest.mock import AsyncMock
 
 import pytest
 
-import services.infrastructure.project_service as project_service_module
-from services.infrastructure.project_service import ProjectService
+from services.infrastructure import project_service as project_service_module
 
 
 class _QueryField:
@@ -88,7 +87,7 @@ async def test_delete_project_scopes_reports_and_events_to_project_id(monkeypatc
         repository=SimpleNamespace(url=repository_url),
         delete=AsyncMock(),
     )
-    service = ProjectService()
+    service = project_service_module.ProjectService()
     monkeypatch.setattr(
         service, "get_project_by_id", AsyncMock(return_value=project)
     )
