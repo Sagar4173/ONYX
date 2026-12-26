@@ -1,17 +1,21 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-25
-- **Last verified release:** `d9d3516`; deployed to `master` and `production`;
-  CI run `51812848858` passed all 12 jobs and CodeQL run `51812847392`
-  completed successfully. Live `/health` reports healthy with the canonical
-  14-scanner inventory (14 active, all 14 available, 0 disabled), and a fresh
-  production scan ran all 14 scanners with 0 failed stages: non-test
-  high/medium findings fell from 252 at baseline to 8 (6 ZAP CSP directives and
-  2 Lynis host-audit items), with no non-test code high/medium findings left.
-  Backend (2607 passing, 16 skipped locally on Windows) and frontend (125 test
-  files / 747 tests) were re-run at `d9d3516`. Host-side Oracle backup,
-  in-place restore, automatic deploy rollback, and manual rollback drills were
-  verified at `b788880`.
+- **Updated:** 2026-12-26
+- **Last verified release:** `a93c3ba` (the fresh all-14 production self-scan
+  was run at `6f407b1`; `a93c3ba` changes only the local CLI full-scan default
+  timeout); deployed to `master` and `production`; CI run `51904478540` passed
+  all 12 jobs. Live `/health` reports healthy with the canonical 14-scanner
+  inventory (14 active, all 14 available, 0 disabled), and a fresh production
+  scan ran all 14 scanners in 268s with 0 failed tools/stages and 100% stage
+  coverage: 511 findings (0 critical, 0 high, 0 medium, 487 low, 24 info). ZAP
+  CSP and Lynis high/medium findings are eliminated; remaining findings are
+  low/info maintainability, fixture, host-suggestion, and informational
+  results. A clean-clone local full-profile CLI self-scan at `a93c3ba` passed
+  in 502.398s with 11 applicable scanners, expected opt-in skips only, 0
+  scanner errors, and 454 low findings. Backend (2614 passing, 16 skipped
+  locally on Windows) and frontend (125 test files / 748 tests) were re-run at
+  `6f407b1`. Host-side Oracle backup, in-place restore, automatic deploy
+  rollback, and manual rollback drills were verified at `b788880`.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -136,6 +140,27 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   26 info); overall high/medium fell from 264 baseline findings (262 groups) to
   156 (152 groups), non-test high/medium fell from 252 to 8, and the 148
   test-only high/medium findings remain visible rather than suppressed
+- Full self-scan remediation and final production verification at `6f407b1`:
+  OAuth log redaction, finite-score validation, semver-gated dependency
+  blocklist, log-value sanitization, restricted unpickler, URL scheme
+  validation, exact truncated secret fingerprints, parameterized SQL, full-SHA
+  GitHub Actions pins, Dependabot cooldown, non-root frontend nginx,
+  explicit-origin CSP with `style-src-attr 'unsafe-inline'` and local
+  replacements that removed runtime `<style>` injection and remote assets,
+  scanner traversal exclusions, anchored Bandit/GitLeaks excludes, standalone
+  Lynis status parsing with Docker container-marker detection, fixture-built
+  secret fragments, cached ZAP availability, and a 1200-second local full-scan
+  gate timeout. Fresh production scan
+  `4cb4a007-7c49-47bd-b098-54141d03bd9c` / report
+  `6b2f518f1865747e474c21ea` ran all 14 scanners in 268s with 0 failed
+  tools/stages and 100% stage coverage: 511 findings (0 critical, 0 high,
+  0 medium, 487 low, 24 info), down from 264 baseline high/medium findings;
+  ZAP 20 info only and Lynis 33 low suggestions only. A clean-clone local
+  full-profile CLI self-scan at `a93c3ba` passed in 502.398s with 11 applicable
+  scanners, expected opt-in skips only, 0 scanner errors, and 454 low findings
+  (Bandit 316, CodeQL 138); targeted CLI/gate/scanner tests 123 passed, 2
+  skipped at `a93c3ba`. Backend 2614 passed, 16 skipped and frontend 125 test
+  files / 748 tests passed at `6f407b1`.
 
 ---
 
@@ -213,10 +238,10 @@ No additional feature work is queued beyond the Now priorities.
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | Medium | Health, TLS, 14/14 scanner inventory, fresh production scan, in-place restore, and rollback are verified at `d9d3516`/`b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
-| Residual CSP directives | Medium | Fresh scan reports 6 ZAP medium findings for `style-src 'unsafe-inline'` and wildcard scheme sources in image/connect directives; the CSP header is present, but nonce/hash styles and explicit origins are future hardening |
-| Test-only scanner findings | Low | 148 high/medium findings remain in test fixtures/helpers (107 secrets, 22 CodeQL, 19 Bandit) and are deliberately not blanket-suppressed; two CodeQL rules on test helpers are analyzer/test-shape false positives |
-| Host-audit residual findings | Low | Lynis reports `FAILLOG_ENAB` failed test (high) and `klogd` not running (medium) on the Oracle host |
+| Hosted instance verification | Medium | Health, TLS, 14/14 scanner inventory, fresh all-14 production scan with 0 critical/high/medium findings, in-place restore, and rollback are verified at `6f407b1`/`b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
+| Informational DAST findings | Low | Fresh scan reports 20 OWASP ZAP informational items (12 User Agent Fuzzer, 4 Cache-Control, 3 Modern Web Application, 1 Suspicious Comments) and 4 Nuclei informational HTTP Missing Security Headers items; no high/medium DAST findings remain |
+| Low-severity scanner findings | Low | Fresh scan leaves 316 Bandit low (stored under the report's legacy Semgrep bucket), 138 CodeQL low, and 33 Lynis low suggestion findings visible; test paths are not blanket-suppressed, and no critical/high/medium findings remain |
+| Host-audit residual findings | Low | Lynis reports 33 low suggestions only (no failed-test, high, or medium findings); `FAILLOG_ENAB` formatting and the container-only `klogd` warning are no longer misreported |
 | Oracle disk headroom | Medium | Preflight warns below 20 GiB free; images, backups, and models share the volume, so prune old images and build cache after large scanner-image upgrades |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |

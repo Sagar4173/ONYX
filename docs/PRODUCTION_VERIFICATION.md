@@ -158,7 +158,15 @@ version-reporting scanners.
       with `active=14/14`, `enabled=14`, `disabled=0`; public
       `/api/scanners/health` reported `overall_status=healthy`,
       `available_count=14/14`, and all versions listed above; the Oracle smoke
-      test passed 21 checks with 0 failures and 0 warnings.)
+      test passed 21 checks with 0 failures and 0 warnings. Re-verified live on
+      2026-12-26 at `6f407b1`: `/health` reported `healthy`, `production`,
+      connected database (126.11 ms), no issues or warnings, and 14/14
+      active/enabled/available scanners; `/api/scanners/health` reported
+      healthy, 14/14 available with the pinned versions above; live headers
+      include the explicit-origin CSP without `style-src 'unsafe-inline'` plus
+      HSTS, `X-Frame-Options`, `X-Content-Type-Options`, referrer policy, and
+      permissions policy; the Oracle deploy smoke test passed with 0 failures
+      and 0 warnings.)
 - [x] Run one scan that exercises each newly available scanner.
       (On the exact candidate image under the limits above: Checkov scanned the
       Terraform fixture in 3.3s with 10 findings; CodeQL created and analyzed a
@@ -166,13 +174,24 @@ version-reporting scanners.
       Lynis ran a non-root host audit in 61.2s with 35 findings; Nuclei ran an
       allowlisted template scan in 0.1s with 10 findings; ZAP started its
       daemon with `-Xmx1024m`, directed a 28.9s scan at the allowlisted local
-      fixture, and returned 10 findings.)
+      fixture, and returned 10 findings. A fresh production all-14-self-scan on
+      2026-12-26 at `6f407b1` (scan
+      `4cb4a007-7c49-47bd-b098-54141d03bd9c`, report
+      `6b2f518f1865747e474c21ea`) completed in 268s with all 14 tools in report
+      metadata, 0 failed tools or stages, and 100% stage coverage: 511
+      findings, 0 critical, 0 high, 0 medium, 487 low, 24 info; ZAP returned
+      20 info-only findings, Lynis 33 low suggestions only, Bandit 316 low
+      (stored under the report's legacy Semgrep bucket), CodeQL 138 low, and
+      Nuclei 4 info.)
 
 **Evidence:** container/image verification logs and live Oracle verification on
 2026-12-23 at commit `1337834`: public `/health` (14/14 active, 0 disabled),
 public `/api/scanners/health` (healthy, 14/14 available with pinned versions),
 Oracle smoke test 0 failures / 0 warnings, CI run `51416100778` passed all 12
 jobs, and isolated runtime scan results for all five newly enabled scanners.
+Re-verified live on 2026-12-26 at `6f407b1`: `/health`, `/api/scanners/health`,
+security headers, fresh all-14 production scan `4cb4a007` (0
+critical/high/medium findings), and CI run `51901665716` passing all 12 jobs.
 Recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ---

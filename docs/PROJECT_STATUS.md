@@ -1,17 +1,18 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-25
+- **Last verified:** 2026-12-26
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. The
-  latest verified release is `d9d3516`, which bundles and activates all 14
-  scanners in the Oracle stack (including Checkov, CodeQL, Lynis, Nuclei, and
-  OWASP ZAP), pins CI dependencies, and includes the scan-hardening changes
-  verified by a fresh production scan. Local CLI scanner provisioning hardening
-  was verified and deployed at `01469b5`. Host-side Oracle backup, in-place
-  restore, automatic deploy rollback, and manual rollback drills were verified
-  at `b788880`. Off-instance backup copy, scratch-environment restore,
-  authenticated post-restore checks, the live GitHub App flow, and live
-  Atlas/SCM integration remain unverified.
+  latest verified code release is `a93c3ba` (with the fresh all-14 production
+  self-scan recorded at `6f407b1`), deployed to `master` and `production`
+  through CI after ONYX's own scan hardening. The production self-scan ran all
+  14 scanners with 0 failed tools or stages and reported 0 critical, 0 high,
+  and 0 medium findings (511 total: 487 low, 24 info). A clean-clone local
+  full-profile CLI self-scan at `a93c3ba` passed with 0 scanner errors.
+  Host-side Oracle backup, in-place restore, automatic deploy rollback, and
+  manual rollback drills were verified at `b788880`. Off-instance backup copy,
+  scratch-environment restore, authenticated post-restore checks, the live
+  GitHub App flow, and live SCM integration remain unverified.
 
 ---
 
@@ -19,8 +20,8 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 2607 passing, 16 skipped locally on Windows (environment-dependent skips: Redis tests without `REDIS_TEST_URL`, symlink tests without Windows developer mode, the POSIX `gradlew` detection test, and real-tool fixture tests without external binaries on local `PATH`; CI runs the Redis tests and enforces all real-tool fixtures) |
-| Frontend tests | 747 passing across 125 test files |
+| Backend tests | 2614 passing, 16 skipped locally on Windows (environment-dependent skips: Redis tests without `REDIS_TEST_URL`, symlink tests without Windows developer mode, the POSIX `gradlew` detection test, and real-tool fixture tests without external binaries on local `PATH`; CI runs the Redis tests and enforces all real-tool fixtures) |
+| Frontend tests | 748 passing across 125 test files |
 | License | MIT (`LICENSE`, Copyright 2025 Sagar Wavhal) |
 | OpenAPI paths | 187 |
 | OpenAPI operations | 215 |
@@ -50,39 +51,98 @@ externally hosted instance.
   fixture run passed in 54.5s with 406 findings (12 Nuclei, 394 ZAP) and no
   scanner errors.
 
-### Fresh production scan (2026-12-25)
+### Local CLI self-scan (2026-12-26)
 
-- The production `ONYX` project scanned `master` at `d9d3516` with all 14
-  scanners (scan `3a61240d-8f5a-4e7a-a53c-441b87d32c35`). All 14 completed in
-  266s with 0 failed, skipped, or unsupported stages. Total findings were 708:
-  0 critical, 123 high, 33 medium, 526 low, and 26 info.
-- Baseline scan `050c9752-8959-479f-9c85-6bf94d9f2f66` had 262 grouped
-  high/medium entries representing 264 findings (203 high and 61 medium after
-  expanding its ZAP group of 3): CodeQL 79, secrets 130 (12 in test files),
-  Semgrep 27, Bandit 16, Checkov 3, Dependency Governance 3, Lynis 2, OWASP ZAP
-  1 group / 3 findings, and Trivy 1.
-- Fresh high/medium results were 152 grouped entries / 156 findings: 148 are
-  in test files (107 secret-detector hits across 43 test files, 22 CodeQL test
-  helper/fixture findings, and 19 Bandit test findings). Excluding tests,
-  baseline 252 high/medium findings fell to 8: 6 OWASP ZAP medium CSP directive
-  findings (three responses each for `style-src 'unsafe-inline'` and wildcard
-  scheme sources) and the 2 unchanged Lynis host-audit findings
-  (`FAILLOG_ENAB` failed test and `klogd` not running). The baseline "CSP
-  Header Not Set" finding is resolved; no non-test CodeQL, Semgrep, Bandit,
-  secret, Checkov, Trivy, or Dependency Governance high/medium findings remain.
-- Scanner totals were CodeQL 159 (15 high / 7 medium / 137 low), Bandit 375
-  (0 high / 19 medium / 356 low), secrets 107 high, Lynis 35 (1 high / 1 medium
-  / 33 low), OWASP ZAP 28 (6 medium / 22 info), and Nuclei 4 info. Semgrep,
-  Safety, Checkov, Trivy, Dependency Governance, SOPS, and AI App Security
-  reported 0 findings.
-- Suppression review found no test-path or blanket suppression. The secret
-  allowlist uses 130 exact hashes of scanner, rule, path, and value for verified
-  checksums, placeholders, parser fixtures, and detection-pattern fragments;
-  non-allowlisted values remain visible (asserted by `test_secret_allowlist.py`
-  and demonstrated by the 107 remaining test-file secret findings).
+- A clean detached clone of `a93c3ba` was scanned with
+  `onyx scan --path <clone> --profile full --fail-on none --json --no-color`.
+  The scan passed (`status=passed`, exit code 0) in 502.398s with 11 applicable
+  scanners used (`ai-app`, `bandit`, `checkov`, `codeql`,
+  `dependency-governance`, `detect-secrets`, `gitleaks`, `safety`, `semgrep`,
+  `sops`, `trivy`) and `scanner_errors=[]`. The 3 skips were the expected
+  explicit opt-ins: `lynis` requires `--host-audit`; `nuclei` and `zap` require
+  `--target-url`. Findings were 454 low (0 critical, 0 high, 0 medium): Bandit
+  316 low and CodeQL 138 low.
+- The local gate-scan default timeout was raised from 600s to 1200s at
+  `a93c3ba` because full-profile CodeQL on Windows had twice exceeded the
+  10-minute outer wait while its own database-creation and analysis budgets are
+  600s and 900s. The hosted gate's configured timeout and the production
+  `RealSecurityScanner` 600s setting are unchanged. Targeted CLI, gate, and
+  scanner tests at `a93c3ba` passed 123 with 2 skipped on Windows.
+
+### Fresh production scan (2026-12-26)
+
+- The production `ONYX` project scanned `master` at `6f407b1` with all 14
+  scanners (scan `4cb4a007-7c49-47bd-b098-54141d03bd9c`, report
+  `6b2f518f1865747e474c21ea`). Report metadata lists all 14 tools in
+  `tools_used` (`ai-app`, `bandit`, `checkov`, `codeql`,
+  `dependency-governance`, `detect-secrets`, `gitleaks`, `lynis`, `nuclei`,
+  `safety`, `semgrep`, `sops`, `trivy`, and `zap`), with `failed_tools=[]`,
+  `failed_stages=[]`, `partial_scans=0`, `failed_scans=0`, and 100% stage
+  coverage for SAST, secrets, dependency, container, IaC, and DAST. The scan
+  completed in 268s.
+- Total findings were 511: 0 critical, 0 high, 0 medium, 487 low, and 24 info.
+  Baseline before remediation had 264 high/medium findings. By tool: Bandit
+  316 low (stored under the report's legacy Semgrep scanner bucket), CodeQL
+  138 low, Lynis 33 low, OWASP ZAP 20 info, and Nuclei 4 info. No other scanner
+  reported findings; all 14 still ran and are recorded in the report metadata.
+- The remaining low/info findings are maintainability, test-fixture, host
+  suggestion, and informational results. Bandit reports 316 low findings
+  (205 in test paths, 111 non-test pattern matches such as hardcoded-password
+  and subprocess scans); CodeQL reports 138 low findings (23 in test paths and
+  115 style/import/empty-except rules including `py/empty-except`,
+  `py/unused-import`, and `py/not-named-self`); Lynis reports 33 low
+  suggestions only. OWASP ZAP reports 20 informational items: 12 User Agent
+  Fuzzer, 4 Cache-Control, 3 Modern Web Application, and 1 Suspicious Comments.
+  Nuclei reports 4 informational HTTP Missing Security Headers items.
+- The former ZAP medium CSP directive findings are resolved. The frontend CSP
+  now uses `default-src 'self'`, explicit Google origins, and
+  `style-src-attr 'unsafe-inline'` with no `style-src 'unsafe-inline'`;
+  runtime `<style>` injection was removed and replaced with local
+  implementations for notifications, diffs, PDF styling, and QR generation.
+  ZAP availability is cached after a successful probe so the full-scan gate no
+  longer repeats a second `-version` check under load.
+- The former Lynis high/medium findings are resolved. The parser now requires
+  standalone `FAIL`/`FAILED`/`ERROR` status words (so the `FAILLOG_ENAB` line is
+  not misreported as a failure) and detects container context through
+  `/.dockerenv` or `/run/.containerenv` when cgroup v1 is unavailable, skipping
+  the container-only `klogd` warning without changing host behavior.
+- Secret handling no longer uses broad suppression. The allowlist holds exact
+  truncated fingerprints for checksums, placeholders, parser fixtures, and
+  detection-pattern fragments built from inert test fragments; non-allowlisted
+  values remain visible and are asserted by dedicated tests. No test paths are
+  blanket-suppressed.
 
 ### Live deployment checks (read-only)
 
+- `GET https://onyx.ajuna.website/health` at commit `a93c3ba` reported
+  `healthy`, `production`, connected database (126.17 ms), no issues or
+  warnings, and 14/14 active/enabled/available scanners with 0 disabled.
+  `/api/scanners/health` reported overall healthy with 14/14 available and the
+  same pinned versions; the live root response carried the explicit-origin CSP
+  without `style-src 'unsafe-inline'` plus HSTS, `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, referrer policy, and permissions policy.
+  GitHub Actions run `51904478540` passed all 12 jobs and Oracle auto-deploy
+  records `state=deployed`, `target` and `deployed` at
+  `a93c3ba62eb29bcc276e847c7626f43a1c8862fc`, `reason=success`, and a
+  post-deploy smoke test with 0 failures and 0 warnings.
+- `GET https://onyx.ajuna.website/health` at commit `6f407b1` reported
+  `healthy`, `production` environment, connected database (126.11 ms), no
+  issues or warnings, and 14/14 active/enabled/available scanners with 0
+  disabled. `/api/scanners/health` reported overall healthy with 14/14
+  available and pinned versions: ai-app `1.0.0`, bandit `1.9.4`, checkov
+  `3.4.15`, codeql `2.27.7`, dependency-governance `1.0.0`, detect-secrets
+  `1.5.0`, gitleaks `8.30.1`, lynis `3.1.7`, nuclei `3.11.1`, safety `3.8.1`,
+  semgrep `1.182.1`, sops `3.13.3`, trivy `0.77.0`, and zap `2.17.1`. Live
+  response headers include a CSP with `default-src 'self'`, explicit Google
+  origins, and `style-src-attr 'unsafe-inline'` without `style-src
+  'unsafe-inline'`, plus HSTS, `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, referrer policy, and permissions policy.
+  GitHub Actions run `51901665716` passed all 12 jobs, including Backend Tests,
+  Real Scanner Fixtures, Docker Build, Compose Smoke Test, all four CLI package
+  builds, and Promote Production. Oracle auto-deploy records
+  `state=current`, `target` and `deployed` at
+  `6f407b14b12a8ac3f84451f8099855ca18c2b4cc`, `previous_commit=2416521`, and a
+  post-deploy smoke test with 0 failures and 0 warnings.
 - `GET https://onyx.ajuna.website/health` at commit `d9d3516` reported
   `healthy`, a connected database, 14/14 active scanners, 0 disabled, and no
   issues or warnings. `GET https://onyx.ajuna.website/` returned `200` with the
@@ -263,6 +323,8 @@ operator checklist:
 
 | Date | Commit | Drill | Result | Operator |
 |---|---|---|---|---|
+| 2026-12-26 | `a93c3ba` | Local CLI full self-scan and local timeout fix | Clean-clone `onyx scan --profile full` passed in 502.398s with 11 applicable scanners, expected opt-in skips only, `scanner_errors=[]`, 454 low findings (0 critical/high/medium); targeted CLI/gate/scanner tests 123 passed, 2 skipped; CI run `51904478540` passed all 12 jobs and Oracle auto-deploy promoted `a93c3ba` to `production` | OpenCode |
+| 2026-12-26 | `6f407b1` | Full self-scan remediation and final production scan | CI run `51901665716` passed all 12 jobs; live `/health` healthy at `6f407b1`, production, Atlas connected (126.11 ms), 14/14 scanners active/available, no issues or warnings; CSP/security headers hardened; fresh scan `4cb4a007-7c49-47bd-b098-54141d03bd9c` / report `6b2f518f1865747e474c21ea` ran all 14 scanners in 268s with 0 failed tools/stages and 100% stage coverage: 511 findings (0 critical, 0 high, 0 medium, 487 low, 24 info), ZAP 20 info only, Lynis 33 low suggestions only | OpenCode |
 | 2026-12-25 | `d9d3516` | Production scan hardening and fresh scan | CI run `51812848858` passed all 12 jobs and CodeQL run `51812847392` completed; live `/health` healthy with scanners active 14/14, disabled 0; frontend non-root `uid=101` with CSP/security headers; fresh scan `3a61240d-8f5a-4e7a-a53c-441b87d32c35` ran all 14 scanners (0 failed/skipped stages, 266s) and reduced non-test high/medium findings 252 -> 8 (6 ZAP CSP directives + 2 Lynis host items), with 148 test-only high/medium findings left visible | OpenCode |
 | 2026-12-24 | `01469b5` | CLI scanner provisioning hardening deployed | Fresh-cache Windows/Linux 9/9 and 10/10 managed tools installed; Windows full non-DAST fixture 11/11 scanners, 0 errors; bundle/npm smoke passed; CI run `51551491754` passed all 12 jobs; live `/health` healthy with scanners active 14/14, disabled 0; `/api/scanners/health` available 14/14 with pinned versions | OpenCode |
 | 2026-12-23 | `1337834` | All five remaining scanners activated in Oracle stack | Image verification 14/14 healthy; live `/health` scanners `active=14/14`, disabled 0; `/api/scanners/health` `available=14/14` with pinned versions; smoke 0 failures, 0 warnings; CI run `51416100778` passed all 12 jobs | OpenCode |
@@ -441,7 +503,7 @@ operator checklist:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 2607 backend and 747 frontend tests, plus public and authenticated E2E flows
+- 2614 backend and 748 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -451,10 +513,11 @@ operator checklist:
 
 ## Current Limitations
 
-- The Oracle deployment at `d9d3516` is verified live through the Cloudflare
-  Tunnel with healthy backend/frontend containers, Atlas connectivity, the
-  canonical 14-scanner inventory with all 14 active, public smoke tests, fresh
-  production scan coverage at 14/14 scanners, and previously verified in-place
+- The Oracle deployment is verified live through the Cloudflare Tunnel with
+  healthy backend/frontend containers, Atlas connectivity, the canonical
+  14-scanner inventory with all 14 active and available, public smoke tests,
+  fresh all-14-scanner production scan coverage at `6f407b1` with no
+  critical/high/medium findings, and previously verified in-place
   backup/restore and rollback drills at `b788880`. The archives currently exist
   only on the Oracle volume; Atlas M0 has no managed backups, so `backup.sh`
   output plus the operator's off-instance copy is the portable recovery path.
@@ -497,13 +560,15 @@ operator checklist:
   organization.
 - No formal penetration test or live SCM/Mongo integration test is included in
   this repository.
-- The fresh production scan still reports 6 OWASP ZAP medium CSP directive
-  findings (`style-src 'unsafe-inline'` and wildcard scheme sources in image and
-  connect directives) plus 2 Lynis host-audit findings (`FAILLOG_ENAB` failed
-  test and `klogd` not running) at `d9d3516`.
-- Test files retain 148 visible high/medium findings (107 secret fixtures, 22
-  CodeQL test-helper findings, and 19 Bandit test findings). Test paths are
-  deliberately not blanket-suppressed so genuine leaks remain visible.
+- The fresh production scan at `6f407b1` has no critical, high, or medium
+  findings. The 487 low and 24 info findings remain visible: 316 Bandit low
+  (stored under the report's legacy Semgrep bucket; 205 in test paths and 111
+  non-test pattern matches), 138 CodeQL low (23 in test paths and 115 non-test
+  style/import rules), 33 Lynis low suggestions, 20 OWASP ZAP informational
+  items, and 4 Nuclei informational items. ZAP CSP medium findings and Lynis
+  failed-test/container findings are resolved.
+- Test paths are deliberately not blanket-suppressed, so scanner style and
+  fixture findings remain visible and are triaged rather than hidden.
 - The PR gate scans only changed files, using a disposable mirror of changed
   paths for each tree. The GitHub App path provides check runs;
   GitLab/Bitbucket integration does not exist.
