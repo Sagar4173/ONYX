@@ -150,9 +150,12 @@ class AutoFixService:
             push_env = GitRepoCloner._clone_environment(
                 repo_url, token, follow_redirects=False
             )
+            # GitPython forwards unknown keyword arguments to the git CLI as
+            # long options. ``push_url`` becomes the invalid ``--push-url``
+            # option; the clone's origin already points at repo_url and the
+            # token is supplied through the URL-scoped extraHeader in env.
             origin.push(
                 refspec=f"{branch_name}:{branch_name}",
-                push_url=repo_url,
                 env=push_env,
             )
         except (GitCommandError, RepoCloneError) as e:

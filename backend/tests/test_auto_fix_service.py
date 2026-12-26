@@ -1,5 +1,3 @@
-from tests.secret_fixtures import synthetic
-
 import base64
 import logging
 from types import SimpleNamespace
@@ -19,6 +17,7 @@ from models.report import (
     VulnerabilityFinding,
 )
 from services.scm.auto_fix_service import AutoFixError, AutoFixService
+from tests.secret_fixtures import synthetic
 
 
 @pytest.fixture
@@ -413,7 +412,7 @@ class TestCredentialHygiene:
         push = repo.remote.return_value.push
         kwargs = push.call_args.kwargs
         assert kwargs["refspec"] == "branch:branch"
-        assert kwargs["push_url"] == "https://github.com/owner/repo.git"
+        assert "push_url" not in kwargs
         env = kwargs["env"]
         assert env["GIT_TERMINAL_PROMPT"] == "0"
         assert env["GIT_CONFIG_COUNT"] == "3"
@@ -434,7 +433,7 @@ class TestCredentialHygiene:
         push = repo.remote.return_value.push
         kwargs = push.call_args.kwargs
         assert kwargs["refspec"] == "branch:branch"
-        assert kwargs["push_url"] == "ssh://git@github.com/owner/repo.git"
+        assert "push_url" not in kwargs
         assert kwargs["env"] == {
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_CONFIG_COUNT": "1",
@@ -442,6 +441,39 @@ class TestCredentialHygiene:
             "GIT_CONFIG_VALUE_0": "false",
         }
         assert "ghp_token" not in repr(push.call_args)
+
+    def test_pushes_to_origin_with_real_git_cli(self, tmp_path, service):
+        from git import Repo
+
+        bare = tmp_path / "remote.git"
+        Repo.init(bare, bare=True)
+        seed = tmp_path / "seed"
+        seed_repo = Repo.init(seed)
+        with seed_repo.config_writer() as config:
+            config.set_value("user", "name", "ONYX Test")
+            config.set_value("user", "email", "onyx-test@example.com")
+        (seed / "README.md").write_text("seed\n", encoding="utf-8")
+        seed_repo.index.add(["README.md"])
+        seed_repo.index.commit("seed")
+        seed_repo.create_remote("origin", str(bare)).push(
+            "HEAD:refs/heads/main"
+        )
+
+        clone = tmp_path / "clone"
+        Repo.clone_from(str(bare), clone)
+        clone_repo = Repo(clone)
+        with clone_repo.config_writer() as config:
+            config.set_value("user", "name", "ONYX Test")
+            config.set_value("user", "email", "onyx-test@example.com")
+        clone_repo.create_head("onyx-live-test").checkout()
+        (clone / "probe.txt").write_text("probe\n", encoding="utf-8")
+        clone_repo.index.add(["probe.txt"])
+        clone_repo.index.commit("probe")
+
+        service._push_branch(str(clone), "onyx-live-test", None, str(bare))
+
+        remote_heads = {head.name for head in Repo(bare).refs}
+        assert "onyx-live-test" in remote_heads
 
 
 class TestBitbucketPullRequest:
