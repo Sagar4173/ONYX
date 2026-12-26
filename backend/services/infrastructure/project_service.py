@@ -522,34 +522,43 @@ class ProjectService:
             )
         
         if hard_delete:
-            # Delete all related scan reports first
-            # Match by project name and repository URL
+            # Delete only data linked to this project id. Names and repository
+            # URLs are shared across projects and must never drive deletion.
             deleted_reports_count = 0
             deleted_events_count = 0
-            
+
             try:
-                # Delete reports by project name
+                project_id_str = str(project.id)
+                related_reports = await ScanReport.find(
+                    ScanReport.project_id == project_id_str
+                ).to_list()
+                related_scan_ids = [
+                    str(report.scan_id)
+                    for report in related_reports
+                    if report.scan_id
+                ]
+
                 result = await ScanReport.find(
-                    ScanReport.project_name == project.name
+                    ScanReport.project_id == project_id_str
                 ).delete()
                 if result:
-                    deleted_reports_count += result.deleted_count if hasattr(result, 'deleted_count') else 0
-                
-                # Also delete by repository URL if available
-                if project.repository and project.repository.url:
-                    result2 = await ScanReport.find(
-                        ScanReport.git_metadata.repository_url == project.repository.url
+                    deleted_reports_count = (
+                        result.deleted_count
+                        if hasattr(result, "deleted_count")
+                        else 0
+                    )
+
+                if related_scan_ids:
+                    events_result = await WebhookEvent.find(
+                        In(WebhookEvent.scan_report_id, related_scan_ids)
                     ).delete()
-                    if result2:
-                        deleted_reports_count += result2.deleted_count if hasattr(result2, 'deleted_count') else 0
-                    
-                    # Delete webhook events by repository URL
-                    result3 = await WebhookEvent.find(
-                        WebhookEvent.repository_url == project.repository.url
-                    ).delete()
-                    if result3:
-                        deleted_events_count += result3.deleted_count if hasattr(result3, 'deleted_count') else 0
-                
+                    if events_result:
+                        deleted_events_count = (
+                            events_result.deleted_count
+                            if hasattr(events_result, "deleted_count")
+                            else 0
+                        )
+
                 logger.info(
                     f"Deleted {sanitize_log_value(deleted_reports_count)} scan reports and "
                     f"{sanitize_log_value(deleted_events_count)} webhook events for project "

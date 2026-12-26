@@ -482,6 +482,8 @@ async def test_scheduled_jobs_can_be_serialized_for_mongodb_jobstore():
         service._add_job_for_schedule(mock_schedule)
         job = service.scheduler.get_job(str(mock_schedule.id))
         assert job is not None
+        assert job.func.__module__ == "services.scheduling.scheduled_entrypoint"
+        assert job.func.__name__ == "run_scheduled_scan"
 
         # MongoDBJobStore persists jobs with pickle. A bound method on a
         # service that owns the scheduler cannot be serialized.
@@ -501,12 +503,14 @@ async def test_run_scheduled_scan_uses_live_service_and_schedule():
     mock_schedule = _make_mock_schedule()
     mock_service = MagicMock()
     mock_service._execute_scan = AsyncMock()
-    with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule, patch(
+    with patch(
+        "services.scheduling.scheduled_entrypoint.ScanSchedule"
+    ) as MockScanSchedule, patch(
         "services.service_registry.ServiceRegistry.get_scan_scheduler",
         return_value=mock_service,
     ):
         MockScanSchedule.get = AsyncMock(return_value=mock_schedule)
-        from services.scheduling.scheduler_service import run_scheduled_scan
+        from services.scheduling.scheduled_entrypoint import run_scheduled_scan
 
         await run_scheduled_scan(str(mock_schedule.id))
 
@@ -545,12 +549,14 @@ async def test_run_scheduled_scan_skips_disabled_schedule():
     mock_schedule = _make_mock_schedule(enabled=False)
     mock_service = MagicMock()
     mock_service._execute_scan = AsyncMock()
-    with patch(f"{SERVICE_MODULE}.ScanSchedule") as MockScanSchedule, patch(
+    with patch(
+        "services.scheduling.scheduled_entrypoint.ScanSchedule"
+    ) as MockScanSchedule, patch(
         "services.service_registry.ServiceRegistry.get_scan_scheduler",
         return_value=mock_service,
     ):
         MockScanSchedule.get = AsyncMock(return_value=mock_schedule)
-        from services.scheduling.scheduler_service import run_scheduled_scan
+        from services.scheduling.scheduled_entrypoint import run_scheduled_scan
 
         await run_scheduled_scan(str(mock_schedule.id))
 

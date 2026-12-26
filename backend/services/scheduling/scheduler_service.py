@@ -17,6 +17,13 @@ from utils.scan_selection import ensure_executable_scan_types
 
 logger = logging.getLogger(__name__)
 
+# APScheduler resolves this textual reference when adding or restoring a job.
+# Keeping the entrypoint in its own module avoids importing service_registry
+# here (which imports this module to construct ScanSchedulerService).
+SCHEDULED_SCAN_ENTRYPOINT = (
+    "services.scheduling.scheduled_entrypoint:run_scheduled_scan"
+)
+
 
 def _validate_cron(expression: str) -> None:
     """Raise ValueError if the cron expression cannot be parsed by APScheduler."""
@@ -37,44 +44,6 @@ def _repository_name(repository_url: str) -> str:
     if name.endswith(".git"):
         name = name[:-4]
     return name.rsplit("/", 1)[-1] or "scheduled-scan"
-
-
-async def run_scheduled_scan(schedule_id: str) -> None:
-    """APScheduler entry point for a persisted scheduled scan.
-
-    MongoDBJobStore serializes jobs with pickle. A bound method on
-    ScanSchedulerService cannot be serialized because the service owns the
-    scheduler. Pass only the schedule id and resolve the live service and
-    schedule when the job actually runs.
-    """
-    from services.service_registry import ServiceRegistry
-
-    service = ServiceRegistry.get_scan_scheduler()
-    if service is None:
-        logger.error(
-            "Scheduled scan %s skipped: scheduler service is unavailable",
-            schedule_id,
-        )
-        return
-
-    schedule = await ScanSchedule.get(schedule_id)
-    if schedule is None:
-        logger.warning(
-            "Scheduled scan %s skipped: the schedule no longer exists",
-            schedule_id,
-        )
-        return
-
-    if not schedule.enabled:
-        # A peer may still hold a job for a schedule that was disabled after
-        # this worker last reconciled. Re-check at execution time.
-        logger.info(
-            "Scheduled scan %s skipped: the schedule is disabled",
-            schedule_id,
-        )
-        return
-
-    await service._execute_scan(schedule, scheduled=True)
 
 
 class ScanSchedulerService:
@@ -279,7 +248,7 @@ class ScanSchedulerService:
         desired = {str(schedule.id): schedule for schedule in enabled_schedules}
 
         for job in self.scheduler.get_jobs():
-            if job.func is not run_scheduled_scan:
+            if not self._is_scheduled_scan_job(job):
                 continue
             if job.id not in desired:
                 try:
@@ -309,6 +278,15 @@ class ScanSchedulerService:
                     exc,
                 )
         return result
+
+    @staticmethod
+    def _is_scheduled_scan_job(job) -> bool:
+        func = getattr(job, "func", None)
+        return (
+            getattr(func, "__module__", None)
+            == "services.scheduling.scheduled_entrypoint"
+            and getattr(func, "__name__", None) == "run_scheduled_scan"
+        )
 
     @staticmethod
     def _job_matches_schedule(job, schedule: ScanSchedule) -> bool:
@@ -355,7 +333,7 @@ class ScanSchedulerService:
         job_id = str(schedule.id)
         trigger = CronTrigger.from_crontab(schedule.cron_expression, timezone=schedule.timezone)
         self.scheduler.add_job(
-            run_scheduled_scan,
+            SCHEDULED_SCAN_ENTRYPOINT,
             trigger=trigger,
             args=[job_id],
             id=job_id,
