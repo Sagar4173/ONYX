@@ -100,7 +100,7 @@ def test_scanner_core_imports_without_server_settings_or_generic_target_modules(
     )
 
     assert completed.returncode == 0, completed.stderr
-    assert '"timeout": 600' in completed.stdout
+    assert '"timeout": 1200' in completed.stdout
     assert '"rules": "p/ci"' in completed.stdout
     assert '"server_config_loaded": false' in completed.stdout
     assert '"server_models_loaded": false' in completed.stdout

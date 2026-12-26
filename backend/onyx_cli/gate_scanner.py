@@ -109,7 +109,9 @@ class GateScanOptions:
     the hosted gate can still supply its configured timeout and rule pack.
     """
 
-    timeout_seconds: int = 600
+    # Full-profile local scans include CodeQL, whose database creation and
+    # analysis budgets (600s + 900s) exceed a 10-minute outer wait on Windows.
+    timeout_seconds: int = 1200
     semgrep_rules: str = "p/ci"
     bandit_path: str = "bandit"
     semgrep_path: str = "semgrep"
