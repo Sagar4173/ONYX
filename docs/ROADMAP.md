@@ -1,21 +1,24 @@
 # ONYX Development Roadmap
 
-- **Updated:** 2026-12-26
-- **Last verified release:** `a93c3ba` (the fresh all-14 production self-scan
-  was run at `6f407b1`; `a93c3ba` changes only the local CLI full-scan default
-  timeout); deployed to `master` and `production`; CI run `51904478540` passed
-  all 12 jobs. Live `/health` reports healthy with the canonical 14-scanner
-  inventory (14 active, all 14 available, 0 disabled), and a fresh production
-  scan ran all 14 scanners in 268s with 0 failed tools/stages and 100% stage
-  coverage: 511 findings (0 critical, 0 high, 0 medium, 487 low, 24 info). ZAP
-  CSP and Lynis high/medium findings are eliminated; remaining findings are
-  low/info maintainability, fixture, host-suggestion, and informational
-  results. A clean-clone local full-profile CLI self-scan at `a93c3ba` passed
-  in 502.398s with 11 applicable scanners, expected opt-in skips only, 0
-  scanner errors, and 454 low findings. Backend (2614 passing, 16 skipped
-  locally on Windows) and frontend (125 test files / 748 tests) were re-run at
-  `6f407b1`. Host-side Oracle backup, in-place restore, automatic deploy
-  rollback, and manual rollback drills were verified at `b788880`.
+- **Updated:** 2026-12-27
+- **Last verified release:** `a049562`; deployed to `master` and `production`;
+  CI run `51942035109` passed all 12 jobs. The release adds repository, live,
+  and full-assessment scan modes with explicit DAST target authorization,
+  isolates per-task advanced scanning configuration, restricts fix/investigate
+  agents to free providers, and narrows reviewed scanner-policy exclusions.
+  Live `/health` reports healthy with the canonical 14-scanner inventory
+  (14 active, all 14 available, 0 disabled), Atlas connected, and hardened
+  security headers. A clean tracked-files-only full-profile CLI self-scan at
+  `a049562` passed in 329.045s with 11 scanners, expected opt-in skips only,
+  0 scanner errors, and 2 low CodeQL `py/cyclic-import` findings. Backend
+  (2664 passing, 16 skipped locally on Windows) and frontend (125 test files /
+  752 tests) were re-run at `a049562`. The last fresh all-14 production scan
+  ran at `6f407b1` in 268s with 0 failed tools/stages and 100% stage coverage:
+  511 findings (0 critical, 0 high, 0 medium, 487 low, 24 info). A fresh
+  authenticated production scan at `a049562` is unverified because operator
+  credentials and Oracle SSH were unavailable. Host-side Oracle backup,
+  in-place restore, automatic deploy rollback, and manual rollback drills were
+  verified at `b788880`.
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -161,6 +164,25 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   (Bandit 316, CodeQL 138); targeted CLI/gate/scanner tests 123 passed, 2
   skipped at `a93c3ba`. Backend 2614 passed, 16 skipped and frontend 125 test
   files / 748 tests passed at `6f407b1`.
+- Authorized scan modes and self-scan hardening at `a049562`: shared
+  repository/live/full-assessment modes across CLI, MCP, frontend, and backend;
+  live scans run no repository scanners, and DAST/host-audit selections require
+  an explicit, target-bound authorization attestation that is invalidated when
+  the target changes. Advanced scanning uses request-scoped validated tuning
+  and per-task orchestrator copies with an allowlist limited to the task
+  target instead of mutating singleton state. Fix/investigate agents exclude
+  paid OpenAI lanes and use free providers. Production nginx adds hardening and
+  cache policies; the backend image protects `/etc/cron.daily`; reviewed
+  Bandit/ZAP/Lynis exclusions are narrowly scoped, and container-only Lynis
+  host checks are skipped when container context is confirmed. Backend 2664
+  passed with 16 skipped and frontend 125 files / 752 tests passed. A clean
+  tracked-files-only full-profile CLI self-scan passed in 329.045s with 11
+  scanners, 3 expected opt-in skips, 0 scanner errors, and 2 low CodeQL
+  `py/cyclic-import` findings. Scheduler scan-type adaptation to each
+  project's effective mode, E2E credential removal, and local PDF XML escaping
+  are covered by tests. CI run `51942035109` passed all 12 jobs and the release
+  is live at `/health`; a fresh authenticated production scan at `a049562`
+  remains unverified pending operator access.
 
 ---
 
@@ -170,6 +192,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 |---|---|---|
 | Copy encrypted backups off-instance and scratch-restore | High | In-place backup/restore is verified, but the Oracle volume is still the only copy; independent copy, checksum verification there, and scratch restore are unverified |
 | Verify authenticated post-restore actions | High | Restore verified `/health`, smoke tests, and unauthenticated API boundaries; successful login, reports, and scheduled scans after restore need operator credentials |
+| Fresh production all-14 scan at `a049562` | High | Live `/health`, scanner health, CI, and local CLI self-scan passed; authenticated hosted scan remains unverified because operator credentials and Oracle SSH are unavailable |
 | Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
 | Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
@@ -238,9 +261,9 @@ No additional feature work is queued beyond the Now priorities.
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | Medium | Health, TLS, 14/14 scanner inventory, fresh all-14 production scan with 0 critical/high/medium findings, in-place restore, and rollback are verified at `6f407b1`/`b788880`; off-instance backup, authenticated UI, and App callbacks remain unverified |
-| Informational DAST findings | Low | Fresh scan reports 20 OWASP ZAP informational items (12 User Agent Fuzzer, 4 Cache-Control, 3 Modern Web Application, 1 Suspicious Comments) and 4 Nuclei informational HTTP Missing Security Headers items; no high/medium DAST findings remain |
-| Low-severity scanner findings | Low | Fresh scan leaves 316 Bandit low (stored under the report's legacy Semgrep bucket), 138 CodeQL low, and 33 Lynis low suggestion findings visible; test paths are not blanket-suppressed, and no critical/high/medium findings remain |
+| Hosted instance verification | Medium | Live `/health` at `a049562` is healthy with 14/14 scanners and hardened headers; last fresh all-14 production scan at `6f407b1` had 0 critical/high/medium findings; in-place restore and rollback verified at `b788880`; fresh hosted scan at `a049562`, off-instance backup, authenticated UI, and App callbacks remain unverified |
+| Informational DAST findings | Low | Last fresh scan at `6f407b1` reports 20 OWASP ZAP informational items (12 User Agent Fuzzer, 4 Cache-Control, 3 Modern Web Application, 1 Suspicious Comments) and 4 Nuclei informational HTTP Missing Security Headers items; no high/medium DAST findings remain |
+| Low-severity scanner findings | Low | Last fresh production scan at `6f407b1` leaves 316 Bandit low (stored under the report's legacy Semgrep bucket), 138 CodeQL low, and 33 Lynis low suggestion findings visible; the clean local CLI scan at `a049562` leaves 2 low CodeQL `py/cyclic-import` findings; test paths are not blanket-suppressed, and no critical/high/medium findings remain |
 | Host-audit residual findings | Low | Lynis reports 33 low suggestions only (no failed-test, high, or medium findings); `FAILLOG_ENAB` formatting and the container-only `klogd` warning are no longer misreported |
 | Oracle disk headroom | Medium | Preflight warns below 20 GiB free; images, backups, and models share the volume, so prune old images and build cache after large scanner-image upgrades |
 | GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |

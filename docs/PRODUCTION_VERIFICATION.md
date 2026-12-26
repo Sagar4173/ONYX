@@ -166,7 +166,15 @@ version-reporting scanners.
       include the explicit-origin CSP without `style-src 'unsafe-inline'` plus
       HSTS, `X-Frame-Options`, `X-Content-Type-Options`, referrer policy, and
       permissions policy; the Oracle deploy smoke test passed with 0 failures
-      and 0 warnings.)
+      and 0 warnings. Re-verified live on 2026-12-27 local
+      (`2026-12-26T18:58Z`) at `a049562`: `/health` reported `healthy`,
+      `production`, connected database (126.1 ms), no issues or warnings, and
+      14/14 active/enabled/available scanners; `/api/scanners/health` reported
+      healthy 14/14 with the pinned versions; the root response returned `200`
+      with hardened headers. A fresh authenticated all-14 production scan at
+      `a049562` was not completed because operator credentials and Oracle SSH
+      were unavailable; the last verified fresh production scan remains
+      `4cb4a007` at `6f407b1` below.)
 - [x] Run one scan that exercises each newly available scanner.
       (On the exact candidate image under the limits above: Checkov scanned the
       Terraform fixture in 3.3s with 10 findings; CodeQL created and analyzed a
@@ -192,7 +200,12 @@ jobs, and isolated runtime scan results for all five newly enabled scanners.
 Re-verified live on 2026-12-26 at `6f407b1`: `/health`, `/api/scanners/health`,
 security headers, fresh all-14 production scan `4cb4a007` (0
 critical/high/medium findings), and CI run `51901665716` passing all 12 jobs.
-Recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+Re-verified live on 2026-12-27 local (`2026-12-26T18:58Z`) at `a049562`:
+`/health`, `/api/scanners/health`, security headers, and CI run
+`51942035109` passing all 12 jobs. The fresh authenticated all-14 production
+scan at `a049562` remains unverified (operator credentials and Oracle SSH were
+unavailable; the last verified fresh production scan is `4cb4a007` at
+`6f407b1`). Recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ---
 

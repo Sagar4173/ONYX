@@ -1,18 +1,25 @@
 # ONYX Project Status
 
-- **Last verified:** 2026-12-26
+- **Last verified:** 2026-12-27
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. The
-  latest verified code release is `a93c3ba` (with the fresh all-14 production
-  self-scan recorded at `6f407b1`), deployed to `master` and `production`
-  through CI after ONYX's own scan hardening. The production self-scan ran all
-  14 scanners with 0 failed tools or stages and reported 0 critical, 0 high,
-  and 0 medium findings (511 total: 487 low, 24 info). A clean-clone local
-  full-profile CLI self-scan at `a93c3ba` passed with 0 scanner errors.
-  Host-side Oracle backup, in-place restore, automatic deploy rollback, and
-  manual rollback drills were verified at `b788880`. Off-instance backup copy,
-  scratch-environment restore, authenticated post-restore checks, the live
-  GitHub App flow, and live SCM integration remain unverified.
+  latest verified code release is `a049562`, deployed to `master` and
+  `production` through CI after ONYX's self-scan remediation and authorized
+  scan-mode work. The release adds repository, live, and full-assessment scan
+  modes with explicit DAST target authorization, isolates per-task advanced
+  scanning configuration, restricts fix/investigate agents to free providers,
+  and narrows reviewed scanner-policy exclusions. A clean tracked-files-only
+  full-profile local CLI self-scan at `a049562` passed with 0 scanner errors
+  and 2 low CodeQL `py/cyclic-import` findings. Live `/health` at `a049562`
+  reports healthy, `production`, a connected database, and 14/14
+  active/enabled/available scanners. The last fresh all-14-scanner production
+  self-scan ran at `6f407b1` and reported 0 critical, 0 high, and 0 medium
+  findings (511 total: 487 low, 24 info); a fresh authenticated production scan
+  at `a049562` remains unverified because operator credentials were
+  unavailable. Host-side Oracle backup, in-place restore, automatic deploy
+  rollback, and manual rollback drills were verified at `b788880`. Off-instance
+  backup copy, scratch-environment restore, authenticated post-restore checks,
+  the live GitHub App flow, and live SCM integration remain unverified.
 
 ---
 
@@ -20,11 +27,11 @@
 
 | Metric | Current value |
 |---|---|
-| Backend tests | 2614 passing, 16 skipped locally on Windows (environment-dependent skips: Redis tests without `REDIS_TEST_URL`, symlink tests without Windows developer mode, the POSIX `gradlew` detection test, and real-tool fixture tests without external binaries on local `PATH`; CI runs the Redis tests and enforces all real-tool fixtures) |
-| Frontend tests | 748 passing across 125 test files |
+| Backend tests | 2664 passing, 16 skipped locally on Windows (environment-dependent skips: Redis tests without `REDIS_TEST_URL`, symlink tests without Windows developer mode, the POSIX `gradlew` detection test, and real-tool fixture tests without external binaries on local `PATH`; CI runs the Redis tests and enforces all real-tool fixtures) |
+| Frontend tests | 752 passing across 125 test files |
 | License | MIT (`LICENSE`, Copyright 2025 Sagar Wavhal) |
-| OpenAPI paths | 187 |
-| OpenAPI operations | 215 |
+| OpenAPI paths | 202 |
+| OpenAPI operations | 230 |
 | Scanner integrations | 14 canonical integrations |
 | Deployment pipeline | Oracle Cloud Docker Compose with Cloudflare Tunnel and Atlas (primary); Jenkins on EC2 with systemd/nginx as a dormant fallback |
 
@@ -53,25 +60,44 @@ externally hosted instance.
 
 ### Local CLI self-scan (2026-12-26)
 
-- A clean detached clone of `a93c3ba` was scanned with
-  `onyx scan --path <clone> --profile full --fail-on none --json --no-color`.
-  The scan passed (`status=passed`, exit code 0) in 502.398s with 11 applicable
-  scanners used (`ai-app`, `bandit`, `checkov`, `codeql`,
+- A clean tracked-files-only tree of `a049562` (1150 files; ignored artifacts,
+  credentials, and untracked `live-home.png` excluded) was scanned with
+  `onyx scan --path <clean-tree> --profile full --fail-on none --json
+  --no-color --no-install`. The scan passed (`status=passed`, exit code 0) in
+  329.045s with 11 scanners used (`ai-app`, `bandit`, `checkov`, `codeql`,
   `dependency-governance`, `detect-secrets`, `gitleaks`, `safety`, `semgrep`,
-  `sops`, `trivy`) and `scanner_errors=[]`. The 3 skips were the expected
-  explicit opt-ins: `lynis` requires `--host-audit`; `nuclei` and `zap` require
-  `--target-url`. Findings were 454 low (0 critical, 0 high, 0 medium): Bandit
-  316 low and CodeQL 138 low.
-- The local gate-scan default timeout was raised from 600s to 1200s at
+  `sops`, `trivy`) and `scanner_errors=[]`. The 3 skips were expected
+  mode-aware opt-ins: `nuclei` and `zap` require an authorized target in
+  `live`/`full_assessment`, and `lynis` requires `full_assessment` with
+  `--host-audit`. Findings were 2 low (0 critical, 0 high, 0 medium, 0 info):
+  CodeQL `py/cyclic-import` in
+  `backend/services/scheduling/scheduler_service.py` and
+  `backend/services/service_registry.py`. No other scanner reported findings.
+- A clean detached clone of `a93c3ba` was previously scanned with
+  `onyx scan --path <clone> --profile full --fail-on none --json --no-color`.
+  That scan passed in 502.398s with the same 11 scanners and
+  `scanner_errors=[]`, reporting 454 low findings (Bandit 316, CodeQL 138).
+  The local gate-scan default timeout was raised from 600s to 1200s at
   `a93c3ba` because full-profile CodeQL on Windows had twice exceeded the
   10-minute outer wait while its own database-creation and analysis budgets are
   600s and 900s. The hosted gate's configured timeout and the production
   `RealSecurityScanner` 600s setting are unchanged. Targeted CLI, gate, and
   scanner tests at `a93c3ba` passed 123 with 2 skipped on Windows.
 
-### Fresh production scan (2026-12-26)
+### Production scan evidence
 
-- The production `ONYX` project scanned `master` at `6f407b1` with all 14
+- **Fresh scan at `a049562` — UNVERIFIED (2026-12-27):** an authenticated
+  hosted all-14 production self-scan at `a049562` was not completed. Live
+  `/health` confirmed `a049562` is deployed, but no operator session, admin
+  token, or Oracle SSH access was available from this workspace, and Oracle
+  TCP 22 timed out. A public registration probe returned `201` with
+  `status=pending_verification` and `is_email_verified=false`, confirming that
+  self-registered accounts cannot log in without email verification. No scan
+  was submitted, so there is no `a049562` production scan ID or report. This
+  probe left one unverified pending account in the production database; it has
+  no usable session and cannot be removed without operator/admin access.
+- **Last verified fresh scan — `6f407b1` (2026-12-26):** the production `ONYX`
+  project scanned `master` at `6f407b1` with all 14
   scanners (scan `4cb4a007-7c49-47bd-b098-54141d03bd9c`, report
   `6b2f518f1865747e474c21ea`). Report metadata lists all 14 tools in
   `tools_used` (`ai-app`, `bandit`, `checkov`, `codeql`,
@@ -114,6 +140,23 @@ externally hosted instance.
 
 ### Live deployment checks (read-only)
 
+- `GET https://onyx.ajuna.website/health` checked on 2026-12-27 local
+  (`2026-12-26T18:58Z`) at commit `a049562` reported `healthy`, `production`, a
+  connected database (126.1 ms), no issues or warnings, and 14/14
+  active/enabled/available scanners with 0 disabled. `/api/scanners/health`
+  reported overall `healthy`, 14/14 available, 14 enabled, 0 disabled, with the
+  same pinned versions. The live root returned `200` with
+  `default-src 'self'`, `style-src-attr 'unsafe-inline'` and no `style-src
+  'unsafe-inline'`, plus HSTS, `X-Frame-Options: DENY`,
+  `X-Content-Type-Options: nosniff`, referrer policy, permissions policy, and
+  cross-origin isolation headers. Public `/api/stats/public` returned `200`
+  (`total_scans=21`, `total_users=10`); `/openapi.json` returned `404` and an
+  empty `/api/auth/login` request returned `422`. GitHub Actions run
+  `51942035109` passed all 12 jobs at `a049562` and promoted it to
+  `production`. Host-side Oracle auto-deploy state and smoke-test artifacts at
+  `a049562` could not be inspected because Oracle SSH connections timed out;
+  the live `/health` commit is the deployment proof available from this
+  workspace.
 - `GET https://onyx.ajuna.website/health` at commit `a93c3ba` reported
   `healthy`, `production`, connected database (126.17 ms), no issues or
   warnings, and 14/14 active/enabled/available scanners with 0 disabled.
@@ -323,6 +366,7 @@ operator checklist:
 
 | Date | Commit | Drill | Result | Operator |
 |---|---|---|---|---|
+| 2026-12-27 | `a049562` | Authorized scan modes, self-scan hardening, and release verification | CI run `51942035109` passed all 12 jobs; live `/health` at `a049562` healthy, `production`, Atlas connected (126.1 ms), no issues or warnings, 14/14 active/enabled/available scanners, 0 disabled; `/api/scanners/health` healthy 14/14 with pinned versions; root `200` with hardened CSP/security headers; tracked-files-only full-profile CLI self-scan passed in 329.045s with 11 scanners, 3 expected opt-in skips, `scanner_errors=[]`, 2 low CodeQL `py/cyclic-import` findings; fresh authenticated production scan at `a049562` UNVERIFIED (no operator credentials/SSH, self-registration requires email verification) | OpenCode |
 | 2026-12-26 | `a93c3ba` | Local CLI full self-scan and local timeout fix | Clean-clone `onyx scan --profile full` passed in 502.398s with 11 applicable scanners, expected opt-in skips only, `scanner_errors=[]`, 454 low findings (0 critical/high/medium); targeted CLI/gate/scanner tests 123 passed, 2 skipped; CI run `51904478540` passed all 12 jobs and Oracle auto-deploy promoted `a93c3ba` to `production` | OpenCode |
 | 2026-12-26 | `6f407b1` | Full self-scan remediation and final production scan | CI run `51901665716` passed all 12 jobs; live `/health` healthy at `6f407b1`, production, Atlas connected (126.11 ms), 14/14 scanners active/available, no issues or warnings; CSP/security headers hardened; fresh scan `4cb4a007-7c49-47bd-b098-54141d03bd9c` / report `6b2f518f1865747e474c21ea` ran all 14 scanners in 268s with 0 failed tools/stages and 100% stage coverage: 511 findings (0 critical, 0 high, 0 medium, 487 low, 24 info), ZAP 20 info only, Lynis 33 low suggestions only | OpenCode |
 | 2026-12-25 | `d9d3516` | Production scan hardening and fresh scan | CI run `51812848858` passed all 12 jobs and CodeQL run `51812847392` completed; live `/health` healthy with scanners active 14/14, disabled 0; frontend non-root `uid=101` with CSP/security headers; fresh scan `3a61240d-8f5a-4e7a-a53c-441b87d32c35` ran all 14 scanners (0 failed/skipped stages, 266s) and reduced non-test high/medium findings 252 -> 8 (6 ZAP CSP directives + 2 Lynis host items), with 148 test-only high/medium findings left visible | OpenCode |
@@ -503,7 +547,7 @@ operator checklist:
   directories; repository rule testing requires `RULE_TEST_REPO_ROOT` and
   resolves requests only against enumerated directories, skipping symlinks and
   Windows junctions
-- 2614 backend and 748 frontend tests, plus public and authenticated E2E flows
+- 2664 backend and 752 frontend tests, plus public and authenticated E2E flows
   covering registration, login, sidebar navigation, scans, WebSocket scan
   updates, and signed webhooks
 - Optional Redis shared state for rate limits, scheduled-scan leases,
@@ -513,14 +557,19 @@ operator checklist:
 
 ## Current Limitations
 
-- The Oracle deployment is verified live through the Cloudflare Tunnel with
-  healthy backend/frontend containers, Atlas connectivity, the canonical
-  14-scanner inventory with all 14 active and available, public smoke tests,
-  fresh all-14-scanner production scan coverage at `6f407b1` with no
-  critical/high/medium findings, and previously verified in-place
-  backup/restore and rollback drills at `b788880`. The archives currently exist
-  only on the Oracle volume; Atlas M0 has no managed backups, so `backup.sh`
-  output plus the operator's off-instance copy is the portable recovery path.
+- The Oracle deployment is verified live through the Cloudflare Tunnel at
+  `a049562` with healthy backend/frontend responses, Atlas connectivity, the
+  canonical 14-scanner inventory with all 14 active and available, hardened
+  headers, public endpoint checks, and previously verified in-place
+  backup/restore and rollback drills at `b788880`. The last fresh
+  all-14-scanner production scan ran at `6f407b1` (2026-12-26) with no
+  critical/high/medium findings. A fresh authenticated production scan at
+  `a049562` is unverified: operator credentials and Oracle SSH were unavailable,
+  public self-registration returns `pending_verification` without email
+  verification, and the probe left one unverified pending account that cannot
+  be removed without operator access. The archives currently exist only on the
+  Oracle volume; Atlas M0 has no managed backups, so `backup.sh` output plus the
+  operator's off-instance copy is the portable recovery path.
 - The off-instance copy and scratch-environment restore of the Oracle backup
   archives have not been exercised. The workspace lacks operator credentials
   for authenticated post-restore checks (login, reports, scheduled scans); only
@@ -560,8 +609,9 @@ operator checklist:
   organization.
 - No formal penetration test or live SCM/Mongo integration test is included in
   this repository.
-- The fresh production scan at `6f407b1` has no critical, high, or medium
-  findings. The 487 low and 24 info findings remain visible: 316 Bandit low
+- The last verified fresh production scan at `6f407b1` has no critical, high,
+  or medium findings. The 487 low and 24 info findings remain visible: 316
+  Bandit low
   (stored under the report's legacy Semgrep bucket; 205 in test paths and 111
   non-test pattern matches), 138 CodeQL low (23 in test paths and 115 non-test
   style/import rules), 33 Lynis low suggestions, 20 OWASP ZAP informational
