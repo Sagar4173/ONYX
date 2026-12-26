@@ -854,6 +854,23 @@ class TestZapScannerAudit:
         with pytest.raises(ScannerError, match="ZAP"):
             await scanner.scan("https://example.com", "scan-1")
 
+    async def test_zap_scan_reuses_successful_availability_probe(self):
+        scanner = ZAPScanner(ScanConfig(dast_target_allowlist=["example.com"]))
+        run_command = AsyncMock(return_value=("2.17.1", "", 0))
+        scanner.run_command = run_command
+        scanner._start_zap_daemon = AsyncMock()
+        scanner._stop_zap_daemon = AsyncMock()
+        scanner._spider_target = AsyncMock(return_value="spider-1")
+        scanner._wait_for_spider = AsyncMock()
+        scanner._active_scan = AsyncMock(return_value="ascan-1")
+        scanner._wait_for_scan = AsyncMock()
+        scanner._get_zap_findings = AsyncMock(return_value=[])
+
+        assert await scanner.is_available() is True
+        assert await scanner.scan("https://example.com", "scan-1") == []
+
+        assert run_command.await_count == 1
+
     def test_zap_redacts_alert_evidence_and_attack(self):
         scanner = ZAPScanner(ScanConfig())
         alert = {

@@ -55,6 +55,7 @@ class ZAPScanner(BaseScanner):
         self.poll_interval = 0.5
         # ZAP + Java can take noticeably longer to initialize on Windows.
         self.readiness_timeout = 90
+        self._availability_verified = False
 
     async def scan(self, target: str, scan_id: str, **kwargs) -> List[Finding]:
         self.log_scan_start(target, scan_id)
@@ -98,11 +99,18 @@ class ZAPScanner(BaseScanner):
         return findings
 
     async def is_available(self) -> bool:
+        # The gate checks availability before launching every scanner, and scan()
+        # repeats the check. Starting a second JVM under full scanner load can
+        # exceed the probe timeout, so reuse a successful probe on this instance.
+        if self._availability_verified:
+            return True
         try:
             stdout, stderr, code = await self.run_command(
                 [self.zap_path, "-version"],
                 timeout=60
             )
+            if code == 0:
+                self._availability_verified = True
             return code == 0
         except Exception:
             return False
