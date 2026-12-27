@@ -3,7 +3,16 @@
 - **Last verified:** 2026-12-27
 - **Branch:** `master`
 - **Status:** Active development; `https://onyx.ajuna.website` is live. The
-  latest verified code release is `66eff5e`, deployed to `master` and
+  latest deployed commit is `f540744` (`Remove redundant data copies and
+  generated artifacts`): CI run `52080817509` passed all 12 jobs including
+  `Promote Production`, Oracle auto-deploy records `state=current` with
+  `target`/`deployed` at `f540744`, live `/health` reports healthy,
+  `production`, connected database, and 14/14 active/enabled/available
+  scanners, and the host smoke test passed with 0 failures and 0 warnings. The
+  cleanup removed redundant root/frontend runtime data and template copies plus
+  generated artifacts; at `f540744` backend tests passed 2666 with 16 skipped,
+  frontend passed 125 files / 752 tests, and the production build passed. The
+  latest full-scan-verified release is `66eff5e`, deployed to `master` and
   `production` through CI after fixing the scheduler import cycle, project
   deletion scoping, and real-Git auto-fix pushes. A clean tracked-files-only
   full-profile local CLI self-scan at `66eff5e` passed in 370.983s with 11
@@ -12,19 +21,21 @@
   `dc087111-fca6-481a-ab8a-d264dcb9e5b3`, report
   `6b30ba3e1d60e34705124e65`) completed in 268s with all 14 tools, 0 failed
   tools/stages, 100% stage coverage, 0 critical/high/medium/low findings, and 4
-  informational OWASP ZAP Cache-Control advisories (score 100.0). Live
-  `/health` at `66eff5e` reports healthy, `production`, a connected database,
-  and 14/14 active/enabled/available scanners. Post-scan cleanup preserved all
-  17 pre-existing scan-report IDs and removed all temporary records. A real
-  GitHub pull-request creation test against the live GitHub API succeeded
-  locally for PR #27 and was fully cleaned up; GitLab/Bitbucket credentials, the
-  hosted production SCM path, and the live GitHub App flow remain unverified.
-  The earlier `b833b8a` hosted scan exposed a project-deletion scoping bug whose
-  cleanup removed 5 pre-existing legacy scan reports; it was fixed at `b086529`
-  and is disclosed below. Host-side Oracle backup, in-place restore, automatic
-  deploy rollback, and manual rollback drills were verified at `b788880`;
-  off-instance backup copy, scratch-environment restore, and authenticated
-  post-restore checks remain unverified.
+  informational OWASP ZAP Cache-Control advisories (score 100.0). Post-scan
+  cleanup preserved all 17 pre-existing scan-report IDs and removed all
+  temporary records. A real GitHub pull-request creation test against the live
+  GitHub API succeeded locally for PR #27 and was fully cleaned up;
+  GitLab/Bitbucket credentials, the hosted production SCM path, and the live
+  GitHub App flow remain unverified. The earlier `b833b8a` hosted scan exposed
+  a project-deletion scoping bug whose cleanup removed 5 pre-existing legacy
+  scan reports; it was fixed at `b086529` and is disclosed below. Host-side
+  Oracle backup, in-place restore, automatic deploy rollback, and manual
+  rollback drills were verified at `b788880`; the 2026-12-27 recovery drill at
+  `f540744` (stamp `20261227T082929Z`) verified an AES-256-GCM encrypted
+  off-instance copy with a DPAPI-protected key, isolated scratch restore,
+  scratch-only authenticated login/reports/authorization/scheduled-scan checks,
+  and full cleanup, without touching production Atlas, the production backend
+  volume, or existing operator accounts.
 
 ---
 
@@ -203,6 +214,21 @@ externally hosted instance.
 
 ### Live deployment checks (read-only)
 
+- Cleanup deployment and live checks on 2026-12-27 at `f540744`:
+  GitHub Actions CI run `52080817509` completed successfully with all 12 jobs
+  passing (including `Promote Production`); Oracle auto-deploy state recorded
+  `state=current`, `target`/`deployed` at
+  `f540744c10201fa4fd9468d2218fcfdd31ec12c2`, and `reason=already-deployed`.
+  Host `HEAD`, `origin/production`, and `deploy/oracle/.state/deployed_commit`
+  all matched `f540744c10201fa4fd9468d2218fcfdd31ec12c2`. Public
+  `GET https://onyx.ajuna.website/health` returned `200` with healthy,
+  `production`, the same commit, a connected database (126.2 ms), 0 issues,
+  0 warnings, and 14/14 active/enabled/available scanners with 0 disabled.
+  The Oracle host smoke test passed with 0 failures and 0 warnings; backend and
+  frontend were healthy and cloudflared was running. Oracle auto-deploy
+  promoted `f540744`; pre-cleanup verification passed backend 2666 with 16
+  skipped, frontend 125 test files / 752 tests, production build, and
+  `git diff --check`.
 - Final live checks on 2026-12-27 at `66eff5e`:
   `GET https://onyx.ajuna.website/health` returned `200` with `healthy`,
   `production`, commit `66eff5e8e9786ae55edd37d83849568bcf60ee3e`, a connected
@@ -359,6 +385,73 @@ externally hosted instance.
     `test-restore.sh` passed 12/12 and `test-rollback.sh` passed 10/10 on the
     host. Five stale failed-drill `pre-restore-*` artifact sets were removed;
     no restore staging volumes remain.
+- Oracle backup, encrypted off-instance copy, isolated scratch restore, and
+  authenticated post-restore verification at `f540744` (2026-12-27):
+  - **Fresh backup and encrypted off-instance copy:** backup stamp
+    `20261227T082929Z` completed in 43.39s (rc 0). Host `sha256sum -c` and
+    `gzip -t` passed. `backend-data-20261227T082929Z.tar.gz` was 33,060,662
+    bytes (SHA-256 `bb3938b8ec3e489094d7e1349892c3f9fd2c90ff8c611019a3f3cc33f71b6fdf`)
+    and `atlas-20261227T082929Z.archive.gz` was 379,766 bytes (SHA-256
+    `1a06bbe85001fdb7d35cc6426fa5e901ece68be0aa75563e45e11e99ba46f159`).
+    Encrypted copies were stored off-instance under
+    `%USERPROFILE%\ONYX-offsite-backups\oracle\20261227T082929Z` using
+    AES-256-GCM (`ONYXBK1 + 12-byte nonce + ciphertext/tag`) with
+    `manifest.json` and `SHA256SUMS-20261227T082929Z`; the DPAPI CurrentUser
+    key blob is at
+    `%USERPROFILE%\.onyx-backup-keys\offsite-aes256gcm-v1.dpapi`. Decrypting
+    to temporary plaintext staging verified both checksums, gzip integrity,
+    12 backend tar members, and a 2,676,718-byte decompressed Atlas archive;
+    plaintext staging was then removed.
+  - **Isolated scratch restore:** `restore.sh all 20261227T082929Z` ran in an
+    isolated scratch Compose project on Oracle with its own bridge network,
+    backend volume, and MongoDB 8.0.40 container; production Atlas and the
+    production backend volume were untouched. Both archive checks passed,
+    staged backend data was non-empty, and scratch Atlas restore verification
+    reported 27 collections present; restore rc 0 in 22.83s, started
+    `2026-12-27T08:44:34Z`. Scratch pre-restore snapshots
+    `pre-restore-20261227T084439Z.tar.gz` and
+    `atlas-pre-restore-20261227T084439Z.archive.gz` were removed with the
+    scratch environment. Post-restore counts were 27 collections, 9 users
+    (1 admin, 8 viewer), 9 projects, 17 scan reports, 1 schedule, 0 scans,
+    0 findings, 133 sessions, and 1 APScheduler job. The restored schedule was
+    `burpsuit` (`0 0 1 * *`, UTC, `["sast","sca","secrets"]`, enabled,
+    `last_status=success`). Manual steps included normalizing the SCP-copied
+    checksum file back to LF (host checksum file SHA-256
+    `ed42871f49dfdc62764321b93e16e1f193e889269726aed114c3c35cbc11b8e2`),
+    using a bridge network because host iptables blocks container access to
+    published ports, and using MongoDB 8.0.40 because 8.0.34 fails on the host
+    kernel signature.
+  - **Scratch-only authenticated and authorization checks:** two temporary
+    scratch users (admin and viewer) with random in-memory passwords logged in
+    `200`; `/api/auth/me` returned `200` with active roles. Unauthenticated
+    `/api/auth/me`, `/api/admin/reports/all`, `/api/reports/`, and
+    `/api/schedules` returned `401`; an invalid bearer token returned `401`.
+    Admin `/api/admin/reports/all` returned `200` with all 17 reports, 17
+    unique scan IDs, non-empty project names across 10 projects, 166 findings,
+    and statuses completed 11 / failed 2 / pending 2 / running 2. Scoped
+    `/api/reports/` returned 0 baseline reports for both temp accounts. Admin
+    `/api/schedules` listed the restored `burpsuit` schedule; viewer schedule
+    listing returned 0 entries, and viewer GET/run/toggle/DELETE on the
+    restored schedule, viewer `/api/admin/reports/all`, viewer
+    `/api/admin/users/all`, and viewer access to a restored project's detail
+    and reports all returned `403`. A temporary scratch project and enabled
+    schedule were created (`201`), the schedule's APScheduler job existed, and
+    `POST /api/schedules/{id}/run` returned `200`. The scheduled scan completed
+    with progress 100 and 0 findings; the schedule updated to
+    `last_status=success`, and `/api/schedules/{id}/history` returned the
+    completed scan. Admin scoped reports returned the single temp report with
+    matching project name, scan ID, `master` branch, repository URL, and
+    `["sast"]`; viewer scoped reports stayed at 0 and viewer access to the temp
+    project returned `403`.
+  - **Cleanup and teardown:** API cleanup deleted the temp schedule (`200`) and
+    temp project (`204`); direct scratch cleanup removed both temp users and
+    their 2 sessions, with no leftover temp users/sessions or APScheduler job.
+    Counts returned exactly to baseline (27 collections, 9 users, 9 projects,
+    17 reports, 1 schedule, 0 scans, 0 findings, 133 sessions). Scratch
+    containers, volumes, network, host scratch directory
+    `/opt/onyx/onyx-scratch-20261227T082929Z`, and local plaintext restore
+    staging were removed; the encrypted off-instance archives and DPAPI key were
+    retained. Existing production/restored operator accounts were not modified.
 - `GET https://onyx.ajuna.website/health` at commit `b4b3a85` reported
   `healthy`, a connected database, configured AI, no issues or warnings, and
   the canonical 14-scanner inventory: 8 active (`ai-app`, `bandit`,
@@ -439,11 +532,14 @@ externally hosted instance.
 - The live public page serves the Pricing section with Hosted, Self-hosted, and
   Source options at `$0` (verified in the served JavaScript chunk), with no paid
   plans, trials, billing, or invented SLA claims.
-- The off-instance backup copy, restore into a scratch environment, and
-  authenticated live UI checks (successful login, reports, and scheduled scans
-  after restore) remain unverified from this workspace. Live Atlas connectivity
-  and hosted production scans are verified, but dedicated live Atlas
-  persistence integration tests and live GitHub App callbacks remain
+- The encrypted off-instance backup copy and restore into an isolated scratch
+  environment were verified on 2026-12-27 at `f540744` (stamp
+  `20261227T082929Z`), including scratch-only authenticated login, reports,
+  authorization boundaries, and a scheduled scan with temporary-account cleanup.
+  Checks with real production operator credentials remain unperformed because
+  those credentials are not available in this workspace. Live Atlas
+  connectivity and hosted production scans are verified, but dedicated live
+  Atlas persistence integration tests and live GitHub App callbacks remain
   unverified. A local `AutoFixService` live GitHub PR run passed (PR #27,
   cleaned up); GitLab and Bitbucket live MR/PR creation and hosted
   production-token SCM creation remain unverified pending credentials. The
@@ -458,6 +554,8 @@ operator checklist:
 
 | Date | Commit | Drill | Result | Operator |
 |---|---|---|---|---|
+| 2026-12-27 | `f540744` | Oracle backup, encrypted off-instance copy, scratch restore, and scratch-only authenticated checks | Stamp `20261227T082929Z`: backup 43.39s; host checksum/gzip OK (`backend` 33,060,662 bytes `bb3938b8...`, Atlas 379,766 bytes `1a06bbe8...`); AES-256-GCM encrypted off-instance copy with DPAPI-protected key verified after temporary decryption and staging removal; isolated scratch restore 22.83s with 27 collections, 9 users (1 admin, 8 viewer), 9 projects, 17 reports, 1 schedule (`burpsuit`), 0 scans; scratch-only temp admin/viewer login 200, unauth 401, viewer boundaries 403, admin reports 17 with 166 findings, temp scheduled scan completed (progress 100, 0 findings); API/direct cleanup restored exact baseline (27 collections/9 users/9 projects/17 reports/1 schedule/0 scans/0 findings/133 sessions) and removed scratch containers, volumes, network, host scratch dir, and plaintext staging; production Atlas/volume and existing operator accounts untouched; no credentials/tokens recorded | OpenCode |
+| 2026-12-27 | `f540744` | Redundant data copy cleanup, CI, Oracle deployment, and live checks | CI run `52080817509` passed all 12 jobs including `Promote Production`; Oracle auto-deploy `state=current`, `target`/`deployed` at `f540744c10201fa4fd9468d2218fcfdd31ec12c2`; live `/health` healthy, `production`, connected database (126.2 ms), 0 issues/warnings, 14/14 active/enabled/available scanners; host smoke test 0 failures/0 warnings; backend 2666 passed/16 skipped, frontend 125 files/752 tests passed, production build passed, `git diff --check` passed | OpenCode |
 | 2026-12-27 | `66eff5e` | Scheduler cycle, delete-scope, and real-Git push fixes; final hosted verification | CI run `52068986953` passed all 12 jobs and CodeQL/Push run `52068986320` succeeded; Oracle promoted `66eff5e` (`deployed_at_utc=2026-12-27T06:47:34Z`), live `/health` healthy/production with Atlas connected and 14/14 scanners, host smoke test 0 failures/0 warnings; full backend suite 2666 passed/16 skipped; clean tracked-tree full CLI self-scan passed in 370.983s with 11 scanners, 3 expected opt-in skips, 0 findings, `scanner_errors=[]`; final hosted all-14 scan `dc087111-fca6-481a-ab8a-d264dcb9e5b3` / report `6b30ba3e1d60e34705124e65` completed in 268s with all 14 tools, 0 failed tools/stages, 100% stage coverage, 4 info ZAP Cache-Control advisories only (score 100.0), cleanup preserved all 17 pre-existing report IDs and removed all temp data; local live GitHub `AutoFixService` PR #27 verified and cleaned up; GitLab/Bitbucket and hosted production SCM creation unverified (no credentials/token); GitHub App live flow unverified (`GITHUB_APP_*` unset, no App registered/installed) | OpenCode |
 | 2026-12-27 | `b833b8a` | Hosted all-14 scan and cleanup incident disclosure | Hosted scan `75a08e8b-9181-45e1-b299-8102d584aca0` / report `6b301c5a8f81e9d92b216823` completed in 269s with all 14 tools, 0 failed tools/stages, 100% stage coverage, 2 low CodeQL `py/cyclic-import` findings and 4 info ZAP Cache-Control advisories (score 98.0); cleanup removed 1 pending probe account but the buggy project DELETE route deleted 5 pre-existing legacy scan reports (no credentials, users other than the temp account, or projects affected); fixed at `b086529` with project-ID-scoped deletion and regression tests; final `66eff5e` cleanup preserved 17/17 pre-existing report IDs | OpenCode |
 | 2026-12-27 | `a049562` | Authorized scan modes, self-scan hardening, and release verification | CI run `51942035109` passed all 12 jobs; live `/health` at `a049562` healthy, `production`, Atlas connected (126.1 ms), no issues or warnings, 14/14 active/enabled/available scanners, 0 disabled; `/api/scanners/health` healthy 14/14 with pinned versions; root `200` with hardened CSP/security headers; tracked-files-only full-profile CLI self-scan passed in 329.045s with 11 scanners, 3 expected opt-in skips, `scanner_errors=[]`, 2 low CodeQL `py/cyclic-import` findings; fresh authenticated production scan at `a049562` UNVERIFIED at that time (no operator credentials/SSH, self-registration requires email verification; later scans at `b833b8a`/`66eff5e` above) | OpenCode |
@@ -661,11 +759,12 @@ operator checklist:
 ## Current Limitations
 
 - The Oracle deployment is verified live through the Cloudflare Tunnel at
-  `66eff5e` with healthy backend/frontend responses, Atlas connectivity, the
-  canonical 14-scanner inventory with all 14 active and available, hardened
-  headers, public endpoint checks, verified final cleanup, and previously
-  verified in-place backup/restore and rollback drills at `b788880`. The final
-  fresh hosted all-14 production scan at `66eff5e` (2026-12-27) reported 0
+  `f540744` (cleanup commit; latest full-scan-verified release `66eff5e`) with
+  healthy backend/frontend responses, Atlas connectivity, the canonical
+  14-scanner inventory with all 14 active and available, hardened headers,
+  public endpoint checks, verified final cleanup, and previously verified
+  in-place backup/restore and rollback drills at `b788880`. The final fresh
+  hosted all-14 production scan at `66eff5e` (2026-12-27) reported 0
   critical/high/medium/low findings and 4 informational OWASP ZAP Cache-Control
   advisories (score 100.0), with 0 failed tools/stages and 100% stage coverage.
   The earlier `b833b8a` hosted scan exposed 2 genuine low CodeQL
@@ -673,13 +772,20 @@ operator checklist:
   buggy project delete route during that scan removed 5 pre-existing legacy
   scan reports, and the deletion-scoping bug was fixed and regression-tested at
   `b086529`. The final `66eff5e` cleanup verified all 17 pre-existing
-  scan-report IDs were preserved. The archives currently exist only on the
-  Oracle volume; Atlas M0 has no managed backups, so `backup.sh` output plus the
-  operator's off-instance copy is the portable recovery path.
-- The off-instance copy and scratch-environment restore of the Oracle backup
-  archives have not been exercised. Authenticated post-restore checks (login,
-  reports, scheduled scans) remain unverified; only `/health`, smoke tests, and
-  unauthenticated API boundary responses were verified after restore.
+  scan-report IDs were preserved. The `20261227T082929Z` backup exists on the
+  Oracle host and in an AES-256-GCM encrypted off-instance copy with a
+  DPAPI-protected key on one operator Windows workspace; Atlas M0 has no
+  managed backups, so `backup.sh` output plus an off-instance copy is the
+  portable recovery path. Keep a second independent copy of the encrypted
+  archives and key, and repeat key-recovery and restore drills periodically.
+- The encrypted off-instance copy (stamp `20261227T082929Z`) and isolated
+  scratch restore were exercised on 2026-12-27 at `f540744`, including
+  scratch-only authenticated login, reports, authorization boundaries, and a
+  scheduled scan with temp-account cleanup; production Atlas, the production
+  backend volume, and existing operator accounts were untouched. Repeat
+  post-restore checks with real production operator credentials when available,
+  and add automation for periodic encrypted off-instance verification and
+  scratch-restore drills.
 - The EC2/Jenkins path is retained as a dormant fallback. Its rollback has not
   been exercised on the EC2 host. It restores code, services, and frontend
   assets; MongoDB Atlas data still requires a separate backup.
@@ -822,11 +928,14 @@ operator checklist:
 Priority items, in practical order. Use
 [PRODUCTION_VERIFICATION.md](PRODUCTION_VERIFICATION.md) to record evidence.
 
-1. Copy the latest Oracle backup archives and `SHA256SUMS-<stamp>` off-instance
-   with encryption, verify the checksums there, and restore into a scratch
-   environment before relying on them.
-2. Verify authenticated login, reports, and scheduled scans after restore with
-   operator credentials.
+1. Keep the encrypted off-instance backup copy (`20261227T082929Z`) and
+   DPAPI key replicated to a second independent location (separate cloud or
+   offline media), test key recovery, and automate periodic encrypted-copy
+   verification and scratch-restore drills. The current copy and key share one
+   operator Windows workspace.
+2. Repeat authenticated post-restore checks with real production operator
+   credentials when available; scratch-only temporary-account login, reports,
+   authorization boundaries, and scheduled-scan checks are now verified.
 3. Keep the AWS EC2/Jenkins fallback deployable and exercise its rollback when
    that path is next used.
 4. Configure GitLab and Bitbucket credentials securely (for example through git

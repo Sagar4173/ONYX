@@ -1,31 +1,41 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-27
-- **Last verified release:** `66eff5e`; deployed to `master` and `production`;
-  CI run `52068986953` passed all 12 jobs and CodeQL/Push run `52068986320`
-  succeeded. The release fixes the scheduler module import cycle with a textual
-  APScheduler entrypoint, scopes project hard deletion to project ID and
-  related scan IDs, and fixes real-Git auto-fix pushes that previously passed
-  an invalid GitPython `push_url` option. Live `/health` reports healthy with
-  the canonical 14-scanner inventory (14 active, all 14 available, 0 disabled),
-  Atlas connected, and hardened security headers. A clean tracked-files-only
-  full-profile CLI self-scan at `66eff5e` passed in 370.983s with 11 scanners,
-  3 expected opt-in skips, 0 scanner errors, and 0 findings. The final hosted
-  all-14 production scan at `66eff5e` (scan
-  `dc087111-fca6-481a-ab8a-d264dcb9e5b3`, report
+- **Last verified release:** `66eff5e` (full-scan verification); deployed to
+  `master` and `production`, with CI run `52068986953` passing all 12 jobs and
+  CodeQL/Push run `52068986320` succeeding. The latest deployed commit is
+  `f540744` (`Remove redundant data copies and generated artifacts`): CI run
+  `52080817509` passed all 12 jobs including `Promote Production`, live
+  `/health` reports healthy at `f540744` with Atlas connected and the canonical
+  14-scanner inventory (14 active, all 14 available, 0 disabled), hardened
+  security headers, and host smoke test 0 failures/0 warnings; backend 2666
+  passed/16 skipped, frontend 125 files/752 tests passed, and the production
+  build passed. The `66eff5e` release fixes the scheduler module import cycle
+  with a textual APScheduler entrypoint, scopes project hard deletion to
+  project ID and related scan IDs, and fixes real-Git auto-fix pushes that
+  previously passed an invalid GitPython `push_url` option. Live `/health` at
+  `66eff5e` reported healthy with the canonical 14-scanner inventory (14
+  active, all 14 available, 0 disabled), Atlas connected, and hardened security
+  headers. A clean tracked-files-only full-profile CLI self-scan at `66eff5e`
+  passed in 370.983s with 11 scanners, 3 expected opt-in skips, 0 scanner
+  errors, and 0 findings. The final hosted all-14 production scan at `66eff5e`
+  (scan `dc087111-fca6-481a-ab8a-d264dcb9e5b3`, report
   `6b30ba3e1d60e34705124e65`) completed in 268s with 0 failed tools/stages,
   100% stage coverage, 0 critical/high/medium/low findings, and 4 informational
   ZAP Cache-Control advisories (score 100.0); cleanup preserved all 17
-  pre-existing scan-report IDs and removed all temporary records. Backend
-  passed 2666 with 16 skipped locally on Windows; frontend last re-ran 125
-  files / 752 tests at `a049562`. A local live GitHub `AutoFixService` test
-  created, verified, and cleaned up PR #27; GitLab/Bitbucket credentials,
-  hosted production SCM creation, and the live GitHub App flow remain
-  unverified. Host-side Oracle backup, in-place restore, automatic deploy
-  rollback, and manual rollback drills were verified at `b788880`; the earlier
-  `b833b8a` hosted scan's cleanup also exposed a deletion-scoping incident
-  (5 pre-existing legacy scan reports removed) that was fixed at `b086529` and
-  disclosed in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+  pre-existing scan-report IDs and removed all temporary records. A local live
+  GitHub `AutoFixService` test created, verified, and cleaned up PR #27;
+  GitLab/Bitbucket credentials, hosted production SCM creation, and the live
+  GitHub App flow remain unverified. Host-side Oracle backup, in-place restore,
+  automatic deploy rollback, and manual rollback drills were verified at
+  `b788880`; the 2026-12-27 drill at `f540744` (stamp `20261227T082929Z`)
+  extended this with an AES-256-GCM encrypted off-instance copy and
+  DPAPI-protected key, isolated scratch restore, and scratch-only authenticated
+  login/report/authorization/scheduled-scan checks with exact cleanup (details
+  in [PROJECT_STATUS.md](PROJECT_STATUS.md)). The earlier `b833b8a` hosted
+  scan's cleanup also exposed a deletion-scoping incident (5 pre-existing
+  legacy scan reports removed) that was fixed at `b086529` and disclosed in
+  [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -216,6 +226,27 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   verified, and cleaned up real GitHub PR #27; GitLab/Bitbucket live creation,
   hosted production SCM creation, and the live GitHub App flow remain blocked
   on credentials/App configuration.
+- Redundant-data cleanup and Oracle recovery extension at `f540744`
+  (2026-12-27): removed redundant root/frontend runtime data and template
+  copies plus generated artifacts; backend 2666 passed/16 skipped, frontend
+  125 files/752 tests passed, production build passed, and CI run `52080817509`
+  passed all 12 jobs including `Promote Production`. Oracle auto-deploy records
+  `state=current` at `f540744`, live `/health` is healthy/production with Atlas
+  connected and 14/14 scanners active/enabled/available, and the host smoke test
+  passed 0/0. Fresh backup stamp `20261227T082929Z` completed in 43.39s with
+  host checksum/gzip verification; AES-256-GCM encrypted archives were copied
+  off-instance with a DPAPI-protected key, verified off-instance after
+  temporary plaintext decryption, and staging was removed. Isolated scratch
+  restore completed in 22.83s with 27 collections and restored 9 users / 9
+  projects / 17 reports / 1 schedule (`burpsuit`). Scratch-only temporary
+  admin/viewer accounts verified authenticated login and reports, `401`
+  unauthenticated and `403` viewer authorization boundaries, and a triggered
+  scheduled scan completed (progress 100, 0 findings); cleanup restored exact
+  baseline counts (27 collections / 9 users / 9 projects / 17 reports / 1
+  schedule / 0 scans / 0 findings / 133 sessions) and removed scratch
+  containers, volumes, network, host scratch directory, and local plaintext
+  staging. Production Atlas, production backend volume, and existing operator
+  accounts were untouched.
 
 ---
 
@@ -223,8 +254,9 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 | Work | Priority | Why |
 |---|---|---|
-| Copy encrypted backups off-instance and scratch-restore | High | In-place backup/restore is verified, but the Oracle volume is still the only copy; independent copy, checksum verification there, and scratch restore are unverified |
-| Verify authenticated post-restore actions | High | Restore verified `/health`, smoke tests, and unauthenticated API boundaries; successful login, reports, and scheduled scans after restore need operator credentials |
+| Store encrypted backups at a second off-instance location | High | The 2026-12-27 drill verified an AES-256-GCM encrypted off-instance copy, DPAPI-protected key, off-copy checksum verification, and isolated scratch restore, but the copy and key currently share one operator Windows workspace; replicate them to a separate cloud/offline location and test key recovery |
+| Automate periodic encrypted backup and restore drills | Medium | Backup, encrypted off-instance verification, scratch restore, and scratch-only authenticated checks passed once (stamp `20261227T082929Z`); no scheduled automation or retention/rotation verification exists yet |
+| Verify post-restore actions with production operator accounts | Medium | Scratch-only temporary accounts verified login, reports, authorization boundaries, and a scheduled scan after restore; real production operator credentials remain unavailable in this workspace |
 | Exercise GitLab and Bitbucket live MR/PR creation | High | GitHub PR creation is locally verified against the real API; GitLab/Bitbucket have no credentials configured locally or in production, so MR/PR creation is unverified |
 | Exercise hosted production SCM creation | High | The live GitHub proof used local `AutoFixService` and a local credential-manager token, not the hosted production UI/API or stored production project token |
 | Verify the GitHub App gate live | High | Production `GITHUB_APP_*` values are unset and no App is registered/installed; register a test App and exercise check, fork, and branch-protection flows |
@@ -240,10 +272,15 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   work.
 - **Oracle recovery:** backup, in-place restore, deploy auto-rollback, and
   manual rollback are exercised on the host; `/health` and smoke tests pass
-  after each step. Authenticated login, reports, and scheduled-scan checks
-  remain outstanding.
-- **Off-instance backup:** an archive is copied outside Oracle, its checksum is
-  verified on that copy, and a restore into a scratch environment succeeds.
+  after each step. Isolated scratch restore and scratch-only authenticated
+  login, reports, authorization boundaries, and scheduled-scan checks passed
+  at `f540744` (2026-12-27) with temporary-account cleanup; repeat with real
+  production operator credentials when available.
+- **Off-instance backup:** an AES-256-GCM encrypted copy with a DPAPI-protected
+  key is copied outside Oracle, verified on that copy, and restored into a
+  scratch environment at `f540744` (stamp `20261227T082929Z`). Next: replicate
+  the encrypted copy and key to a second independent location and automate
+  periodic verification and restore drills.
 - **Live integrations:** hosted production scans persist through live Atlas
   (final hosted all-14 scan verified at `66eff5e`), and GitHub PR creation is
   verified against the real API via local `AutoFixService` (PR #27, closed and
@@ -299,7 +336,8 @@ No additional feature work is queued beyond the Now priorities.
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | Medium | Live `/health` at `66eff5e` is healthy with 14/14 scanners and hardened headers; final hosted all-14 scan at `66eff5e` ran in 268s with 0 failed tools/stages, 100% stage coverage, 0 critical/high/medium/low findings, 4 info ZAP Cache-Control advisories only (score 100.0), and cleanup preserved 17/17 pre-existing report IDs; in-place restore and rollback verified at `b788880`; off-instance backup, authenticated post-restore checks, and live App callbacks remain unverified |
+| Hosted instance verification | Medium | Live `/health` at `f540744` is healthy with 14/14 scanners and hardened headers; final hosted all-14 scan at `66eff5e` ran in 268s with 0 failed tools/stages, 100% stage coverage, 0 critical/high/medium/low findings, 4 info ZAP Cache-Control advisories only (score 100.0), and cleanup preserved 17/17 pre-existing report IDs; in-place restore and rollback verified at `b788880`; AES-256-GCM encrypted off-instance copy, isolated scratch restore, and scratch-only authenticated post-restore checks verified at `f540744`; live App callbacks and production-operator-credential post-restore checks remain unverified |
+| Off-instance backup redundancy | Medium | AES-256-GCM encrypted backup and DPAPI key from stamp `20261227T082929Z` currently reside on one operator Windows workspace; replicate to a second independent location and test key recovery and periodic restore drills |
 | Informational DAST findings | Low | Final hosted scan at `66eff5e` reports 4 OWASP ZAP informational `10015` Cache-Control advisories only; hashed static assets intentionally use `public, max-age=31536000, immutable` while HTML/API responses use `no-store, max-age=0`; no high/medium/low DAST findings remain |
 | Low-severity scanner findings | Low | Final hosted scan and clean local CLI scan at `66eff5e` report no low findings; the remaining 2 low CodeQL `py/cyclic-import` findings at `a049562`/`b833b8a` were fixed at `b086529`; test paths are not blanket-suppressed, and no critical/high/medium/low findings remain |
 | Host-audit residual findings | Low | Lynis reported 33 low suggestions only at the `6f407b1` baseline (no failed-test, high, or medium findings); `FAILLOG_ENAB` formatting and the container-only `klogd` warning are no longer misreported; final `66eff5e` hosted scan reported no Lynis findings |

@@ -644,8 +644,16 @@ collection came from the archive. Verified in place on 2026-12-23 at `b788880`
 with stamp `20261223T131557Z`: checksums and gzip integrity passed, backup took
 40 seconds, restore took 76 seconds, Atlas held 27 collections and 4 users
 before and after, `/health` was healthy, and the smoke test passed 0/0.
-Off-instance copy verification and a scratch-environment restore remain
-operator steps before relying on backups.
+Verified on 2026-12-27 at `f540744` with stamp `20261227T082929Z`: backup took
+43.39 seconds; AES-256-GCM encrypted archives were copied off-instance with a
+DPAPI-protected key, and checksums and gzip integrity passed off-instance
+after temporary decryption; an isolated scratch Compose restore completed in
+22.83 seconds with 27 collections, 9 users, 9 projects, 17 reports, and 1
+schedule. Scratch-only temporary accounts verified authenticated login,
+reports, authorization boundaries, and a scheduled scan after restore; cleanup
+restored baseline counts and removed the scratch stack and plaintext staging.
+Keep a second independent copy of the encrypted archives and key, and repeat
+off-instance restore drills periodically.
 
 Store `.env`, `backend.env`, and `secrets/tunnel_token` in a secrets manager;
 they are not in the backup archives.

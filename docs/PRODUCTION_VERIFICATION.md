@@ -45,18 +45,35 @@ and secure host configuration. Unit tests mock the GitHub REST API only.
 Runbook: [deploy/oracle/README.md](../deploy/oracle/README.md).
 
 - [x] Run `deploy/oracle/scripts/backup.sh` on the host. Record the stamp.
-  (2026-12-23, `b788880`: stamp `20261223T131557Z`, backup 40 seconds.)
-- [ ] Copy the two archives and `SHA256SUMS-<stamp>` to independent storage.
-  (Pending; requires confirmation for copying application/Atlas data off the
-  instance.)
+  (2026-12-27 at `f540744`: stamp `20261227T082929Z`, backup 43.39 seconds,
+  rc 0. Earlier 2026-12-23 at `b788880`: stamp `20261223T131557Z`, backup 40
+  seconds.)
+- [x] Copy the two archives and `SHA256SUMS-<stamp>` to independent storage.
+  (2026-12-27: encrypted the archives with AES-256-GCM
+  (`ONYXBK1 + 12-byte nonce + ciphertext/tag`) and copied them off-instance
+  with `manifest.json` and `SHA256SUMS-20261227T082929Z` under
+  `%USERPROFILE%\ONYX-offsite-backups\oracle\20261227T082929Z`; the Windows
+  DPAPI CurrentUser key blob is stored outside the backup directory at
+  `%USERPROFILE%\.onyx-backup-keys\offsite-aes256gcm-v1.dpapi`. Temporary
+  pre-encryption plaintext staging was removed.)
 - [x] On the host, run `sha256sum -c SHA256SUMS-<stamp>` and `gzip -t` on both
-  archives. (Both archives OK:
+  archives. (2026-12-27 at `f540744`: both archives and gzip integrity OK.
+  `backend-data-20261227T082929Z.tar.gz` 33,060,662 bytes, SHA-256
+  `bb3938b8ec3e489094d7e1349892c3f9fd2c90ff8c611019a3f3cc33f71b6fdf`;
+  `atlas-20261227T082929Z.archive.gz` 379,766 bytes, SHA-256
+  `1a06bbe85001fdb7d35cc6426fa5e901ece68be0aa75563e45e11e99ba46f159`.
+  Earlier 2026-12-23 at `b788880`:
   `backend-data-20261223T131557Z.tar.gz`
-  `081a67424b6dd91cc172f93799b6fe251862961b441e041af8d4351c8fadfc3d`,
-  `atlas-20261223T131557Z.archive.gz`
+  `081a67424b6dd91cc172f93799b6fe251862961b441e041af8d4351c8fadfc3d`
+  and `atlas-20261223T131557Z.archive.gz`
   `0e0c23be3a02fe048164f4db529cf48df00d9214bed8826fb0b41b46c1093c4d`.)
-- [ ] On the off-instance copy, run `sha256sum -c SHA256SUMS-<stamp>` and
-  `gzip -t` on both archives.
+- [x] On the off-instance copy, run `sha256sum -c SHA256SUMS-<stamp>` and
+  `gzip -t` on both archives. (2026-12-27: decrypted the two `.enc` files into
+  temporary plaintext staging using the DPAPI key; both archive SHA-256
+  checksums and `gzip -t` passed, the backend tar contained 12 members, and
+  the Atlas archive decompressed to 2,676,718 bytes. Plaintext staging was
+  removed afterward; the encrypted archives, manifest, checksum file, and key
+  were retained.)
 - [x] Restore the backend volume and Atlas in place with
   `restore.sh all <stamp>`. (Stopped frontend and cloudflared, ran
   `ONYX_RESTORE_YES=1 bash deploy/oracle/scripts/restore.sh all 20261223T131557Z`;
@@ -64,22 +81,76 @@ Runbook: [deploy/oracle/README.md](../deploy/oracle/README.md).
   4 users before and after; pre-restore snapshots were
   `pre-restore-20261223T131641Z.tar.gz` and
   `atlas-pre-restore-20261223T131641Z.archive.gz`.)
-- [ ] Restore the backend volume and Atlas into a scratch environment with
-  `restore.sh all <stamp>`.
+- [x] Restore the backend volume and Atlas into a scratch environment with
+  `restore.sh all <stamp>`. (2026-12-27 at `f540744`: ran
+  `restore.sh all 20261227T082929Z` in an isolated scratch Compose project on
+  Oracle with its own bridge network, backend volume, and MongoDB 8.0.40
+  container; production Atlas and the production backend volume were
+  untouched. Both archive checksums and integrity checks passed, staged backend
+  data was non-empty, and the scratch Atlas restore verified 27 collections.
+  Restore rc 0 in 22.83 seconds, started `2026-12-27T08:44:34Z`; scratch
+  pre-restore snapshots were `pre-restore-20261227T084439Z.tar.gz` and
+  `atlas-pre-restore-20261227T084439Z.archive.gz` and were removed with the
+  scratch environment. Restored scratch data held 27 collections, 9 users
+  (1 admin, 8 viewer), 9 projects, 17 scan reports, 1 schedule, and 0 scans.
+  One manual step: normalized the SCP-copied
+  `SHA256SUMS-20261227T082929Z` back to LF line endings before restore because
+  the host checksum file is LF; the normalized file matched the host checksum
+  file SHA-256
+  `ed42871f49dfdc62764321b93e16e1f193e889269726aed114c3c35cbc11b8e2`.)
 - [x] Confirm `/health`, public smoke checks, and unauthenticated API boundaries
-  after restore. (`/health` healthy at `b788880`, smoke 0 failures / 0 warnings,
-  invalid login `401`, unauthenticated reports and schedules `401`, public
-  stats `200`.)
-- [ ] Confirm authenticated login, reports, and a scheduled scan work after the
-  restore. (Operator credentials were not available in this workspace.)
-- [x] Record the restore duration and any manual steps. (Frontend and
+  after restore. (2026-12-23 at `b788880`: `/health` healthy, smoke 0
+  failures / 0 warnings, invalid login `401`, unauthenticated reports and
+  schedules `401`, public stats `200`. 2026-12-27 in scratch at `f540744`:
+  `/health` returned `200` healthy/production/connected with the deployed
+  commit; unauthenticated `/api/auth/me`, `/api/admin/reports/all`,
+  `/api/reports/`, and `/api/schedules` returned `401`, and an invalid bearer
+  token returned `401`.)
+- [x] Confirm authenticated login, reports, and a scheduled scan work after the
+  restore. (2026-12-27 at `f540744`, scratch-only temporary admin and viewer
+  accounts with random in-memory passwords: both logged in `200` and
+  `/api/auth/me` returned active `admin`/`viewer` roles. Admin
+  `/api/admin/reports/all` returned `200` with total 17, 17 unique scan IDs and
+  non-empty project names (10 unique projects), 166 findings, and statuses
+  completed 11 / failed 2 / pending 2 / running 2. Scoped `/api/reports/`
+  returned 0 baseline reports for both temporary accounts. Admin
+  `/api/schedules` returned the restored enabled `burpsuit` schedule
+  (`0 0 1 * *`, UTC, `["sast","sca","secrets"]`, `last_status=success`), while
+  the viewer schedule list was empty and viewer GET/run/toggle/DELETE on that
+  schedule, viewer admin report/user endpoints, and viewer restored project
+  detail/reports all returned `403`. A temporary scratch project and enabled
+  schedule were created (`201`), the schedule's APScheduler job was present,
+  and `POST /api/schedules/{id}/run` returned `200`. The scheduled scan
+  completed with progress 100 and 0 findings; the schedule updated to
+  `last_status=success` and `/history` returned the completed scan. Admin
+  scoped reports showed the single temp report with matching project name,
+  scan ID, `master` branch, repository URL, and `["sast"]`; viewer scoped
+  reports stayed at 0 and viewer access to the temp project returned `403`.
+  Cleanup deleted the temp schedule (`200`), temp project (`204`), and temp
+  users/sessions (2 users, 2 sessions), left no leftover job/users/sessions,
+  and restored exact baseline counts: 27 collections, 9 users, 9 projects,
+  17 reports, 1 schedule, 0 scans, 0 findings, 133 sessions. Existing
+  production/restored operator accounts were not modified.)
+- [x] Record the restore duration and any manual steps. (2026-12-27: backup
+  43.39 seconds, scratch restore 22.83 seconds. Manual steps were normalizing
+  the checksum file line endings, using a scratch bridge network because host
+  iptables blocks container access to published ports, using MongoDB `8.0.40`
+  because `8.0.34` does not start on the host kernel signature, and inserting
+  bcrypt-hashed scratch-only temporary users before cleanup. Scratch
+  containers, volumes, network, host scratch directory, and local plaintext
+  restore staging were removed afterward. Earlier 2026-12-23: frontend and
   cloudflared were stopped for the drill and restarted afterward; backend and
   Atlas were restored by the script. Five stale failed-drill `pre-restore-*`
   artifact sets were removed after success; no staging volumes remain.)
 
-**Evidence:** stamp `20261223T131557Z`; SHA-256 hashes above; host-side
-verification and in-place restore at `b788880` on 2026-12-23 (OpenCode). No
-off-instance copy is recorded yet.
+**Evidence:** stamp `20261227T082929Z` at deployed commit `f540744`
+(2026-12-27): host backup and gzip verification, AES-256-GCM encrypted
+off-instance copy verified after decryption and plaintext staging removal,
+isolated scratch restore, scratch-only authenticated login/report/authorization
+and scheduled-scan checks, exact cleanup to baseline, and teardown of scratch
+resources. Sanitized evidence was captured locally; no credentials or tokens
+were recorded. Earlier stamp `20261223T131557Z` in-place restore at `b788880`
+(2026-12-23) is recorded above.
 
 ---
 
