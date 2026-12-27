@@ -1,24 +1,31 @@
 # ONYX Development Roadmap
 
 - **Updated:** 2026-12-27
-- **Last verified release:** `a049562`; deployed to `master` and `production`;
-  CI run `51942035109` passed all 12 jobs. The release adds repository, live,
-  and full-assessment scan modes with explicit DAST target authorization,
-  isolates per-task advanced scanning configuration, restricts fix/investigate
-  agents to free providers, and narrows reviewed scanner-policy exclusions.
-  Live `/health` reports healthy with the canonical 14-scanner inventory
-  (14 active, all 14 available, 0 disabled), Atlas connected, and hardened
-  security headers. A clean tracked-files-only full-profile CLI self-scan at
-  `a049562` passed in 329.045s with 11 scanners, expected opt-in skips only,
-  0 scanner errors, and 2 low CodeQL `py/cyclic-import` findings. Backend
-  (2664 passing, 16 skipped locally on Windows) and frontend (125 test files /
-  752 tests) were re-run at `a049562`. The last fresh all-14 production scan
-  ran at `6f407b1` in 268s with 0 failed tools/stages and 100% stage coverage:
-  511 findings (0 critical, 0 high, 0 medium, 487 low, 24 info). A fresh
-  authenticated production scan at `a049562` is unverified because operator
-  credentials and Oracle SSH were unavailable. Host-side Oracle backup,
-  in-place restore, automatic deploy rollback, and manual rollback drills were
-  verified at `b788880`.
+- **Last verified release:** `66eff5e`; deployed to `master` and `production`;
+  CI run `52068986953` passed all 12 jobs and CodeQL/Push run `52068986320`
+  succeeded. The release fixes the scheduler module import cycle with a textual
+  APScheduler entrypoint, scopes project hard deletion to project ID and
+  related scan IDs, and fixes real-Git auto-fix pushes that previously passed
+  an invalid GitPython `push_url` option. Live `/health` reports healthy with
+  the canonical 14-scanner inventory (14 active, all 14 available, 0 disabled),
+  Atlas connected, and hardened security headers. A clean tracked-files-only
+  full-profile CLI self-scan at `66eff5e` passed in 370.983s with 11 scanners,
+  3 expected opt-in skips, 0 scanner errors, and 0 findings. The final hosted
+  all-14 production scan at `66eff5e` (scan
+  `dc087111-fca6-481a-ab8a-d264dcb9e5b3`, report
+  `6b30ba3e1d60e34705124e65`) completed in 268s with 0 failed tools/stages,
+  100% stage coverage, 0 critical/high/medium/low findings, and 4 informational
+  ZAP Cache-Control advisories (score 100.0); cleanup preserved all 17
+  pre-existing scan-report IDs and removed all temporary records. Backend
+  passed 2666 with 16 skipped locally on Windows; frontend last re-ran 125
+  files / 752 tests at `a049562`. A local live GitHub `AutoFixService` test
+  created, verified, and cleaned up PR #27; GitLab/Bitbucket credentials,
+  hosted production SCM creation, and the live GitHub App flow remain
+  unverified. Host-side Oracle backup, in-place restore, automatic deploy
+  rollback, and manual rollback drills were verified at `b788880`; the earlier
+  `b833b8a` hosted scan's cleanup also exposed a deletion-scoping incident
+  (5 pre-existing legacy scan reports removed) that was fixed at `b086529` and
+  disclosed in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 This roadmap describes work that is not yet complete. Implemented capabilities
 are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
@@ -182,7 +189,33 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   project's effective mode, E2E credential removal, and local PDF XML escaping
   are covered by tests. CI run `51942035109` passed all 12 jobs and the release
   is live at `/health`; a fresh authenticated production scan at `a049562`
-  remains unverified pending operator access.
+  was unverified at that time pending operator access, and was completed in
+  subsequent hosted scans recorded below.
+- Scheduler cycle, project-deletion scoping, and real-Git push fixes at
+  `b086529`-`66eff5e`: APScheduler jobs use the standalone textual entrypoint
+  `services.scheduling.scheduled_entrypoint:run_scheduled_scan`; project hard
+  deletion removes `ScanReport` records only by `project_id` and `WebhookEvent`
+  records only by related `scan_report_id`, with regression coverage for
+  same-name/same-repository projects; auto-fix pushes reuse the cloned `origin`
+  with URL-scoped token header env instead of GitPython's invalid `push_url`
+  keyword, covered by a real-git regression test. The `b833b8a` hosted scan
+  exposed 2 low CodeQL `py/cyclic-import` findings and its cleanup call through
+  the buggy project delete route deleted 5 pre-existing legacy scan reports
+  (disclosed in `PROJECT_STATUS.md`; no credentials, users other than the
+  temporary verification account, or projects were affected). The final hosted
+  all-14 scan at `66eff5e` (scan
+  `dc087111-fca6-481a-ab8a-d264dcb9e5b3`, report
+  `6b30ba3e1d60e34705124e65`) ran in 268s with all 14 tools, 0 failed
+  tools/stages, 100% stage coverage, 0 critical/high/medium/low findings, and 4
+  informational OWASP ZAP Cache-Control advisories (score 100.0); cleanup
+  preserved all 17 pre-existing report IDs. A clean tracked-files-only
+  full-profile CLI self-scan at `66eff5e` passed in 370.983s with 11 scanners,
+  3 expected opt-in skips, 0 findings, and `scanner_errors=[]`. Full backend
+  suite passed 2666 with 16 skipped locally; CI run `52068986953` passed all 12
+  jobs and Oracle promoted `66eff5e`. A local `AutoFixService` run created,
+  verified, and cleaned up real GitHub PR #27; GitLab/Bitbucket live creation,
+  hosted production SCM creation, and the live GitHub App flow remain blocked
+  on credentials/App configuration.
 
 ---
 
@@ -192,9 +225,10 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 |---|---|---|
 | Copy encrypted backups off-instance and scratch-restore | High | In-place backup/restore is verified, but the Oracle volume is still the only copy; independent copy, checksum verification there, and scratch restore are unverified |
 | Verify authenticated post-restore actions | High | Restore verified `/health`, smoke tests, and unauthenticated API boundaries; successful login, reports, and scheduled scans after restore need operator credentials |
-| Fresh production all-14 scan at `a049562` | High | Live `/health`, scanner health, CI, and local CLI self-scan passed; authenticated hosted scan remains unverified because operator credentials and Oracle SSH are unavailable |
-| Verify the GitHub App gate live | High | Unit tests mock GitHub; register a test App and exercise check, fork, and branch-protection flows |
-| Live Atlas and SCM integration tests | High | Unit tests do not prove persistence or provider behavior |
+| Exercise GitLab and Bitbucket live MR/PR creation | High | GitHub PR creation is locally verified against the real API; GitLab/Bitbucket have no credentials configured locally or in production, so MR/PR creation is unverified |
+| Exercise hosted production SCM creation | High | The live GitHub proof used local `AutoFixService` and a local credential-manager token, not the hosted production UI/API or stored production project token |
+| Verify the GitHub App gate live | High | Production `GITHUB_APP_*` values are unset and no App is registered/installed; register a test App and exercise check, fork, and branch-protection flows |
+| Live Atlas and SCM integration tests | High | Hosted scans use live Atlas and local GitHub PR creation passed, but dedicated provider integration tests across GitLab/Bitbucket and production-stored tokens remain missing |
 | Rotate legacy SCM credentials | High | Older records may contain credentials even though new URLs reject them |
 | Keep the EC2/Jenkins fallback deployable | Medium | Only one deployment may use Atlas; exercise its rollback when the fallback is used |
 
@@ -210,8 +244,12 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
   remain outstanding.
 - **Off-instance backup:** an archive is copied outside Oracle, its checksum is
   verified on that copy, and a restore into a scratch environment succeeds.
-- **Live integrations:** Atlas persistence and at least one SCM provider are
-  verified with real credentials, not mocks.
+- **Live integrations:** hosted production scans persist through live Atlas
+  (final hosted all-14 scan verified at `66eff5e`), and GitHub PR creation is
+  verified against the real API via local `AutoFixService` (PR #27, closed and
+  branch deleted). GitLab/Bitbucket MR/PR creation, hosted production SCM
+  creation through stored tokens, and the live GitHub App flow remain
+  unverified pending credentials/App registration.
 - **Scanner coverage:** the deployed image bundles all 14 scanners at pinned
   versions and the image proof step executes them as UID 10001; the Oracle
   stack enables all five optional integrations in `deploy/oracle/backend.env`,
@@ -261,10 +299,12 @@ No additional feature work is queued beyond the Now priorities.
 | Slow PDF generation for large reports | Low | Profile before changing architecture |
 | Partial cross-scanner deduplication | Low | Improve normalization rules |
 | ML state backup/restore drills | Low | State is in the backend data volume; verify restores |
-| Hosted instance verification | Medium | Live `/health` at `a049562` is healthy with 14/14 scanners and hardened headers; last fresh all-14 production scan at `6f407b1` had 0 critical/high/medium findings; in-place restore and rollback verified at `b788880`; fresh hosted scan at `a049562`, off-instance backup, authenticated UI, and App callbacks remain unverified |
-| Informational DAST findings | Low | Last fresh scan at `6f407b1` reports 20 OWASP ZAP informational items (12 User Agent Fuzzer, 4 Cache-Control, 3 Modern Web Application, 1 Suspicious Comments) and 4 Nuclei informational HTTP Missing Security Headers items; no high/medium DAST findings remain |
-| Low-severity scanner findings | Low | Last fresh production scan at `6f407b1` leaves 316 Bandit low (stored under the report's legacy Semgrep bucket), 138 CodeQL low, and 33 Lynis low suggestion findings visible; the clean local CLI scan at `a049562` leaves 2 low CodeQL `py/cyclic-import` findings; test paths are not blanket-suppressed, and no critical/high/medium findings remain |
-| Host-audit residual findings | Low | Lynis reports 33 low suggestions only (no failed-test, high, or medium findings); `FAILLOG_ENAB` formatting and the container-only `klogd` warning are no longer misreported |
+| Hosted instance verification | Medium | Live `/health` at `66eff5e` is healthy with 14/14 scanners and hardened headers; final hosted all-14 scan at `66eff5e` ran in 268s with 0 failed tools/stages, 100% stage coverage, 0 critical/high/medium/low findings, 4 info ZAP Cache-Control advisories only (score 100.0), and cleanup preserved 17/17 pre-existing report IDs; in-place restore and rollback verified at `b788880`; off-instance backup, authenticated post-restore checks, and live App callbacks remain unverified |
+| Informational DAST findings | Low | Final hosted scan at `66eff5e` reports 4 OWASP ZAP informational `10015` Cache-Control advisories only; hashed static assets intentionally use `public, max-age=31536000, immutable` while HTML/API responses use `no-store, max-age=0`; no high/medium/low DAST findings remain |
+| Low-severity scanner findings | Low | Final hosted scan and clean local CLI scan at `66eff5e` report no low findings; the remaining 2 low CodeQL `py/cyclic-import` findings at `a049562`/`b833b8a` were fixed at `b086529`; test paths are not blanket-suppressed, and no critical/high/medium/low findings remain |
+| Host-audit residual findings | Low | Lynis reported 33 low suggestions only at the `6f407b1` baseline (no failed-test, high, or medium findings); `FAILLOG_ENAB` formatting and the container-only `klogd` warning are no longer misreported; final `66eff5e` hosted scan reported no Lynis findings |
+| SCM provider live coverage gaps | High | GitHub PR creation verified against the real API locally via `AutoFixService` (PR #27, cleaned up); GitLab/Bitbucket MR/PR creation and hosted production SCM creation through stored tokens remain unverified (no credentials/production write token) |
+| Legacy scan-report deletion incident | Resolved | The buggy project DELETE route called during `b833b8a` scan cleanup deleted 5 pre-existing legacy scan reports; fixed at `b086529` with project-ID-scoped report deletion and scan-ID-scoped webhook deletion plus regression tests; final `66eff5e` cleanup preserved all 17 pre-existing report IDs |
 | Oracle disk headroom | Medium | Preflight warns below 20 GiB free; images, backups, and models share the volume, so prune old images and build cache after large scanner-image upgrades |
-| GitHub App gate not live-verified | High | Register a test App, webhook endpoint, and repository; verify check runs and branch protection |
+| GitHub App gate not live-verified | High | Production `GITHUB_APP_ENABLED`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and `GITHUB_WEBHOOK_SECRET` are unset and no App is registered/installed; register a test App, set values securely on the host, and verify check runs and branch protection |
 | Same-head gate re-evaluation window | Low | The prior check can remain visible briefly before the background task reopens it |

@@ -32,8 +32,11 @@ Configuration details are in [CI_GATE.md](CI_GATE.md#github-app-check-run-mode).
 - [ ] Redeliver a webhook from the App page. Confirm the duplicate is handled
       and the same run is reused.
 
-**Evidence:** App ID, test repository, PR URLs, check-run URLs, branch-protection
-screenshot or API response, and redelivery result.
+**Evidence:** Not yet completed live. On 2026-12-27 production has
+`GITHUB_APP_ENABLED`, `GITHUB_APP_ID`, `GITHUB_APP_PRIVATE_KEY`, and
+`GITHUB_WEBHOOK_SECRET` unset, and no App is registered or installed; all
+checklist items above remain pending user-side GitHub App creation/installation
+and secure host configuration. Unit tests mock the GitHub REST API only.
 
 ---
 
@@ -116,14 +119,37 @@ tests, 64-second manual rollback, host state files, and drill logs observed on
 
 ## 4. Live provider integration
 
-- [ ] Run one scan against the production Atlas cluster with a real repository.
+- [x] Run one scan against the production Atlas cluster with a real repository.
+      (2026-12-27 at `66eff5e`: hosted all-14 `full_assessment` scan
+      `dc087111-fca6-481a-ab8a-d264dcb9e5b3` / report
+      `6b30ba3e1d60e34705124e65` cloned
+      `https://github.com/Sagar4173/ONYX` (`master`) through the production
+      backend connected to Atlas, with 14/14 tools, 0 failed tools/stages, 100%
+      stage coverage, and 4 informational ZAP Cache-Control findings only.)
 - [ ] Confirm the report, findings, metadata, and project statistics persist.
+      (Report, findings, tool metadata, stage coverage, and tags were persisted
+      and read back through the API at `66eff5e`; project statistics were not
+      separately checked, and the temporary project/report were removed during
+      verified cleanup that preserved all 17 pre-existing scan-report IDs.)
 - [ ] Create a pull request through approval-gated auto-fix on GitHub, GitLab,
-      and Bitbucket. Record each PR/MR URL.
+      and Bitbucket. Record each PR/MR URL. (GitHub verified locally against
+      the real API on 2026-12-26/27: PR #27
+      `https://github.com/Sagar4173/ONYX/pull/27` from `AutoFixService` was
+      created, verified, closed, and its branch deleted. This did not exercise
+      the hosted production UI/API or a stored production token. GitLab and
+      Bitbucket remain unverified because no credentials are configured locally
+      or in production. The first GitHub attempt exposed and fixed the
+      GitPython `push_url` bug at `f734b50`.)
 - [ ] Confirm the re-scan removes the targeted finding and the approval gate
-      remains required.
+      remains required. (Not exercised live; approval-gate behavior is covered
+      by unit tests.)
 
-**Evidence:** scan IDs, report URLs, PR/MR URLs, re-scan result.
+**Evidence:** Hosted scan `dc087111-fca6-481a-ab8a-d264dcb9e5b3` / report
+`6b30ba3e1d60e34705124e65` at `66eff5e`; live GitHub PR #27
+`https://github.com/Sagar4173/ONYX/pull/27` (local `AutoFixService` run; PR
+closed, branch deleted, queued workflow run cancelled); GitLab/Bitbucket,
+hosted production SCM creation, and post-fix approval re-scan remain unverified
+pending credentials/production write token.
 
 ---
 
@@ -172,9 +198,25 @@ version-reporting scanners.
       14/14 active/enabled/available scanners; `/api/scanners/health` reported
       healthy 14/14 with the pinned versions; the root response returned `200`
       with hardened headers. A fresh authenticated all-14 production scan at
-      `a049562` was not completed because operator credentials and Oracle SSH
-      were unavailable; the last verified fresh production scan remains
-      `4cb4a007` at `6f407b1` below.)
+      `a049562` was not completed at that time because operator credentials and
+      Oracle SSH were unavailable; subsequent hosted verification at `b833b8a`
+      and `66eff5e` restored host access and completed the scans. Re-verified
+      live on 2026-12-27 at `66eff5e`: `/health` reported `healthy`,
+      `production`, connected database, no issues or warnings, and 14/14
+      active/enabled/available scanners; `/api/scanners/health` returned
+      healthy 14/14 with pinned versions; the root returned `200` with CSP,
+      HSTS, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`,
+      referrer policy, permissions policy, and `Cache-Control: no-store,
+      max-age=0`. The final hosted all-14 scan at `66eff5e` (scan
+      `dc087111-fca6-481a-ab8a-d264dcb9e5b3`, report
+      `6b30ba3e1d60e34705124e65`) ran in 268s with all 14 tools, 0 failed
+      tools/stages, 100% stage coverage, 0 critical/high/medium/low findings,
+      and 4 informational OWASP ZAP `10015` Cache-Control advisories (score
+      100.0); cleanup preserved all 17 pre-existing report IDs. The earlier
+      `b833b8a` hosted scan (`75a08e8b-9181-45e1-b299-8102d584aca0` / report
+      `6b301c5a8f81e9d92b216823`) ran all 14 tools in 269s and reported 2 low
+      CodeQL `py/cyclic-import` findings (fixed at `b086529`) plus 4
+      informational ZAP advisories.)
 - [x] Run one scan that exercises each newly available scanner.
       (On the exact candidate image under the limits above: Checkov scanned the
       Terraform fixture in 3.3s with 10 findings; CodeQL created and analyzed a
@@ -190,7 +232,12 @@ version-reporting scanners.
       findings, 0 critical, 0 high, 0 medium, 487 low, 24 info; ZAP returned
       20 info-only findings, Lynis 33 low suggestions only, Bandit 316 low
       (stored under the report's legacy Semgrep bucket), CodeQL 138 low, and
-      Nuclei 4 info.)
+      Nuclei 4 info. The final hosted all-14 scan at `66eff5e` (2026-12-27)
+      exercised all 14 tools with `failed_tools=[]`, `failed_stages=[]`, 100%
+      stage coverage, and 4 informational ZAP Cache-Control advisories only.
+      A clean tracked-files-only full-profile CLI self-scan at `66eff5e` also
+      passed in 370.983s with 11 applicable scanners, 3 expected opt-in skips,
+      `scanner_errors=[]`, and 0 findings.)
 
 **Evidence:** container/image verification logs and live Oracle verification on
 2026-12-23 at commit `1337834`: public `/health` (14/14 active, 0 disabled),
@@ -198,14 +245,23 @@ public `/api/scanners/health` (healthy, 14/14 available with pinned versions),
 Oracle smoke test 0 failures / 0 warnings, CI run `51416100778` passed all 12
 jobs, and isolated runtime scan results for all five newly enabled scanners.
 Re-verified live on 2026-12-26 at `6f407b1`: `/health`, `/api/scanners/health`,
-security headers, fresh all-14 production scan `4cb4a007` (0
-critical/high/medium findings), and CI run `51901665716` passing all 12 jobs.
-Re-verified live on 2026-12-27 local (`2026-12-26T18:58Z`) at `a049562`:
-`/health`, `/api/scanners/health`, security headers, and CI run
-`51942035109` passing all 12 jobs. The fresh authenticated all-14 production
-scan at `a049562` remains unverified (operator credentials and Oracle SSH were
-unavailable; the last verified fresh production scan is `4cb4a007` at
-`6f407b1`). Recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
+security headers, fresh all-14 production scan `4cb4a007` (511 findings; 0
+critical/high/medium, 487 low, 24 info), and CI run `51901665716` passing all
+12 jobs. Re-verified live on 2026-12-27 at `66eff5e`: host
+`HEAD=production=deployed_commit=66eff5e8e9786ae55edd37d83849568bcf60ee3e`
+(`deployed_at_utc=2026-12-27T06:47:34Z`), host smoke test 0 failures / 0
+warnings, `/health` healthy/production with Atlas connected and 14/14
+active/enabled/available scanners, `/api/scanners/health` healthy 14/14 with
+pinned versions, hardened headers, CI run `52068986953` passing all 12 jobs,
+CodeQL/Push run `52068986320` success, clean local full-profile CLI scan with 0
+findings in 370.983s, final hosted scan
+`dc087111-fca6-481a-ab8a-d264dcb9e5b3` (268s, all 14 tools, 0 failed
+tools/stages, 100% stage coverage, 4 informational ZAP Cache-Control findings
+only, score 100.0, cleanup preserving 17/17 pre-existing report IDs), and the
+disclosed `b833b8a` cleanup incident (5 pre-existing legacy reports deleted by
+the buggy delete route; fixed at `b086529` with regression tests). GitLab and
+Bitbucket live MR/PR creation and the live GitHub App flow remain pending
+credentials/App registration. Recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 
 ---
 
