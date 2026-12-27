@@ -1,12 +1,14 @@
 """Static npm package contracts for the cross-platform launcher."""
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 from pathlib import Path
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
 REPO_ROOT = BACKEND_ROOT.parent
+PACKAGING_DIR = BACKEND_ROOT / "packaging"
 
 
 def _version():
@@ -39,6 +41,57 @@ def test_npm_launcher_package_has_no_install_lifecycle_script():
     assert "scripts" not in package
     assert (REPO_ROOT / "npm" / "onyx-cli" / "bin" / "onyx.js").is_file()
     assert (REPO_ROOT / "npm" / "onyx-cli" / "LICENSE").is_file()
+
+
+def test_npm_launcher_publishes_readme_and_registry_metadata():
+    package_dir = REPO_ROOT / "npm" / "onyx-cli"
+    package = json.loads((package_dir / "package.json").read_text(encoding="utf-8"))
+    readme_path = package_dir / "README.md"
+    assert readme_path.is_file()
+    readme = readme_path.read_text(encoding="utf-8")
+    assert "onyx-security-cli" in readme
+    assert "onyx scan" in readme
+    assert "README.md" in package["files"]
+    assert package["description"]
+    assert package["license"] == "MIT"
+    assert isinstance(package["keywords"], list) and package["keywords"]
+    assert all(isinstance(keyword, str) and keyword for keyword in package["keywords"])
+    assert package["repository"] == {
+        "type": "git",
+        "url": "git+https://github.com/Sagar4173/ONYX.git",
+        "directory": "npm/onyx-cli",
+    }
+    assert package["homepage"] == "https://github.com/Sagar4173/ONYX#readme"
+    assert package["bugs"] == {"url": "https://github.com/Sagar4173/ONYX/issues"}
+
+
+def test_platform_npm_package_includes_readme_and_registry_metadata():
+    spec = importlib.util.spec_from_file_location(
+        "_onyx_test_pack_npm", PACKAGING_DIR / "pack-npm.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    assert spec.loader is not None
+    spec.loader.exec_module(module)
+
+    version = _version()
+    manifest = module.platform_package_json(
+        "onyx-cli-linux-x64", version, "linux", "x64"
+    )
+    assert manifest["name"] == "onyx-cli-linux-x64"
+    assert manifest["version"] == version
+    assert manifest["os"] == ["linux"]
+    assert manifest["cpu"] == ["x64"]
+    assert "README.md" in manifest["files"]
+    assert manifest["license"] == "MIT"
+    assert manifest["keywords"]
+    assert manifest["repository"]["url"] == "git+https://github.com/Sagar4173/ONYX.git"
+    assert manifest["homepage"] == "https://github.com/Sagar4173/ONYX#readme"
+    assert manifest["bugs"]["url"] == "https://github.com/Sagar4173/ONYX/issues"
+
+    readme = module.platform_readme("onyx-cli-linux-x64", "Linux", "x64")
+    assert "onyx-cli-linux-x64" in readme
+    assert "onyx-security-cli" in readme
+    assert "MIT" in readme
 
 
 def test_ci_runs_cli_packaging_for_relevant_pull_requests():

@@ -1,5 +1,5 @@
 """ONYX command-line tools and standalone local scanner."""
-__version__ = "1.3.0"
+__version__ = "1.3.1"
 
 
 def main(argv=None) -> int:

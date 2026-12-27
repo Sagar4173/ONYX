@@ -1,22 +1,45 @@
 {
   "name": "onyx-security-cli",
-  "version": "1.3.0",
-  "description": "ONYX local security scanner for Python and secrets.",
+  "version": "1.3.1",
+  "description": "ONYX local security scanner and CI gate CLI for source code, secrets, dependencies, containers, and authorized web apps.",
   "license": "MIT",
   "bin": {
     "onyx": "bin/onyx.js"
   },
   "files": [
     "bin",
-    "LICENSE"
+    "LICENSE",
+    "README.md"
   ],
   "engines": {
     "node": ">=18"
   },
+  "keywords": [
+    "onyx",
+    "security",
+    "scanner",
+    "sast",
+    "secret-scanning",
+    "dependency-scanning",
+    "dast",
+    "devsecops",
+    "ci",
+    "gate",
+    "mcp"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Sagar4173/ONYX.git",
+    "directory": "npm/onyx-cli"
+  },
+  "homepage": "https://github.com/Sagar4173/ONYX#readme",
+  "bugs": {
+    "url": "https://github.com/Sagar4173/ONYX/issues"
+  },
   "optionalDependencies": {
-    "onyx-cli-darwin-arm64": "1.3.0",
-    "onyx-cli-darwin-x64": "1.3.0",
-    "onyx-cli-linux-x64": "1.3.0",
-    "onyx-cli-windows-x64": "1.3.0"
+    "onyx-cli-darwin-arm64": "1.3.1",
+    "onyx-cli-darwin-x64": "1.3.1",
+    "onyx-cli-linux-x64": "1.3.1",
+    "onyx-cli-windows-x64": "1.3.1"
   }
 }

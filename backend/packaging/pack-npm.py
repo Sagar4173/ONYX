@@ -21,6 +21,65 @@ SUPPORTED = {
     ("darwin", "arm64"),
     ("darwin", "x64"),
 }
+PLATFORM_DISPLAY = {"win32": "Windows", "darwin": "macOS", "linux": "Linux"}
+REPOSITORY_URL = "https://github.com/Sagar4173/ONYX"
+PACKAGE_KEYWORDS = [
+    "onyx",
+    "security",
+    "scanner",
+    "sast",
+    "secret-scanning",
+    "dependency-scanning",
+    "dast",
+    "devsecops",
+    "ci",
+    "gate",
+    "mcp",
+]
+
+
+def platform_readme(name: str, display: str, arch: str) -> str:
+    return (
+        f"# {name}\n\n"
+        f"Native ONYX CLI bundle for {display} {arch}.\n\n"
+        "This package is installed automatically as an optional dependency of\n"
+        "[`onyx-security-cli`](https://www.npmjs.com/package/onyx-security-cli).\n"
+        "Install the CLI through the main package:\n\n"
+        "```sh\n"
+        "npm install -g onyx-security-cli\n"
+        "onyx --version\n"
+        "```\n\n"
+        "See the [ONYX CLI README]"
+        f"({REPOSITORY_URL}/blob/master/npm/onyx-cli/README.md) for usage,\n"
+        "supported commands, and configuration.\n\n"
+        "## License\n\n"
+        "MIT\n"
+    )
+
+
+def platform_package_json(
+    name: str, version: str, platform: str, arch: str
+) -> dict:
+    if (platform, arch) not in SUPPORTED:
+        raise RuntimeError(f"Unsupported target: {(platform, arch)}")
+    display = PLATFORM_DISPLAY[platform]
+    return {
+        "name": name,
+        "version": version,
+        "description": f"Native ONYX CLI binary for {display} {arch}",
+        "license": "MIT",
+        "os": [platform],
+        "cpu": [arch],
+        "files": ["bin", "LICENSE", "README.md"],
+        "engines": {"node": ">=18"},
+        "keywords": [*PACKAGE_KEYWORDS, platform, arch],
+        "repository": {
+            "type": "git",
+            "url": f"git+{REPOSITORY_URL}.git",
+        },
+        "homepage": f"{REPOSITORY_URL}#readme",
+        "bugs": {"url": f"{REPOSITORY_URL}/issues"},
+    }
 
 
 def cli_version() -> str:
@@ -74,18 +133,15 @@ def main() -> int:
         package_dir.mkdir(parents=True)
         shutil.copytree(bundle, package_dir / "bin", symlinks=False)
         shutil.copy2(REPO_DIR / "LICENSE", package_dir / "LICENSE")
-        display = {"win32": "Windows", "darwin": "macOS", "linux": "Linux"}[args.platform]
-        package_json = {
-            "name": name,
-            "version": version,
-            "description": f"Native ONYX CLI binary for {display} {args.arch}",
-            "license": "MIT",
-            "os": [args.platform],
-            "cpu": [args.arch],
-            "files": ["bin", "LICENSE"],
-        }
+        display = PLATFORM_DISPLAY[args.platform]
+        package_json = platform_package_json(
+            name, version, args.platform, args.arch
+        )
         (package_dir / "package.json").write_text(
             json.dumps(package_json, indent=2) + "\n", encoding="utf-8"
+        )
+        (package_dir / "README.md").write_text(
+            platform_readme(name, display, args.arch), encoding="utf-8"
         )
         completed = subprocess.run(
             [npm_command(), "pack", "--pack-destination", str(out)],
