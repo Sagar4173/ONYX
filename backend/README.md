@@ -32,6 +32,9 @@ cache.
 - On Windows, `onyx hooks install` writes a portable POSIX shell hook for Git for
   Windows. If `sh` is not available in your Git installation, use `onyx scan`
   directly.
+- Top-level `onyx fix` requires the configured ONYX backend checkout; npm and
+  pipx installs support scan, scanners, doctor, hooks, gate, and mcp. See the
+  bottom of this document for the source-checkout fix command.
 
 ## Scan
 
@@ -45,9 +48,42 @@ onyx scan --no-install
 onyx scan --staged
 onyx scan --base origin/main
 onyx scan --path ./another-project --json
+onyx scan --path ./another-project --format sarif --output onyx.sarif
+onyx scan --verbose
+onyx scan --quiet
 onyx scanners list
 onyx hooks install
 ```
+
+A project can set repeatable scan defaults in `.onyx.yaml` or `.onyx.yml` at
+the scan root (override with `--config PATH`, or ignore with `--no-config`):
+
+```yaml
+profile: gate
+scanners:
+  - bandit
+  - detect-secrets
+  - semgrep
+  - gitleaks
+fail_on:
+  - critical
+  - high
+```
+
+Config keys are `profile`, `scanners`, and `fail_on`; CLI flags override config
+values. Target URLs, authorization, and host-audit opt-ins are intentionally
+not accepted from project config. `--config` can also point outside the scan
+root.
+
+By default a selected scanner that cannot run (for example a download failure
+or `--no-install` with a missing tool) makes the scan **fail closed** with
+status `error` and exit code `2`, while still reporting the results of scanners
+that did run. Pass `--allow-incomplete` (or `allow_incomplete: true` in MCP) to
+permit a policy pass with incomplete coverage; `coverage.complete` stays
+`false`. Mode/profile opt-ins such as DAST in repository mode or Lynis without
+`--host-audit` are reported as intentional skips and do not fail the scan.
+If no scanner is available at all, the scan records a scanner error and exits
+`2` unless `--allow-scan-errors` is set.
 
 `onyx scan` scans the current directory in `repository` mode (static analysis
 only). `--mode live` uses no repository and runs only Nuclei and OWASP ZAP
@@ -134,10 +170,15 @@ onyx scanners install semgrep codeql
 onyx scanners install --all
 ```
 
-`list` shows the platform target, cache path, pinned version, status, and
-resolved path. `install` reuses existing installs; `--all` installs every tool
-supported by the current platform and prints a stderr notice for unsupported
-ones (Lynis on Windows). Both commands support `--json`.
+`list` shows the managed cache target, path, pinned version, status, and
+dependency health. `onyx doctor` includes tools found on `PATH` and reports
+effective gate/full coverage. `install` reuses existing installs; `--all`
+installs every tool supported by the current platform and prints a stderr notice
+for unsupported ones (Lynis on Windows). Both commands support `--json`.
+
+The managed cache is not added to `PATH`; executables are resolved explicitly
+only after pinned-version checks pass. Any external executable already on
+`PATH` is still used as-is when no valid managed or bundled copy is present.
 
 Set `ONYX_SCANNER_CACHE` to use a different cache root. `onyx scan --no-install`
 or `ONYX_DISABLE_TOOL_INSTALL=1` (also `true`, `yes`, or `on`) disables automatic
@@ -146,15 +187,21 @@ available for `onyx fix --no-install` and the MCP local tools via
 `"auto_install": false`. `NUCLEI_TEMPLATES_DIR` is
 honored when set; otherwise ONYX points Nuclei at the managed templates.
 Provisioning progress and warnings go to stderr, keeping `--json` stdout valid.
-If a download or install fails, the scan continues and reports the affected
-scanner as skipped.
+Validation of scan mode, target URL, authorization, and scanner selection runs
+before any tool downloads. If a selected scanner cannot be provisioned or is
+otherwise unavailable, the remaining scanners still run, the scanner is
+reported as skipped, and the scan fails closed with status `error` unless
+`--allow-incomplete` is passed.
 
 Exit codes: `0` policy passed for the scanned scope, `1` blocking findings,
-`2` scan or input error. By default critical and high findings block.
-Unavailable scanners are skipped with a reason and omitted from
-`scanners_used`; coverage is incomplete when any selected scanner was skipped,
-errored, or could not run. Scanner errors fail the scan unless explicitly
-allowed with `--allow-scan-errors`. Local scans (gate and full profiles)
+`2` scan or input error. By default critical and high findings block. Selected
+scanners that are skipped for availability/provisioning reasons fail closed
+with status `error` unless `--allow-incomplete` is passed; mode/profile
+opt-ins such as DAST without `--target-url` or Lynis without `--host-audit`
+remain intentional skips. Unavailable scanners are omitted from `scanners_used`
+and listed with per-scanner skip reasons; coverage is incomplete when any
+selected scanner was skipped, errored, or could not run. Scanner errors fail
+the scan unless explicitly allowed with `--allow-scan-errors`. Local scans (gate and full profiles)
 temporarily move repository scanner config files (`.bandit`, `.checkov.yaml`/
 `.yml`, `.gitleaks.toml`, `.gitleaksignore`, `.semgrepignore`, `.trivyignore`,
 `.trivyignore.yaml`, `trivy.yaml`, `trivy-secret.yaml`, including nested files) and restore them, so
@@ -168,13 +215,23 @@ process environment, never on the command line. Setting a key enables Safety's
 cloud-backed `scan`, which uploads dependency metadata to Safety's service;
 leave `SAFETY_API_KEY` unset to keep local checks on the unauthenticated path.
 
-Use `--json` for a single report on stdout, with diagnostics on stderr.
-Reports include `schema_version` (1), `profile`, `scope`, `summary`, `coverage`,
-findings, and per-scanner `skip_reasons` at both top level and under
-`coverage`. For plain text without ANSI styling, use `--no-color` or set
-`NO_COLOR`.
+Use `--json` (or `--format json`) for a single report on stdout, with
+diagnostics on stderr. Reports include `schema_version` (1), `profile`, `scope`,
+`summary`, `coverage`, findings, and per-scanner `skip_reasons` at both top
+level and under `coverage`. `--format sarif` emits SARIF 2.1.0 (with rules,
+locations, levels, invocation status, and ONYX coverage properties); machine
+formats remain on stdout unless `--output PATH` writes them atomically to a
+file. Use `--verbose` to show per-scanner progress on stderr when stderr is a
+terminal; `--quiet` suppresses the initial status line and progress. For plain
+text without ANSI styling, use `--no-color` or set `NO_COLOR`.
 
 The `gate` command uses the hosted API; see [CI Gate](../docs/CI_GATE.md).
-`onyx mcp` provides local scan and API tools. AI-backed fixing still requires
-the configured backend checkout; use `python -m cli.onyx fix` or
-`python -m cli.onyx mcp` there to enable that workflow.
+`onyx mcp` provides local scan and API tools over stdio when installed via npm
+or pipx. It speaks the legacy MCP `initialize` handshake through protocol
+`2025-11-25`; the newer `2026-07-28` stateless protocol is not yet supported.
+OpenCode probes the newer revision first and falls back automatically, or can
+set `"protocol": "legacy"` for this server. `onyx_local_scan` supports the
+`gate` and `full` profiles and repository/live/full-assessment modes, plus
+`allow_incomplete`; AI-backed fixing still requires the configured backend
+checkout; use `python -m cli.onyx fix` or `python -m cli.onyx mcp` there to
+enable `onyx_local_fix`.

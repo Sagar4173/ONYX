@@ -141,9 +141,33 @@ def main() -> int:
             capture_output=True,
             text=True,
         )
-        if scan_result.returncode != 0 or '"status": "passed"' not in scan_result.stdout:
+        if (
+            scan_result.returncode != 2
+            or '"status": "error"' not in scan_result.stdout
+        ):
             raise RuntimeError(
-                f"Launcher scan failed: {scan_result.stdout}\n{scan_result.stderr}"
+                "Launcher strict scan should fail closed: "
+                f"{scan_result.stdout}\n{scan_result.stderr}"
+            )
+        allowed_result = subprocess.run(
+            [
+                node,
+                str(launcher),
+                "scan",
+                "--json",
+                "--allow-incomplete",
+            ],
+            cwd=fixture,
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        if (
+            allowed_result.returncode != 0
+            or '"status": "passed"' not in allowed_result.stdout
+        ):
+            raise RuntimeError(
+                f"Launcher scan failed: {allowed_result.stdout}\n{allowed_result.stderr}"
             )
         print(completed.stdout.strip())
         print(f"Launcher verified for {name}@{version}")

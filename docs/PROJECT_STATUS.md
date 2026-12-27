@@ -868,9 +868,15 @@ operator checklist:
   without a pull-request event does not re-run the check until the next
   accepted event or commit; enable "Require branches to be up to date" or push
   a commit.
-- Missing gate scanner binaries reduce coverage without failing the run by
-  themselves; `scanners_used` reports what ran. Install Semgrep, Bandit,
-  GitLeaks, and detect-secrets for full coverage.
+- Local scans fail closed when a selected scanner is unavailable unless the
+  caller explicitly opts out with `--allow-incomplete`; similarly
+  `--allow-scan-errors` permits a policy result despite scanner errors. Reports
+  still mark incomplete coverage (`coverage.complete=false`) and list skipped
+  scanners/reasons, so consumers must check coverage as well as status. Mode and
+  profile opt-ins (DAST without a target, Lynis without host-audit) remain
+  intentional skips. The npm standalone build and smoke test now cover `mcp`,
+  `hooks`, `gate`, and fail-closed behavior; the MCP server speaks the legacy
+  `2025-11-25` handshake while `2026-07-28` protocol support is planned.
 - The npm CLI bundle carries four no-extra-tool scanners (Bandit,
   detect-secrets, AI App Security, Dependency Governance); missing tools for
   the other ten full-profile scanners are automatically downloaded into the

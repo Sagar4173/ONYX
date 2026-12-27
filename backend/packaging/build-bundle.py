@@ -40,9 +40,16 @@ def run_checked(command: list[str], **kwargs) -> subprocess.CompletedProcess:
     return completed
 
 
-def run_scan(executable: Path, fixture: Path, empty_bin: Path, *args: str) -> tuple[int, str, str]:
+def run_scan(
+    executable: Path,
+    fixture: Path,
+    empty_bin: Path,
+    *args: str,
+    input_text: str | None = None,
+    path: str | None = None,
+) -> tuple[int, str, str]:
     env = {
-        "PATH": str(empty_bin),
+        "PATH": path if path is not None else str(empty_bin),
         "HOME": str(fixture.parent),
         "TMPDIR": str(fixture.parent),
         "TEMP": str(fixture.parent),
@@ -56,6 +63,7 @@ def run_scan(executable: Path, fixture: Path, empty_bin: Path, *args: str) -> tu
         [str(executable), *args],
         cwd=fixture,
         env=env,
+        input=input_text,
         capture_output=True,
         text=True,
         timeout=90,
@@ -87,7 +95,26 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         raise RuntimeError(f"Bundled scanners list incomplete: {tools}")
 
     (fixture / "hello.py").write_text('print("Hello from ONYX")\n', encoding="utf-8")
-    code, stdout, stderr = run_scan(executable, fixture, empty_bin, "scan", "--json")
+    code, stdout, stderr = run_scan(
+        executable, fixture, empty_bin, "scan", "--json"
+    )
+    report = json.loads(stdout)
+    if code != 2 or report.get("status") != "error":
+        raise RuntimeError(
+            f"Strict gate scan with missing scanners should fail closed: "
+            f"{code} {stderr} {stdout}"
+        )
+    if report.get("coverage", {}).get("complete") is not False:
+        raise RuntimeError(f"Strict gate scan did not mark coverage incomplete: {report}")
+
+    code, stdout, stderr = run_scan(
+        executable,
+        fixture,
+        empty_bin,
+        "scan",
+        "--json",
+        "--allow-incomplete",
+    )
     report = json.loads(stdout)
     if code != 0 or report.get("status") != "passed":
         raise RuntimeError(f"Benign bundled scan failed: {code} {stderr} {stdout}")
@@ -105,6 +132,25 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         "--fail-on",
         "none",
         "--json",
+    )
+    report = json.loads(stdout)
+    if code != 2 or report.get("status") != "error":
+        raise RuntimeError(
+            f"Strict full profile with missing scanners should fail closed: "
+            f"{code} {stderr} {stdout}"
+        )
+
+    code, stdout, stderr = run_scan(
+        executable,
+        fixture,
+        empty_bin,
+        "scan",
+        "--profile",
+        "full",
+        "--fail-on",
+        "none",
+        "--json",
+        "--allow-incomplete",
     )
     report = json.loads(stdout)
     full_used = report.get("scanners_used", [])
@@ -129,7 +175,14 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         'API_KEY = "9f8e7d6c5b4a3210fedcba9876543210"\n', encoding="utf-8"
     )
     code, stdout, stderr = run_scan(
-        executable, fixture, empty_bin, "scan", "--fail-on", "low", "--json"
+        executable,
+        fixture,
+        empty_bin,
+        "scan",
+        "--fail-on",
+        "low",
+        "--json",
+        "--allow-incomplete",
     )
     report = json.loads(stdout)
     findings = report.get("findings", [])
@@ -138,6 +191,109 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
     if code != 1 or "B101" not in rules or "detect-secrets" not in sources:
         raise RuntimeError(
             f"Fixture findings were incomplete: {code} {stderr} {stdout}"
+        )
+
+    code, stdout, stderr = run_scan(
+        executable, fixture, empty_bin, "gate"
+    )
+    if code != 2 or "ONYX gate error" not in stderr:
+        raise RuntimeError(
+            f"Bundled gate command failed: {code} {stderr} {stdout}"
+        )
+
+    mcp_input = "\n".join(
+        [
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "initialize",
+                    "params": {"protocolVersion": "2025-11-25"},
+                }
+            ),
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "method": "notifications/initialized",
+                }
+            ),
+            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/list"}),
+        ]
+    ) + "\n"
+    code, stdout, stderr = run_scan(
+        executable, fixture, empty_bin, "mcp", input_text=mcp_input
+    )
+    if code != 0:
+        raise RuntimeError(f"Bundled MCP server failed: {code} {stderr} {stdout}")
+    mcp_responses = [
+        json.loads(line) for line in stdout.splitlines() if line.strip()
+    ]
+    if len(mcp_responses) != 2:
+        raise RuntimeError(f"Unexpected MCP responses: {mcp_responses}")
+    if "onyx_local_scan" not in {
+        tool["name"] for tool in mcp_responses[1]["result"]["tools"]
+    }:
+        raise RuntimeError(f"Bundled MCP tools incomplete: {mcp_responses}")
+
+    git = shutil.which("git")
+    if not git:
+        raise RuntimeError("Git is required for the bundled hooks smoke test")
+    hook_repo = scratch / "hook repo"
+    hook_repo.mkdir()
+    subprocess.run(
+        [git, "-C", str(hook_repo), "init", "-q"],
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    hook_path = hook_repo / ".git" / "hooks" / "pre-push"
+    bundled_path = os.pathsep.join(
+        [str(Path(git).resolve().parent), os.environ.get("PATH", "")]
+    )
+    code, stdout, stderr = run_scan(
+        executable,
+        fixture,
+        empty_bin,
+        "hooks",
+        "install",
+        "--path",
+        str(hook_repo),
+        path=bundled_path,
+    )
+    if code != 0 or not hook_path.is_file():
+        raise RuntimeError(
+            f"Bundled hooks install failed: {code} {stderr} {stdout}"
+        )
+    hook_content = hook_path.read_text(encoding="utf-8")
+    if "# onyx-managed-pre-push" not in hook_content or " scan " not in hook_content:
+        raise RuntimeError(f"Bundled hook content unexpected: {hook_content}")
+    code, stdout, stderr = run_scan(
+        executable,
+        fixture,
+        empty_bin,
+        "hooks",
+        "status",
+        "--path",
+        str(hook_repo),
+        path=bundled_path,
+    )
+    if code != 0 or "installed" not in stdout:
+        raise RuntimeError(
+            f"Bundled hooks status failed: {code} {stderr} {stdout}"
+        )
+    code, stdout, stderr = run_scan(
+        executable,
+        fixture,
+        empty_bin,
+        "hooks",
+        "uninstall",
+        "--path",
+        str(hook_repo),
+        path=bundled_path,
+    )
+    if code != 0 or hook_path.exists():
+        raise RuntimeError(
+            f"Bundled hooks uninstall failed: {code} {stderr} {stdout}"
         )
 
 

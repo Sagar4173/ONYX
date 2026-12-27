@@ -174,6 +174,18 @@ class TestBuildPayload:
                 event={},
             )
 
+    def test_empty_severity_list_raises(self):
+        with pytest.raises(cli_onyx.CliError, match="Invalid severity"):
+            cli_onyx.build_payload(
+                _args(
+                    repository="https://github.com/acme/app",
+                    base_sha=SHA_A,
+                    head_sha=SHA_B,
+                    fail_on_new=" , ",
+                ),
+                event={},
+            )
+
 
 class TestRunGate:
     def test_polls_until_terminal(self, monkeypatch):
@@ -197,6 +209,14 @@ class TestRunGate:
             ("POST", "https://onyx.example/api/ci/gate", {"a": 1}),
             ("GET", "https://onyx.example/api/ci/gate/gate-1", None),
         ]
+
+    def test_run_gate_rejects_non_object_json_response(self, monkeypatch):
+        monkeypatch.setattr(
+            cli_onyx, "_request_json", lambda *args, **kwargs: (200, [])
+        )
+
+        with pytest.raises(cli_onyx.CliError, match="unexpected response"):
+            cli_onyx.run_gate("https://onyx.example", "token", {})
 
     def test_times_out(self, monkeypatch):
         monkeypatch.setattr(
@@ -264,6 +284,61 @@ class TestOutput:
             line.startswith("::warning ") and "src/other.py" in line
             for line in lines
         )
+
+    def test_print_summary_strips_control_characters(self, capsys):
+        body = _gate_body()
+        body["new_findings"][0]["title"] = "Bad\x1b[31m title\ninjected"
+        body["new_findings"][0]["file"] = "src/\x1b[2Japp.py"
+        body["scanner_errors"] = ["scanner\x1b[31m error"]
+
+        cli_onyx.print_summary(body)
+
+        output = capsys.readouterr().out
+        assert "\x1b" not in output
+        assert "Bad title injected" in output
+        assert "src/app.py" in output
+        assert "scanner error" in output
+
+    def test_main_sanitizes_gate_error_output(self, monkeypatch, capsys):
+        monkeypatch.setattr(
+            cli_onyx,
+            "run_gate",
+            MagicMock(
+                side_effect=cli_onyx.CliError(
+                    "bad\x1b[31m message\ninjected"
+                )
+            ),
+        )
+
+        assert cli_onyx.main(_main_args()) == 2
+        err = capsys.readouterr().err
+        assert "\x1b" not in err
+        assert "bad message injected" in err
+
+    def test_main_warns_when_environment_setup_fails(
+        self, monkeypatch, capsys
+    ):
+        import onyx_cli.tool_manager as tool_manager
+
+        monkeypatch.setattr(
+            tool_manager,
+            "configure_environment",
+            lambda: (_ for _ in ()).throw(
+                RuntimeError("bad\x1b[31m setup")
+            ),
+        )
+        monkeypatch.setattr(
+            cli_onyx,
+            "run_gate",
+            lambda *args, **kwargs: _gate_body(status="passed", severity="medium"),
+        )
+
+        assert cli_onyx.main(_main_args("--json")) == 0
+        captured = capsys.readouterr()
+        assert json.loads(captured.out)["gate_id"] == "gate-1"
+        assert "warning" in captured.err.lower()
+        assert "environment setup failed" in captured.err.lower()
+        assert "\x1b" not in captured.err
 
     def test_write_step_summary_appends(self, tmp_path, monkeypatch):
         summary = tmp_path / "summary.md"

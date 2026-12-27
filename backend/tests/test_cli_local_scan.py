@@ -433,3 +433,133 @@ class TestCliDispatch:
             ]
         )
         assert code == 0
+
+
+class TestIncompleteCoverageAndValidationOrder:
+    def test_skipped_selected_scanner_fails_closed_by_default(
+        self, tmp_path, monkeypatch
+    ):
+        outcome = GateScanOutcome(
+            findings=[],
+            scanners_used=["bandit"],
+            scanners_skipped=["gitleaks"],
+            skip_reasons={"gitleaks": "not installed or not available on PATH"},
+            scanner_errors=[],
+        )
+        monkeypatch.setattr(
+            local_scan, "run_gate_scan", AsyncMock(return_value=outcome)
+        )
+
+        result = local_scan.run_local_scan(
+            tmp_path, auto_install=False
+        )
+
+        assert result.status == "error"
+        assert result.exit_code == 2
+        assert result.as_dict()["coverage"]["complete"] is False
+        assert result.scanners_skipped == ["gitleaks"]
+
+    def test_allow_incomplete_opts_out_of_fail_closed_coverage(
+        self, tmp_path, monkeypatch
+    ):
+        outcome = GateScanOutcome(
+            findings=[],
+            scanners_used=["bandit"],
+            scanners_skipped=["gitleaks"],
+            skip_reasons={"gitleaks": "not installed or not available on PATH"},
+            scanner_errors=[],
+        )
+        monkeypatch.setattr(
+            local_scan, "run_gate_scan", AsyncMock(return_value=outcome)
+        )
+
+        result = local_scan.run_local_scan(
+            tmp_path, auto_install=False, allow_incomplete=True
+        )
+
+        assert result.status == "passed"
+        assert result.exit_code == 0
+        assert result.scanners_skipped == ["gitleaks"]
+
+    def test_profile_opt_in_skips_do_not_fail_closed(
+        self, tmp_path, monkeypatch
+    ):
+        outcome = GateScanOutcome(findings=[], scanners_used=["bandit"])
+        monkeypatch.setattr(
+            local_scan, "run_gate_scan", AsyncMock(return_value=outcome)
+        )
+
+        result = local_scan.run_local_scan(
+            tmp_path, profile="full", auto_install=False
+        )
+
+        assert "zap" in result.scanners_skipped
+        assert "lynis" in result.scanners_skipped
+        assert result.status == "passed"
+
+    @pytest.mark.parametrize(
+        "kwargs, match",
+        [
+            ({"mode": "live"}, "--target-url"),
+            (
+                {
+                    "mode": "live",
+                    "target_url": "https://app.example.com",
+                },
+                "--authorize-target",
+            ),
+            (
+                {
+                    "mode": "repository",
+                    "target_url": "https://app.example.com",
+                    "authorize_target": True,
+                },
+                "static-only",
+            ),
+            ({"base": "HEAD"}, "Git work tree"),
+        ],
+    )
+    def test_invalid_scan_request_does_not_provision_tools(
+        self, tmp_path, monkeypatch, kwargs, match
+    ):
+        monkeypatch.setattr(local_scan, "install_disabled", lambda: False)
+        calls = []
+        monkeypatch.setattr(
+            local_scan,
+            "ensure_tools_for_scanners",
+            lambda names, **rest: calls.append(list(names)) or {},
+        )
+
+        with pytest.raises(local_scan.LocalScanError, match=match):
+            local_scan.run_local_scan(tmp_path, **kwargs)
+
+        assert calls == []
+
+    def test_scan_cli_forwards_allow_incomplete(
+        self, tmp_path, monkeypatch
+    ):
+        result = local_scan.LocalScanResult(
+            status="passed", root=str(tmp_path)
+        )
+        captured = {}
+
+        def fake_scan(**kwargs):
+            captured.update(kwargs)
+            return result
+
+        monkeypatch.setattr(local_scan, "run_local_scan", fake_scan)
+
+        code = local_scan.run_scan_command(
+            SimpleNamespace(
+                path=str(tmp_path),
+                base=None,
+                staged=False,
+                fail_on="critical",
+                allow_scan_errors=False,
+                allow_incomplete=True,
+                json_output=True,
+            )
+        )
+
+        assert code == 0
+        assert captured["allow_incomplete"] is True

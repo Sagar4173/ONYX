@@ -7,10 +7,12 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import subprocess
 import sys
 import tempfile
 import time
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set
 from urllib.parse import urlparse
@@ -45,6 +47,10 @@ from onyx_cli.tool_paths import path_tool, resolve_tool, unavailable_tool_path
 DEFAULT_FAIL_ON = ("critical", "high")
 PROFILES = ("gate", "full")
 SCAN_MODES = ("repository", "live", "full_assessment")
+CONFIG_FILE_NAMES = (".onyx.yaml", ".onyx.yml")
+_CONFIG_KEYS = frozenset({"profile", "scanners", "fail_on"})
+_CONFIG_MAX_BYTES = 100_000
+SCAN_FORMATS = ("text", "json", "sarif")
 _SCAN_MODE_ALIASES = {
     "repository": "repository",
     "repo": "repository",
@@ -458,35 +464,49 @@ def _provisionable_scanner_names(
     ]
 
 
-def _prepare_scan_selection(
+@dataclass(frozen=True)
+class _ScanSelectionPlan:
+    mode: str
+    validated_url: Optional[str]
+    requested_names: Optional[List[str]]
+    names: List[str]
+    pre_skip_reasons: Dict[str, str]
+
+
+def _requested_scanner_names(
+    requested: Optional[Sequence[str] | Dict[str, Any]],
+) -> Optional[List[str]]:
+    if isinstance(requested, dict):
+        return _normalize_scanners([str(name) for name in requested])
+    if requested is not None:
+        return _normalize_scanners(requested)
+    return None
+
+
+def _normalized_dict_scanner_map(
+    requested: Dict[str, Any],
+) -> Dict[str, Any]:
+    scanner_map: Dict[str, Any] = {}
+    for raw_name, scanner in requested.items():
+        normalized = _normalize_scanner_name(str(raw_name))
+        if normalized not in scanner_map:
+            scanner_map[normalized] = scanner
+    return scanner_map
+
+
+def _validate_scan_selection(
     *,
     profile: str,
     requested: Optional[Sequence[str] | Dict[str, Any]],
     target_url: Optional[str],
     host_audit: bool,
-    options: GateScanOptions,
     mode: str = "repository",
     authorized: bool = False,
-) -> tuple[Dict[str, Any], Dict[str, str], Dict[str, str]]:
-    """Build scanners, per-scanner targets, and pre-scan skip reasons."""
+) -> _ScanSelectionPlan:
+    """Validate mode/target/authorization/scanner selection without building tools."""
     validated_url = _validate_target_url(target_url) if target_url else None
+    requested_names = _requested_scanner_names(requested)
     pre_skip_reasons: Dict[str, str] = {}
-
-    def dict_scanner_map() -> Dict[str, Any]:
-        scanner_map: Dict[str, Any] = {}
-        for raw_name, scanner in requested.items():  # type: ignore[union-attr]
-            normalized = _normalize_scanner_name(str(raw_name))
-            if normalized not in scanner_map:
-                scanner_map[normalized] = scanner
-        return scanner_map
-
-    requested_names: Optional[List[str]] = None
-    if isinstance(requested, dict):
-        requested_names = _normalize_scanners(
-            [str(name) for name in requested.keys()]
-        )
-    elif requested is not None:
-        requested_names = _normalize_scanners(requested)
 
     if mode == "live":
         if not validated_url:
@@ -506,21 +526,13 @@ def _prepare_scan_selection(
                 "Live Application Scan supports only DAST scanners (nuclei, zap): "
                 + ", ".join(disallowed)
             )
-        if isinstance(requested, dict):
-            scanner_map = dict_scanner_map()
-            scanner_map = {
-                name: scanner
-                for name, scanner in scanner_map.items()
-                if name in DAST_SCANNERS
-            }
-        else:
-            config = _full_scan_config(
-                options, target_url=validated_url, host_audit=False
-            )
-            full_map = _build_full_scanners(config)
-            scanner_map = {name: full_map[name] for name in names}
-        scanner_targets = {name: validated_url for name in scanner_map}
-        return scanner_map, scanner_targets, pre_skip_reasons
+        return _ScanSelectionPlan(
+            mode=mode,
+            validated_url=validated_url,
+            requested_names=requested_names,
+            names=names,
+            pre_skip_reasons=pre_skip_reasons,
+        )
 
     if mode == "full_assessment":
         if not validated_url:
@@ -534,55 +546,61 @@ def _prepare_scan_selection(
                 "confirm you own or are authorized to test the target."
             )
         if isinstance(requested, dict):
-            names = requested_names or []
-            scanner_map = dict_scanner_map()
-        else:
-            explicit = requested_names is not None
-            if requested_names is not None:
-                names = list(requested_names)
-            elif profile == "full":
-                names = list(FULL_SCANNERS)
-            else:
-                names = [*GATE_SCANNERS, "nuclei", "zap"]
+            names = list(requested_names or [])
             if not any(name in DAST_SCANNERS for name in names):
                 raise LocalScanError(
                     "Full Security Assessment requires at least one DAST scanner "
                     "(nuclei or zap)."
                 )
-            selected: List[str] = []
-            for name in names:
-                if name == "lynis" and not host_audit:
-                    if explicit:
-                        raise LocalScanError(
-                            "lynis requires --host-audit: host auditing needs "
-                            "explicit opt-in."
-                        )
-                    pre_skip_reasons[name] = (
-                        "requires --host-audit (host audit opt-in)"
-                    )
-                    continue
-                selected.append(name)
-            names = selected
-            config = _full_scan_config(
-                options, target_url=validated_url, host_audit=host_audit
+            if "lynis" in names and not host_audit:
+                raise LocalScanError(
+                    "lynis requires --host-audit: host auditing needs explicit opt-in."
+                )
+            return _ScanSelectionPlan(
+                mode=mode,
+                validated_url=validated_url,
+                requested_names=requested_names,
+                names=names,
+                pre_skip_reasons=pre_skip_reasons,
             )
-            full_map = _build_full_scanners(config)
-            scanner_map = {name: full_map[name] for name in names}
+
+        explicit = requested_names is not None
+        if requested_names is not None:
+            names = list(requested_names)
+        elif profile == "full":
+            names = list(FULL_SCANNERS)
+        else:
+            names = [*GATE_SCANNERS, "nuclei", "zap"]
         if not any(name in DAST_SCANNERS for name in names):
             raise LocalScanError(
                 "Full Security Assessment requires at least one DAST scanner "
                 "(nuclei or zap)."
             )
-        if "lynis" in names and not host_audit:
+        selected: List[str] = []
+        for name in names:
+            if name == "lynis" and not host_audit:
+                if explicit:
+                    raise LocalScanError(
+                        "lynis requires --host-audit: host auditing needs "
+                        "explicit opt-in."
+                    )
+                pre_skip_reasons[name] = (
+                    "requires --host-audit (host audit opt-in)"
+                )
+                continue
+            selected.append(name)
+        if not any(name in DAST_SCANNERS for name in selected):
             raise LocalScanError(
-                "lynis requires --host-audit: host auditing needs explicit opt-in."
+                "Full Security Assessment requires at least one DAST scanner "
+                "(nuclei or zap)."
             )
-        scanner_targets = {
-            name: validated_url
-            for name in scanner_map
-            if _normalize_scanner_name(str(name)) in DAST_SCANNERS
-        }
-        return scanner_map, scanner_targets, pre_skip_reasons
+        return _ScanSelectionPlan(
+            mode=mode,
+            validated_url=validated_url,
+            requested_names=requested_names,
+            names=selected,
+            pre_skip_reasons=pre_skip_reasons,
+        )
 
     # Repository Scan: static analysis only, never DAST or host audit.
     if validated_url:
@@ -607,22 +625,21 @@ def _prepare_scan_selection(
                     "lynis requires --mode full_assessment with --host-audit, "
                     "--target-url, and --authorize-target."
                 )
-        if isinstance(requested, dict):
-            return dict_scanner_map(), {}, pre_skip_reasons
-        config = _full_scan_config(options)
-        full_map = _build_full_scanners(config)
-        return (
-            {name: full_map[name] for name in requested_names},
-            {},
-            pre_skip_reasons,
+        return _ScanSelectionPlan(
+            mode=mode,
+            validated_url=validated_url,
+            requested_names=requested_names,
+            names=list(requested_names),
+            pre_skip_reasons=pre_skip_reasons,
         )
     if profile == "gate":
-        return build_gate_scanners(options), {}, pre_skip_reasons
-    names = [
-        name
-        for name in FULL_SCANNERS
-        if name not in DAST_SCANNERS and name != "lynis"
-    ]
+        return _ScanSelectionPlan(
+            mode=mode,
+            validated_url=validated_url,
+            requested_names=None,
+            names=list(GATE_SCANNERS),
+            pre_skip_reasons=pre_skip_reasons,
+        )
     for name in DAST_SCANNERS:
         pre_skip_reasons[name] = (
             "requires --mode full_assessment or --mode live with --target-url "
@@ -632,10 +649,92 @@ def _prepare_scan_selection(
         "requires --mode full_assessment with --host-audit, --target-url, and "
         "--authorize-target (host audit opt-in)"
     )
+    return _ScanSelectionPlan(
+        mode=mode,
+        validated_url=validated_url,
+        requested_names=None,
+        names=[
+            name
+            for name in FULL_SCANNERS
+            if name not in DAST_SCANNERS and name != "lynis"
+        ],
+        pre_skip_reasons=pre_skip_reasons,
+    )
+
+
+def _prepare_scan_selection(
+    *,
+    profile: str,
+    requested: Optional[Sequence[str] | Dict[str, Any]],
+    target_url: Optional[str],
+    host_audit: bool,
+    options: GateScanOptions,
+    mode: str = "repository",
+    authorized: bool = False,
+) -> tuple[Dict[str, Any], Dict[str, str], Dict[str, str]]:
+    """Build scanners, per-scanner targets, and pre-scan skip reasons."""
+    plan = _validate_scan_selection(
+        profile=profile,
+        requested=requested,
+        target_url=target_url,
+        host_audit=host_audit,
+        mode=mode,
+        authorized=authorized,
+    )
+    validated_url = plan.validated_url
+    pre_skip_reasons = dict(plan.pre_skip_reasons)
+
+    if plan.mode == "live":
+        if isinstance(requested, dict):
+            scanner_map = {
+                name: scanner
+                for name, scanner in _normalized_dict_scanner_map(
+                    requested
+                ).items()
+                if name in DAST_SCANNERS
+            }
+        else:
+            config = _full_scan_config(
+                options, target_url=validated_url, host_audit=False
+            )
+            full_map = _build_full_scanners(config)
+            scanner_map = {name: full_map[name] for name in plan.names}
+        scanner_targets = {name: validated_url for name in scanner_map}
+        return scanner_map, scanner_targets, pre_skip_reasons
+
+    if plan.mode == "full_assessment":
+        if isinstance(requested, dict):
+            scanner_map = _normalized_dict_scanner_map(requested)
+        else:
+            config = _full_scan_config(
+                options, target_url=validated_url, host_audit=host_audit
+            )
+            full_map = _build_full_scanners(config)
+            scanner_map = {name: full_map[name] for name in plan.names}
+        scanner_targets = {
+            name: validated_url
+            for name in scanner_map
+            if _normalize_scanner_name(str(name)) in DAST_SCANNERS
+        }
+        return scanner_map, scanner_targets, pre_skip_reasons
+
+    # Repository Scan: static analysis only.
+    if isinstance(requested, dict):
+        return _normalized_dict_scanner_map(requested), {}, pre_skip_reasons
+    if plan.requested_names is not None:
+        config = _full_scan_config(options)
+        full_map = _build_full_scanners(config)
+        return (
+            {name: full_map[name] for name in plan.names},
+            {},
+            pre_skip_reasons,
+        )
+    if profile == "gate":
+        return build_gate_scanners(options), {}, pre_skip_reasons
     config = _full_scan_config(options)
     full_map = _build_full_scanners(config)
     return (
-        {name: full_map[name] for name in names},
+        {name: full_map[name] for name in plan.names},
         {},
         pre_skip_reasons,
     )
@@ -654,8 +753,16 @@ def run_local_scan(
     auto_install: bool = True,
     mode: Optional[str] = None,
     authorize_target: bool = False,
+    allow_incomplete: bool = False,
+    progress_callback=None,
 ) -> LocalScanResult:
-    """Run a local scan using repository, live, or full-assessment mode."""
+    """Run a local scan using repository, live, or full-assessment mode.
+
+    Selected scanners that are unavailable fail closed with status ``error``
+    unless ``allow_incomplete`` or ``fail_on_scan_error`` permits degraded
+    coverage. Mode/profile opt-ins such as DAST/host-audit pre-skips remain
+    intentional skips rather than failures.
+    """
     started = time.monotonic()
     normalized_profile = _normalize_profile(profile)
     normalized_mode = _resolve_scan_mode(
@@ -679,23 +786,28 @@ def run_local_scan(
         root = raw_root
 
     try:
+        plan = _validate_scan_selection(
+            profile=normalized_profile,
+            requested=scanners,
+            target_url=target_url,
+            host_audit=host_audit,
+            mode=normalized_mode,
+            authorized=authorize_target,
+        )
+
+        include_paths: Optional[Set[str]] = None
+        if normalized_mode != "live" and (base or staged):
+            include_paths = git_changed_files(
+                root, base=base, staged=staged
+            )
+            root = repository_root(root) or root
+        elif normalized_mode != "live":
+            root = raw_root
+
         provisioning_errors: Dict[str, str] = {}
         if auto_install and not install_disabled():
-            validated_target = None
-            if target_url:
-                try:
-                    validated_target = _validate_target_url(target_url)
-                except LocalScanError:
-                    validated_target = None
-            provision_names = _provisionable_scanner_names(
-                profile=normalized_profile,
-                requested=scanners,
-                target_url=validated_target,
-                host_audit=host_audit,
-                mode=normalized_mode,
-            )
             ensure_tools_for_scanners(
-                provision_names,
+                plan.names,
                 auto_install=True,
                 errors=provisioning_errors,
             )
@@ -712,16 +824,6 @@ def run_local_scan(
             authorized=authorize_target,
         )
 
-        if normalized_mode != "live" and (base or staged):
-            include_paths: Optional[Set[str]] = git_changed_files(
-                root, base=base, staged=staged
-            )
-            root = repository_root(root) or root
-        else:
-            include_paths = None
-            if normalized_mode != "live":
-                root = raw_root
-
         try:
             outcome = asyncio.run(
                 run_gate_scan(
@@ -730,6 +832,7 @@ def run_local_scan(
                     include_paths=include_paths,
                     options=options,
                     scanner_targets=scanner_targets or None,
+                    progress_callback=progress_callback,
                 )
             )
         except LocalScanError:
@@ -783,6 +886,8 @@ def run_local_scan(
                         break
 
         if scanner_errors and fail_on_scan_error:
+            status = "error"
+        elif outcome_skips and not allow_incomplete:
             status = "error"
         elif any(
             finding["severity"] in fail_on_values for finding in findings
@@ -876,28 +981,259 @@ def _error_profile(profile: Optional[str]) -> str:
         return "gate"
 
 
-def run_scan_command(args: Any) -> int:
-    json_output = getattr(args, "json_output", False)
+def load_project_config(
+    scan_path: str | Path,
+    *,
+    explicit_path: Optional[str] = None,
+    use_config: bool = True,
+) -> Dict[str, str]:
+    """Load a small project scan config from ``.onyx.yaml``/``.onyx.yml``."""
+    path: Optional[Path] = None
+    if explicit_path:
+        path = Path(explicit_path).expanduser()
+        if not path.is_file():
+            raise LocalScanError(f"Config file not found: {explicit_path}")
+    elif not use_config:
+        return {}
+    else:
+        root = Path(scan_path).expanduser()
+        if not root.is_dir():
+            return {}
+        for name in CONFIG_FILE_NAMES:
+            candidate = root / name
+            if candidate.is_file():
+                path = candidate
+                break
+        if path is None:
+            return {}
+
     try:
-        fail_on = parse_fail_on(getattr(args, "fail_on", None))
-        selected_scanners = parse_scanners(getattr(args, "scanners", None))
-        profile = getattr(args, "profile", "gate") or "gate"
+        if path.stat().st_size > _CONFIG_MAX_BYTES:
+            raise LocalScanError(
+                f"Config file is too large (limit {_CONFIG_MAX_BYTES} bytes): {path}"
+            )
+        raw = path.read_text(encoding="utf-8")
+    except LocalScanError:
+        raise
+    except OSError as exc:
+        raise LocalScanError(f"Could not read config {path}: {exc}") from exc
+    try:
+        import yaml
+
+        data = yaml.safe_load(raw)
+    except Exception as exc:
+        raise LocalScanError(
+            f"Could not parse config {path}: {safe_text(exc, limit=200)}"
+        ) from exc
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise LocalScanError(
+            f"Scan config must be a YAML mapping: {path}"
+        )
+    unknown = sorted(
+        str(key) for key in data if str(key) not in _CONFIG_KEYS
+    )
+    if unknown:
+        raise LocalScanError(
+            f"Unknown scan config key(s) in {path}: {', '.join(unknown)}"
+        )
+    config: Dict[str, str] = {}
+    profile = data.get("profile")
+    if profile is not None:
+        if not isinstance(profile, str):
+            raise LocalScanError(
+                f"Invalid config key 'profile' in {path}: expected a string"
+            )
+        config["profile"] = profile
+    for key in ("scanners", "fail_on"):
+        value = data.get(key)
+        if value is None:
+            continue
+        if isinstance(value, str):
+            config[key] = value
+        elif isinstance(value, list) and all(
+            isinstance(item, str) for item in value
+        ):
+            config[key] = ",".join(value)
+        else:
+            raise LocalScanError(
+                f"Invalid config key '{key}' in {path}: expected a string or "
+                "list of strings"
+            )
+    return config
+
+
+def _write_scan_output(path_value: str | Path, content: str) -> None:
+    target = Path(path_value).expanduser()
+    directory = target.parent if str(target.parent) else Path(".")
+    if not directory.is_dir():
+        raise OSError(f"output directory does not exist: {directory}")
+    if target.exists() and target.is_dir():
+        raise OSError(f"output path is a directory: {target}")
+    descriptor, temporary = tempfile.mkstemp(
+        prefix=f".{target.name}.onyx-",
+        suffix=".tmp",
+        dir=str(directory),
+    )
+    tmp_path = Path(temporary)
+    try:
+        with os.fdopen(
+            descriptor, "w", encoding="utf-8", newline="\n"
+        ) as handle:
+            handle.write(content)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, target)
+    except BaseException:
+        try:
+            tmp_path.unlink()
+        except OSError:
+            pass
+        raise
+
+
+def _render_scan_output(
+    result: LocalScanResult,
+    output_format: str,
+    *,
+    error: Optional[str] = None,
+    no_color: bool = False,
+    output_file: bool = False,
+) -> str:
+    if output_format == "json":
+        payload = result.as_dict()
+        if error is not None:
+            payload["error"] = error
+        return json.dumps(payload, indent=2)
+    if output_format == "sarif":
+        from onyx_cli.sarif import build_scan_sarif
+
+        return json.dumps(build_scan_sarif(result, error=error), indent=2)
+    return format_scan_result(
+        result,
+        color=supports_color(
+            no_color=no_color or output_file
+        ),
+        width=80 if output_file else terminal_width(),
+    )
+
+
+def _emit_scan_output(content: str, output_path: Optional[str]) -> None:
+    if output_path:
+        try:
+            _write_scan_output(output_path, content.rstrip("\n") + "\n")
+        except OSError as exc:
+            raise LocalScanError(
+                f"Could not write scan report: {safe_text(exc, limit=300)}"
+            ) from exc
+    else:
+        print(content)
+
+
+def _scan_progress_callback(
+    *,
+    verbose: bool,
+    quiet: bool,
+    stream=None,
+):
+    if quiet or not verbose:
+        return None
+    target = sys.stderr if stream is None else stream
+    if not bool(getattr(target, "isatty", lambda: False)()):
+        return None
+
+    def report(event: Any) -> None:
+        if not isinstance(event, dict):
+            return
+        message = event.get("message")
+        if not message:
+            return
+        print(
+            f"ONYX: {safe_text(message, limit=300)}",
+            file=target,
+            flush=True,
+        )
+
+    return report
+
+
+def run_scan_command(args: Any) -> int:
+    raw_json = bool(getattr(args, "json_output", False))
+    requested_format = getattr(args, "format", None)
+    output_format = "json" if raw_json else (requested_format or "text")
+    output_path = getattr(args, "output", None)
+    no_color = bool(getattr(args, "no_color", False))
+    verbose = bool(getattr(args, "verbose", False))
+    quiet = bool(getattr(args, "quiet", False))
+    path = getattr(args, "path", None) or "."
+    effective_profile = getattr(args, "profile", None) or "gate"
+    stderr_stream = sys.stderr
+
+    try:
+        if output_format not in SCAN_FORMATS:
+            raise LocalScanError(
+                f"Unknown scan format: {output_format}. "
+                f"Use one of: {', '.join(SCAN_FORMATS)}."
+            )
+        if raw_json and requested_format not in (None, "json"):
+            raise LocalScanError(
+                "--json cannot be combined with --format "
+                f"{requested_format}"
+            )
+        config = load_project_config(
+            path,
+            explicit_path=getattr(args, "config", None),
+            use_config=not bool(getattr(args, "no_config", False)),
+        )
+        profile_value = getattr(args, "profile", None)
+        if profile_value is None:
+            profile_value = config.get("profile") or "gate"
+        fail_on_value = getattr(args, "fail_on", None)
+        if fail_on_value is None:
+            fail_on_value = config.get("fail_on")
+        scanners_value = getattr(args, "scanners", None)
+        if scanners_value is None:
+            scanners_value = config.get("scanners")
+        effective_profile = profile_value or "gate"
+        fail_on = parse_fail_on(fail_on_value)
+        selected_scanners = parse_scanners(scanners_value)
+        profile = effective_profile
         mode = getattr(args, "mode", None)
         target_url = getattr(args, "target_url", None)
         authorize_target = bool(getattr(args, "authorize_target", False))
-        path = getattr(args, "path", None) or "."
-        if not json_output and sys.stderr.isatty():
+        allow_incomplete = bool(
+            getattr(args, "allow_incomplete", False)
+        )
+        progress_callback = _scan_progress_callback(
+            verbose=verbose,
+            quiet=quiet,
+            stream=stderr_stream,
+        )
+        if (
+            not quiet
+            and output_format == "text"
+            and bool(getattr(stderr_stream, "isatty", lambda: False)())
+        ):
             if str(mode or "").strip().lower() == "live":
-                print("ONYX: scanning live target...", file=sys.stderr, flush=True)
+                print(
+                    "ONYX: scanning live target...",
+                    file=stderr_stream,
+                    flush=True,
+                )
             else:
-                print("ONYX: scanning local source...", file=sys.stderr, flush=True)
+                print(
+                    "ONYX: scanning local source...",
+                    file=stderr_stream,
+                    flush=True,
+                )
         result = run_local_scan(
             path=path,
             base=getattr(args, "base", None),
             staged=getattr(args, "staged", False),
             fail_on=fail_on,
-            fail_on_scan_error=not getattr(
-                args, "allow_scan_errors", False
+            fail_on_scan_error=not bool(
+                getattr(args, "allow_scan_errors", False)
             ),
             scanners=selected_scanners,
             profile=profile,
@@ -906,36 +1242,59 @@ def run_scan_command(args: Any) -> int:
             auto_install=not bool(getattr(args, "no_install", False)),
             mode=mode,
             authorize_target=authorize_target,
+            allow_incomplete=allow_incomplete,
+            progress_callback=progress_callback,
         )
     except LocalScanError as exc:
         _print_scan_error(exc)
-        if json_output:
+        if output_format in ("json", "sarif"):
             try:
                 error_mode = _normalize_scan_mode(
                     getattr(args, "mode", None)
                 ) or "repository"
             except LocalScanError:
                 error_mode = "repository"
-            result = LocalScanResult(
+            error_text = safe_text(scrub_text(exc, limit=500))
+            error_result = LocalScanResult(
                 status="error",
                 root=str(
                     getattr(args, "path", None)
                     or getattr(args, "target_url", None)
                     or "."
                 ),
-                profile=_error_profile(getattr(args, "profile", "gate")),
+                profile=_error_profile(effective_profile),
                 scan_mode=error_mode,
                 base=getattr(args, "base", None),
                 staged=getattr(args, "staged", False),
             )
-            print(json.dumps({
-                **result.as_dict(),
-                "error": safe_text(scrub_text(exc, limit=500)),
-            }, indent=2))
+            try:
+                rendered = _render_scan_output(
+                    error_result,
+                    output_format,
+                    error=error_text,
+                    no_color=no_color,
+                    output_file=bool(output_path),
+                )
+                _emit_scan_output(rendered, output_path)
+            except LocalScanError as write_exc:
+                print(
+                    f"ONYX scan error: {safe_text(write_exc, limit=500)}",
+                    file=sys.stderr,
+                )
         return EXIT_ERROR
 
-    if json_output:
-        print(json.dumps(result.as_dict(), indent=2))
-    else:
-        print_result(result, no_color=getattr(args, "no_color", False))
+    try:
+        rendered = _render_scan_output(
+            result,
+            output_format,
+            no_color=no_color,
+            output_file=bool(output_path),
+        )
+        _emit_scan_output(rendered, output_path)
+    except LocalScanError as exc:
+        print(
+            f"ONYX scan error: {safe_text(exc, limit=500)}",
+            file=sys.stderr,
+        )
+        return EXIT_ERROR
     return result.exit_code

@@ -111,9 +111,13 @@ recreation and is included in the Oracle backup script.
 Just want to scan a project? [Install the ONYX CLI](backend/README.md) once
 and run `onyx scan` from your project directory. The CLI is terminal-only; the
 website remains the only graphical interface. The default `gate` profile runs
-the four gate scanners; `onyx scan --profile full` adds the other local
-scanners and automatically downloads pinned tools on first use (verifying
-SHA-256 digests for release assets) unless they are already available.
+the four gate scanners and fails closed when a selected scanner is unavailable
+(pass `--allow-incomplete` for an explicit partial-coverage result);
+`onyx scan --profile full` adds the other local scanners and automatically
+downloads pinned tools on first use (verifying SHA-256 digests for release
+assets) unless they are already available. Local scans support versioned JSON,
+SARIF 2.1.0 output, `.onyx.yaml` project defaults, and TTY-only per-scanner
+progress.
 `--mode repository` (default) runs static analysis only; `--mode live` scans
 only an authorized `--target-url` with Nuclei/ZAP and needs no repository;
 `--mode full_assessment` combines the repository with the authorized

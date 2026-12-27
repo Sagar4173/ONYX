@@ -741,13 +741,15 @@ def managed_jdk_home() -> Optional[str]:
 
 
 def configure_environment() -> None:
-    """Expose managed runtime dependencies (Java, templates, Python) to scanners."""
+    """Expose managed runtime dependencies (Java, templates, Python) to scanners.
+
+    Manage scanner executables through explicit resolution rather than by adding
+    the managed ``bin`` directory to ``PATH``; otherwise stale or unstamped
+    binaries in the cache could bypass pinned-version validation.
+    """
     target = current_target()
     root = target_root(target)
-    bin_dir = root / "bin"
     add_paths: List[str] = []
-    if bin_dir.is_dir():
-        add_paths.append(str(bin_dir))
 
     if _is_windows(target) and (root / "zap" / ZAP_VERSION).is_dir():
         _ensure_zap_wrapper(root, target)
@@ -1723,6 +1725,17 @@ def _path_is_managed(path: Optional[str], root: Path) -> bool:
         Path(path).resolve().relative_to(root.resolve())
         return True
     except (OSError, ValueError):
+        return False
+
+
+def is_managed_cache_path(path: Optional[str]) -> bool:
+    """Return whether *path* is inside the current ONYX managed cache root."""
+    if not path:
+        return False
+    try:
+        target = current_target()
+        return _path_is_managed(path, target_root(target))
+    except OSError:
         return False
 
 

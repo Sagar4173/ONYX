@@ -13,6 +13,7 @@ import sys
 import urllib.parse
 from typing import Any, Dict, List, Optional, TextIO
 
+from onyx_cli import __version__
 from onyx_cli.cli import CliError, _request_bytes, _request_json
 
 PROTOCOL_VERSIONS = (
@@ -23,7 +24,7 @@ PROTOCOL_VERSIONS = (
 )
 LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[-1]
 SERVER_NAME = "onyx"
-SERVER_VERSION = "1.0.0"
+SERVER_VERSION = __version__
 SEVERITIES = ("critical", "high", "medium", "low", "info")
 
 INSTRUCTIONS = (
@@ -130,6 +131,14 @@ TOOLS: List[Dict[str, Any]] = [
                     "description": "Do not fail when a scanner errors.",
                     "default": False,
                 },
+                "allow_incomplete": {
+                    "type": "boolean",
+                    "description": (
+                        "Allow a pass when selected scanners are unavailable; "
+                        "coverage is still reported as incomplete."
+                    ),
+                    "default": False,
+                },
                 "auto_install": {
                     "type": "boolean",
                     "description": (
@@ -144,9 +153,9 @@ TOOLS: List[Dict[str, Any]] = [
         },
         "annotations": {
             "title": "Scan a repository or authorized target",
-            "readOnlyHint": True,
+            "readOnlyHint": False,
             "destructiveHint": False,
-            "idempotentHint": True,
+            "idempotentHint": False,
             "openWorldHint": True,
         },
     },
@@ -232,7 +241,7 @@ TOOLS: List[Dict[str, Any]] = [
             "readOnlyHint": False,
             "destructiveHint": False,
             "idempotentHint": False,
-            "openWorldHint": False,
+            "openWorldHint": True,
         },
     },
     {
@@ -642,6 +651,9 @@ class McpServer:
                 mode=arguments.get("mode"),
                 authorize_target=bool(
                     arguments.get("authorize_target", False)
+                ),
+                allow_incomplete=bool(
+                    arguments.get("allow_incomplete", False)
                 ),
             )
         except LocalScanError as exc:

@@ -192,6 +192,8 @@ def test_doctor_reports_ready_with_partial_optional_coverage():
     assert "Bandit" in report and "detect-secrets" in report
     assert "WARN" in report and "Semgrep" in report and "GitLeaks" in report
     assert "Ready" in report
+    assert "gate coverage is incomplete" in report
+    assert "optional coverage is incomplete" not in report
     assert "pipx inject onyx-security-cli semgrep" in report
     assert "https://github.com/gitleaks/gitleaks" in report
     report.encode("ascii")

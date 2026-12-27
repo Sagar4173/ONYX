@@ -47,8 +47,8 @@ def bundled_tool_path(name: str) -> Optional[str]:
     return None
 
 
-def path_tool(name: str) -> Optional[str]:
-    """Return an executable from absolute PATH entries, never the working directory."""
+def _iter_path_tools(name: str):
+    """Yield executables from absolute PATH entries, never the working directory."""
     search_path = os.environ.get("PATH", "")
     entries = search_path.split(os.pathsep)
     for entry in entries:
@@ -58,25 +58,49 @@ def path_tool(name: str) -> Optional[str]:
         for filename in _executable_names(name):
             candidate = root / filename
             if _is_executable_file(candidate):
-                return str(candidate.resolve())
-    return None
+                yield str(candidate.resolve())
+
+
+def path_tool(name: str) -> Optional[str]:
+    """Return an executable from absolute PATH entries, never the working directory."""
+    return next(_iter_path_tools(name), None)
 
 
 def resolve_tool(name: str) -> Optional[str]:
-    """Prefer bundled executables, then managed tools, then absolute PATH entries."""
+    """Prefer bundled executables, then managed tools, then absolute PATH entries.
+
+    A path that lives inside the ONYX managed cache is only accepted when the
+    pinned resolution logic recognizes it; this prevents stale or unstamped
+    cache binaries from bypassing version checks when the cache happens to be
+    on PATH.
+    """
     bundled = bundled_tool_path(name)
     if bundled:
         return bundled
     try:
-        from onyx_cli.tool_manager import managed_tool_path
+        from onyx_cli.tool_manager import (
+            is_managed_cache_path,
+            managed_tool_path,
+        )
 
         managed = managed_tool_path(name)
         if managed:
             return managed
     except Exception:
         # Best-effort operation; a recoverable failure must not mask the primary result.
-        _ = None
-    return path_tool(name)
+        managed_cache_check = None
+    else:
+        managed_cache_check = is_managed_cache_path
+
+    for candidate in _iter_path_tools(name):
+        if managed_cache_check is not None:
+            try:
+                if managed_cache_check(candidate):
+                    continue
+            except Exception:
+                pass
+        return candidate
+    return None
 
 
 def unavailable_tool_path(name: str) -> str:

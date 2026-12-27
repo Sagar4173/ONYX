@@ -67,6 +67,16 @@ class TestHookScript:
         assert "--fail-on none" in content
         assert "--allow-scan-errors" in content
 
+    def test_allow_incomplete_is_recorded_when_requested(self):
+        default = hooks.build_pre_push_hook("critical,high", False)
+        assert "--allow-incomplete" not in default
+
+        content = hooks.build_pre_push_hook(
+            "critical,high", False, allow_incomplete=True
+        )
+        assert "--fail-on critical,high" in content
+        assert "--allow-incomplete" in content
+
     def test_installed_hook_uses_isolated_interpreter_without_checkout(self):
         content = hooks.build_pre_push_hook(source_checkout=False)
         assert '"$ONYX_PYTHON" -I -m onyx_cli scan' in content
@@ -109,6 +119,16 @@ class TestInstall:
         content = hook_path.read_text(encoding="utf-8")
         assert hooks.HOOK_MARKER in content
         assert hooks.hook_status(tmp_path)["installed"] is True
+
+    def test_install_hook_records_allow_incomplete(self, tmp_path):
+        _init_repo(tmp_path)
+
+        result = hooks.install_hook(
+            tmp_path, "critical,high", allow_incomplete=True
+        )
+
+        content = Path(result["path"]).read_text(encoding="utf-8")
+        assert "--allow-incomplete" in content
 
     def test_reinstall_is_idempotent(self, tmp_path):
         _init_repo(tmp_path)
@@ -240,3 +260,11 @@ class TestCommand:
         args = SimpleNamespace(hooks_command="bogus", path=str(tmp_path))
         assert hooks.run_hooks_command(args) == 2
         assert "Unknown hooks command" in capsys.readouterr().err
+
+    def test_cli_parser_exposes_allow_incomplete_for_hooks_install(self):
+        from onyx_cli.cli import build_parser
+
+        args = build_parser().parse_args(
+            ["hooks", "install", "--allow-incomplete"]
+        )
+        assert args.allow_incomplete is True

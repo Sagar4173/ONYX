@@ -908,6 +908,7 @@ def run_local_fix(
             staged=staged,
             fail_on=(),
             fail_on_scan_error=False,
+            allow_incomplete=True,
             auto_install=auto_install,
         )
     except LocalScanError as exc:
@@ -1000,6 +1001,7 @@ def run_local_fix_bulk(
             staged=staged,
             fail_on=(),
             fail_on_scan_error=False,
+            allow_incomplete=True,
             auto_install=auto_install,
         )
     except LocalScanError as exc:

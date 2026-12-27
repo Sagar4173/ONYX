@@ -10,7 +10,6 @@ Entry point: ``onyx <scan|doctor|gate|fix|hooks|mcp>``.
 from __future__ import annotations
 
 import argparse
-import importlib
 import json
 import os
 import sys
@@ -23,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 from onyx_cli import __version__
+from onyx_cli.terminal import safe_text
 
 TERMINAL_STATUSES = {"passed", "failed", "error"}
 EXIT_PASSED = 0
@@ -116,6 +116,11 @@ def _parse_severities(value: str) -> list[str]:
     severities = [
         item.strip().lower() for item in value.split(",") if item.strip()
     ]
+    if not severities:
+        raise CliError(
+            f"Invalid severity value. Provide one or more of: "
+            f"{', '.join(SEVERITIES)}"
+        )
     invalid = [item for item in severities if item not in SEVERITIES]
     if invalid:
         raise CliError(
@@ -211,6 +216,8 @@ def _request_json(
                 parsed = json.loads(body) if body else {}
             except json.JSONDecodeError as exc:
                 raise CliError("ONYX API returned invalid JSON") from exc
+            if not isinstance(parsed, dict):
+                raise CliError("ONYX API returned an unexpected response")
             return response.status, parsed
     except urllib.error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -218,7 +225,10 @@ def _request_json(
             detail = json.loads(body).get("detail", body)
         except (json.JSONDecodeError, AttributeError):
             detail = body
-        raise CliError(f"ONYX API returned HTTP {exc.code}: {detail}") from exc
+        raise CliError(
+            f"ONYX API returned HTTP {exc.code}: "
+            f"{safe_text(detail, limit=500)}"
+        ) from exc
     except urllib.error.URLError as exc:
         raise CliError(f"Could not reach ONYX API: {exc.reason}") from exc
     except TimeoutError as exc:
@@ -244,7 +254,10 @@ def _request_bytes(
             detail = json.loads(body).get("detail", body)
         except (json.JSONDecodeError, AttributeError):
             detail = body
-        raise CliError(f"ONYX API returned HTTP {exc.code}: {detail}") from exc
+        raise CliError(
+            f"ONYX API returned HTTP {exc.code}: "
+            f"{safe_text(detail, limit=500)}"
+        ) from exc
     except urllib.error.URLError as exc:
         raise CliError(f"Could not reach ONYX API: {exc.reason}") from exc
     except TimeoutError as exc:
@@ -295,6 +308,8 @@ def run_gate(
 ) -> Dict[str, Any]:
     base = api_url.rstrip("/")
     _, body = _request_json("POST", f"{base}/api/ci/gate", token, payload)
+    if not isinstance(body, dict):
+        raise CliError("ONYX API returned an unexpected response")
     gate_id = body.get("gate_id")
     if not gate_id:
         raise CliError("ONYX API did not return a gate_id")
@@ -310,6 +325,8 @@ def run_gate(
         _, body = _request_json(
             "GET", f"{base}/api/ci/gate/{gate_id}", token
         )
+        if not isinstance(body, dict):
+            raise CliError("ONYX API returned an unexpected response")
     return body
 
 
@@ -334,75 +351,115 @@ def emit_annotations(body: Dict[str, Any], *, stream=None) -> None:
     if _env("GITHUB_ACTIONS") != "true":
         return
 
-    policy = body.get("policy") or {}
-    fail_on_new = set(policy.get("fail_on_new") or [])
-    for finding in body.get("new_findings") or []:
-        title = _escape_property(finding.get("rule_id") or "finding")
-        file_path = _escape_property(finding.get("file") or "")
+    policy = body.get("policy")
+    if not isinstance(policy, dict):
+        policy = {}
+    raw_fail_on = policy.get("fail_on_new") or []
+    fail_on_new = (
+        {item for item in raw_fail_on if isinstance(item, str)}
+        if isinstance(raw_fail_on, list)
+        else set()
+    )
+    findings = body.get("new_findings")
+    if not isinstance(findings, list):
+        findings = []
+    for finding in findings:
+        if not isinstance(finding, dict):
+            continue
+        title = _escape_property(
+            safe_text(finding.get("rule_id") or "finding", limit=120)
+        )
+        file_path = _escape_property(
+            safe_text(finding.get("file") or "", limit=500)
+        )
         line = finding.get("line") or 0
-        level = "error" if finding.get("severity") in fail_on_new else "warning"
+        severity = finding.get("severity")
+        level = (
+            "error"
+            if isinstance(severity, str) and severity in fail_on_new
+            else "warning"
+        )
         properties = f"title={title}"
         if file_path:
             properties += f",file={file_path}"
         if line:
-            properties += f",line={line}"
+            properties += f",line={safe_text(line, limit=20)}"
         message = _escape_data(
-            f"{str(finding.get('severity', '')).upper()}: "
-            f"{finding.get('title', '')} ({finding.get('source', '')})"
+            safe_text(
+                f"{str(finding.get('severity', '')).upper()}: "
+                f"{finding.get('title', '')} ({finding.get('source', '')})",
+                limit=1000,
+            )
         )
         print(f"::{level} {properties}::{message}", file=stream)
 
 
 def print_summary(body: Dict[str, Any]) -> None:
-    summary = body.get("summary") or {}
-    counts = summary.get("new_by_severity") or {}
+    summary = body.get("summary")
+    if not isinstance(summary, dict):
+        summary = {}
+    counts = summary.get("new_by_severity")
+    if not isinstance(counts, dict):
+        counts = {}
     print(
-        f"ONYX gate {body.get('gate_id', '?')}: "
-        f"{str(body.get('status', 'unknown')).upper()}"
+        f"ONYX gate {safe_text(body.get('gate_id', '?'), limit=80)}: "
+        f"{safe_text(body.get('status', 'unknown'), limit=40).upper()}"
     )
     if body.get("decision"):
-        print(f"Decision: {body['decision']} - {body.get('reason', '')}")
+        print(
+            f"Decision: {safe_text(body['decision'], limit=80)} - "
+            f"{safe_text(body.get('reason', ''), limit=500)}"
+        )
     error_message = body.get("error_message")
     if error_message and error_message != body.get("reason"):
-        print(f"Error: {error_message}")
-    print(f"Repository: {body.get('repository_url', '')}")
-    print(f"Base: {body.get('base_sha', '')}")
-    print(f"Head: {body.get('head_sha', '')}")
+        print(f"Error: {safe_text(error_message, limit=1000)}")
     print(
-        f"Changed files: {summary.get('changed_files', 0)} | "
-        f"Base findings: {summary.get('base_findings', 0)} | "
-        f"Head findings: {summary.get('head_findings', 0)}"
+        f"Repository: {safe_text(body.get('repository_url', ''), limit=500)}"
+    )
+    print(f"Base: {safe_text(body.get('base_sha', ''), limit=100)}")
+    print(f"Head: {safe_text(body.get('head_sha', ''), limit=100)}")
+    print(
+        f"Changed files: {safe_text(summary.get('changed_files', 0), limit=40)} | "
+        f"Base findings: {safe_text(summary.get('base_findings', 0), limit=40)} | "
+        f"Head findings: {safe_text(summary.get('head_findings', 0), limit=40)}"
     )
     count_text = ", ".join(
-        f"{severity} {counts[severity]}"
+        f"{severity} {safe_text(counts[severity], limit=40)}"
         for severity in SEVERITIES
         if counts.get(severity)
     )
-    new_total = summary.get("new_total", 0)
+    new_total = safe_text(summary.get("new_total", 0), limit=40)
     print(
         f"New findings: {new_total}"
         + (f" ({count_text})" if count_text else "")
     )
 
-    findings = body.get("new_findings") or []
+    findings = body.get("new_findings")
+    if not isinstance(findings, list):
+        findings = []
     if findings:
         print()
         for finding in findings:
-            location = finding.get("file") or "?"
+            if not isinstance(finding, dict):
+                continue
+            location = safe_text(finding.get("file") or "?", limit=500)
             if finding.get("line"):
-                location += f":{finding['line']}"
+                location += f":{safe_text(finding['line'], limit=20)}"
             print(
-                f"[{str(finding.get('severity', '')).upper()}] "
-                f"{finding.get('rule_id', '')} {location} - "
-                f"{finding.get('title', '')}"
+                f"[{safe_text(finding.get('severity', ''), limit=20).upper()}] "
+                f"{safe_text(finding.get('rule_id', ''), limit=120)} "
+                f"{location} - "
+                f"{safe_text(finding.get('title', ''), limit=300)}"
             )
 
-    errors = body.get("scanner_errors") or []
+    errors = body.get("scanner_errors")
+    if not isinstance(errors, list):
+        errors = []
     if errors:
         print()
         print("Scanner errors:")
         for error in errors:
-            print(f"  - {error}")
+            print(f"  - {safe_text(error, limit=1000)}")
 
 
 def write_step_summary(body: Dict[str, Any]) -> None:
@@ -411,20 +468,29 @@ def write_step_summary(body: Dict[str, Any]) -> None:
         return
 
     lines = [
-        f"## ONYX Security Gate: {str(body.get('status', 'unknown')).upper()}",
+        f"## ONYX Security Gate: "
+        f"{safe_text(body.get('status', 'unknown'), limit=40).upper()}",
         "",
     ]
     if body.get("reason"):
-        lines.extend([body["reason"], ""])
+        lines.extend([safe_text(body["reason"], limit=1000), ""])
     error_message = body.get("error_message")
     if error_message and error_message != body.get("reason"):
-        lines.extend([error_message, ""])
+        lines.extend([safe_text(error_message, limit=1000), ""])
 
-    summary = body.get("summary") or {}
-    lines.append(f"- Changed files: {summary.get('changed_files', 0)}")
-    lines.append(f"- New findings: {summary.get('new_total', 0)}")
+    summary = body.get("summary")
+    if not isinstance(summary, dict):
+        summary = {}
+    lines.append(
+        f"- Changed files: {safe_text(summary.get('changed_files', 0), limit=40)}"
+    )
+    lines.append(
+        f"- New findings: {safe_text(summary.get('new_total', 0), limit=40)}"
+    )
 
-    findings = body.get("new_findings") or []
+    findings = body.get("new_findings")
+    if not isinstance(findings, list):
+        findings = []
     if findings:
         lines.extend(
             [
@@ -434,8 +500,10 @@ def write_step_summary(body: Dict[str, Any]) -> None:
             ]
         )
         for finding in findings:
+            if not isinstance(finding, dict):
+                continue
             cells = [
-                str(finding.get(key, ""))
+                safe_text(finding.get(key, ""), limit=500)
                 for key in ("severity", "rule_id", "file", "line", "title")
             ]
             escaped = [cell.replace("|", "\\|").replace("\n", " ") for cell in cells]
@@ -502,11 +570,11 @@ def build_parser() -> argparse.ArgumentParser:
     scan.add_argument(
         "--profile",
         choices=("default", "gate", "full"),
-        default="gate",
+        default=None,
         help=(
-            "Scanner profile: gate (Bandit, detect-secrets, Semgrep, GitLeaks) "
-            "or full (all local scanners). In live mode only DAST scanners run; "
-            "Lynis requires --host-audit in full_assessment mode."
+            "Scanner profile: gate (default; Bandit, detect-secrets, Semgrep, "
+            "GitLeaks) or full (all local scanners). In live mode only DAST "
+            "scanners run; Lynis requires --host-audit in full_assessment mode."
         ),
     )
     scan.add_argument(
@@ -551,11 +619,22 @@ def build_parser() -> argparse.ArgumentParser:
     )
     scan.add_argument(
         "--fail-on",
-        default="critical,high",
+        default=None,
         metavar="SEVERITIES",
-        help="Comma-separated severities that fail the scan, or 'none'",
+        help=(
+            "Comma-separated severities that fail the scan, or 'none' "
+            "(default: critical,high)"
+        ),
     )
     scan.add_argument("--allow-scan-errors", action="store_true")
+    scan.add_argument(
+        "--allow-incomplete",
+        action="store_true",
+        help=(
+            "Allow a pass when selected scanners are unavailable; coverage is "
+            "still reported as incomplete"
+        ),
+    )
     scan.add_argument(
         "--no-install",
         action="store_true",
@@ -563,6 +642,47 @@ def build_parser() -> argparse.ArgumentParser:
             "Do not download missing pinned scanner tools automatically; "
             "report them as skipped instead"
         ),
+    )
+    scan.add_argument(
+        "--format",
+        choices=("text", "json", "sarif"),
+        default=None,
+        help=(
+            "Scan report format (default: text; --json is an alias for "
+            "--format json)"
+        ),
+    )
+    scan.add_argument(
+        "-o",
+        "--output",
+        default=None,
+        metavar="PATH",
+        help="Write the scan report to PATH atomically instead of stdout",
+    )
+    scan_config = scan.add_mutually_exclusive_group()
+    scan_config.add_argument(
+        "--config",
+        default=None,
+        metavar="PATH",
+        help=(
+            "Load scan options (profile, scanners, fail_on) from a YAML file; "
+            "defaults to .onyx.yaml or .onyx.yml in the scan root"
+        ),
+    )
+    scan_config.add_argument(
+        "--no-config",
+        action="store_true",
+        help="Do not load a project scan config file",
+    )
+    scan.add_argument(
+        "--verbose",
+        action="store_true",
+        help="Show per-scanner progress on stderr when stderr is a terminal",
+    )
+    scan.add_argument(
+        "--quiet",
+        action="store_true",
+        help="Suppress non-essential scan progress and status lines",
     )
     scan.add_argument(
         "--json", action="store_true", dest="json_output",
@@ -608,7 +728,10 @@ def build_parser() -> argparse.ArgumentParser:
 
     fix = subparsers.add_parser(
         "fix",
-        help="Propose and optionally apply a fix for one local finding",
+        help=(
+            "Propose and optionally apply a fix for one local finding "
+            "(source backend checkout only)"
+        ),
     )
     fix.add_argument("--path", default=".", metavar="PATH")
     fix.add_argument("--rule-id", metavar="RULE")
@@ -704,6 +827,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Comma-separated severities that fail the scan, or 'none'",
     )
     hooks_install.add_argument("--allow-scan-errors", action="store_true")
+    hooks_install.add_argument(
+        "--allow-incomplete",
+        action="store_true",
+        help=(
+            "Allow the hook scan to pass when selected scanners are "
+            "unavailable; coverage is still reported as incomplete"
+        ),
+    )
     hooks_install.add_argument("--force", action="store_true")
     hooks_uninstall = hooks_subparsers.add_parser(
         "uninstall", help="Remove the managed pre-push hook"
@@ -745,7 +876,10 @@ def _run_gate_command(args: argparse.Namespace) -> int:
             timeout_seconds=args.timeout,
         )
     except CliError as exc:
-        print(f"ONYX gate error: {exc}", file=sys.stderr)
+        print(
+            f"ONYX gate error: {safe_text(str(exc), limit=1000)}",
+            file=sys.stderr,
+        )
         return EXIT_ERROR
 
     if args.json_output:
@@ -765,7 +899,8 @@ def _run_gate_command(args: argparse.Namespace) -> int:
             write_sarif(args.sarif, content)
         except (CliError, OSError) as exc:
             print(
-                f"ONYX gate warning: could not write SARIF: {exc}",
+                f"ONYX gate warning: could not write SARIF: "
+                f"{safe_text(str(exc), limit=500)}",
                 file=sys.stderr,
             )
 
@@ -810,9 +945,13 @@ def main(
         from onyx_cli.tool_manager import configure_environment
 
         configure_environment()
-    except Exception:
-        # Best-effort operation; a recoverable failure must not mask the primary result.
-        _ = None
+    except Exception as exc:
+        # Keep the primary command result, but do not hide a broken setup.
+        print(
+            "ONYX warning: scanner environment setup failed: "
+            f"{safe_text(str(exc), limit=300)}",
+            file=sys.stderr,
+        )
 
     if args.command == "gate":
         return _run_gate_command(args)
@@ -844,8 +983,9 @@ def main(
     if args.command == "mcp":
         if run_mcp:
             return run_mcp(args)
-        mcp_module = importlib.import_module("onyx_cli.mcp")
-        return mcp_module.run_mcp_command(args)
+        from onyx_cli.mcp import run_mcp_command
+
+        return run_mcp_command(args)
 
     parser.error(f"Unknown command: {args.command}")
     return EXIT_ERROR

@@ -1245,3 +1245,30 @@ def test_local_scan_provisions_for_scanner_mapping(monkeypatch, tmp_path):
     assert captured["scanners"] == ["trivy", "gitleaks"]
     assert captured["map_keys"] == ["trivy", "gitleaks"]
     assert result.status == "passed"
+
+
+def test_unstamped_managed_binary_is_not_resolved_through_configured_path(
+    monkeypatch, tmp_path
+):
+    from onyx_cli import tool_paths
+
+    _configure_cache(monkeypatch, tmp_path)
+    target = tool_manager.current_target()
+    root = tool_manager.target_root(target)
+    binary = root / "bin" / tool_manager._exe_name("gitleaks", target)
+    binary.parent.mkdir(parents=True)
+    binary.write_bytes(b"stale")
+    monkeypatch.setenv("PATH", "")
+
+    tool_manager.configure_environment()
+
+    assert str(root / "bin") not in os.environ["PATH"].split(os.pathsep)
+    assert tool_paths.resolve_tool("gitleaks") is None
+
+    monkeypatch.setenv("PATH", str(root / "bin"))
+    assert tool_paths.resolve_tool("gitleaks") is None
+
+    tool_manager._write_stamp(root, "gitleaks")
+    resolved = tool_paths.resolve_tool("gitleaks")
+    assert resolved is not None
+    assert Path(resolved).resolve() == binary.resolve()

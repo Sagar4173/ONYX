@@ -320,7 +320,7 @@ def collect_doctor_checks(
         detail = (
             "package installed but executable not found"
             if semgrep_version
-            else "not installed (optional)"
+            else "not installed (gate scanner; run onyx scan to provision)"
         )
         checks.append(
             DoctorCheck("Semgrep", "WARN", detail, False, _semgrep_remedy(method))
@@ -336,7 +336,7 @@ def collect_doctor_checks(
             DoctorCheck(
                 "GitLeaks",
                 "WARN",
-                "not found (optional external tool)",
+                "not found (gate scanner; run onyx scan to provision)",
                 False,
                 "Run: onyx scanners install gitleaks (or onyx scanners install "
                 "--all). You can also install GitLeaks on PATH: "
@@ -550,7 +550,8 @@ def format_doctor_report(
             lines.append("Ready. All 4 gate scanners are available.")
         else:
             lines.append(
-                f"Ready. {available} of 4 gate scanners are available; optional coverage is incomplete."
+                f"Ready (core CLI); gate coverage is incomplete: "
+                f"{available} of 4 gate scanners are available."
             )
     else:
         lines.append("Not ready. Fix the FAIL items above before scanning.")

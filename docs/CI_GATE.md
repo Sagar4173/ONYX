@@ -450,18 +450,23 @@ onyx scanners install --all
 - `--scanners LIST` selects a comma-separated subset and overrides the profile
   defaults. Common aliases such as `detect_secrets`, `dependency_governance`,
   `ai_app`, and `owasp_zap` are normalized; unknown names are input errors.
+- Repeatable defaults may be stored in `.onyx.yaml` or `.onyx.yml` at the scan
+  root (`profile`, `scanners`, `fail_on`); CLI flags override them, `--config
+  PATH` selects another file, and `--no-config` ignores project config.
 - DAST scanners run only in `live` or `full_assessment` mode with an explicit
   credential-free `--target-url` and `--authorize-target`; that URL becomes the
   DAST allowlist. Lynis runs only in `full_assessment` with `--host-audit`
-  (Linux/macOS only). Invalid mode/scanner/target combinations are input errors.
+  (Linux/macOS only). Invalid mode/scanner/target combinations are input errors
+  validated before any tool download starts.
 - Missing tools selected for the run are automatically downloaded from pinned
   upstream versions (release assets are SHA-256 verified) into
   `~/.onyx/scanners/<platform-arch>/` (override with `ONYX_SCANNER_CACHE`);
-  tools already on PATH are used as-is. `onyx
-  scanners list` shows cache status, `onyx scanners install --all` pre-installs
-  supported tools, and `--no-install` or `ONYX_DISABLE_TOOL_INSTALL=1` disables
-  downloads. Provisioning progress goes to stderr; failed downloads leave the
-  affected scanner skipped with a reason.
+  tools already on PATH are used as-is. Missing tools are resolved explicitly;
+  the managed cache bin directory is not added to `PATH`. `onyx
+  scanners list` shows managed cache status, `onyx scanners install --all`
+  pre-installs supported tools, and `--no-install` or
+  `ONYX_DISABLE_TOOL_INSTALL=1` disables downloads. Provisioning progress goes
+  to stderr; failed downloads leave the affected scanner skipped with a reason.
 - Without `--base` or `--staged`, the selected directory is scanned in full.
 - `--base REV` scans added, copied, modified, and renamed files between `REV`
   and the working tree. Deleted and untracked files are out of scope.
@@ -471,17 +476,24 @@ onyx scanners install --all
   `--fail-on critical,high,medium`, `--fail-on none`, or
   `--allow-scan-errors` to change it.
 - Missing scanner binaries are skipped with reasons and omitted from
-  `scanners_used` (after auto-provisioning unless `--no-install` or
-  `ONYX_DISABLE_TOOL_INSTALL=1` is set). If no scanner is available, the scan
-  records an error and exits `2` unless `--allow-scan-errors` is set.
+  `scanners_used`. A selected scanner skipped because of a provisioning or
+  availability failure fails the scan closed with status `error` and exit code
+  `2`; pass `--allow-incomplete` to allow a policy result with incomplete
+  coverage (the JSON report still marks `coverage.complete` false). Mode/profile
+  opt-ins such as DAST without `--target-url` or Lynis without `--host-audit`
+  are intentional skips and do not fail the scan. If no scanner is available,
+  the scan records an error and exits `2` unless `--allow-scan-errors` is set.
 - Nuclei DAST uses bounded defaults: 21 curated low-request HTTP templates, a
   2 requests/second rate limit, a 10-second request timeout, no retries, a
   300-second maximum runtime, no Interactsh, and intrusive/fuzzing/brute-force/
   OAST/authenticated exclusion tags. ZAP runs its standard active scan against
   the allowlisted target only.
-- `--json` prints a single versioned report with `profile`, scope, findings,
-  scanner coverage, and per-scanner `skip_reasons` at top level and under
-  `coverage`; diagnostics go to stderr.
+- `--json` (or `--format json`) prints a single versioned report with `profile`,
+  scope, findings, scanner coverage, and per-scanner `skip_reasons` at top
+  level and under `coverage`; `--format sarif` emits SARIF 2.1.0. Diagnostics go
+  to stderr. `--output PATH` writes the selected report atomically to a file
+  instead of stdout. `--verbose` shows per-scanner progress on stderr only when
+  stderr is a TTY; `--quiet` suppresses progress/status lines.
 - Findings describe the working tree. Commit or stash unrelated changes before
   a pre-push scan so the result matches what is being pushed.
 
@@ -591,7 +603,9 @@ onyx hooks uninstall
 `install` writes `pre-push` under the repository's hooks directory, including a
 configured `core.hooksPath`. The generated hook records the interpreter used
 for installation, so moving the installation requires reinstalling the hook.
-`--fail-on` and `--allow-scan-errors` are recorded in the hook.
+`--fail-on`, `--allow-scan-errors`, and `--allow-incomplete` are recorded in the
+hook. By default the hook fails closed when a selected gate scanner is
+unavailable.
 
 The hook reads the refs Git supplies on stdin and scans the range from the
 remote base to the working tree. It falls back to a full scan when the pushed
@@ -608,14 +622,17 @@ python -m cli.onyx mcp
 ```
 
 The server speaks newline-delimited JSON-RPC 2.0 on stdio, advertises only the
-`tools` capability, and supports protocol versions `2024-11-05` through
+`tools` capability, and supports legacy protocol versions `2024-11-05` through
 `2025-11-25` with the `initialize` handshake. Server stdout contains only MCP
-messages; scanner output and logs go to stderr.
+messages; scanner output and logs go to stderr. The current stateless MCP
+revision (`2026-07-28`, using `server/discover` and per-request `_meta`) is not
+yet supported; clients such as OpenCode that probe it first fall back
+automatically, or can be configured with `"protocol": "legacy"`.
 
 | Tool | API token | Purpose |
 |---|---|---|
-| `onyx_local_scan` | No | Run the gate profile locally; optional `base`/`staged` scoping (the CLI-only full profile is not exposed over MCP) |
-| `onyx_local_fix` | No | Propose one fix; `apply` writes and re-scans it |
+| `onyx_local_scan` | No | Run a local scan using the gate or full profile and repository, live, or full-assessment modes; optional `base`/`staged` scoping and `allow_incomplete` |
+| `onyx_local_fix` | No | Propose one fix; `apply` writes and re-scans it (source backend checkout only) |
 | `onyx_list_projects` | Yes | List accessible projects |
 | `onyx_list_reports` | Yes | List accessible reports |
 | `onyx_get_report` | Yes | Read one report and its findings |

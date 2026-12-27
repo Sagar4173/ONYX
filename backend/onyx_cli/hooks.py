@@ -99,6 +99,7 @@ def build_pre_push_hook(
     allow_scan_errors: bool = False,
     *,
     source_checkout: bool = True,
+    allow_incomplete: bool = False,
 ) -> str:
     backend = Path(__file__).resolve().parent.parent.as_posix()
     python = Path(sys.executable).as_posix()
@@ -118,6 +119,8 @@ def build_pre_push_hook(
     flags = f"--fail-on {validate_fail_on(fail_on)}"
     if allow_scan_errors:
         flags += " --allow-scan-errors"
+    if allow_incomplete:
+        flags += " --allow-incomplete"
     zero = "0" * 40
 
     return "\n".join(
@@ -209,6 +212,7 @@ def install_hook(
     force: bool = False,
     *,
     source_checkout: bool = True,
+    allow_incomplete: bool = False,
 ) -> Dict[str, Any]:
     root = repository_root(path)
     hook_path = hooks_directory(root) / HOOK_NAME
@@ -220,7 +224,10 @@ def install_hook(
             "Re-run with --force to replace it."
         )
     content = build_pre_push_hook(
-        fail_on, allow_scan_errors, source_checkout=source_checkout
+        fail_on,
+        allow_scan_errors,
+        source_checkout=source_checkout,
+        allow_incomplete=allow_incomplete,
     )
     _write_hook(hook_path, content)
     return {
@@ -270,6 +277,9 @@ def run_hooks_command(args: Any, *, source_checkout: bool = True) -> int:
                 ),
                 force=getattr(args, "force", False),
                 source_checkout=source_checkout,
+                allow_incomplete=getattr(
+                    args, "allow_incomplete", False
+                ),
             )
             action = "replaced" if result["replaced"] else "installed"
             print(f"ONYX pre-push hook {action}: {result['path']}")

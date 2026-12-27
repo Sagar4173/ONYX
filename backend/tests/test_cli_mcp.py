@@ -73,6 +73,42 @@ class TestHandshake:
             == mcp.LATEST_PROTOCOL_VERSION
         )
 
+    def test_server_info_reports_cli_package_version(self):
+        from onyx_cli import __version__
+
+        response = _server().handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-11-25"},
+            }
+        )
+        assert response["result"]["serverInfo"]["version"] == __version__
+
+    def test_opencode_discover_probe_falls_back_to_legacy_handshake(self):
+        server = _server()
+
+        discover = server.handle(
+            {"jsonrpc": "2.0", "id": 1, "method": "server/discover"}
+        )
+        assert discover["error"]["code"] == -32601
+
+        init = server.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 2,
+                "method": "initialize",
+                "params": {"protocolVersion": "2025-11-25"},
+            }
+        )
+        assert init["result"]["protocolVersion"] == "2025-11-25"
+
+        tools = server.handle(
+            {"jsonrpc": "2.0", "id": 3, "method": "tools/list"}
+        )["result"]["tools"]
+        assert "onyx_local_scan" in {tool["name"] for tool in tools}
+
     def test_initialized_notification_has_no_response(self):
         server = _server()
         assert (
@@ -156,6 +192,10 @@ class TestToolList:
             assert tool["inputSchema"]["type"] == "object"
             assert tool["description"]
             assert "annotations" in tool
+        by_name = {tool["name"]: tool for tool in tools}
+        assert by_name["onyx_local_scan"]["annotations"]["readOnlyHint"] is False
+        assert by_name["onyx_local_scan"]["annotations"]["destructiveHint"] is False
+        assert by_name["onyx_local_fix"]["annotations"]["openWorldHint"] is True
 
     def test_unknown_tool_is_an_invalid_params_error(self):
         response = _call(_server(), "missing")
@@ -256,6 +296,31 @@ class TestLocalScanTool:
             tool for tool in tools if tool["name"] == "onyx_local_scan"
         )["inputSchema"]["properties"]
         assert schema["auto_install"]["default"] is True
+
+    def test_allow_incomplete_is_forwarded_for_local_scan(self, monkeypatch):
+        captured = {}
+
+        def fake_scan(**kwargs):
+            captured.update(kwargs)
+            return local_scan.LocalScanResult(
+                status="passed", root="/repo", fail_on=[]
+            )
+
+        monkeypatch.setattr(local_scan, "run_local_scan", fake_scan)
+
+        response = _call(
+            _server(), "onyx_local_scan", {"allow_incomplete": True}
+        )
+
+        assert response["result"]["isError"] is False
+        assert captured["allow_incomplete"] is True
+        tools = _server().handle(
+            {"jsonrpc": "2.0", "id": 1, "method": "tools/list"}
+        )["result"]["tools"]
+        schema = next(
+            tool for tool in tools if tool["name"] == "onyx_local_scan"
+        )["inputSchema"]["properties"]
+        assert schema["allow_incomplete"]["default"] is False
 
     def test_mode_arguments_are_forwarded(self, monkeypatch):
         captured = {}
