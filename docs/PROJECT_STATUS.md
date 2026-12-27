@@ -875,8 +875,10 @@ operator checklist:
   scanners/reasons, so consumers must check coverage as well as status. Mode and
   profile opt-ins (DAST without a target, Lynis without host-audit) remain
   intentional skips. The npm standalone build and smoke test now cover `mcp`,
-  `hooks`, `gate`, and fail-closed behavior; the MCP server speaks the legacy
-  `2025-11-25` handshake while `2026-07-28` protocol support is planned.
+  `hooks`, `gate`, and fail-closed behavior; CI also runs the CLI packaging
+  matrix on pull requests that touch CLI or packaging paths. The MCP server is
+  dual-era, supporting modern `2026-07-28` stateless requests alongside the
+  legacy `initialize` handshake through `2025-11-25`.
 - The npm CLI bundle carries four no-extra-tool scanners (Bandit,
   detect-secrets, AI App Security, Dependency Governance); missing tools for
   the other ten full-profile scanners are automatically downloaded into the

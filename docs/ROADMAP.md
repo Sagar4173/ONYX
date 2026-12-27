@@ -313,7 +313,6 @@ No additional feature work is queued beyond the Now priorities.
 | Custom dashboards | User-configurable reporting widgets |
 | IDE extension | Reuse the CLI/MCP contract and auth model |
 | Remote MCP transport | Stdio is implemented; add an authenticated remote transport for hosted use |
-| MCP 2026-07-28 protocol | Add the stateless `server/discover` + per-request `_meta` era while retaining the legacy `initialize` handshake |
 | Runtime guardrails for agentic AI | Policy and tool-use checks beyond static AI App Security scanning |
 | Vulnerability forecasting | Only with a measurable evaluation plan |
 

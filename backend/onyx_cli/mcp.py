@@ -1,8 +1,10 @@
 """ONYX MCP server over stdio.
 
-Implements the legacy MCP ``initialize`` handshake (2024-11-05 through
-2025-11-25) and the ``tools`` capability with newline-delimited JSON-RPC 2.0.
-Stdlib only; the gate client remains importable without backend dependencies.
+Implements a dual-era MCP server: modern stateless per-request metadata
+(``2026-07-28``) and the legacy ``initialize`` handshake (``2024-11-05``
+through ``2025-11-25``), with the ``tools`` capability over newline-delimited
+JSON-RPC 2.0. Stdlib only; the gate client remains importable without backend
+dependencies.
 """
 from __future__ import annotations
 
@@ -23,9 +25,19 @@ PROTOCOL_VERSIONS = (
     "2025-11-25",
 )
 LATEST_PROTOCOL_VERSION = PROTOCOL_VERSIONS[-1]
+MODERN_PROTOCOL_VERSION = "2026-07-28"
+MODERN_PROTOCOL_VERSIONS = (MODERN_PROTOCOL_VERSION,)
+LATEST_MODERN_PROTOCOL_VERSION = MODERN_PROTOCOL_VERSION
+UNSUPPORTED_PROTOCOL_VERSION = -32022
 SERVER_NAME = "onyx"
 SERVER_VERSION = __version__
 SEVERITIES = ("critical", "high", "medium", "low", "info")
+
+_META_PROTOCOL_VERSION = "io.modelcontextprotocol/protocolVersion"
+_META_CLIENT_CAPABILITIES = (
+    "io.modelcontextprotocol/clientCapabilities"
+)
+_META_SERVER_INFO = "io.modelcontextprotocol/serverInfo"
 
 INSTRUCTIONS = (
     "ONYX is a self-hosted security platform. Use onyx_local_scan before "
@@ -35,10 +47,16 @@ INSTRUCTIONS = (
 
 
 class McpError(Exception):
-    def __init__(self, code: int, message: str):
+    def __init__(
+        self,
+        code: int,
+        message: str,
+        data: Optional[Dict[str, Any]] = None,
+    ):
         super().__init__(message)
         self.code = code
         self.message = message
+        self.data = data
 
 
 class ToolError(Exception):
@@ -414,16 +432,47 @@ def _error_response(
     request_id: Any,
     code: int,
     message: str,
+    data: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
+    error: Dict[str, Any] = {"code": code, "message": message}
+    if data is not None:
+        error["data"] = data
     return {
         "jsonrpc": "2.0",
         "id": request_id,
-        "error": {"code": code, "message": message},
+        "error": error,
     }
 
 
 def _result_response(request_id: Any, result: Any) -> Dict[str, Any]:
     return {"jsonrpc": "2.0", "id": request_id, "result": result}
+
+
+def _server_info() -> Dict[str, Any]:
+    return {
+        "name": SERVER_NAME,
+        "title": "ONYX Security",
+        "version": SERVER_VERSION,
+    }
+
+
+def _modern_result(
+    result: Dict[str, Any],
+    *,
+    ttl_ms: Optional[int] = None,
+    cache_scope: Optional[str] = None,
+) -> Dict[str, Any]:
+    modern = dict(result)
+    meta = modern.get("_meta")
+    meta = dict(meta) if isinstance(meta, dict) else {}
+    meta[_META_SERVER_INFO] = _server_info()
+    modern["_meta"] = meta
+    modern["resultType"] = "complete"
+    if ttl_ms is not None:
+        modern["ttlMs"] = ttl_ms
+    if cache_scope is not None:
+        modern["cacheScope"] = cache_scope
+    return modern
 
 
 class McpServer:
@@ -487,22 +536,22 @@ class McpServer:
         params = message.get("params") or {}
         if not isinstance(params, dict):
             params = {}
+        modern = self._is_modern_request(method, params)
 
         try:
+            if modern and not is_notification:
+                self._validate_modern_request(params)
             if method == "initialize":
                 result = self._initialize(params)
                 self.initialized = True
             elif method in ("notifications/initialized", "initialized"):
                 return None
+            elif modern:
+                result = self._dispatch_modern(method, params)
             elif method == "ping":
                 result = {}
             elif method == "tools/list":
-                result = {
-                    "tools": [
-                        tool for tool in TOOLS
-                        if self.local_fix is not None or tool["name"] != "onyx_local_fix"
-                    ]
-                }
+                result = {"tools": self._available_tools()}
             elif method == "tools/call":
                 result = self._tools_call(params)
             elif method == "resources/list":
@@ -518,7 +567,9 @@ class McpServer:
         except McpError as exc:
             if is_notification:
                 return None
-            return _error_response(request_id, exc.code, exc.message)
+            return _error_response(
+                request_id, exc.code, exc.message, exc.data
+            )
         except Exception as exc:  # pragma: no cover - defensive
             print(f"ONYX MCP internal error: {exc}", file=self.stderr)
             if is_notification:
@@ -528,6 +579,95 @@ class McpServer:
         if is_notification:
             return None
         return _result_response(request_id, result)
+
+    def _is_modern_request(self, method: str, params: Dict[str, Any]) -> bool:
+        if method == "initialize":
+            return False
+        if method == "server/discover":
+            return True
+        meta = params.get("_meta")
+        if not isinstance(meta, dict):
+            return False
+        return any(
+            isinstance(key, str)
+            and key.startswith("io.modelcontextprotocol/")
+            for key in meta
+        )
+
+    def _validate_modern_request(self, params: Dict[str, Any]) -> str:
+        meta = params.get("_meta")
+        if not isinstance(meta, dict):
+            raise McpError(
+                -32602, "Invalid params: _meta object is required"
+            )
+        version = meta.get(_META_PROTOCOL_VERSION)
+        capabilities = meta.get(_META_CLIENT_CAPABILITIES)
+        if not isinstance(version, str) or not version:
+            raise McpError(
+                -32602,
+                "Invalid params: missing required "
+                f"_meta.{_META_PROTOCOL_VERSION}",
+            )
+        if not isinstance(capabilities, dict):
+            raise McpError(
+                -32602,
+                "Invalid params: missing required "
+                f"_meta.{_META_CLIENT_CAPABILITIES}",
+            )
+        if version not in MODERN_PROTOCOL_VERSIONS:
+            raise McpError(
+                UNSUPPORTED_PROTOCOL_VERSION,
+                "Unsupported protocol version",
+                {
+                    "supported": list(MODERN_PROTOCOL_VERSIONS),
+                    "requested": version,
+                },
+            )
+        return version
+
+    def _dispatch_modern(
+        self, method: str, params: Dict[str, Any]
+    ) -> Dict[str, Any]:
+        if method == "server/discover":
+            return _modern_result(
+                {
+                    "supportedVersions": list(
+                        MODERN_PROTOCOL_VERSIONS
+                    ),
+                    "capabilities": {"tools": {}},
+                    "instructions": INSTRUCTIONS,
+                },
+                ttl_ms=3600000,
+                cache_scope="public",
+            )
+        if method == "tools/list":
+            return _modern_result(
+                {"tools": self._available_tools()},
+                ttl_ms=0,
+                cache_scope="private",
+            )
+        if method == "tools/call":
+            return _modern_result(self._tools_call(params))
+        if method == "resources/list":
+            return _modern_result(
+                {"resources": []},
+                ttl_ms=0,
+                cache_scope="private",
+            )
+        if method == "prompts/list":
+            return _modern_result(
+                {"prompts": []},
+                ttl_ms=0,
+                cache_scope="private",
+            )
+        raise McpError(-32601, "Method not found")
+
+    def _available_tools(self) -> List[Dict[str, Any]]:
+        return [
+            tool
+            for tool in TOOLS
+            if self.local_fix is not None or tool["name"] != "onyx_local_fix"
+        ]
 
     def _initialize(self, params: Dict[str, Any]) -> Dict[str, Any]:
         requested = params.get("protocolVersion")

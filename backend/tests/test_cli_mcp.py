@@ -34,6 +34,33 @@ def _call(server, name, arguments=None):
     )
 
 
+MODERN_VERSION = "2026-07-28"
+
+
+def _modern_params(**extra):
+    params = {
+        "_meta": {
+            "io.modelcontextprotocol/protocolVersion": MODERN_VERSION,
+            "io.modelcontextprotocol/clientInfo": {
+                "name": "test-client",
+                "version": "1.0.0",
+            },
+            "io.modelcontextprotocol/clientCapabilities": {},
+        }
+    }
+    params.update(extra)
+    return params
+
+
+def _modern_request(request_id, method, **extra):
+    return {
+        "jsonrpc": "2.0",
+        "id": request_id,
+        "method": method,
+        "params": _modern_params(**extra),
+    }
+
+
 def _tool_text(response):
     return json.loads(response["result"]["content"][0]["text"])
 
@@ -86,28 +113,158 @@ class TestHandshake:
         )
         assert response["result"]["serverInfo"]["version"] == __version__
 
-    def test_opencode_discover_probe_falls_back_to_legacy_handshake(self):
-        server = _server()
+    def test_modern_discover_and_opencode_probe_flow(self):
+        from onyx_cli import __version__
 
-        discover = server.handle(
-            {"jsonrpc": "2.0", "id": 1, "method": "server/discover"}
+        discover = _server().handle(
+            _modern_request(1, "server/discover")
         )
-        assert discover["error"]["code"] == -32601
+        assert "error" not in discover
+        result = discover["result"]
+        assert result["resultType"] == "complete"
+        assert result["supportedVersions"] == [MODERN_VERSION]
+        assert result["capabilities"] == {"tools": {}}
+        assert result["ttlMs"] >= 0
+        assert result["cacheScope"] in ("public", "private")
+        assert "ONYX" in result["instructions"]
+        info = result["_meta"]["io.modelcontextprotocol/serverInfo"]
+        assert info["name"] == "onyx"
+        assert info["version"] == __version__
 
-        init = server.handle(
+        # Stateless modern connection: no initialize handshake is required.
+        fresh = _server()
+        listed = fresh.handle(_modern_request(2, "tools/list"))
+        assert fresh.initialized is False
+        listed_result = listed["result"]
+        assert listed_result["resultType"] == "complete"
+        assert listed_result["ttlMs"] >= 0
+        assert listed_result["cacheScope"] in ("public", "private")
+        assert listed_result["_meta"][
+            "io.modelcontextprotocol/serverInfo"
+        ]["name"] == "onyx"
+        names = {tool["name"] for tool in listed_result["tools"]}
+        assert "onyx_local_scan" in names
+
+        legacy = _server()
+        init = legacy.handle(
             {
                 "jsonrpc": "2.0",
-                "id": 2,
+                "id": 3,
                 "method": "initialize",
                 "params": {"protocolVersion": "2025-11-25"},
             }
         )
         assert init["result"]["protocolVersion"] == "2025-11-25"
+        assert "resultType" not in init["result"]
 
-        tools = server.handle(
-            {"jsonrpc": "2.0", "id": 3, "method": "tools/list"}
-        )["result"]["tools"]
-        assert "onyx_local_scan" in {tool["name"] for tool in tools}
+    def test_modern_tools_call_envelopes_success_and_tool_errors(
+        self, monkeypatch
+    ):
+        server = _server()
+        monkeypatch.setattr(
+            server, "_dispatch_tool", lambda name, arguments: {"ok": True}
+        )
+
+        success = server.handle(
+            _modern_request(
+                1,
+                "tools/call",
+                name="onyx_list_projects",
+                arguments={},
+            )
+        )["result"]
+        assert success["resultType"] == "complete"
+        assert success["isError"] is False
+        assert success["structuredContent"] == {"ok": True}
+        assert success["_meta"]["io.modelcontextprotocol/serverInfo"][
+            "name"
+        ] == "onyx"
+
+        def fail(name, arguments):
+            raise mcp.ToolError("tool failed")
+
+        monkeypatch.setattr(server, "_dispatch_tool", fail)
+        failure = server.handle(
+            _modern_request(
+                2,
+                "tools/call",
+                name="onyx_list_projects",
+                arguments={},
+            )
+        )["result"]
+        assert failure["resultType"] == "complete"
+        assert failure["isError"] is True
+        assert "tool failed" in failure["content"][0]["text"]
+        assert failure["_meta"]["io.modelcontextprotocol/serverInfo"][
+            "name"
+        ] == "onyx"
+
+    def test_modern_request_validation_and_version_error(self):
+        server = _server()
+
+        missing_meta = server.handle(
+            {
+                "jsonrpc": "2.0",
+                "id": 1,
+                "method": "server/discover",
+                "params": {},
+            }
+        )
+        assert missing_meta["error"]["code"] == -32602
+
+        unsupported = _modern_request(2, "tools/list")
+        unsupported["params"]["_meta"][
+            "io.modelcontextprotocol/protocolVersion"
+        ] = "1900-01-01"
+        response = server.handle(unsupported)
+        assert response["error"]["code"] == -32022
+        assert response["error"]["message"] == "Unsupported protocol version"
+        assert response["error"]["data"] == {
+            "supported": [MODERN_VERSION],
+            "requested": "1900-01-01",
+        }
+
+        legacy_version = _modern_request(3, "tools/list")
+        legacy_version["params"]["_meta"][
+            "io.modelcontextprotocol/protocolVersion"
+        ] = "2025-11-25"
+        response = server.handle(legacy_version)
+        assert response["error"]["code"] == -32022
+        assert response["error"]["data"]["supported"] == [MODERN_VERSION]
+
+        missing_capabilities = _modern_request(4, "tools/list")
+        del missing_capabilities["params"]["_meta"][
+            "io.modelcontextprotocol/clientCapabilities"
+        ]
+        response = server.handle(missing_capabilities)
+        assert response["error"]["code"] == -32602
+
+        missing_version = _modern_request(5, "tools/list")
+        del missing_version["params"]["_meta"][
+            "io.modelcontextprotocol/protocolVersion"
+        ]
+        response = server.handle(missing_version)
+        assert response["error"]["code"] == -32602
+
+    def test_modern_lists_resources_and_prompts_are_cacheable(self):
+        for request_id, method, key in (
+            (1, "resources/list", "resources"),
+            (2, "prompts/list", "prompts"),
+        ):
+            result = _server().handle(
+                _modern_request(request_id, method)
+            )["result"]
+            assert result["resultType"] == "complete"
+            assert result[key] == []
+            assert result["ttlMs"] >= 0
+            assert result["cacheScope"] in ("public", "private")
+            assert result["_meta"][
+                "io.modelcontextprotocol/serverInfo"
+            ]["name"] == "onyx"
+
+    def test_modern_ping_is_not_defined(self):
+        response = _server().handle(_modern_request(1, "ping"))
+        assert response["error"]["code"] == -32601
 
     def test_initialized_notification_has_no_response(self):
         server = _server()

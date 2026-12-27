@@ -622,12 +622,18 @@ python -m cli.onyx mcp
 ```
 
 The server speaks newline-delimited JSON-RPC 2.0 on stdio, advertises only the
-`tools` capability, and supports legacy protocol versions `2024-11-05` through
-`2025-11-25` with the `initialize` handshake. Server stdout contains only MCP
-messages; scanner output and logs go to stderr. The current stateless MCP
-revision (`2026-07-28`, using `server/discover` and per-request `_meta`) is not
-yet supported; clients such as OpenCode that probe it first fall back
-automatically, or can be configured with `"protocol": "legacy"`.
+`tools` capability, and is dual-era:
+
+- Modern clients use `2026-07-28` stateless requests with `server/discover`
+  and per-request `_meta` metadata (`protocolVersion` and
+  `clientCapabilities`), `resultType: "complete"` results, cache metadata on
+  cacheable results, and `UnsupportedProtocolVersionError` (`-32022`) for
+  unsupported versions.
+- Legacy clients use the `initialize` handshake for protocol versions
+  `2024-11-05` through `2025-11-25`.
+
+Server stdout contains only MCP messages; scanner output and logs go to
+stderr.
 
 | Tool | API token | Purpose |
 |---|---|---|

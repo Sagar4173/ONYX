@@ -39,3 +39,37 @@ def test_npm_launcher_package_has_no_install_lifecycle_script():
     assert "scripts" not in package
     assert (REPO_ROOT / "npm" / "onyx-cli" / "bin" / "onyx.js").is_file()
     assert (REPO_ROOT / "npm" / "onyx-cli" / "LICENSE").is_file()
+
+
+def test_ci_runs_cli_packaging_for_relevant_pull_requests():
+    import yaml
+
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    jobs = workflow["jobs"]
+    changes = jobs["cli-changes"]
+    assert changes["outputs"]["cli"]
+    detect = next(
+        step for step in changes["steps"] if step.get("id") == "detect"
+    )
+    for pattern in (
+        "backend/onyx_cli/",
+        "backend/cli/",
+        "backend/packaging/",
+        "npm/onyx-cli/",
+        "backend/tests/test_cli",
+        "backend/tests/test_gate_cli",
+        "backend/tests/test_npm_packages",
+    ):
+        assert pattern in detect["run"]
+    assert "pyproject" in detect["run"]
+
+    cli_packages = jobs["cli-packages"]
+    assert cli_packages["needs"] == "cli-changes"
+    assert "push" in cli_packages["if"]
+    assert "pull_request" in cli_packages["if"]
+    assert "needs.cli-changes.outputs.cli" in cli_packages["if"]
+    assert "github.ref == 'refs/heads/master'" in cli_packages["if"]

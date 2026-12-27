@@ -227,11 +227,11 @@ text without ANSI styling, use `--no-color` or set `NO_COLOR`.
 
 The `gate` command uses the hosted API; see [CI Gate](../docs/CI_GATE.md).
 `onyx mcp` provides local scan and API tools over stdio when installed via npm
-or pipx. It speaks the legacy MCP `initialize` handshake through protocol
-`2025-11-25`; the newer `2026-07-28` stateless protocol is not yet supported.
-OpenCode probes the newer revision first and falls back automatically, or can
-set `"protocol": "legacy"` for this server. `onyx_local_scan` supports the
-`gate` and `full` profiles and repository/live/full-assessment modes, plus
-`allow_incomplete`; AI-backed fixing still requires the configured backend
-checkout; use `python -m cli.onyx fix` or `python -m cli.onyx mcp` there to
-enable `onyx_local_fix`.
+or pipx. It is a dual-era MCP server: modern clients use the stateless
+`2026-07-28` protocol via `server/discover` and per-request `_meta` context,
+while legacy clients continue to use the `initialize` handshake through
+`2025-11-25`. `onyx_local_scan` supports the `gate` and `full` profiles and
+repository/live/full-assessment modes, plus `allow_incomplete`; AI-backed
+fixing still requires the configured backend checkout; use
+`python -m cli.onyx fix` or `python -m cli.onyx mcp` there to enable
+`onyx_local_fix`.

@@ -235,6 +235,68 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
     }:
         raise RuntimeError(f"Bundled MCP tools incomplete: {mcp_responses}")
 
+    modern_meta = {
+        "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+        "io.modelcontextprotocol/clientInfo": {
+            "name": "bundle-smoke",
+            "version": version,
+        },
+        "io.modelcontextprotocol/clientCapabilities": {},
+    }
+    modern_input = "\n".join(
+        [
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 1,
+                    "method": "server/discover",
+                    "params": {"_meta": modern_meta},
+                }
+            ),
+            json.dumps(
+                {
+                    "jsonrpc": "2.0",
+                    "id": 2,
+                    "method": "tools/list",
+                    "params": {"_meta": modern_meta},
+                }
+            ),
+        ]
+    ) + "\n"
+    code, stdout, stderr = run_scan(
+        executable, fixture, empty_bin, "mcp", input_text=modern_input
+    )
+    if code != 0:
+        raise RuntimeError(
+            f"Bundled modern MCP server failed: {code} {stderr} {stdout}"
+        )
+    modern_responses = [
+        json.loads(line) for line in stdout.splitlines() if line.strip()
+    ]
+    if len(modern_responses) != 2:
+        raise RuntimeError(
+            f"Unexpected modern MCP responses: {modern_responses}"
+        )
+    discover_result = modern_responses[0]["result"]
+    if (
+        discover_result.get("resultType") != "complete"
+        or "2026-07-28" not in discover_result.get("supportedVersions", [])
+        or discover_result.get("capabilities", {}).get("tools") is None
+    ):
+        raise RuntimeError(
+            f"Bundled modern MCP discover incomplete: {modern_responses}"
+        )
+    if (
+        modern_responses[1]["result"].get("resultType") != "complete"
+        or "onyx_local_scan"
+        not in {
+            tool["name"] for tool in modern_responses[1]["result"]["tools"]
+        }
+    ):
+        raise RuntimeError(
+            f"Bundled modern MCP tools incomplete: {modern_responses}"
+        )
+
     git = shutil.which("git")
     if not git:
         raise RuntimeError("Git is required for the bundled hooks smoke test")
