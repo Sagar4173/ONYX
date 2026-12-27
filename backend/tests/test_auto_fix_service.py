@@ -460,7 +460,7 @@ class TestCredentialHygiene:
         )
 
         clone = tmp_path / "clone"
-        Repo.clone_from(str(bare), clone)
+        Repo.clone_from(str(bare), clone, branch="main")
         clone_repo = Repo(clone)
         with clone_repo.config_writer() as config:
             config.set_value("user", "name", "ONYX Test")
