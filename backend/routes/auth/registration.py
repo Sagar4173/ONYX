@@ -80,7 +80,10 @@ async def register_user(
                     ),
                 )
 
-        if not current_user:
+        # Only welcome accounts that are usable immediately. When email
+        # verification is required, the welcome email is sent from the
+        # verification route after the account becomes active.
+        if not current_user and user.is_email_verified:
             await auth_service.send_welcome_email(
                 user.email, user.username or user.email.split("@")[0]
             )

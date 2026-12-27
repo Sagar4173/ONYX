@@ -147,6 +147,7 @@ class TestRegisterEmailVerification:
         user.email_verification_token = synthetic('verif', 'y-tok', 'en')
         user.email = "new@example.com"
         user.username = "new_user"
+        user.is_email_verified = False
         user.delete = AsyncMock()
         user.dict.return_value = {
             "id": "user-9",
@@ -255,7 +256,7 @@ class TestRegisterEmailVerification:
             )
 
     @pytest.mark.asyncio
-    async def test_register_sends_verification_and_welcome_when_delivery_works(self):
+    async def test_register_sends_only_verification_when_verification_required(self):
         from routes.auth import registration
 
         user_data = UserCreate(
@@ -284,6 +285,43 @@ class TestRegisterEmailVerification:
         assert response.email == "new@example.com"
         assert response.status == UserStatus.PENDING_VERIFICATION
         send_verification.assert_awaited_once_with("new@example.com", "verify-token")
+        send_welcome.assert_not_awaited()
+        user.delete.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_register_sends_welcome_when_verification_disabled(self):
+        from routes.auth import registration
+
+        user_data = UserCreate(
+            email="new@example.com",
+            username="new_user",
+            full_name="New User",
+            password=synthetic("Strong", "Pass", "word123!"),
+        )
+        user = self._registration_user()
+        user.email_verification_token = None
+        user.is_email_verified = True
+        user.dict.return_value.update(
+            {"status": "active", "is_email_verified": True}
+        )
+        with (
+            patch.object(settings, "allow_registration", True),
+            patch.object(settings, "require_email_verification", False),
+            patch.object(auth_service, "create_user", new=AsyncMock(return_value=user)),
+            patch.object(
+                auth_service,
+                "send_verification_email",
+                new=AsyncMock(return_value=True),
+            ) as send_verification,
+            patch.object(
+                auth_service, "send_welcome_email", new=AsyncMock(return_value=True)
+            ) as send_welcome,
+        ):
+            response = await registration.register_user(_http_request(), user_data, None)
+
+        assert response.email == "new@example.com"
+        assert response.status == UserStatus.ACTIVE
+        send_verification.assert_not_awaited()
         send_welcome.assert_awaited_once_with("new@example.com", "new_user")
         user.delete.assert_not_awaited()
 
@@ -323,11 +361,18 @@ class TestRegisterEmailVerification:
 
 class TestVerifyEmailRoute:
     @pytest.mark.asyncio
-    async def test_pending_user_is_activated(self):
+    async def test_pending_user_is_activated_and_receives_welcome_email(self):
         user = _user(UserStatus.PENDING_VERIFICATION, False)
-        with patch(
-            "routes.auth.email_verification.User.find_one",
-            new=AsyncMock(return_value=user),
+        with (
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=user),
+            ),
+            patch.object(
+                auth_service,
+                "send_welcome_email",
+                new=AsyncMock(return_value=True),
+            ) as send_welcome,
         ):
             response = await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
 
@@ -337,13 +382,21 @@ class TestVerifyEmailRoute:
         assert user.email_verification_token is None
         assert user.email_verification_expires is None
         user.save.assert_awaited_once()
+        send_welcome.assert_awaited_once_with("person@example.com", "person")
 
     @pytest.mark.asyncio
     async def test_active_unverified_user_can_verify_legacy_account(self):
         user = _user(UserStatus.ACTIVE, False)
-        with patch(
-            "routes.auth.email_verification.User.find_one",
-            new=AsyncMock(return_value=user),
+        with (
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=user),
+            ),
+            patch.object(
+                auth_service,
+                "send_welcome_email",
+                new=AsyncMock(return_value=True),
+            ) as send_welcome,
         ):
             response = await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
 
@@ -352,27 +405,65 @@ class TestVerifyEmailRoute:
         assert user.status == UserStatus.ACTIVE
         assert user.email_verification_token is None
         user.save.assert_awaited_once()
+        send_welcome.assert_awaited_once_with("person@example.com", "person")
+
+    @pytest.mark.asyncio
+    async def test_welcome_email_failure_does_not_fail_verification(self):
+        user = _user(UserStatus.PENDING_VERIFICATION, False)
+        with (
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=user),
+            ),
+            patch.object(
+                auth_service,
+                "send_welcome_email",
+                new=AsyncMock(side_effect=RuntimeError("smtp down")),
+            ) as send_welcome,
+        ):
+            response = await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
+
+        assert "now active" in response["message"]
+        assert user.is_email_verified is True
+        assert user.status == UserStatus.ACTIVE
+        user.save.assert_awaited_once()
+        send_welcome.assert_awaited_once()
 
     @pytest.mark.asyncio
     async def test_already_verified_user_gets_idempotent_success(self):
         user = _user(UserStatus.ACTIVE, True, expires_in_hours=None)
         user.email_verification_token = synthetic('stale', '-toke', 'n')
-        with patch(
-            "routes.auth.email_verification.User.find_one",
-            new=AsyncMock(return_value=user),
+        with (
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=user),
+            ),
+            patch.object(
+                auth_service,
+                "send_welcome_email",
+                new=AsyncMock(return_value=True),
+            ) as send_welcome,
         ):
             response = await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
 
         assert "already verified" in response["message"]
         assert user.email_verification_token is None
         user.save.assert_awaited_once()
+        send_welcome.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_expired_token_is_rejected(self):
         user = _user(UserStatus.PENDING_VERIFICATION, False, expires_in_hours=-1)
-        with patch(
-            "routes.auth.email_verification.User.find_one",
-            new=AsyncMock(return_value=user),
+        with (
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=user),
+            ),
+            patch.object(
+                auth_service,
+                "send_welcome_email",
+                new=AsyncMock(return_value=True),
+            ) as send_welcome,
         ):
             with pytest.raises(HTTPException) as exc_info:
                 await verify_email(EmailVerificationRequest(token=synthetic('token', '-1')))
@@ -381,18 +472,27 @@ class TestVerifyEmailRoute:
         assert "expired" in exc_info.value.detail.lower()
         assert user.is_email_verified is False
         user.save.assert_not_awaited()
+        send_welcome.assert_not_awaited()
 
     @pytest.mark.asyncio
     async def test_unknown_token_is_rejected(self):
-        with patch(
-            "routes.auth.email_verification.User.find_one",
-            new=AsyncMock(return_value=None),
+        with (
+            patch(
+                "routes.auth.email_verification.User.find_one",
+                new=AsyncMock(return_value=None),
+            ),
+            patch.object(
+                auth_service,
+                "send_welcome_email",
+                new=AsyncMock(return_value=True),
+            ) as send_welcome,
         ):
             with pytest.raises(HTTPException) as exc_info:
                 await verify_email(EmailVerificationRequest(token=synthetic('gone')))
 
         assert exc_info.value.status_code == 400
         assert "Invalid or expired" in exc_info.value.detail
+        send_welcome.assert_not_awaited()
 
 
 class TestResendVerificationRoute:

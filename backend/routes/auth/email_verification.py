@@ -59,6 +59,16 @@ async def verify_email(request: EmailVerificationRequest) -> Dict[str, Any]:
                 message = "Email verified successfully."
             user.updated_at = utc_now()
             await user.save()
+            try:
+                await auth_service.send_welcome_email(
+                    user.email,
+                    user.username or user.email.split("@")[0],
+                )
+            except Exception as welcome_error:  # pragma: no cover - defensive
+                logger.warning(
+                    "Welcome email could not be sent after verification (%s)",
+                    type(welcome_error).__name__,
+                )
             return {"message": message}
 
         raise HTTPException(
