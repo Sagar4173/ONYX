@@ -146,7 +146,6 @@ export const complianceFrameworks = [
   { name: "GDPR" },
   { name: "ISO 27001" },
   { name: "NIST CSF" },
-  { name: "NIST" },
   { name: "SOX" },
   { name: "CIS" },
 ];

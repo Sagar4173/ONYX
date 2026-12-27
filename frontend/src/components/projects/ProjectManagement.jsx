@@ -1,6 +1,6 @@
 import { motion } from "framer-motion";
-import { useState, useCallback } from "react";
-import { useNavigate } from "react-router-dom";
+import { useState, useCallback, useEffect } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { PlusIcon } from "@heroicons/react/24/outline";
 import { toast } from "@/lib/toast";
@@ -15,7 +15,15 @@ import DeleteProjectModal from "./DeleteProjectModal";
 
 const ProjectManagement = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
+
+  // Quick actions link to /projects?action=new; send them to the setup page.
+  useEffect(() => {
+    if (searchParams.get("action") === "new") {
+      navigate("/projects/new", { replace: true });
+    }
+  }, [navigate, searchParams]);
 
   // View state
   const [viewMode, setViewMode] = useState("grid");

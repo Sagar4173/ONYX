@@ -5,6 +5,7 @@ import { useQuery } from "@tanstack/react-query";
 import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import Fuse from "fuse.js";
 import { projectsAPI } from "../../services/api";
+import { useAuth } from "../auth";
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])';
@@ -15,14 +16,39 @@ const defaultActions = [
   { id: "nav-reports", label: "Go to Reports", category: "Navigation", path: "/reports" },
   { id: "nav-analytics", label: "Go to Analytics", category: "Navigation", path: "/analytics" },
   { id: "nav-compliance", label: "Go to Compliance", category: "Navigation", path: "/compliance" },
-  { id: "nav-users", label: "Go to User Management", category: "Navigation", path: "/users" },
+  {
+    id: "nav-onboarding",
+    label: "Go to Onboarding",
+    category: "Navigation",
+    path: "/onboarding",
+  },
   { id: "nav-settings", label: "Go to Settings", category: "Navigation", path: "/settings" },
-  { id: "nav-admin", label: "Go to Admin Dashboard", category: "Navigation", path: "/admin" },
+  {
+    id: "nav-docs",
+    label: "Open Documentation",
+    category: "Navigation",
+    path: "/documentation",
+  },
+  {
+    id: "nav-users",
+    label: "Go to User Management",
+    category: "Navigation",
+    path: "/users",
+    adminOnly: true,
+  },
+  {
+    id: "nav-admin",
+    label: "Go to Admin Dashboard",
+    category: "Navigation",
+    path: "/admin",
+    adminOnly: true,
+  },
   {
     id: "nav-ml-dashboard",
     label: "Go to ML Dashboard",
     category: "Navigation",
     path: "/admin/ml",
+    adminOnly: true,
   },
 ];
 
@@ -33,12 +59,20 @@ export const CommandPalette = ({ isOpen, onClose }) => {
   const listRef = useRef(null);
   const containerRef = useRef(null);
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const isAdmin = user?.role === "admin" || user?.role === "ADMIN";
+
+  const actions = useMemo(
+    () => defaultActions.filter((action) => !action.adminOnly || isAdmin),
+    [isAdmin]
+  );
 
   const { data: projectsData, isLoading } = useQuery({
-    queryKey: ["projects"],
+    queryKey: ["projects", "command-palette"],
     queryFn: async () => {
-      const res = await projectsAPI.list();
-      return res.data?.projects || res.data || [];
+      const res = await projectsAPI.getProjects({ limit: 20 });
+      if (Array.isArray(res)) return res;
+      return res?.projects || res?.data?.projects || [];
     },
     enabled: isOpen,
     staleTime: 30000,
@@ -52,8 +86,8 @@ export const CommandPalette = ({ isOpen, onClose }) => {
       category: "Projects",
       path: `/project/${p.id || p._id}`,
     }));
-    return [...defaultActions, ...projectItems];
-  }, [projectsData]);
+    return [...actions, ...projectItems];
+  }, [actions, projectsData]);
 
   const fuse = useMemo(
     () =>

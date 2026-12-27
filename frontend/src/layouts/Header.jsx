@@ -37,9 +37,10 @@ const SearchBar = ({ onOpen }) => (
   </button>
 );
 
-const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
+const NotificationsDropdown = ({ notifications = [], onClear, onDismiss, onMarkAllRead }) => {
   const [isOpen, setIsOpen] = useState(false);
   const dropdownRef = useRef(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     const handleClickOutside = (e) => {
@@ -52,17 +53,12 @@ const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
   }, []);
 
   useEffect(() => {
-    if (isOpen && notifications.length > 0) {
-      const hasUnread = notifications.some((n) => !n.read);
-      if (!hasUnread) return;
-      const markRead = setTimeout(() => {
-        notifications.forEach((n) => {
-          n.read = true;
-        });
-      }, 0);
-      return () => clearTimeout(markRead);
-    }
-  }, [isOpen, notifications]);
+    if (!isOpen) return undefined;
+    const hasUnread = notifications.some((n) => !n.read);
+    if (!hasUnread) return undefined;
+    const markRead = setTimeout(() => onMarkAllRead?.(), 0);
+    return () => clearTimeout(markRead);
+  }, [isOpen, notifications, onMarkAllRead]);
 
   const unreadCount = notifications.filter((n) => !n.read).length;
 
@@ -101,9 +97,11 @@ const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
     const projectId = data?.project_id || data?.projectId;
     const reportId = data?.report_id || data?.reportId;
     if (projectId) {
-      window.location.href = `/project/${projectId}`;
+      setIsOpen(false);
+      navigate(`/project/${projectId}`);
     } else if (reportId) {
-      window.location.href = `/report/${reportId}`;
+      setIsOpen(false);
+      navigate(`/report/${reportId}`);
     }
   };
 
@@ -165,38 +163,51 @@ const NotificationsDropdown = ({ notifications = [], onClear, onDismiss }) => {
               ) : (
                 displayedNotifications.map((notif) => {
                   const { icon: Icon, color } = getNotificationIcon(notif);
+                  const data = notif.data || {};
+                  const navigable = Boolean(
+                    data.project_id || data.projectId || data.report_id || data.reportId
+                  );
                   return (
                     <div
                       key={notif.id}
-                      onClick={() => handleNotificationClick(notif)}
-                      className={`group flex cursor-pointer items-start gap-3 border-b border-gray-800/60 px-4 py-3 transition-colors last:border-b-0 hover:bg-white/[0.025] ${
+                      className={`group flex items-start border-b border-gray-800/60 transition-colors last:border-b-0 hover:bg-white/[0.025] ${
                         !notif.read && notif.type === "security_alert"
                           ? "border-l-2 border-l-red-500/60"
                           : ""
                       }`}
                     >
-                      <Icon
-                        className={`mt-0.5 h-4 w-4 flex-shrink-0 ${color}`}
-                        aria-hidden="true"
-                      />
-                      <div className="min-w-0 flex-1">
-                        <p
-                          className={`text-xs leading-relaxed ${
-                            notif.read ? "text-gray-400" : "text-gray-200"
-                          }`}
-                        >
-                          {notif.message}
-                        </p>
-                        <p className="mt-1 font-mono text-[10px] text-gray-600">
-                          {relativeTime(notif.timestamp)}
-                        </p>
-                      </div>
                       <button
+                        type="button"
+                        onClick={() => handleNotificationClick(notif)}
+                        disabled={!navigable}
+                        className={`flex min-w-0 flex-1 items-start gap-3 px-4 py-3 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brass-400 ${
+                          navigable ? "cursor-pointer" : "cursor-default"
+                        }`}
+                      >
+                        <Icon
+                          className={`mt-0.5 h-4 w-4 flex-shrink-0 ${color}`}
+                          aria-hidden="true"
+                        />
+                        <div className="min-w-0 flex-1">
+                          <p
+                            className={`text-xs leading-relaxed ${
+                              notif.read ? "text-gray-400" : "text-gray-200"
+                            }`}
+                          >
+                            {notif.message}
+                          </p>
+                          <p className="mt-1 font-mono text-[10px] text-gray-600">
+                            {relativeTime(notif.timestamp)}
+                          </p>
+                        </div>
+                      </button>
+                      <button
+                        type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           onDismiss?.(notif.id);
                         }}
-                        className="flex-shrink-0 rounded p-1 text-gray-700 opacity-0 transition-all hover:text-gray-300 focus:opacity-100 group-hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
+                        className="mr-3 mt-3 flex-shrink-0 rounded p-1 text-gray-700 opacity-0 transition-all hover:text-gray-300 focus:opacity-100 group-hover:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400"
                         aria-label="Dismiss notification"
                       >
                         <XMarkIcon className="h-3.5 w-3.5" />
@@ -346,6 +357,7 @@ export default function Header({
   notifications = [],
   onClearNotifications,
   onDismissNotification = () => {},
+  onMarkAllRead,
   onProfileClick,
   onCommandPaletteOpen,
 }) {
@@ -372,10 +384,19 @@ export default function Header({
           <div className="hidden md:block">
             <SearchBar onOpen={onCommandPaletteOpen} />
           </div>
+          <button
+            type="button"
+            onClick={onCommandPaletteOpen}
+            aria-label="Open search"
+            className="flex h-9 w-9 items-center justify-center rounded-onyx border border-gray-800 text-gray-500 transition-colors hover:border-gray-700 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-brass-400 md:hidden"
+          >
+            <MagnifyingGlassIcon className="h-4 w-4" aria-hidden="true" />
+          </button>
           <NotificationsDropdown
             notifications={notifications}
             onClear={onClearNotifications}
             onDismiss={onDismissNotification}
+            onMarkAllRead={onMarkAllRead}
           />
           <div className="hidden h-5 w-px bg-gray-800 sm:block" aria-hidden="true" />
           <UserMenu onProfileClick={onProfileClick} />

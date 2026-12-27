@@ -52,7 +52,8 @@ describe("CoverageSection", () => {
     expect(screen.getByText(frameworkDisclaimer)).toBeInTheDocument();
     expect(screen.queryByText("🔍")).not.toBeInTheDocument();
     expect(await screen.findByText("1,204")).toBeInTheDocument();
-    expect(screen.getByText("99.9%")).toBeInTheDocument();
+    expect(screen.queryByText("Platform uptime")).not.toBeInTheDocument();
+    expect(screen.queryByText("99.9%")).not.toBeInTheDocument();
   });
 
   it("renders an em dash for zero or missing values", async () => {
@@ -62,11 +63,10 @@ describe("CoverageSection", () => {
         total_scans: 0,
         total_vulnerabilities: null,
         total_users: 0,
-        uptime_percentage: 0,
       }),
     });
     render(<CoverageSection />);
-    await waitFor(() => expect(screen.getAllByText("—")).toHaveLength(4));
+    await waitFor(() => expect(screen.getAllByText("—")).toHaveLength(3));
   });
 
   it("renders an em dash on failure and aborts the request on unmount", async () => {
@@ -77,7 +77,7 @@ describe("CoverageSection", () => {
     });
     const { unmount } = render(<CoverageSection />);
     await waitFor(() => expect(fetch).toHaveBeenCalledTimes(1));
-    expect(screen.getAllByText("—")).toHaveLength(4);
+    expect(screen.getAllByText("—")).toHaveLength(3);
     unmount();
     expect(signal.aborted).toBe(true);
   });

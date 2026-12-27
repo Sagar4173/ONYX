@@ -24,6 +24,7 @@ import {
   ClockIcon,
   CpuChipIcon,
   BeakerIcon,
+  RocketLaunchIcon,
 } from "@heroicons/react/24/outline";
 import { OnyxLogo } from "../components/common";
 import { useAuth } from "../components/auth";
@@ -50,7 +51,10 @@ const getNavigation = (user) => {
     { name: "ML Dashboard", path: "/admin/ml", icon: BeakerIcon },
   ];
 
-  const system = [{ name: "Settings", path: "/settings", icon: Cog6ToothIcon }];
+  const system = [
+    { name: "Onboarding", path: "/onboarding", icon: RocketLaunchIcon },
+    { name: "Settings", path: "/settings", icon: Cog6ToothIcon },
+  ];
 
   const isAdmin = user?.role === "admin" || user?.role === "ADMIN";
 
@@ -176,7 +180,7 @@ const DesktopSidebar = ({ collapsed, onToggle }) => (
               <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
               Systems nominal
             </span>
-            <span className="font-mono text-[10px] text-gray-700">v1.0</span>
+            <span className="font-mono text-[10px] text-gray-700">v1.0.0</span>
           </div>
           <button
             onClick={onToggle}

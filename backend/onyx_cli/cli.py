@@ -732,9 +732,20 @@ def build_parser() -> argparse.ArgumentParser:
             "Propose and optionally apply a fix for one local finding "
             "(source backend checkout only)"
         ),
+        description=(
+            "Run the gate profile and propose a fix for the highest-priority "
+            "finding, or for --rule-id/--file. Dry run by default; --apply "
+            "writes and re-scans, and --tests also runs repository tests."
+        ),
     )
     fix.add_argument("--path", default=".", metavar="PATH")
-    fix.add_argument("--rule-id", metavar="RULE")
+    fix.add_argument(
+        "--rule-id",
+        "--rule",
+        dest="rule_id",
+        metavar="RULE",
+        help="Target a specific rule ID (pair with --file)",
+    )
     fix.add_argument(
         "--file",
         metavar="PATH",
@@ -785,6 +796,8 @@ def build_parser() -> argparse.ArgumentParser:
     )
     fix.add_argument(
         "--run-tests",
+        "--tests",
+        dest="run_tests",
         action="store_true",
         help=(
             "After --apply and re-scan, run the detected repository test "

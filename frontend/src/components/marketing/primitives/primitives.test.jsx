@@ -48,7 +48,7 @@ describe("CopyButton", () => {
 });
 
 describe("marketing primitives", () => {
-  it("renders a code block with an accessible copy control and scrollable code", () => {
+  it("renders a wrapping code block with an accessible copy control", () => {
     setClipboard(vi.fn().mockResolvedValue(undefined));
     render(
       <CodeBlock
@@ -59,7 +59,10 @@ describe("marketing primitives", () => {
     );
     expect(screen.getByText("Working tree scan")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy Working tree scan" })).toBeInTheDocument();
-    expect(screen.getByText("python -m cli.onyx scan --path .")).toBeInTheDocument();
+    const code = screen.getByText("python -m cli.onyx scan --path .");
+    expect(code).toBeInTheDocument();
+    expect(code.closest("pre")).toHaveClass("whitespace-pre-wrap", "break-words");
+    expect(code.closest("pre")).not.toHaveClass("overflow-x-auto");
     expect(screen.getByText("No token.")).toBeInTheDocument();
   });
 

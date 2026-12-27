@@ -39,28 +39,38 @@ describe("field manual data", () => {
       "onyx scan --staged",
       "onyx hooks install",
     ]);
-    expect(byId["pull-request"].commands[0].code).toBe(
-      'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"'
-    );
-    expect(byId["pull-request"].commands[1].code).toContain("--sarif onyx.sarif");
-    expect(byId["ci-pipeline"].commands[0].code).toContain(
-      '-d \'{"repository_url":"https://github.com/acme/app","base_sha":"<base-sha>","head_sha":"<head-sha>"}\''
-    );
+    expect(byId["pull-request"].commands.map((command) => command.code)).toEqual([
+      "onyx gate",
+      "onyx gate --sarif onyx.sarif",
+    ]);
+    expect(byId["ci-pipeline"].commands[0].code).toContain("/api/ci/gate");
+    expect(byId["ci-pipeline"].commands[0].code).toContain('"base_sha": "<base-sha>"');
     expect(byId["ci-pipeline"].commands[2].code).toContain("/sarif");
     expect(byId["local-fix"].commands.map((command) => command.code)).toEqual([
-      "python -m cli.onyx fix --path . --rule-id B101 --file app.py",
-      "python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply",
-      "python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply --run-tests",
+      "python -m cli.onyx fix",
+      "python -m cli.onyx fix --apply",
+      "python -m cli.onyx fix --apply --tests",
     ]);
-    expect(byId.mcp.commands[0].code).toBe("python -m cli.onyx mcp");
+    expect(byId.mcp.commands[0].code).toBe("onyx mcp");
     expect(byId.mcp.commands[1].code).toContain('"mcpServers"');
+    expect(byId.mcp.commands[1].code).toContain('"command": "onyx"');
     expect(byId.mcp.commands[1].code).toContain("<your ONYX API token>");
+    expect(byId.mcp.commands[1].code).not.toContain("/path/to/onyx");
     expect(byId["self-host"].commands.map((command) => command.code)).toEqual([
       "git clone https://github.com/Sagar4173/ONYX.git",
       "cd ONYX",
       "cp backend/.env.example backend/.env",
       "docker compose up -d --build",
     ]);
+  });
+
+  it("keeps every command line copyable without horizontal clipping", () => {
+    const lines = fieldManualIntents.flatMap((intent) =>
+      intent.commands.flatMap((command) => command.code.split("\n"))
+    );
+    for (const line of lines) {
+      expect(line.length).toBeLessThanOrEqual(80);
+    }
   });
 
   it("documents every required docs anchor and never uses a real-looking token", () => {

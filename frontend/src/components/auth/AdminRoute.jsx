@@ -3,7 +3,7 @@
  * Protects admin-only routes by checking user role
  */
 import { motion } from "framer-motion";
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { ShieldExclamationIcon } from "@heroicons/react/24/outline";
 
@@ -26,12 +26,12 @@ const AccessDenied = () => (
         You don't have permission to access this page. This area is restricted to administrators
         only.
       </p>
-      <a
-        href="/dashboard"
+      <Link
+        to="/dashboard"
         className="inline-flex items-center rounded-onyx bg-brass-400 px-6 py-3 font-medium text-gray-950 transition-colors hover:bg-brass-300"
       >
         Return to Dashboard
-      </a>
+      </Link>
     </div>
   </motion.div>
 );

@@ -126,6 +126,13 @@ permission to test the target. `onyx scanners list` shows cache status,
 and `onyx scan --no-install` disables downloads and reports missing tools as
 skipped with reasons.
 
+For pull-request checks, run `onyx gate` with `ONYX_API_URL` and
+`ONYX_API_TOKEN` (see [CI Gate](docs/CI_GATE.md)); `onyx mcp` starts the stdio
+MCP server. Top-level `onyx fix` requires a backend source checkout: from
+`backend/`, run `python -m cli.onyx fix` for a dry run of the highest-priority
+finding, `--apply` to write and re-scan, or `--apply --tests` to also run
+repository tests.
+
 ### Prerequisites
 
 - Python 3.13+
@@ -243,7 +250,8 @@ cmd /c "npm run lint"
 cmd /c "npm run build"
 ```
 
-Current verified counts: **1837 backend tests** and **467 frontend tests**.
+Current verified counts: **2724 backend tests passed (16 skipped)** and
+**769 frontend tests passed**.
 
 ---
 

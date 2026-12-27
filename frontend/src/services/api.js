@@ -775,7 +775,9 @@ export const usersAPI = {
   // Update user status
   updateUserStatus: async (userId, status) => {
     try {
-      const response = await api.patch(`/users/${userId}/status`, { status });
+      const response = await api.put(`/users/${userId}/status`, null, {
+        params: { new_status: status },
+      });
       return response.data;
     } catch (error) {
       console.error("Error updating user status:", error);
@@ -786,7 +788,9 @@ export const usersAPI = {
   // Update user role
   updateUserRole: async (userId, role) => {
     try {
-      const response = await api.patch(`/users/${userId}/role`, { role });
+      const response = await api.put(`/users/${userId}/role`, null, {
+        params: { new_role: role },
+      });
       return response.data;
     } catch (error) {
       console.error("Error updating user role:", error);

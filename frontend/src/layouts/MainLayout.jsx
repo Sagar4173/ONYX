@@ -2,7 +2,7 @@
  * Main Layout Component
  * Wraps authenticated pages with sidebar, header, footer and main content area
  */
-import { useState, useEffect, useRef, lazy, Suspense } from "react";
+import { useState, useEffect, useRef, useCallback, lazy, Suspense } from "react";
 import { Routes, Route, Navigate, useParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { motion } from "framer-motion";
@@ -236,6 +236,12 @@ export const MainLayout = () => {
     setNotifications((prev) => prev.filter((n) => n.id !== id));
   };
 
+  const handleMarkNotificationsRead = useCallback(() => {
+    setNotifications((prev) =>
+      prev.some((n) => !n.read) ? prev.map((n) => (n.read ? n : { ...n, read: true })) : prev
+    );
+  }, []);
+
   return (
     <motion.div
       initial={{ opacity: 0 }}
@@ -272,6 +278,7 @@ export const MainLayout = () => {
           notifications={notifications}
           onClearNotifications={handleClearNotifications}
           onDismissNotification={handleDismissNotification}
+          onMarkAllRead={handleMarkNotificationsRead}
           onProfileClick={() => setProfileModalOpen(true)}
           onCommandPaletteOpen={() => setCommandPaletteOpen(true)}
         />

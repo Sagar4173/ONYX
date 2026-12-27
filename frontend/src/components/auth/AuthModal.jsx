@@ -11,16 +11,14 @@ import { ResetPasswordForm } from "./ResetPasswordForm";
 import { RegistrationSuccess } from "./RegistrationSuccess";
 import { ForgotPasswordSuccess } from "./ForgotPasswordSuccess";
 
-const DEFAULT_STATS = { uptime: "—", scans: "—", users: "—" };
+const DEFAULT_STATS = { scans: "—", users: "—" };
 
 const fetchPublicStats = async () => {
   try {
     const res = await fetch("/api/stats/public");
     if (!res.ok) throw new Error("Failed");
     const data = await res.json();
-    const uptime = Number(data.uptime_percentage);
     return {
-      uptime: Number.isFinite(uptime) ? `${uptime.toFixed(1)}%` : "—",
       scans: Number.isFinite(Number(data.total_scans))
         ? Number(data.total_scans).toLocaleString()
         : "—",
@@ -308,7 +306,6 @@ export const AuthModal = ({
 
           <div className="relative flex items-center gap-8 border-t border-gray-800/80 pt-6">
             {[
-              [stats.uptime, "Uptime"],
               [stats.scans, "Scans completed"],
               [stats.users, "Registered users"],
             ].map(([value, label]) => (

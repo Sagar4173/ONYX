@@ -39,6 +39,22 @@ describe("AppContent authenticated routing", () => {
     }
   );
 
+  it.each([
+    "/landing",
+    "/documentation",
+    "/docs",
+    "/legal",
+    "/terms",
+    "/privacy",
+    "/about",
+    "/contact",
+    "/status",
+  ])("renders the standalone public page while signed in for %s", (path) => {
+    renderAt(path);
+    expect(screen.getByText("PUBLIC AUTH ROUTE")).toBeInTheDocument();
+    expect(screen.queryByText("MAIN LAYOUT")).not.toBeInTheDocument();
+  });
+
   it("still renders the main layout for signed-in app routes", () => {
     renderAt("/dashboard");
     expect(screen.getByText("MAIN LAYOUT")).toBeInTheDocument();

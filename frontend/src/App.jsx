@@ -73,19 +73,31 @@ export function AppContent() {
     (route) => pathname === route || pathname.startsWith(route + "/")
   );
 
-  // Public routes that don't require authentication
-  const _publicRoutes = [
-    "/verify-email",
+  // Public pages that always render their own standalone shell, including
+  // while signed in (for example docs and legal links opened from the app).
+  const standalonePublicRoutes = [
+    "/landing",
     "/legal",
     "/terms",
+    "/privacy",
     "/about",
     "/documentation",
+    "/docs",
     "/contact",
     "/status",
   ];
+  const isStandalonePublicRoute = standalonePublicRoutes.some(
+    (route) => pathname === route || pathname.startsWith(route + "/")
+  );
+
   // If authenticated and on auth route (login/register), redirect to dashboard
   if (isAuthenticated && isAuthRoute) {
     return <Navigate to="/dashboard" replace />;
+  }
+
+  // If on a standalone public page, render it regardless of session state
+  if (isStandalonePublicRoute) {
+    return <AuthRoutingHandler authModalOpen={authModalOpen} setAuthModalOpen={setAuthModalOpen} />;
   }
 
   // If authenticated, show main layout with all routes

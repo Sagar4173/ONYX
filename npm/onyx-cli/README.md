@@ -128,7 +128,7 @@ to write machine-readable output atomically to a file. `--verbose`, `--quiet`,
 | `onyx scanners install` | Pre-install pinned scanner tools |
 | `onyx hooks install` | Install the ONYX managed Git pre-commit hook |
 | `onyx gate` | Create and poll a hosted ONYX PR security gate run |
-| `onyx mcp` | Serve ONYX scan/fix tools over stdio via MCP |
+| `onyx mcp` | Serve ONYX local scan and API tools over stdio via MCP |
 
 `onyx gate` and hosted MCP API tools require an ONYX server URL and API token.
 Top-level `onyx fix` requires an ONYX source checkout; npm installs support

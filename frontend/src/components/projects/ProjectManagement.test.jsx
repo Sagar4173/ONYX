@@ -46,13 +46,13 @@ function LocationProbe() {
   return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
 }
 
-function renderProjects() {
+function renderProjects(initialEntry = "/projects") {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return render(
     <QueryClientProvider client={queryClient}>
-      <MemoryRouter initialEntries={["/projects"]}>
+      <MemoryRouter initialEntries={[initialEntry]}>
         <Routes>
           <Route
             path="/projects"
@@ -102,6 +102,12 @@ describe("ProjectManagement navigation and cleanup", () => {
 
     expect(screen.getByTestId("location")).toHaveTextContent("/projects/new");
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("opens the setup page from the ?action=new quick action link", async () => {
+    renderProjects("/projects?action=new");
+
+    expect(await screen.findByTestId("location")).toHaveTextContent("/projects/new");
   });
 
   it("routes an empty-state Create Project action to the setup page", async () => {

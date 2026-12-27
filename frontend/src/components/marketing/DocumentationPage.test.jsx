@@ -18,11 +18,19 @@ describe("DocumentationPage", () => {
     expect(
       screen.getByRole("heading", { level: 1, name: "ONYX Documentation" })
     ).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "Quick Start" })).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Start from the path you are on." })
     ).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Account and API setup" })).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Quick Start" })).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "API Endpoints" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "CI gate API" })).toBeInTheDocument();
+    const ciGate = document.getElementById("ci-gate-api");
+    expect(ciGate).toHaveTextContent("/api/ci/gate");
+    expect(ciGate).not.toContainElement(screen.getByRole("heading", { name: "API Endpoints" }));
+    expect(screen.getByText("onyx gate --sarif onyx.sarif")).toBeInTheDocument();
+    expect(screen.getByText("python -m cli.onyx fix --apply --tests")).toBeInTheDocument();
+    expect(screen.getAllByText("onyx mcp").length).toBeGreaterThan(0);
     expect(screen.getByText("/advanced-scanning/scan/comprehensive")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute(
       "href",

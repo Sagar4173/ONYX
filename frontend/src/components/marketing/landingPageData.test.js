@@ -50,7 +50,7 @@ describe("landing page public data", () => {
     );
   });
 
-  it("lists the ten mapped frameworks without emoji metadata", () => {
+  it("lists the nine mapped frameworks without emoji metadata", () => {
     expect(complianceFrameworks.map((framework) => framework.name)).toEqual([
       "OWASP Top 10",
       "SOC 2",
@@ -59,7 +59,6 @@ describe("landing page public data", () => {
       "GDPR",
       "ISO 27001",
       "NIST CSF",
-      "NIST",
       "SOX",
       "CIS",
     ]);

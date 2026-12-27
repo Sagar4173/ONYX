@@ -109,7 +109,6 @@ export const aggregateFields = [
   { key: "total_scans", label: "Scans completed" },
   { key: "total_vulnerabilities", label: "Findings recorded" },
   { key: "total_users", label: "Registered users" },
-  { key: "uptime_percentage", label: "Platform uptime", suffix: "%" },
 ];
 
 export const frameworkDisclaimer =

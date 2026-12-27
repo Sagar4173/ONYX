@@ -212,9 +212,17 @@ console.log('Scan started:', scan.scan_id);`,
         "gate-v1 scans changed files only, fails on new critical or high findings, and exports SARIF 2.1.0. Use POST /api/ci/gate from any CI, the GitHub Actions workflow, or the GitHub App check run.",
     },
     {
+      title: "CI gate API",
+      id: "ci-gate-api",
+      intentId: "ci-pipeline",
+      commandIds: ["create", "poll", "sarif"],
+      description:
+        "Create a gate-v1 run, poll it to a terminal status, then download SARIF 2.1.0. The CLI wraps this workflow with onyx gate.",
+    },
+    {
       title: "Local CLI",
       description:
-        "python -m cli.onyx gate|scan|fix|hooks|mcp. onyx fix prints a diff by default; --apply writes, re-scans, and restores the original bytes if verification fails. Test runs stay CLI-only via --run-tests or --test-command.",
+        "Use onyx scan, onyx gate, onyx hooks, and onyx mcp from the installed CLI. From the backend checkout, python -m cli.onyx fix prints a diff for the top finding by default; --apply writes and re-scans, --apply --tests also runs repository tests, and --rule-id/--file target a specific finding.",
     },
     {
       title: "MCP server",
@@ -222,7 +230,7 @@ console.log('Scan started:', scan.scan_id);`,
       intentId: "mcp",
       commandIds: ["mcp-start", "mcp-config"],
       description:
-        "The stdio MCP server exposes local scan and fix tools plus project, report, and gate API tools. Test execution is intentionally not exposed over MCP.",
+        "The stdio MCP server exposes local scan plus project, report, and gate API tools. Running python -m cli.onyx mcp from the backend checkout also exposes local fix. Test execution is intentionally not exposed over MCP.",
     },
     {
       title: "Secret response",
@@ -356,15 +364,16 @@ console.log('Scan started:', scan.scan_id);`,
           </div>
         </motion.section>
 
-        {/* Quick Start */}
+        {/* Account and API setup */}
         <motion.section
+          id="account-setup"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.2 }}
-          className="py-12 border-b border-gray-800/60"
+          className="scroll-mt-24 py-12 border-b border-gray-800/60"
         >
           <div className="max-w-6xl mx-auto px-6">
-            <h2 className="font-display text-2xl tracking-tight mb-6">Quick Start</h2>
+            <h2 className="font-display text-2xl tracking-tight mb-6">Account and API setup</h2>
 
             <motion.div
               initial="hidden"
@@ -463,7 +472,7 @@ console.log('Scan started:', scan.scan_id);`,
 
             <div className="rounded-panel bg-[#0e1011] border border-gray-800/80 overflow-hidden">
               {/* Language Tabs */}
-              <div className="flex items-center gap-1 px-4 pt-4 border-b border-gray-800/70 pb-2">
+              <div className="flex flex-wrap items-center gap-1 px-4 pt-4 border-b border-gray-800/70 pb-2">
                 {["curl", "python", "javascript"].map((lang) => (
                   <button
                     key={lang}
@@ -511,7 +520,7 @@ console.log('Scan started:', scan.scan_id);`,
               </div>
 
               {/* Code Block */}
-              <pre className="p-6 overflow-x-auto bg-[#0b0c0d]">
+              <pre className="min-w-0 overflow-x-auto whitespace-pre-wrap break-words bg-[#0b0c0d] p-6 [overflow-wrap:anywhere]">
                 <code className="text-sm text-gray-300 font-mono">
                   {codeExamples[selectedLang]}
                 </code>
@@ -522,7 +531,7 @@ console.log('Scan started:', scan.scan_id);`,
 
         {/* API Endpoints */}
         <motion.section
-          id="ci-gate-api"
+          id="api-endpoints"
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, delay: 0.4 }}
@@ -531,7 +540,7 @@ console.log('Scan started:', scan.scan_id);`,
           <div className="max-w-6xl mx-auto px-6">
             <h2 className="font-display text-2xl tracking-tight mb-6">API Endpoints</h2>
 
-            <div className="rounded-panel bg-[#0e1011] border border-gray-800/80 overflow-hidden">
+            <div className="rounded-panel bg-[#0e1011] border border-gray-800/80 overflow-x-auto">
               <table className="w-full">
                 <thead>
                   <tr className="border-b border-gray-800/70">
@@ -562,7 +571,7 @@ console.log('Scan started:', scan.scan_id);`,
                       }}
                       className="border-b border-gray-800/40 last:border-0 hover:bg-white/[0.015] transition-colors"
                     >
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 whitespace-nowrap">
                         <span
                           className={`px-2 py-1 rounded-onyx text-xs font-mono font-semibold ${
                             methodColors[ep.method]
@@ -571,7 +580,9 @@ console.log('Scan started:', scan.scan_id);`,
                           {ep.method}
                         </span>
                       </td>
-                      <td className="py-3 px-4 font-mono text-sm text-gray-300">{ep.path}</td>
+                      <td className="min-w-0 break-all px-4 py-3 font-mono text-xs text-gray-300 sm:text-sm">
+                        {ep.path}
+                      </td>
                       <td className="py-3 px-4 text-gray-400 text-sm hidden md:table-cell">
                         {ep.desc}
                       </td>
@@ -582,10 +593,10 @@ console.log('Scan started:', scan.scan_id);`,
             </div>
 
             <p className="mt-4 text-gray-500 text-sm">
-              Base URL: <code className="text-gray-400">https://onyx.ajuna.website/api</code>. The
-              generated OpenAPI schema is served at{" "}
-              <code className="text-gray-400">/openapi.json</code> when docs are enabled by the
-              deployment operator; the public deployment disables them.
+              Base URL: <code className="text-gray-400">https://onyx.ajuna.website/api</code>.
+              Endpoint paths in the table are relative to this base URL. The generated OpenAPI
+              schema is served at <code className="text-gray-400">/openapi.json</code> when docs are
+              enabled by the deployment operator; the public deployment disables them.
             </p>
           </div>
         </motion.section>
@@ -607,7 +618,7 @@ console.log('Scan started:', scan.scan_id);`,
                     key={item.title}
                     id={item.id}
                     className={`scroll-mt-24 min-w-0 rounded-panel bg-[#0e1011] border border-gray-800/80 p-6 ${
-                      item.id === "mcp" ? "md:col-span-2" : ""
+                      item.id === "mcp" || item.id === "ci-gate-api" ? "md:col-span-2" : ""
                     }`}
                   >
                     <h3 className="font-display text-lg tracking-tight mb-2">{item.title}</h3>
@@ -635,8 +646,8 @@ console.log('Scan started:', scan.scan_id);`,
           <div className="max-w-6xl mx-auto px-6">
             <h2 className="font-display text-2xl tracking-tight mb-2">Local Workflows</h2>
             <p className="text-gray-500 text-sm mb-6">
-              Fixed commands from the Field Manual, repeated here with stable anchors for deep
-              links.
+              Short copyable commands from the Field Manual, repeated here with stable anchors for
+              deep links.
             </p>
             <div className="grid gap-6 lg:grid-cols-2">
               {localWorkflowBlocks.map((block) => {

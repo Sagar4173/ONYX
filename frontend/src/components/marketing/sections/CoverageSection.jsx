@@ -25,13 +25,10 @@ const RUNTIME_LABELS = {
   Lynis: "Bundled in Docker image",
 };
 
-const formatValue = (key, value) => {
+const formatValue = (value) => {
   if (value === null || value === undefined || value === "") return "—";
   const number = Number(value);
   if (!Number.isFinite(number) || number === 0) return "—";
-  if (key === "uptime_percentage") {
-    return `${number.toLocaleString("en-US", { maximumFractionDigits: 1 })}%`;
-  }
   return number.toLocaleString("en-US");
 };
 
@@ -146,17 +143,17 @@ const CoverageSection = () => {
               GET /api/stats/public
             </span>
           </div>
-          <dl className="grid grid-cols-2 md:grid-cols-4">
+          <dl className="grid grid-cols-1 sm:grid-cols-3">
             {aggregateFields.map((field) => (
               <div
                 key={field.key}
-                className="border-b border-[var(--onyx-line)] p-4 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0"
+                className="border-b border-[var(--onyx-line)] p-4 last:border-b-0 sm:border-b-0 sm:border-r sm:last:border-r-0"
               >
                 <dt className="font-mono text-[9px] uppercase tracking-[0.12em] text-[var(--onyx-fog)]">
                   {field.label}
                 </dt>
                 <dd className="mt-2 font-display text-3xl tracking-tight text-[var(--onyx-bone)]">
-                  {formatValue(field.key, stats?.[field.key])}
+                  {formatValue(stats?.[field.key])}
                 </dd>
               </div>
             ))}

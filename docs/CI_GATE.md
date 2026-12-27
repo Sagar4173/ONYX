@@ -342,9 +342,10 @@ URL as `ONYX_API_URL`.
 
 ## 3. Add the GitHub Actions step
 
-The v1 CLI is stdlib-only and runs from the ONYX backend directory. If the
-workflow runs in another repository, check ONYX out into a subdirectory and pin
-a tag or commit.
+Install the CLI in the workflow and run `onyx gate`. In GitHub Actions the CLI
+fills the repository and commit flags from `GITHUB_REPOSITORY`, the
+pull-request event payload, and `GITHUB_SHA`. Outside Actions, pass
+`--repository`, `--head-repository`, `--base-sha`, and `--head-sha` explicitly.
 
 ```yaml
 name: ONYX Security Gate
@@ -359,31 +360,21 @@ jobs:
   onyx-gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          repository: acme/onyx
-          path: onyx
-          ref: ${{ vars.ONYX_CHECKOUT_REF }}
-
+          node-version: 22
+      - run: npm install -g onyx-security-cli
       - name: Run ONYX gate
-        working-directory: onyx/backend
         env:
           ONYX_API_URL: ${{ secrets.ONYX_API_URL }}
           ONYX_API_TOKEN: ${{ secrets.ONYX_API_TOKEN }}
-        run: |
-          python -m cli.onyx gate \
-            --repository "${{ github.event.pull_request.base.repo.clone_url }}" \
-            --head-repository "${{ github.event.pull_request.head.repo.clone_url }}" \
-            --base-sha "${{ github.event.pull_request.base.sha }}" \
-            --head-sha "${{ github.event.pull_request.head.sha }}"
+        run: onyx gate
 ```
 
-Set the `ONYX_CHECKOUT_REF` repository variable to a pinned ONYX tag or commit
-SHA. To make the gate required, enable branch protection and require the
+To make the gate required, enable branch protection and require the
 `onyx-gate` job. The workflow fails with exit code `1` when the gate fails.
-
-If the workflow runs inside the ONYX repository itself, check out the repository
-normally and use `working-directory: backend`.
+Workflows can pin a released CLI version with
+`npm install -g onyx-security-cli@1.3.1`.
 
 ### SARIF output
 
@@ -392,23 +383,16 @@ after the run reaches a terminal state:
 
 ```yaml
       - name: Run ONYX gate
-        working-directory: onyx/backend
         env:
           ONYX_API_URL: ${{ secrets.ONYX_API_URL }}
           ONYX_API_TOKEN: ${{ secrets.ONYX_API_TOKEN }}
-        run: |
-          python -m cli.onyx gate \
-            --repository "${{ github.event.pull_request.base.repo.clone_url }}" \
-            --head-repository "${{ github.event.pull_request.head.repo.clone_url }}" \
-            --base-sha "${{ github.event.pull_request.base.sha }}" \
-            --head-sha "${{ github.event.pull_request.head.sha }}" \
-            --sarif onyx.sarif
+        run: onyx gate --sarif onyx.sarif
 
       - name: Upload SARIF
-        if: hashFiles('onyx/backend/onyx.sarif') != ''
+        if: hashFiles('onyx.sarif') != ''
         uses: github/codeql-action/upload-sarif@v3
         with:
-          sarif_file: onyx/backend/onyx.sarif
+          sarif_file: onyx.sarif
 ```
 
 The CLI writes the file through a temporary file and atomic replace. A download
@@ -419,9 +403,10 @@ code. The GitHub App itself does not upload SARIF to code scanning.
 
 The [installable ONYX CLI](../backend/README.md) runs the `gate-v1` scanner
 profile locally without a server environment, and a full local profile for all
-14 locally applicable scanners. The source-checkout entry point still supports
+locally applicable scanners. The source-checkout entry point still supports
 AI-backed fixes with the configured backend environment. The `gate` client
-remains stdlib-only and never loads `backend/.env`.
+remains stdlib-only and never loads `backend/.env`; `python -m cli.onyx fix`
+defaults to the highest-priority finding and supports `--apply` and `--tests`.
 
 ### Local scan
 
@@ -509,24 +494,30 @@ working tree at once.
 ### Local fix workflow
 
 ```bash
-python -m cli.onyx fix --path . --rule-id B101 --file app.py
-python -m cli.onyx fix --path . --rule-id B101 --file app.py --line 12
-python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply
-python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply --run-tests
-python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply \
-  --test-command "npm test -- --runInBand" --test-timeout 600
-python -m cli.onyx fix --path . --rule-id B101 --file app.py --json
-python -m cli.onyx fix --path . --all
-python -m cli.onyx fix --path . --all --max-fixes 3 --apply
-python -m cli.onyx fix --path . --all --rule-id B101 --file app.py --apply
+python -m cli.onyx fix
+python -m cli.onyx fix --apply
+python -m cli.onyx fix --apply --tests
+python -m cli.onyx fix --apply --tests --test-command "npm test -- --runInBand"
+python -m cli.onyx fix --json
+python -m cli.onyx fix --all
+python -m cli.onyx fix --all --max-fixes 3 --apply
+```
+
+Target a specific finding when needed:
+
+```bash
+python -m cli.onyx fix --rule-id B101 --file app.py
+python -m cli.onyx fix --rule-id B101 --file app.py --line 12
+python -m cli.onyx fix --rule-id B101 --file app.py --apply --tests
 python -m cli.onyx fix --rule-id B101 --file app.py --no-install
 ```
 
-The command runs the gate profile, selects exactly one current finding, and
-asks the existing bounded fix-agent for a validated patch. It is a dry run by
-default: the diff is printed and no file is changed. `--apply` writes the
-complete patched file through a same-directory temporary file and atomic
-replace, then re-scans that file with the gate profile.
+The command runs the gate profile, selects the highest-priority current finding
+by default (or the one matching `--rule-id` and `--file`), and asks the existing
+bounded fix-agent for a validated patch. It is a dry run by default: the diff
+is printed and no file is changed. `--apply` writes the complete patched file
+through a same-directory temporary file and atomic replace, then re-scans that
+file with the gate profile.
 
 - The finding must match a fresh local scan. A rule ID plus file path that is
   not currently reported is refused; pass `--line` when the rule matches more
@@ -546,11 +537,11 @@ replace, then re-scans that file with the gate profile.
   exits nonzero.
 - Verification ignores line movement and other findings in the same file. It
   proves the selected finding is gone, not that the file is free of findings.
-- `--run-tests` adds a second verification step after the re-scan: ONYX detects
-  one conventional test command (`pytest`, `npm test`, `go test`, `cargo test`,
-  Maven, Gradle, .NET, or a `make test` target) or uses `--test-command`.
-  Detection is deterministic; polyglot repositories should pass an explicit
-  command.
+- `--tests` (alias `--run-tests`) adds a second verification step after the
+  re-scan: ONYX detects one conventional test command (`pytest`, `npm test`,
+  `go test`, `cargo test`, Maven, Gradle, .NET, or a `make test` target) or
+  uses `--test-command`. Detection is deterministic; polyglot repositories
+  should pass an explicit command.
 - Test verification requires `--apply` because it runs against the patched
   file. It executes repository code directly, without a shell, so treat the
   checkout as trusted. Arguments use simple single/double quoting; use a
@@ -577,8 +568,9 @@ write, then re-scanned:
 
 - A failed re-scan restores only that finding's file; the remaining findings
   are still processed.
-- `--run-tests`/`--test-command` runs once after all fixes, not once per fix.
-  A failing or timed-out test run restores every file changed by the batch.
+- `--tests`/`--run-tests`/`--test-command` runs once after all fixes, not once
+  per fix. A failing or timed-out test run restores every file changed by the
+  batch.
 - Aggregate status is `proposed` (dry run), `verified` (all applied fixes
   verified), `partial` (at least one verified and at least one failed), or
   `failed` (none verified, or the test run failed and everything was restored).
@@ -618,8 +610,11 @@ remove one.
 ### MCP server
 
 ```bash
-python -m cli.onyx mcp
+onyx mcp
 ```
+
+Installed CLI builds expose local scan and the API tools. From a source
+checkout, run `python -m cli.onyx mcp` to also include `onyx_local_fix`.
 
 The server speaks newline-delimited JSON-RPC 2.0 on stdio, advertises only the
 `tools` capability, and is dual-era:
@@ -649,11 +644,10 @@ stderr.
 Set `ONYX_API_URL` and `ONYX_API_TOKEN` for the API tools. The token needs the
 same scopes as the equivalent API call; creating a gate requires `write:gate`,
 and reading gate results accepts `read:gate` or `write:gate`. The local scan
-tool does not use the token, but it needs the backend dependencies and scanner
-binaries. Both local tools accept `auto_install: false` to disable automatic
-pinned-tool downloads and skip missing scanners instead. Tool-level failures
-are returned in the MCP result with `isError: true`; malformed requests use
-JSON-RPC errors.
+tool does not use the token, but it needs the CLI runtime and scanner binaries.
+Both local tools accept `auto_install: false` to disable automatic pinned-tool
+downloads and skip missing scanners instead. Tool-level failures are returned
+in the MCP result with `isError: true`; malformed requests use JSON-RPC errors.
 
 Example client configuration (use the client's secret storage for the token):
 
@@ -661,10 +655,9 @@ Example client configuration (use the client's secret storage for the token):
 {
   "mcpServers": {
     "onyx": {
-      "command": "/path/to/onyx/backend/.venv/bin/python",
-      "args": ["-m", "cli.onyx", "mcp"],
+      "command": "onyx",
+      "args": ["mcp"],
       "env": {
-        "PYTHONPATH": "/path/to/onyx/backend",
         "ONYX_API_URL": "https://onyx.example.com",
         "ONYX_API_TOKEN": "onyx_pat_value"
       }

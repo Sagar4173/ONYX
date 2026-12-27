@@ -37,7 +37,7 @@ def _scan_result(root, findings=None):
     return local_scan.LocalScanResult(
         status="passed",
         root=str(root),
-        findings=list(findings or [_payload()]),
+        findings=list([_payload()] if findings is None else findings),
     )
 
 
@@ -162,6 +162,46 @@ class TestRunLocalFix:
         )
 
         assert captured["auto_install"] is False
+
+    def test_defaults_to_the_highest_priority_finding(self, repo, monkeypatch):
+        findings = [
+            _payload(rule_id="B102", file="b.py", line=3, severity="low"),
+            _payload(rule_id="B101", file="a.py", line=1, severity="high"),
+        ]
+        (repo / "b.py").write_text("other = 1\n", encoding="utf-8")
+        self._patch_scan(monkeypatch, repo, findings)
+        selected = {}
+
+        async def fake_agent(root, finding):
+            selected["rule_id"] = finding.rule_id
+            return _agent_result()
+
+        monkeypatch.setattr(local_fix, "_run_agent", fake_agent)
+
+        result = local_fix.run_local_fix(path=repo)
+
+        assert result.status == "proposed"
+        assert result.finding["rule_id"] == "B101"
+        assert result.finding["file"] == "a.py"
+        assert selected["rule_id"] == "B101"
+
+    def test_default_requires_a_finding(self, repo, monkeypatch):
+        self._patch_scan(monkeypatch, repo, findings=[])
+
+        with pytest.raises(local_fix.LocalFixError, match="No findings to fix"):
+            local_fix.run_local_fix(path=repo)
+
+    def test_requires_rule_and_file_together(self, repo):
+        with pytest.raises(
+            local_fix.LocalFixError, match="must be used together"
+        ):
+            local_fix.run_local_fix(path=repo, rule_id="B101")
+
+    def test_line_requires_rule_and_file(self, repo):
+        with pytest.raises(
+            local_fix.LocalFixError, match="--line requires --rule-id and --file"
+        ):
+            local_fix.run_local_fix(path=repo, line=1)
 
     def test_dry_run_does_not_write(self, repo, monkeypatch):
         self._patch_scan(monkeypatch, repo)
@@ -1297,6 +1337,31 @@ class TestCommand:
         assert captured["test_command"] == "pytest -q"
         assert captured["test_timeout"] == 90
 
+    def test_default_command_runs_without_rule_or_file_flags(
+        self, monkeypatch, capsys
+    ):
+        captured = {}
+        result = local_fix.LocalFixResult(
+            status="proposed",
+            path="/repo",
+            finding=_payload(),
+        )
+
+        def fake_fix(**kwargs):
+            captured.update(kwargs)
+            return result
+
+        monkeypatch.setattr(local_fix, "run_local_fix", fake_fix)
+
+        code = local_fix.run_fix_command(
+            self._args(rule_id=None, file=None)
+        )
+
+        assert code == 0
+        assert captured["rule_id"] == ""
+        assert captured["file_path"] == ""
+        assert "ONYX local fix: PROPOSED" in capsys.readouterr().out
+
     def test_plain_output_reports_test_results(self, monkeypatch, capsys):
         result = local_fix.LocalFixResult(
             status="verified",
@@ -1373,6 +1438,26 @@ class TestCliDispatch:
         assert captured["run_tests"] is True
         assert captured["test_command"] == "pytest -q"
         assert captured["test_timeout"] == 45
+
+    def test_fix_command_accepts_tests_alias_and_default_selection(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(standalone_cli, "load_backend_env", lambda: None)
+        captured = {}
+
+        def fake_command(args):
+            captured.update(vars(args))
+            return 0
+
+        monkeypatch.setattr(local_fix, "run_fix_command", fake_command)
+
+        code = cli_onyx.main(["fix", "--apply", "--tests"])
+
+        assert code == 0
+        assert captured["apply"] is True
+        assert captured["run_tests"] is True
+        assert captured["rule_id"] is None
+        assert captured["file"] is None
 
     def test_fix_command_accepts_no_install(self, monkeypatch):
         monkeypatch.setattr(standalone_cli, "load_backend_env", lambda: None)

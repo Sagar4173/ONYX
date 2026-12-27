@@ -26,7 +26,6 @@ beforeEach(() => {
         total_scans: 0,
         total_vulnerabilities: 0,
         total_users: 0,
-        uptime_percentage: 0,
       }),
     })
   );

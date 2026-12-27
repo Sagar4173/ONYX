@@ -1,19 +1,17 @@
 const MCP_CONFIG = `{
   "mcpServers": {
     "onyx": {
-      "command": "/path/to/onyx/backend/.venv/bin/python",
-      "args": ["-m", "cli.onyx", "mcp"],
+      "command": "onyx",
+      "args": ["mcp"],
       "env": {
-        "PYTHONPATH": "/path/to/onyx/backend",
-        "ONYX_API_URL": "https://onyx.example.com",
+        "ONYX_API_URL": "https://onyx.ajuna.website",
         "ONYX_API_TOKEN": "<your ONYX API token>"
       }
     }
   }
 }`;
 
-const GATE_COMMAND =
-  'python -m cli.onyx gate --repository "$BASE_REPO" --head-repository "$HEAD_REPO" --base-sha "$BASE_SHA" --head-sha "$HEAD_SHA"';
+const GATE_COMMAND = "onyx gate";
 
 export const CLI_INSTALL_COMMAND = "npm install -g onyx-security-cli";
 
@@ -39,7 +37,7 @@ export const fieldManualIntents = [
         id: "scan",
         label: "Working tree scan",
         code: "onyx scan",
-        note: "Runs the four-scanner gate profile. Use onyx scan --profile full for all 14 integrations when their tools are on PATH; onyx doctor shows coverage.",
+        note: "Runs the four-scanner gate profile. Use onyx scan --profile full for all local repository scanners; onyx doctor shows coverage.",
       },
       {
         id: "scan-staged",
@@ -68,7 +66,7 @@ export const fieldManualIntents = [
     description:
       "Run the changed-files gate from CI against exact base and head commits. GitHub App check runs provide the same gate without a workflow.",
     prerequisites: [
-      "Run from backend/ in CI with ONYX_API_URL and ONYX_API_TOKEN (write:gate). Workflows check out a pinned ONYX ref; GitHub App check runs are the no-workflow alternative.",
+      "Set ONYX_API_URL and ONYX_API_TOKEN (write:gate). In GitHub Actions, onyx gate fills the repository and commit flags from the event; outside Actions pass --repository, --head-repository, --base-sha, and --head-sha. GitHub App check runs are the no-workflow alternative.",
     ],
     commands: [
       { id: "gate", label: "Run gate-v1", code: GATE_COMMAND },
@@ -95,17 +93,27 @@ export const fieldManualIntents = [
       {
         id: "create",
         label: "Create gate run",
-        code: 'curl -X POST "$ONYX_API_URL/api/ci/gate" -H "Authorization: Bearer $ONYX_API_TOKEN" -H "Content-Type: application/json" -d \'{"repository_url":"https://github.com/acme/app","base_sha":"<base-sha>","head_sha":"<head-sha>"}\'',
+        code: `curl -X POST "$ONYX_API_URL/api/ci/gate" \\
+  -H "Authorization: Bearer $ONYX_API_TOKEN" \\
+  -H "Content-Type: application/json" \\
+  -d '{
+    "repository_url": "https://github.com/acme/app",
+    "base_sha": "<base-sha>",
+    "head_sha": "<head-sha>"
+  }'`,
       },
       {
         id: "poll",
         label: "Read gate run",
-        code: 'curl "$ONYX_API_URL/api/ci/gate/$GATE_ID" -H "Authorization: Bearer $ONYX_API_TOKEN"',
+        code: `curl "$ONYX_API_URL/api/ci/gate/$GATE_ID" \\
+  -H "Authorization: Bearer $ONYX_API_TOKEN"`,
       },
       {
         id: "sarif",
         label: "Download SARIF 2.1.0",
-        code: 'curl "$ONYX_API_URL/api/ci/gate/$GATE_ID/sarif" -H "Authorization: Bearer $ONYX_API_TOKEN" -o onyx.sarif',
+        code: `curl "$ONYX_API_URL/api/ci/gate/$GATE_ID/sarif" \\
+  -H "Authorization: Bearer $ONYX_API_TOKEN" \\
+  -o onyx.sarif`,
       },
     ],
     outcome:
@@ -118,30 +126,31 @@ export const fieldManualIntents = [
     role: "Propose, verify, then apply a local patch.",
     title: "Propose a fix. Prove it. Then write.",
     description:
-      "Propose a local patch, inspect the diff, then apply and verify it. ONYX re-scans the file and restores the original bytes if verification fails.",
+      "Propose a local patch for the highest-priority finding, inspect the diff, then apply and verify it. ONYX re-scans the file and restores the original bytes if verification fails.",
     prerequisites: [
-      "Needs backend environment and a configured AI provider (provider keys in backend/.env, or Ollama via AI_PROVIDER=ollama). The finding must match a fresh local scan.",
-      "Dry run prints the diff; --apply writes atomically, re-scans, and restores the original bytes if verification fails. --run-tests requires --apply and runs repository tests without a shell. Dependency findings are not edited by local fix.",
+      "Runs from the backend checkout with a configured AI provider (provider keys in backend/.env, or Ollama via AI_PROVIDER=ollama). Without flags, ONYX fixes the top current finding; pass --rule-id and --file to target a specific one.",
+      "Dry run prints the diff; --apply writes atomically, re-scans, and restores the original bytes if verification fails. --tests requires --apply and runs repository tests without a shell. Dependency findings are not edited by local fix.",
     ],
     commands: [
       {
         id: "fix-dry",
         label: "Propose a fix",
-        code: "python -m cli.onyx fix --path . --rule-id B101 --file app.py",
+        code: "python -m cli.onyx fix",
+        note: "Fixes the highest-priority finding. Add --rule-id B101 --file app.py to target one.",
       },
       {
         id: "fix-apply",
         label: "Apply and re-scan",
-        code: "python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply",
+        code: "python -m cli.onyx fix --apply",
       },
       {
         id: "fix-tests",
         label: "Apply with repository tests",
-        code: "python -m cli.onyx fix --path . --rule-id B101 --file app.py --apply --run-tests",
+        code: "python -m cli.onyx fix --apply --tests",
       },
     ],
     outcome:
-      "Exit 0 proposed/verified, 1 rejected and restored, 2 scan/config/selection/agent error. Batch: --all --max-fixes 3 --apply.",
+      "Exit 0 proposed/verified, 1 rejected and restored, 2 scan/config/selection/agent error. Batch: python -m cli.onyx fix --all --max-fixes 3 --apply.",
     docsHrefs: [{ label: "Local fix reference", href: "/documentation#local-fix" }],
   },
   {
@@ -150,15 +159,16 @@ export const fieldManualIntents = [
     role: "Expose ONYX tools over stdio MCP.",
     title: "Give your agent the evidence tools.",
     description:
-      "Expose ONYX's local scan and fix tools plus API tools to an MCP client over stdio. Store tokens in the MCP client's secret storage.",
+      "Expose ONYX local scan and API tools to an MCP client over stdio. Store tokens in the MCP client's secret storage.",
     prerequisites: [
-      "Local scan and fix tools need no token, but need backend dependencies and scanner binaries. API tools use ONYX_API_URL and ONYX_API_TOKEN; creating a gate needs write:gate, reading gate results accepts read:gate or write:gate. Test execution is intentionally not exposed over MCP.",
+      "Install the CLI with npm or run python -m cli.onyx mcp from the backend checkout to include the local fix tool. API tools use ONYX_API_URL and ONYX_API_TOKEN; creating a gate needs write:gate, reading gate results accepts read:gate or write:gate. Test execution is intentionally not exposed over MCP.",
     ],
     commands: [
-      { id: "mcp-start", label: "Start MCP server", code: "python -m cli.onyx mcp" },
+      { id: "mcp-start", label: "Start MCP server", code: "onyx mcp" },
       { id: "mcp-config", label: "MCP client configuration", code: MCP_CONFIG },
     ],
-    outcome: "The server runs over stdio. Test execution is intentionally not exposed over MCP.",
+    outcome:
+      "The server runs over stdio. Local fix requires source-checkout MCP; test execution is intentionally not exposed.",
     docsHrefs: [{ label: "MCP reference", href: "/documentation#mcp" }],
   },
   {

@@ -4,8 +4,14 @@ import userEvent from "@testing-library/user-event";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router-dom";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 
+const useAuthMock = vi.fn();
+
 vi.mock("../../services/api", () => ({
-  projectsAPI: { list: vi.fn() },
+  projectsAPI: { getProjects: vi.fn() },
+}));
+
+vi.mock("../auth", () => ({
+  useAuth: () => useAuthMock(),
 }));
 
 import { projectsAPI } from "../../services/api";
@@ -33,7 +39,8 @@ function renderPalette(onClose = vi.fn()) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  projectsAPI.list.mockResolvedValue({ data: { projects: [] } });
+  useAuthMock.mockReturnValue({ user: { role: "admin" } });
+  projectsAPI.getProjects.mockResolvedValue({ projects: [] });
 });
 
 describe("CommandPalette navigation actions", () => {
@@ -51,5 +58,26 @@ describe("CommandPalette navigation actions", () => {
 
     expect(screen.getByTestId("location")).toHaveTextContent("/admin/ml");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("hides admin-only destinations from non-admin users", async () => {
+    useAuthMock.mockReturnValue({ user: { role: "developer" } });
+    renderPalette();
+
+    expect(await screen.findByText("Go to Dashboard")).toBeInTheDocument();
+    expect(screen.queryByText("Go to ML Dashboard")).not.toBeInTheDocument();
+    expect(screen.queryByText("Go to User Management")).not.toBeInTheDocument();
+    expect(screen.getByText("Go to Onboarding")).toBeInTheDocument();
+  });
+
+  it("loads projects through the real projects listing endpoint", async () => {
+    projectsAPI.getProjects.mockResolvedValue({
+      projects: [{ id: "proj-1", name: "Payments Service" }],
+    });
+    renderPalette();
+
+    const project = await screen.findByText("Payments Service");
+    expect(projectsAPI.getProjects).toHaveBeenCalledWith({ limit: 20 });
+    expect(project).toBeInTheDocument();
   });
 });

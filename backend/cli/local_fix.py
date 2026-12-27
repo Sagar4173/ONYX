@@ -329,6 +329,12 @@ def select_findings(
         )
     )
     if not candidates:
+        if not rule and not file_filter:
+            if result.findings:
+                raise LocalFixError(
+                    "No findings to fix; findings need a file and line"
+                )
+            raise LocalFixError("No findings to fix")
         raise LocalFixError("No findings matched the requested filters")
     selected = candidates[:limit]
     skipped_over_limit = max(0, len(candidates) - limit)
@@ -926,7 +932,19 @@ def run_local_fix(
                 "No test command was detected; pass --test-command"
             )
 
-    payload = select_finding(scan, rule_id, file_path, line)
+    rule = (rule_id or "").strip()
+    file_value = (file_path or "").strip()
+    if bool(rule) != bool(file_value):
+        raise LocalFixError("--rule-id and --file must be used together")
+    if line is not None and not rule:
+        raise LocalFixError("--line requires --rule-id and --file")
+    if rule:
+        payload = select_finding(scan, rule, file_value, line)
+    else:
+        # No explicit target: pick the highest-priority current finding so
+        # ``onyx fix`` works as a simple dry-run command.
+        selected, _, _ = select_findings(scan, limit=1)
+        payload = selected[0]
     result, original = _apply_finding(root, payload, apply=apply)
     if apply and result.status == "verified" and resolved_test_command:
         test_outcome = _run_tests(
@@ -1229,16 +1247,10 @@ def run_fix_command(args: Any) -> int:
                 ),
             )
         else:
-            if not getattr(args, "rule_id", None) or not getattr(
-                args, "file", None
-            ):
-                raise LocalFixError(
-                    "--rule-id and --file are required unless --all is used"
-                )
             result = run_local_fix(
                 path=args.path,
-                rule_id=args.rule_id,
-                file_path=args.file,
+                rule_id=getattr(args, "rule_id", None) or "",
+                file_path=getattr(args, "file", None) or "",
                 line=getattr(args, "line", None),
                 apply=bool(getattr(args, "apply", False)),
                 base=getattr(args, "base", None),

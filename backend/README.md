@@ -35,8 +35,9 @@ cache. Each CLI release is also published as a GitHub Release tagged
   Windows. If `sh` is not available in your Git installation, use `onyx scan`
   directly.
 - Top-level `onyx fix` requires the configured ONYX backend checkout; npm and
-  pipx installs support scan, scanners, doctor, hooks, gate, and mcp. See the
-  bottom of this document for the source-checkout fix command.
+  pipx installs support scan, scanners, doctor, hooks, gate, and mcp. See
+  [Local fix (source checkout)](#local-fix-source-checkout) for the
+  source-checkout fix command.
 
 ## Scan
 
@@ -227,13 +228,36 @@ file. Use `--verbose` to show per-scanner progress on stderr when stderr is a
 terminal; `--quiet` suppresses the initial status line and progress. For plain
 text without ANSI styling, use `--no-color` or set `NO_COLOR`.
 
+### Local fix (source checkout)
+
+`onyx fix` is not included in npm or pipx installs. From an ONYX backend source
+checkout with its virtual environment and dependencies installed, run:
+
+```sh
+python -m cli.onyx fix
+python -m cli.onyx fix --apply
+python -m cli.onyx fix --apply --tests
+python -m cli.onyx fix --rule-id B101 --file app.py --apply --tests
+```
+
+The command runs the gate profile, selects the highest-priority current finding
+by default (or the one matching `--rule-id` and `--file`), and asks the local
+fix agent for a validated patch. Dry runs print the diff without changing files.
+`--apply` writes the patched file and re-scans it; `--tests` (alias
+`--run-tests`) also runs a detected repository test command, or
+`--test-command` for an explicit one. Use `--all` (optionally with
+`--max-fixes N`) to fix multiple findings, and `--no-install` to avoid
+downloading missing scanner tools. See
+[CI Gate](../docs/CI_GATE.md#local-fix-workflow) for the full safety rules and
+limits.
+
 The `gate` command uses the hosted API; see [CI Gate](../docs/CI_GATE.md).
 `onyx mcp` provides local scan and API tools over stdio when installed via npm
 or pipx. It is a dual-era MCP server: modern clients use the stateless
 `2026-07-28` protocol via `server/discover` and per-request `_meta` context,
 while legacy clients continue to use the `initialize` handshake through
 `2025-11-25`. `onyx_local_scan` supports the `gate` and `full` profiles and
-repository/live/full-assessment modes, plus `allow_incomplete`; AI-backed
-fixing still requires the configured backend checkout; use
+repository/live/full-assessment modes, plus `allow_incomplete`. AI-backed
+fixing still requires the configured backend checkout; run
 `python -m cli.onyx fix` or `python -m cli.onyx mcp` there to enable
 `onyx_local_fix`.

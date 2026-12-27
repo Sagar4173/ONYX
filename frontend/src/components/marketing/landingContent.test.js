@@ -53,7 +53,6 @@ describe("landing content", () => {
       "total_scans",
       "total_vulnerabilities",
       "total_users",
-      "uptime_percentage",
     ]);
     expect(frameworkDisclaimer).toBe(
       "Mapped controls support your own review and reporting. They are not a certification, audit opinion, or compliance guarantee."

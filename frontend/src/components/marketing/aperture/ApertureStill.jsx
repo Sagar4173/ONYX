@@ -29,14 +29,18 @@ export const APERTURE_STILLS = {
 
 const ApertureStill = ({ stage = "hero", alt, priority = false, className = "" }) => {
   const still = APERTURE_STILLS[stage] ?? APERTURE_STILLS.hero;
+  // React 18 does not map the camelCase fetchPriority prop; spread the
+  // lowercase HTML attribute so the browser gets the priority hint without a
+  // development warning.
+  const priorityAttribute = priority ? { fetchpriority: "high" } : {};
   return (
     <img
+      {...priorityAttribute}
       src={still.src}
       alt={alt ?? still.alt}
       width={1200}
       height={1200}
       loading={priority ? "eager" : "lazy"}
-      fetchPriority={priority ? "high" : "auto"}
       decoding={priority ? "sync" : "async"}
       draggable={false}
       className={`h-full w-full object-cover ${className}`}
