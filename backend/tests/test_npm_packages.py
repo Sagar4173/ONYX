@@ -73,3 +73,59 @@ def test_ci_runs_cli_packaging_for_relevant_pull_requests():
     assert "pull_request" in cli_packages["if"]
     assert "needs.cli-changes.outputs.cli" in cli_packages["if"]
     assert "github.ref == 'refs/heads/master'" in cli_packages["if"]
+
+
+def test_ci_builds_release_archives_and_syncs_github_releases():
+    import yaml
+
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    jobs = workflow["jobs"]
+    cli_steps = jobs["cli-packages"]["steps"]
+    build = next(
+        step
+        for step in cli_steps
+        if step.get("name") == "Build, smoke-test, and pack native CLI"
+    )
+    assert "archive-bundle.py" in build["run"]
+    uploads = [
+        step
+        for step in cli_steps
+        if str(step.get("uses", "")).startswith("actions/upload-artifact@")
+    ]
+    assert any(
+        step["with"]["name"]
+        == "cli-archive-${{ matrix.platform }}-${{ matrix.arch }}"
+        and "cli-archives" in step["with"]["path"]
+        for step in uploads
+    )
+
+    promote_steps = jobs["promote-production"]["steps"]
+    downloads = [
+        step
+        for step in promote_steps
+        if str(step.get("uses", "")).startswith("actions/download-artifact@")
+    ]
+    assert any(
+        step["with"].get("pattern") == "cli-archive-*"
+        and "cli-archives" in step["with"].get("path", "")
+        for step in downloads
+    )
+    sync_index = next(
+        index
+        for index, step in enumerate(promote_steps)
+        if step.get("name") == "Synchronize GitHub CLI releases"
+    )
+    promote_index = next(
+        index
+        for index, step in enumerate(promote_steps)
+        if step.get("name") == "Fast-forward the production branch"
+    )
+    assert sync_index > promote_index
+    sync = promote_steps[sync_index]
+    assert "sync-cli-releases.py" in sync["run"]
+    assert "GH_TOKEN" in sync["env"]
+    assert "GITHUB_REPOSITORY" in sync["env"]

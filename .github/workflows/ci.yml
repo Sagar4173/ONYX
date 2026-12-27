@@ -543,10 +543,21 @@ jobs:
             --arch "${{ matrix.arch }}" \
             --bundle "$RUNNER_TEMP/onyx-bundle/onyx" \
             --out "$RUNNER_TEMP/npm-out"
+          python backend/packaging/archive-bundle.py \
+            --platform "${{ matrix.platform }}" \
+            --arch "${{ matrix.arch }}" \
+            --bundle "$RUNNER_TEMP/onyx-bundle/onyx" \
+            --out "$RUNNER_TEMP/cli-archives"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: npm-${{ matrix.platform }}-${{ matrix.arch }}
           path: ${{ runner.temp }}/npm-out/*.tgz
+          if-no-files-found: error
+          retention-days: 1
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: cli-archive-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ runner.temp }}/cli-archives/*
           if-no-files-found: error
           retention-days: 1
 
@@ -575,6 +586,12 @@ jobs:
           pattern: npm-*
           merge-multiple: true
           path: ${{ runner.temp }}/npm-packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: cli-archive-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/cli-archives
 
       - name: Pack npm launcher and validate package set
         shell: bash
@@ -620,3 +637,16 @@ jobs:
 
           git push origin "$TARGET_SHA:refs/heads/production"
           echo "Promoted $TARGET_SHA to production."
+
+      - name: Synchronize GitHub CLI releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 backend/packaging/sync-cli-releases.py \
+            --repo "$GITHUB_REPOSITORY" \
+            --assets-dir "$RUNNER_TEMP/cli-archives" \
+            --current-target-sha "$TARGET_SHA"

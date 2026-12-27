@@ -27,7 +27,9 @@ pipx install "git+https://github.com/Sagar4173/ONYX.git#subdirectory=backend"
 ```
 
 `npm` and `pipx` install the same `onyx` command and share the managed scanner
-cache.
+cache. Each CLI release is also published as a GitHub Release tagged
+`cli-v<version>` with standalone platform archives on the
+[Releases page](https://github.com/Sagar4173/ONYX/releases).
 
 - On Windows, `onyx hooks install` writes a portable POSIX shell hook for Git for
   Windows. If `sh` is not available in your Git installation, use `onyx scan`
