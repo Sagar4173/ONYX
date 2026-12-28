@@ -368,7 +368,9 @@ describe("ProjectSetupForm details and scanning", () => {
     const autoScan = screen.getByRole("checkbox", { name: "Auto-scan on push" });
     expect(autoScan).not.toBeChecked();
     expect(
-      screen.getByText("Starts a scan when ONYX receives a repository push webhook.")
+      screen.getByText(
+        "Starts a post-push cloud scan when ONYX receives a repository push webhook. It is not a pre-push gate; use onyx hooks install locally for pre-push checks."
+      )
     ).toBeInTheDocument();
     const timeout = screen.getByLabelText("Scan timeout (minutes)");
     expect(timeout).toHaveValue(60);

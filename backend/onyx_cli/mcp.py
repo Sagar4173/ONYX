@@ -135,7 +135,7 @@ TOOLS: List[Dict[str, Any]] = [
                 ),
                 "staged": {
                     "type": "boolean",
-                    "description": "Scan only files staged for commit.",
+                    "description": "Scan exact staged index contents for commit.",
                     "default": False,
                 },
                 "fail_on": {
@@ -222,7 +222,7 @@ TOOLS: List[Dict[str, Any]] = [
                 ),
                 "staged": {
                     "type": "boolean",
-                    "description": "Scan only files staged for commit.",
+                    "description": "Scan exact staged index contents for commit.",
                     "default": False,
                 },
                 "run_tests": {

@@ -47,8 +47,29 @@ onyx scan --path ./another-project
 onyx scanners list
 onyx scanners install --all
 onyx hooks install
+onyx hooks status
 onyx mcp
 ```
+
+`onyx scan --staged` scans the exact staged index contents, ignoring unstaged
+working-tree edits.
+
+## Git hooks
+
+`onyx hooks install` adds both hooks by default:
+
+- `pre-commit` scans the exact staged snapshot with the fast `detect-secrets`
+  and `gitleaks` secret scanners.
+- `pre-push` scans the exact commits being pushed with the full gate profile.
+
+Use `--no-pre-commit` or `--no-pre-push` to opt out, and
+`--pre-commit-scanners` to choose fast scanners. Installation preflights the
+required scanners and provisions missing pinned tools when downloads are
+enabled; a missing scanner fails installation unless `--allow-incomplete` is
+passed. Existing foreign hooks are backed up and chained, not replaced, and
+`onyx hooks uninstall` restores them. For Husky, pre-commit, or lefthook, call
+`onyx hooks run pre-commit` or `onyx hooks run pre-push` directly. The hosted PR
+gate remains the server-side backstop.
 
 ## Scan modes
 
@@ -126,7 +147,7 @@ to write machine-readable output atomically to a file. `--verbose`, `--quiet`,
 | `onyx doctor` | Check CLI setup and scanner coverage |
 | `onyx scanners list` | Show managed scanner cache status and versions |
 | `onyx scanners install` | Pre-install pinned scanner tools |
-| `onyx hooks install` | Install the ONYX managed Git pre-commit hook |
+| `onyx hooks install` | Install managed pre-commit and pre-push Git hooks |
 | `onyx gate` | Create and poll a hosted ONYX PR security gate run |
 | `onyx mcp` | Serve ONYX local scan and API tools over stdio via MCP |
 

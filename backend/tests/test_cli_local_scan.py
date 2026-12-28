@@ -188,6 +188,93 @@ class TestRunLocalScan:
         assert result.changed_files is None
         assert runner.await_args.kwargs["include_paths"] is None
 
+    def test_staged_scan_uses_exact_index_snapshot_and_suppression(
+        self, tmp_path, monkeypatch
+    ):
+        _init_repo(tmp_path)
+        (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+        _commit(tmp_path)
+        staged_suppression = (
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: staged\n"
+            "    rule_ids:\n"
+            "      - R1\n"
+        )
+        live_suppression = (
+            "suppressions:\n"
+            "  - id: accept-r2\n"
+            "    description: live\n"
+            "    rule_ids:\n"
+            "      - R2\n"
+        )
+        (tmp_path / "a.py").write_text("a = 2\n", encoding="utf-8")
+        (tmp_path / ".security-suppressions.yaml").write_text(
+            staged_suppression, encoding="utf-8"
+        )
+        _run_git(tmp_path, "add", "a.py", ".security-suppressions.yaml")
+        (tmp_path / "a.py").write_text("dirty = 1\n", encoding="utf-8")
+        (tmp_path / ".security-suppressions.yaml").write_text(
+            live_suppression, encoding="utf-8"
+        )
+        (tmp_path / "unstaged.py").write_text("dirty = 2\n", encoding="utf-8")
+
+        outcome = GateScanOutcome(
+            findings=[_finding(file="a.py")],
+            scanners_used=["detect-secrets", "gitleaks"],
+        )
+        runner = AsyncMock(return_value=outcome)
+        monkeypatch.setattr(local_scan, "run_gate_scan", runner)
+
+        result = local_scan.run_local_scan(tmp_path, staged=True)
+
+        kwargs = runner.await_args.kwargs
+        assert kwargs["snapshot_files"] == {
+            "a.py": b"a = 2\n",
+            ".security-suppressions.yaml": staged_suppression.encode("utf-8"),
+        }
+        assert kwargs["snapshot_suppression"] == staged_suppression.encode(
+            "utf-8"
+        )
+        assert result.staged is True
+        assert result.changed_files == 2
+        assert result.status == "failed"
+
+    def test_staged_scan_with_no_index_changes_passes(
+        self, tmp_path, monkeypatch
+    ):
+        _init_repo(tmp_path)
+        (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+        _commit(tmp_path)
+        (tmp_path / "a.py").write_text("dirty = 1\n", encoding="utf-8")
+        runner = AsyncMock(return_value=GateScanOutcome())
+        monkeypatch.setattr(local_scan, "run_gate_scan", runner)
+
+        result = local_scan.run_local_scan(tmp_path, staged=True)
+
+        assert runner.await_args.kwargs["snapshot_files"] == {}
+        assert result.status == "passed"
+        assert result.changed_files == 0
+
+    def test_staged_snapshot_error_is_a_local_scan_error(
+        self, tmp_path, monkeypatch
+    ):
+        _init_repo(tmp_path)
+        (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+        _commit(tmp_path)
+        (tmp_path / "a.py").write_text("a = 2\n", encoding="utf-8")
+        _run_git(tmp_path, "add", "a.py")
+
+        def broken(*args, **kwargs):
+            from onyx_cli.git_snapshot import SnapshotError
+
+            raise SnapshotError("unmerged index entry")
+
+        monkeypatch.setattr(local_scan, "index_snapshot", broken)
+
+        with pytest.raises(local_scan.LocalScanError, match="unmerged"):
+            local_scan.run_local_scan(tmp_path, staged=True)
+
     def test_full_scan_of_a_subdirectory_stays_in_that_directory(
         self, tmp_path, monkeypatch
     ):
@@ -307,6 +394,20 @@ class TestRendering:
         assert "onyx scan" in output
         assert "1 blocking finding" in output
         assert "app.py:12" in output
+
+    def test_staged_scope_reports_exact_staged_contents(self, capsys):
+        result = local_scan.LocalScanResult(
+            status="passed",
+            root="repo",
+            staged=True,
+            changed_files=2,
+            scanners_used=["detect-secrets"],
+            fail_on=["critical", "high"],
+        )
+        local_scan.print_result(result)
+        output = capsys.readouterr().out
+        assert "2 staged paths (exact staged contents)" in output
+        assert "working-tree contents" not in output
 
     def test_json_command_output(self, tmp_path, monkeypatch, capsys):
         result = local_scan.LocalScanResult(

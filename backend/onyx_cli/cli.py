@@ -668,7 +668,7 @@ def build_parser() -> argparse.ArgumentParser:
     scope.add_argument(
         "--staged",
         action="store_true",
-        help="Scan working-tree contents of paths staged for commit",
+        help="Scan exact staged index contents of paths staged for commit",
     )
     scan.add_argument(
         "--fail-on",
@@ -877,13 +877,14 @@ def build_parser() -> argparse.ArgumentParser:
 
     hooks = subparsers.add_parser(
         "hooks",
-        help="Manage the ONYX managed Git hook",
+        help="Manage ONYX managed Git hooks",
     )
     hooks_subparsers = hooks.add_subparsers(
         dest="hooks_command", required=True
     )
     hooks_install = hooks_subparsers.add_parser(
-        "install", help="Install the managed pre-push hook"
+        "install",
+        help="Install managed pre-commit and pre-push hooks",
     )
     hooks_install.add_argument("--path", default=".", metavar="PATH")
     hooks_install.add_argument(
@@ -901,15 +902,73 @@ def build_parser() -> argparse.ArgumentParser:
             "unavailable; coverage is still reported as incomplete"
         ),
     )
+    hooks_install.add_argument(
+        "--pre-commit-scanners",
+        default="detect-secrets,gitleaks",
+        metavar="SCANNERS",
+        help=(
+            "Comma-separated fast scanners for the pre-commit hook "
+            "(detect-secrets, gitleaks)"
+        ),
+    )
+    hooks_install.add_argument(
+        "--no-pre-commit",
+        dest="pre_commit",
+        action="store_false",
+        default=True,
+        help="Do not install the managed pre-commit hook",
+    )
+    hooks_install.add_argument(
+        "--no-pre-push",
+        dest="pre_push",
+        action="store_false",
+        default=True,
+        help="Do not install the managed pre-push hook",
+    )
     hooks_install.add_argument("--force", action="store_true")
     hooks_uninstall = hooks_subparsers.add_parser(
-        "uninstall", help="Remove the managed pre-push hook"
+        "uninstall", help="Remove managed ONYX hooks and restore chained hooks"
     )
     hooks_uninstall.add_argument("--path", default=".", metavar="PATH")
     hooks_status = hooks_subparsers.add_parser(
-        "status", help="Report whether the managed hook is installed"
+        "status", help="Report whether managed hooks are installed"
     )
     hooks_status.add_argument("--path", default=".", metavar="PATH")
+    hooks_run = hooks_subparsers.add_parser(
+        "run",
+        help="Run a hook scan (for Husky, pre-commit, or lefthook integration)",
+    )
+    hooks_run.add_argument(
+        "hook_name",
+        choices=("pre-commit", "pre-push"),
+    )
+    hooks_run.add_argument("--path", default=".", metavar="PATH")
+    hooks_run.add_argument(
+        "--fail-on",
+        default="critical,high",
+        metavar="SEVERITIES",
+        help="Comma-separated severities that fail the scan, or 'none'",
+    )
+    hooks_run.add_argument("--allow-scan-errors", action="store_true")
+    hooks_run.add_argument(
+        "--allow-incomplete",
+        action="store_true",
+        help=(
+            "Allow the hook scan to pass when selected scanners are "
+            "unavailable; coverage is still reported as incomplete"
+        ),
+    )
+    hooks_run.add_argument(
+        "--pre-commit-scanners",
+        "--scanners",
+        dest="scanners",
+        default="detect-secrets,gitleaks",
+        metavar="SCANNERS",
+        help=(
+            "Fast scanners for a pre-commit run "
+            "(detect-secrets, gitleaks)"
+        ),
+    )
 
     mcp = subparsers.add_parser(
         "mcp",

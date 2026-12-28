@@ -31,6 +31,10 @@ describe("DocumentationPage", () => {
     expect(screen.getByText("onyx gate --sarif onyx.sarif")).toBeInTheDocument();
     expect(screen.getByText("onyx fix --apply --tests")).toBeInTheDocument();
     expect(screen.getAllByText("onyx mcp").length).toBeGreaterThan(0);
+    expect(screen.getByText(/Installs a fast pre-commit secret scan/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/missing external tools are provisioned on demand/)
+    ).toBeInTheDocument();
     expect(screen.getByText("/advanced-scanning/scan/comprehensive")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute(
       "href",

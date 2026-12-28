@@ -455,8 +455,8 @@ onyx scanners install --all
 - Without `--base` or `--staged`, the selected directory is scanned in full.
 - `--base REV` scans added, copied, modified, and renamed files between `REV`
   and the working tree. Deleted and untracked files are out of scope.
-- `--staged` selects paths staged for the next commit and scans their
-  working-tree contents.
+- `--staged` scans the exact staged index contents of paths staged for the
+  next commit, ignoring unstaged working-tree edits.
 - The default policy fails on `critical` and `high` findings. Use
   `--fail-on critical,high,medium`, `--fail-on none`, or
   `--allow-scan-errors` to change it.
@@ -479,17 +479,19 @@ onyx scanners install --all
   to stderr. `--output PATH` writes the selected report atomically to a file
   instead of stdout. `--verbose` shows per-scanner progress on stderr only when
   stderr is a TTY; `--quiet` suppresses progress/status lines.
-- Findings describe the working tree. Commit or stash unrelated changes before
-  a pre-push scan so the result matches what is being pushed.
+- Working-tree scans report the current checkout. `--staged`, the pre-commit
+  hook, and the pre-push hook run against disposable exact-content snapshots,
+  so unrelated unstaged edits never affect their results.
 
 The local default command uses the same scanner profile, quarantine rules, and
 suppression handling as the hosted gate, but it does not call the ONYX API and
 does not require an API token. The hosted `gate-v1` profile itself remains the
-fixed four-scanner set. Any local scan (gate or full profile) quarantines
-repository scanner config files only for the duration of the scan and restores
-them afterwards, and changed-file mirrors are removed as part of scan cleanup.
-Use a writable checkout and avoid running multiple scans against the same
-working tree at once.
+fixed four-scanner set. Any local working-tree scan (gate or full profile)
+quarantines repository scanner config files only for the duration of the scan
+and restores them afterwards; changed-file and snapshot mirrors are removed as
+part of scan cleanup. Snapshot scans never read, move, or quarantine live
+working-tree config files. Use a writable checkout and avoid running multiple
+working-tree scans at once.
 
 ### Local fix workflow
 
@@ -588,7 +590,7 @@ Dependency findings are not edited by `onyx fix`; they are handled by the
 hosted approval-gated auto-fix flow, which upgrades a single pinned
 `requirements.txt` package to the lowest OSV-reported fixed version.
 
-### Managed pre-push hook
+### Managed Git hooks
 
 ```bash
 onyx hooks install
@@ -596,20 +598,35 @@ onyx hooks status
 onyx hooks uninstall
 ```
 
-`install` writes `pre-push` under the repository's hooks directory, including a
-configured `core.hooksPath`. The generated hook records the interpreter used
-for installation, so moving the installation requires reinstalling the hook.
-`--fail-on`, `--allow-scan-errors`, and `--allow-incomplete` are recorded in the
-hook. By default the hook fails closed when a selected gate scanner is
-unavailable.
+`install` writes both `pre-commit` and `pre-push` under the repository's hooks
+directory, including a configured `core.hooksPath`. The `pre-commit` hook scans
+the exact staged index snapshot with the fast `detect-secrets` and `gitleaks`
+secret scanners. The `pre-push` hook scans the exact commits being pushed with
+the full gate profile. Use `--no-pre-commit` or `--no-pre-push` to omit either
+hook, and `--pre-commit-scanners` to restrict the pre-commit hook to other fast
+scanners. `--fail-on`, `--allow-scan-errors`, and `--allow-incomplete` are
+recorded in the hooks.
 
-The hook reads the refs Git supplies on stdin and scans the range from the
-remote base to the working tree. It falls back to a full scan when the pushed
-branch is new, the remote base commit is not available locally, or one push
-contains multiple different remote bases. Branch deletions are ignored. A
-marker line identifies ONYX ownership: installation refuses to overwrite a
-foreign hook (pass `--force` to replace it), and uninstallation refuses to
-remove one.
+Installation preflights the required scanners and provisions missing pinned
+tools when tool downloads are enabled. A missing scanner fails installation
+before any hook is written unless `--allow-incomplete` is passed. The generated
+hooks record the interpreter used for installation, so moving the installation
+requires reinstalling them.
+
+The pre-push hook reads the refs Git supplies on stdin, buffers them, and
+scans each non-deleted ref's exact commit snapshot. Annotated tags are peeled to
+commits. New branches scan paths from commits not on any remote; when a remote
+base commit is not available locally, the hook falls back to the full tip-tree
+snapshot. Multiple refs in one push are all scanned and the worst exit code
+wins (`2 > 1 > 0`). Malformed ref or SHA input and scan errors fail closed.
+Branch deletions are ignored.
+
+Existing foreign hooks are backed up per hook as `<hook>.onyx-backup` and
+chained instead of replaced. The pre-push wrapper replays identical buffered
+stdin ref lines to the chained hook; `uninstall` removes managed hooks and
+restores the backups. Use `onyx hooks run pre-commit` or
+`onyx hooks run pre-push` to compose the same scans into Husky, pre-commit, or
+lefthook. The hosted PR gate remains the non-bypassable server-side backstop.
 
 ### MCP server
 
@@ -716,7 +733,8 @@ onyx gate \
 or input error. `fix` uses `0` for a proposed or verified patch, `1` when
 verification rejected the patch and restored the file, and `2` for scan,
 configuration, selection, or fix-agent failures. `hooks status` returns `0`
-when the managed hook is installed and `1` when it is missing or foreign.
+when managed hooks are installed and no foreign hook is active, and `1` when
+managed hooks are missing or a foreign hook is present.
 
 ## API
 
@@ -831,10 +849,11 @@ App run because the trigger is part of the key.
 - Local scan and MCP scanning run inside the ONYX backend environment. They
   require the backend dependencies and either `backend/.env` or equivalent
   settings; missing scanner binaries reduce local coverage in the same way.
-- The pre-push hook scans the working tree, not the exact Git objects being
-  pushed. Uncommitted changes can appear in the result, so commit or stash
-  unrelated work before pushing.
-- The pre-push hook embeds absolute paths. Reinstall it after moving the ONYX
+- Local `--staged` scans and managed hooks scan exact Git object snapshots, not
+  uncommitted working-tree contents. A snapshot mirror still only covers the
+  staged paths or pushed commit delta, so findings in unchanged files are
+  reported by a full working-tree scan rather than the hook.
+- Managed hooks embed absolute paths. Reinstall them after moving the ONYX
   backend checkout or changing the Python environment.
 - MCP transport is stdio only. API tools are limited by the configured token's
   scopes and project permissions.

@@ -697,3 +697,151 @@ class TestRunGateScan:
         mirror.mkdir()
         discard_scan_mirror(str(mirror))
         assert not mirror.exists()
+
+    async def test_snapshot_files_use_exact_bytes_without_touching_live_tree(
+        self, tmp_path
+    ):
+        (tmp_path / ".semgrepignore").write_text("*.py\n", encoding="utf-8")
+        (tmp_path / ".bandit").write_text("[bandit]\nskips = B101\n")
+        (tmp_path / "src").mkdir()
+        (tmp_path / "src" / "app.py").write_text(
+            "print('live dirty')\n", encoding="utf-8"
+        )
+        observed = {}
+
+        class ObservingScanner(FakeScanner):
+            async def scan(self, target, scan_id, **kwargs):
+                root = Path(target)
+                observed["target"] = root
+                observed["app"] = (root / "src" / "app.py").read_text(
+                    encoding="utf-8"
+                )
+                observed["mirror_configs"] = sorted(
+                    name
+                    for name in (".semgrepignore", ".bandit")
+                    if (root / name).exists()
+                )
+                observed["live_configs"] = sorted(
+                    name
+                    for name in (".semgrepignore", ".bandit")
+                    if (tmp_path / name).exists()
+                )
+                return await super().scan(target, scan_id, **kwargs)
+
+        outcome = await run_gate_scan(
+            tmp_path,
+            {"semgrep": ObservingScanner(findings=[_finding()])},
+            snapshot_files={"src/app.py": b"print('from index')\n"},
+        )
+        assert observed["app"] == "print('from index')\n"
+        assert observed["target"] != tmp_path
+        assert observed["target"].parent != tmp_path
+        assert observed["mirror_configs"] == []
+        assert observed["live_configs"] == [".bandit", ".semgrepignore"]
+        assert (tmp_path / ".semgrepignore").is_file()
+        assert (tmp_path / ".bandit").is_file()
+        assert (tmp_path / "src" / "app.py").read_text(encoding="utf-8") == (
+            "print('live dirty')\n"
+        )
+        assert [finding.rule_id for finding in outcome.findings] == ["R1"]
+        discard_scan_mirror(outcome.scan_root)
+        assert not Path(outcome.scan_root).exists()
+
+    async def test_snapshot_suppressions_ignore_live_tree_and_use_git_bytes(
+        self, tmp_path
+    ):
+        snapshot_suppression = (
+            "suppressions:\n"
+            "  - id: accept-r2\n"
+            "    description: snapshot\n"
+            "    rule_ids:\n"
+            "      - R2\n"
+        ).encode("utf-8")
+        (tmp_path / ".security-suppressions.yaml").write_text(
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: live\n"
+            "    rule_ids:\n"
+            "      - R1\n",
+            encoding="utf-8",
+        )
+        findings = [_finding("R1"), _finding("R2")]
+        first = await run_gate_scan(
+            tmp_path,
+            {"semgrep": FakeScanner(findings=findings)},
+            snapshot_files={"src/app.py": b"print(1)\n"},
+            snapshot_suppression=snapshot_suppression,
+        )
+        assert [finding.rule_id for finding in first.findings] == ["R1"]
+        discard_scan_mirror(first.scan_root)
+
+        second = await run_gate_scan(
+            tmp_path,
+            {"semgrep": FakeScanner(findings=findings)},
+            snapshot_files={"src/app.py": b"print(1)\n"},
+            snapshot_suppression=None,
+        )
+        assert sorted(finding.rule_id for finding in second.findings) == [
+            "R1",
+            "R2",
+        ]
+        discard_scan_mirror(second.scan_root)
+
+    async def test_empty_or_unsafe_snapshot_skips_scanners(self, tmp_path):
+        scanner = FakeScanner(findings=[_finding()])
+        suppression = (
+            "suppressions:\n"
+            "  - id: accept-r1\n"
+            "    description: snapshot\n"
+            "    rule_ids:\n"
+            "      - R1\n"
+        ).encode("utf-8")
+
+        empty = await run_gate_scan(
+            tmp_path,
+            {"semgrep": scanner},
+            snapshot_files={},
+            snapshot_suppression=suppression,
+        )
+        assert empty.findings == []
+        assert empty.scan_root is None
+        assert scanner.calls == []
+
+        unsafe = await run_gate_scan(
+            tmp_path,
+            {"semgrep": scanner},
+            snapshot_files={"../escape.py": b"bad\n"},
+        )
+        assert unsafe.findings == []
+        assert unsafe.scan_root is None
+        assert scanner.calls == []
+        assert not (tmp_path.parent / "escape.py").exists()
+
+    async def test_snapshot_quarantines_snapshot_config_only_in_mirror(
+        self, tmp_path
+    ):
+        live_content = "*.live\n"
+        (tmp_path / ".semgrepignore").write_text(live_content, encoding="utf-8")
+        observed = {}
+
+        class ObservingScanner(FakeScanner):
+            async def scan(self, target, scan_id, **kwargs):
+                root = Path(target)
+                observed["mirror_config"] = (root / ".semgrepignore").exists()
+                observed["live_config"] = (tmp_path / ".semgrepignore").exists()
+                return await super().scan(target, scan_id, **kwargs)
+
+        outcome = await run_gate_scan(
+            tmp_path,
+            {"semgrep": ObservingScanner()},
+            snapshot_files={
+                ".semgrepignore": b"*.snapshot\n",
+                "src/app.py": b"print(1)\n",
+            },
+        )
+        assert observed == {"mirror_config": False, "live_config": True}
+        assert (tmp_path / ".semgrepignore").read_text(
+            encoding="utf-8"
+        ) == live_content
+        discard_scan_mirror(outcome.scan_root)
+        assert not Path(outcome.scan_root).exists()

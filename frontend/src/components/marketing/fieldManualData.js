@@ -19,10 +19,10 @@ export const fieldManualIntents = [
   {
     id: "before-push",
     label: "Before I push",
-    role: "Local scan and pre-push hook.",
+    role: "Local scan, pre-commit, and pre-push hooks.",
     title: "Scan before you push.",
     description:
-      "Install ONYX once, then run onyx scan from your project folder. No ONYX account or API token needed.",
+      "Install ONYX once, then run onyx scan from your project folder or add managed hooks. No ONYX account or API token needed.",
     prerequisites: [
       "Works on Windows, macOS, and Linux with Node.js and npm installed. No ONYX account or API token is required.",
     ],
@@ -43,12 +43,13 @@ export const fieldManualIntents = [
         id: "scan-staged",
         label: "Scan staged paths",
         code: "onyx scan --staged",
-        note: "Scans the current working-tree contents of paths staged for commit.",
+        note: "Scans the exact staged index contents; unstaged edits are ignored.",
       },
       {
         id: "hooks-install",
-        label: "Optional pre-push hook",
+        label: "Install Git hooks",
         code: "onyx hooks install",
+        note: "Installs a fast pre-commit secret scan and a full pre-push scan. Existing hooks are chained and restored on uninstall.",
       },
     ],
     outcome:

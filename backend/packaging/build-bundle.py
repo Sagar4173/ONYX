@@ -309,6 +309,7 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         check=True,
     )
     hook_path = hook_repo / ".git" / "hooks" / "pre-push"
+    pre_commit_path = hook_repo / ".git" / "hooks" / "pre-commit"
     bundled_path = os.pathsep.join(
         [str(Path(git).resolve().parent), os.environ.get("PATH", "")]
     )
@@ -320,15 +321,25 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         "install",
         "--path",
         str(hook_repo),
+        "--allow-incomplete",
         path=bundled_path,
     )
-    if code != 0 or not hook_path.is_file():
+    if code != 0 or not hook_path.is_file() or not pre_commit_path.is_file():
         raise RuntimeError(
             f"Bundled hooks install failed: {code} {stderr} {stdout}"
         )
     hook_content = hook_path.read_text(encoding="utf-8")
-    if "# onyx-managed-pre-push" not in hook_content or " scan " not in hook_content:
-        raise RuntimeError(f"Bundled hook content unexpected: {hook_content}")
+    pre_commit_content = pre_commit_path.read_text(encoding="utf-8")
+    if (
+        "# onyx-managed-pre-push" not in hook_content
+        or "hooks run pre-push" not in hook_content
+        or "# onyx-managed-pre-commit" not in pre_commit_content
+        or "hooks run pre-commit" not in pre_commit_content
+    ):
+        raise RuntimeError(
+            "Bundled hook content unexpected: "
+            f"{hook_content} {pre_commit_content}"
+        )
     code, stdout, stderr = run_scan(
         executable,
         fixture,
@@ -339,7 +350,12 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         str(hook_repo),
         path=bundled_path,
     )
-    if code != 0 or "installed" not in stdout:
+    if (
+        code != 0
+        or "pre-commit" not in stdout
+        or "pre-push" not in stdout
+        or "installed" not in stdout
+    ):
         raise RuntimeError(
             f"Bundled hooks status failed: {code} {stderr} {stdout}"
         )
@@ -353,7 +369,7 @@ def smoke_test(bundle: Path, scratch: Path, version: str) -> None:
         str(hook_repo),
         path=bundled_path,
     )
-    if code != 0 or hook_path.exists():
+    if code != 0 or hook_path.exists() or pre_commit_path.exists():
         raise RuntimeError(
             f"Bundled hooks uninstall failed: {code} {stderr} {stdout}"
         )

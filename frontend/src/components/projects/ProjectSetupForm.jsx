@@ -1246,7 +1246,9 @@ const ProjectSetupForm = ({
                     <span>
                       <span className="block text-sm text-white">Auto-scan on push</span>
                       <span className="mt-0.5 block text-xs leading-relaxed text-gray-500">
-                        Starts a scan when ONYX receives a repository push webhook.
+                        Starts a post-push cloud scan when ONYX receives a repository push webhook.
+                        It is not a pre-push gate; use onyx hooks install locally for pre-push
+                        checks.
                       </span>
                     </span>
                   </label>

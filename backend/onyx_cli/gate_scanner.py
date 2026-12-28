@@ -334,17 +334,27 @@ def _restore_repo_config(moved: List[Tuple[Path, Path]]) -> None:
         _cleanup_quarantine_directory(directory)
 
 
-def _load_suppression_rules(path: Path) -> List[Dict[str, Any]]:
-    """Read raw suppression rules from a clone without following symlinks."""
-    if path.is_symlink():
-        raise ValueError("Suppression file must not be a symlink")
-    data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+def _parse_suppression_text(text: str) -> List[Dict[str, Any]]:
+    data = yaml.safe_load(text) or {}
     if not isinstance(data, dict):
         raise ValueError("Suppression file must contain a mapping")
     rules = data.get("suppressions", data.get("rules", [])) or []
     if not isinstance(rules, list):
         raise ValueError("Suppression rules must be a list")
     return [rule for rule in rules if isinstance(rule, dict)]
+
+
+def _load_suppression_rules(path: Path) -> List[Dict[str, Any]]:
+    """Read raw suppression rules from a clone without following symlinks."""
+    if path.is_symlink():
+        raise ValueError("Suppression file must not be a symlink")
+    return _parse_suppression_text(path.read_text(encoding="utf-8"))
+
+
+def _load_snapshot_suppression_rules(data: bytes) -> List[Dict[str, Any]]:
+    if len(data) > _MAX_SUPPRESSION_BYTES:
+        raise ValueError("Suppression file is too large")
+    return _parse_suppression_text(data.decode("utf-8"))
 
 
 def _rule_key(rule: Dict[str, Any]) -> str:
@@ -404,6 +414,37 @@ def _materialize_changed_files(root: Path, changed_files: Set[str]) -> Path:
     return scan_root
 
 
+def _materialize_snapshot_files(
+    root: Path, snapshot_files: Dict[str, bytes]
+) -> Optional[Path]:
+    """Build a disposable tree from exact Git object bytes.
+
+    The mirror lives outside the live repository so snapshot scans never
+    quarantine, hardlink, or otherwise touch the working tree. Unsafe paths
+    are skipped. Returns ``None`` when no safe regular path remains.
+    """
+    prepared: List[Tuple[str, bytes]] = []
+    for value, content in sorted(snapshot_files.items()):
+        relative = normalize_relative_path(value, root)
+        if not relative:
+            continue
+        if not isinstance(content, (bytes, bytearray)):
+            raise TypeError("Snapshot file contents must be bytes")
+        prepared.append((relative, bytes(content)))
+    if not prepared:
+        return None
+    scan_root = Path(tempfile.mkdtemp(prefix=".onyx-gate-scan-"))
+    try:
+        for relative, content in prepared:
+            target = scan_root / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(content)
+    except BaseException:
+        shutil.rmtree(scan_root, ignore_errors=True)
+        raise
+    return scan_root
+
+
 def discard_scan_mirror(scan_root: Optional[str | Path]) -> None:
     """Remove a changed-file mirror created by :func:`run_gate_scan`.
 
@@ -448,6 +489,8 @@ async def run_gate_scan(
     options: GateScanOptions = DEFAULT_GATE_SCAN_OPTIONS,
     scanner_targets: Optional[Dict[str, str]] = None,
     progress_callback=None,
+    snapshot_files: Optional[Dict[str, bytes]] = None,
+    snapshot_suppression: Optional[bytes] = None,
 ) -> GateScanOutcome:
     """Scan one working tree with the gate profile.
 
@@ -460,17 +503,33 @@ async def run_gate_scan(
     local scans never mutate the working tree.
 
     When ``include_paths`` is provided, scanners run against a disposable tree
-    containing only those files. An empty set skips scanning entirely. The
-    returned outcome records the mirror in ``scan_root`` so callers can
-    normalize findings against the same root. ``scanner_targets`` lets a caller
-    route individual scanners (for example DAST scanners) to a different
-    target such as an explicitly allowed URL.
+    containing only those files. An empty set skips scanning entirely. When
+    ``snapshot_files`` is provided, scanners run against a disposable mirror
+    built from those exact bytes outside the live repository. Snapshot scans
+    never read, move, or quarantine live repository files; ``snapshot_suppression``
+    is the only suppression source in snapshot mode. The returned outcome
+    records the mirror in ``scan_root`` so callers can normalize findings
+    against the same root. ``scanner_targets`` lets a caller route individual
+    scanners (for example DAST scanners) to a different target such as an
+    explicitly allowed URL.
     """
     root_path = Path(root)
     outcome = GateScanOutcome()
 
+    snapshot_mode = snapshot_files is not None
+    if snapshot_mode and include_paths is not None:
+        raise ValueError("include_paths cannot be combined with snapshot_files")
+
     scan_path = root_path
-    if include_paths is not None:
+    if snapshot_mode:
+        materialized = _materialize_snapshot_files(
+            root_path, snapshot_files or {}
+        )
+        if materialized is None:
+            return outcome
+        scan_path = materialized
+        outcome.scan_root = str(scan_path)
+    elif include_paths is not None:
         if not include_paths:
             return outcome
         scan_path = _materialize_changed_files(root_path, include_paths)
@@ -482,14 +541,17 @@ async def run_gate_scan(
     try:
         moved: List[Tuple[Path, Path]] = []
         try:
-            moved.extend(
-                _quarantine_repo_config(
-                    root_path,
-                    skip=scan_path if scan_path != root_path else None,
-                )
-            )
-            if scan_path != root_path:
+            if snapshot_mode:
                 moved.extend(_quarantine_repo_config(scan_path))
+            else:
+                moved.extend(
+                    _quarantine_repo_config(
+                        root_path,
+                        skip=scan_path if scan_path != root_path else None,
+                    )
+                )
+                if scan_path != root_path:
+                    moved.extend(_quarantine_repo_config(scan_path))
         except BaseException:
             _restore_repo_config(moved)
             raise
@@ -504,6 +566,8 @@ async def run_gate_scan(
                 options=options,
                 scanner_targets=scanner_targets,
                 progress_callback=progress_callback,
+                snapshot_mode=snapshot_mode,
+                snapshot_suppression=snapshot_suppression,
             )
         finally:
             _restore_repo_config(moved)
@@ -523,9 +587,11 @@ async def _scan_tree(
     options: GateScanOptions = DEFAULT_GATE_SCAN_OPTIONS,
     scanner_targets: Optional[Dict[str, str]] = None,
     progress_callback=None,
+    snapshot_mode: bool = False,
+    snapshot_suppression: Optional[bytes] = None,
 ) -> GateScanOutcome:
     """Run the available scanners against one prepared tree."""
-    if include_paths is not None and not any(
+    if (include_paths is not None or snapshot_mode) and not any(
         path.is_file() and not path.is_symlink()
         for path in scan_path.rglob("*")
     ):
@@ -688,32 +754,41 @@ async def _scan_tree(
         findings.extend(scanner_findings)
 
     config = build_gate_scan_config(options)
-    base_root = Path(suppression_root) if suppression_root else root_path
-    base_suppression = base_root / config.suppression_file
-    head_suppression = root_path / config.suppression_file
     try:
-        for suppression_path in (base_suppression, head_suppression):
-            if suppression_path.is_symlink():
-                raise ValueError("Suppression file must not be a symlink")
-            if suppression_path.is_file() and (
-                suppression_path.stat().st_size > _MAX_SUPPRESSION_BYTES
-            ):
-                raise ValueError("Suppression file is too large")
-
-        base_rules = (
-            _load_suppression_rules(base_suppression)
-            if base_suppression.is_file()
-            else []
-        )
-        if suppression_root:
-            head_rules = (
-                _load_suppression_rules(head_suppression)
-                if head_suppression.is_file()
+        if snapshot_mode:
+            rules = (
+                _load_snapshot_suppression_rules(snapshot_suppression)
+                if snapshot_suppression is not None
                 else []
             )
-            rules = _intersect_suppression_rules(base_rules, head_rules)
+            suppression_label = config.suppression_file
         else:
-            rules = base_rules
+            base_root = Path(suppression_root) if suppression_root else root_path
+            base_suppression = base_root / config.suppression_file
+            head_suppression = root_path / config.suppression_file
+            for suppression_path in (base_suppression, head_suppression):
+                if suppression_path.is_symlink():
+                    raise ValueError("Suppression file must not be a symlink")
+                if suppression_path.is_file() and (
+                    suppression_path.stat().st_size > _MAX_SUPPRESSION_BYTES
+                ):
+                    raise ValueError("Suppression file is too large")
+
+            base_rules = (
+                _load_suppression_rules(base_suppression)
+                if base_suppression.is_file()
+                else []
+            )
+            if suppression_root:
+                head_rules = (
+                    _load_suppression_rules(head_suppression)
+                    if head_suppression.is_file()
+                    else []
+                )
+                rules = _intersect_suppression_rules(base_rules, head_rules)
+            else:
+                rules = base_rules
+            suppression_label = base_suppression.name
 
         if rules:
             findings, rule_count = await asyncio.wait_for(
@@ -727,7 +802,7 @@ async def _scan_tree(
             logger.info(
                 "Applied %d suppression rule(s) from %s",
                 rule_count,
-                base_suppression.name,
+                suppression_label,
             )
     except Exception as exc:
         safe_error = scrub_text(str(exc), limit=200) or type(exc).__name__

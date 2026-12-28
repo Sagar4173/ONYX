@@ -95,7 +95,7 @@ are recorded in [PROJECT_STATUS.md](PROJECT_STATUS.md).
 - Developer workflow: installable npm/pipx CLI with default gate-profile
   scanning, a full 14-scanner local profile with normalized scanner selection,
   explicit DAST/host-audit opt-ins, per-scanner skip reasons, doctor coverage
-  reporting, changed-file scoping, a managed pre-push hook, and stdio MCP tools
+  reporting, changed-file scoping, managed pre-commit and pre-push hooks, and stdio MCP tools
   for local scans, reports, and gate runs
 - Fix-first developer workflow: one-finding `onyx fix` proposals from the
   bounded fix-agent, explicit `--apply`, atomic writes with restore, re-scan

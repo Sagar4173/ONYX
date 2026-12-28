@@ -64,6 +64,18 @@ describe("field manual data", () => {
     ]);
   });
 
+  it("describes exact staged scans and managed pre-commit and pre-push hooks", () => {
+    const commands = Object.fromEntries(
+      byId["before-push"].commands.map((command) => [command.id, command])
+    );
+    expect(commands["scan-staged"].note).toContain("exact staged index contents");
+    expect(commands["hooks-install"].note).toContain("pre-commit");
+    expect(commands["hooks-install"].note).toContain("pre-push");
+    expect(commands["hooks-install"].note).toContain("chained");
+    expect(byId["before-push"].role).toContain("pre-commit");
+    expect(JSON.stringify(fieldManualIntents)).not.toContain("working-tree contents");
+  });
+
   it("keeps every command line copyable without horizontal clipping", () => {
     const lines = fieldManualIntents.flatMap((intent) =>
       intent.commands.flatMap((command) => command.code.split("\n"))

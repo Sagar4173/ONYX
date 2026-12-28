@@ -53,6 +53,9 @@ async def run_gate_scan(
     include_paths=None,
     options=None,
     scanner_targets=None,
+    progress_callback=None,
+    snapshot_files=None,
+    snapshot_suppression=None,
 ):
     return await _run_gate_scan(
         root,
@@ -61,6 +64,9 @@ async def run_gate_scan(
         include_paths=include_paths,
         options=options or gate_scan_options_from_settings(),
         scanner_targets=scanner_targets,
+        progress_callback=progress_callback,
+        snapshot_files=snapshot_files,
+        snapshot_suppression=snapshot_suppression,
     )
 
 

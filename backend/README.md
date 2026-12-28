@@ -31,7 +31,7 @@ cache. Each CLI release is also published as a GitHub Release tagged
 `cli-v<version>` with standalone platform archives on the
 [Releases page](https://github.com/Sagar4173/ONYX/releases).
 
-- On Windows, `onyx hooks install` writes a portable POSIX shell hook for Git for
+- On Windows, `onyx hooks install` writes portable POSIX shell hooks for Git for
   Windows. If `sh` is not available in your Git installation, use `onyx scan`
   directly.
 - Top-level `onyx fix` requires the configured ONYX backend checkout; npm and
@@ -56,6 +56,7 @@ onyx scan --verbose
 onyx scan --quiet
 onyx scanners list
 onyx hooks install
+onyx hooks status
 ```
 
 A project can set repeatable scan defaults in `.onyx.yaml` or `.onyx.yml` at
@@ -93,11 +94,53 @@ only). `--mode live` uses no repository and runs only Nuclei and OWASP ZAP
 against `--target-url`; `--mode full_assessment` combines repository analysis
 with authorized DAST and optional `--host-audit` Lynis checks. Live and
 full-assessment modes require `--authorize-target` to attest that you own the
-target or have explicit permission to test it. `--staged` selects staged paths, but
-reads their current working-tree contents. `--base` selects paths changed since
-the specified Git revision. The hook uses the installed interpreter, even when
-`onyx` is not on the hook's PATH. Remove it with `onyx hooks uninstall` before
-uninstalling the CLI.
+target or have explicit permission to test it. `--staged` scans the exact
+staged index contents of paths staged for the next commit, ignoring unstaged
+working-tree edits. `--base` selects paths changed since the specified Git
+revision. Managed hooks use the installed interpreter, even when `onyx` is not
+on the hook's PATH. Remove them with `onyx hooks uninstall` before uninstalling
+the CLI.
+
+### Managed Git hooks
+
+```sh
+onyx hooks install
+onyx hooks status
+onyx hooks uninstall
+```
+
+`onyx hooks install` writes both `pre-commit` and `pre-push` by default into the
+repository's hooks directory, including `core.hooksPath`:
+
+- `pre-commit` scans the exact staged index snapshot with the fast
+  `detect-secrets` and `gitleaks` secret scanners.
+- `pre-push` scans the exact commit snapshots being pushed with the full gate
+  profile.
+
+Use `--no-pre-commit` or `--no-pre-push` to opt out of either hook, and
+`--pre-commit-scanners` to choose fast scanners (`detect-secrets`, `gitleaks`).
+`--fail-on`, `--allow-scan-errors`, and `--allow-incomplete` are recorded in the
+generated hooks. Installation preflights required scanners and provisions
+missing pinned tools when tool downloads are enabled; a missing scanner fails
+installation before any hook is written unless `--allow-incomplete` is passed.
+Hooks record the installed interpreter, so moving the installation requires
+reinstalling them.
+
+Existing foreign hooks are backed up as `<hook>.onyx-backup` and chained
+instead of replaced. The pre-push wrapper buffers Git's stdin ref lines and
+passes identical input to ONYX and any chained hook. `onyx hooks uninstall`
+removes managed hooks and restores chained hooks. For Husky, pre-commit, or
+lefthook, call `onyx hooks run pre-commit` or `onyx hooks run pre-push`
+directly.
+
+The pre-push hook validates refs and SHAs, skips branch deletions, peels
+annotated tags to commits, and scans each non-deleted ref. New branches scan
+paths from commits not on any remote; if the remote base commit is unavailable
+locally it falls back to the full tip-tree snapshot. Multiple refs in one push
+are scanned and the worst exit code wins (`2 > 1 > 0`); malformed input and
+scan errors fail closed. The hosted PR gate remains the non-bypassable
+server-side backstop, and `Auto-scan on push` in the hosted UI is post-push
+cloud scanning rather than a pre-push gate.
 
 ### Modes, profiles, and scanner selection
 

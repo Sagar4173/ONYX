@@ -282,8 +282,9 @@ polls the API, prints findings and GitHub annotations, writes a step summary
 when `GITHUB_STEP_SUMMARY` is set, optionally downloads a SARIF document with
 `--sarif`, and maps the terminal status to exit codes 0, 1, and 2. The same CLI
 exposes `scan`, `fix` (one-finding validated fix proposals with explicit apply
-and re-scan verification), `hooks` (managed pre-push), `mcp` (stdio Model
-Context Protocol server), and `doctor` for developer workflows.
+and re-scan verification), `hooks` (managed pre-commit and pre-push hooks plus
+composable hook runners), `mcp` (stdio Model Context Protocol server), and
+`doctor` for developer workflows.
 
 The installable CLI lives in `backend/onyx_cli/`. Canonical scanner
 implementations for all 14 integrations are in

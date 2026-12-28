@@ -25,6 +25,7 @@ from onyx_cli.gate_scanner import (
     discard_scan_mirror,
     run_gate_scan,
 )
+from onyx_cli.git_snapshot import SnapshotError, index_snapshot
 from onyx_cli.scan_report import format_scan_result
 from onyx_cli.scan_result import (
     EXIT_ERROR,
@@ -755,6 +756,8 @@ def run_local_scan(
     authorize_target: bool = False,
     allow_incomplete: bool = False,
     progress_callback=None,
+    snapshot_files: Optional[Dict[str, bytes]] = None,
+    snapshot_suppression: Optional[bytes] = None,
 ) -> LocalScanResult:
     """Run a local scan using repository, live, or full-assessment mode.
 
@@ -762,17 +765,25 @@ def run_local_scan(
     unless ``allow_incomplete`` or ``fail_on_scan_error`` permits degraded
     coverage. Mode/profile opt-ins such as DAST/host-audit pre-skips remain
     intentional skips rather than failures.
+
+    Passing ``snapshot_files`` scans those exact file bytes instead of the
+    working tree (used by hooks and committed-snapshot scans).
     """
     started = time.monotonic()
     normalized_profile = _normalize_profile(profile)
     normalized_mode = _resolve_scan_mode(
         mode, target_url=target_url, host_audit=host_audit
     )
+    snapshot_mode = snapshot_files is not None
     live_dir: Optional[tempfile.TemporaryDirectory] = None
     if normalized_mode == "live":
         if base or staged:
             raise LocalScanError(
                 "Live Application Scan cannot combine --base or --staged."
+            )
+        if snapshot_mode:
+            raise LocalScanError(
+                "Live Application Scan cannot combine with a snapshot scan."
             )
         live_dir = tempfile.TemporaryDirectory(prefix="onyx-live-")
         raw_root = Path(live_dir.name)
@@ -784,6 +795,8 @@ def run_local_scan(
         if not raw_root.is_dir():
             raise LocalScanError(f"Path is not a directory: {raw_root}")
         root = raw_root
+    if snapshot_mode and (base or staged):
+        raise LocalScanError("Snapshot scans cannot combine with --base or --staged.")
 
     try:
         plan = _validate_scan_selection(
@@ -796,11 +809,29 @@ def run_local_scan(
         )
 
         include_paths: Optional[Set[str]] = None
-        if normalized_mode != "live" and (base or staged):
-            include_paths = git_changed_files(
-                root, base=base, staged=staged
-            )
+        changed_files_count: Optional[int] = None
+        if snapshot_mode:
+            changed_files_count = len(snapshot_files or {})
+        elif normalized_mode != "live" and staged:
+            if base:
+                raise LocalScanError("--base and --staged cannot be combined")
+            repo_root = repository_root(root)
+            if repo_root is None:
+                raise LocalScanError(
+                    f"Changed-file scanning requires a Git work tree: {root}"
+                )
+            root = repo_root
+            try:
+                snapshot = index_snapshot(root)
+            except SnapshotError as exc:
+                raise LocalScanError(str(exc)) from exc
+            snapshot_files = snapshot.files
+            snapshot_suppression = snapshot.suppression
+            changed_files_count = len(snapshot_files)
+        elif normalized_mode != "live" and base:
+            include_paths = git_changed_files(root, base=base, staged=False)
             root = repository_root(root) or root
+            changed_files_count = len(include_paths)
         elif normalized_mode != "live":
             root = raw_root
 
@@ -833,6 +864,8 @@ def run_local_scan(
                     options=options,
                     scanner_targets=scanner_targets or None,
                     progress_callback=progress_callback,
+                    snapshot_files=snapshot_files,
+                    snapshot_suppression=snapshot_suppression,
                 )
             )
         except LocalScanError:
@@ -909,9 +942,7 @@ def run_local_scan(
             profile=normalized_profile,
             scan_mode=normalized_mode,
             scanner_errors=scanner_errors,
-            changed_files=(
-                len(include_paths) if include_paths is not None else None
-            ),
+            changed_files=changed_files_count,
             fail_on=fail_on_values,
             duration_seconds=time.monotonic() - started,
             base=base,

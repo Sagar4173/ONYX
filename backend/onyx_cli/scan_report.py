@@ -63,7 +63,7 @@ def format_scan_result(
         if result.base:
             scope = f"{_plural(result.changed_files, 'changed file')} since {result.base}"
         elif result.staged:
-            scope = f"{_plural(result.changed_files, 'staged path')} (working-tree contents)"
+            scope = f"{_plural(result.changed_files, 'staged path')} (exact staged contents)"
         else:
             scope = _plural(result.changed_files, "changed file")
     policy = (

@@ -672,8 +672,9 @@ console.log('Scan started:', scan.scan_id);`,
                           <p className="text-sm leading-relaxed text-gray-400">
                             With Node.js and npm installed, run this once. Then scan from your
                             project folder. Use onyx scan --profile full for the full local scanner
-                            profile; missing external tools are reported as skipped with reasons.
-                            For source installs or older setups, see the{" "}
+                            profile; missing external tools are provisioned on demand, and scans
+                            fail closed unless you intentionally pass --allow-incomplete. For source
+                            installs or older setups, see the{" "}
                             <a
                               className="text-brass-300 underline"
                               href="https://github.com/Sagar4173/ONYX/blob/master/backend/README.md"
@@ -685,6 +686,15 @@ console.log('Scan started:', scan.scan_id);`,
                           <CodeBlock label="Install ONYX CLI" code={CLI_INSTALL_COMMAND} />
                           <CodeBlock label="Check scanner setup" code="onyx doctor" />
                         </>
+                      )}
+                      {block.id === "pre-push-hook" && (
+                        <p className="text-sm leading-relaxed text-gray-400">
+                          Installs a fast pre-commit secret scan and a full pre-push gate scan by
+                          default. Existing hooks are chained, not replaced, and restored on
+                          uninstall. Use onyx hooks run pre-commit or onyx hooks run pre-push for
+                          Husky, pre-commit, or lefthook. The hosted PR gate remains the server-side
+                          backstop.
+                        </p>
                       )}
                       {block.id === "local-fix" && (
                         <p className="text-sm leading-relaxed text-gray-400">

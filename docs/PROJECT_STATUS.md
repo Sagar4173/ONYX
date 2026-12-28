@@ -616,7 +616,7 @@ operator checklist:
   and a full 14-scanner local profile, normalized `--scanners` selection,
   explicit DAST (`--target-url`) and host-audit (`--host-audit`) opt-ins,
   per-scanner skip reasons, gate/full coverage in `onyx doctor`, changed-file
-  scoping, a marker-owned managed pre-push hook, a stdio MCP server for local
+  scoping, marker-owned managed pre-commit and pre-push hooks, a stdio MCP server for local
   scans and gate/report access, and automatic pinned tool provisioning with
   SHA-256-verified release assets into a per-user cache (`onyx scanners
   list|install`, `ONYX_SCANNER_CACHE`, `--no-install` /
