@@ -59,6 +59,59 @@ def load_backend_env(path: Optional[str] = None) -> None:
     load_dotenv(candidate, override=False)
 
 
+def _backend_checkout_root() -> Optional[Path]:
+    """Return the backend checkout root when running from a source install.
+
+    An editable install of ``backend/`` keeps the full backend beside this
+    package and can run ``onyx fix`` and backend-backed ``onyx mcp``. Frozen
+    and wheel installs do not contain ``cli/local_fix.py`` and stay standalone.
+    """
+    backend = Path(__file__).resolve().parent.parent
+    if (
+        (backend / "pyproject.toml").is_file()
+        and (backend / "cli" / "local_fix.py").is_file()
+        and (backend / "services" / "ai" / "fix_agent.py").is_file()
+    ):
+        return backend
+    return None
+
+
+def _prepare_backend(backend: Path) -> None:
+    root = str(backend)
+    if root not in sys.path:
+        sys.path.insert(0, root)
+    load_backend_env(str(backend / ".env"))
+
+
+def _backend_fix_runner(backend: Path) -> Callable[[argparse.Namespace], int]:
+    def run(args: argparse.Namespace) -> int:
+        _prepare_backend(backend)
+        try:
+            from cli.local_fix import run_fix_command
+        except ImportError as exc:
+            detail = safe_text(str(exc), limit=300) or type(exc).__name__
+            print(
+                "ONYX fix requires the backend dependencies. From the backend "
+                "checkout run pip install -r requirements.txt and "
+                f"pip install -e . --no-deps ({detail}).",
+                file=sys.stderr,
+            )
+            return EXIT_ERROR
+        return run_fix_command(args)
+
+    return run
+
+
+def _backend_mcp_runner(backend: Path) -> Callable[[argparse.Namespace], int]:
+    def run(args: argparse.Namespace) -> int:
+        _prepare_backend(backend)
+        from cli.mcp import run_mcp_command
+
+        return run_mcp_command(args)
+
+    return run
+
+
 def _load_github_event() -> Dict[str, Any]:
     if _env("GITHUB_ACTIONS") != "true":
         return {}
@@ -966,6 +1019,12 @@ def main(
             file=sys.stderr,
         )
 
+    backend = _backend_checkout_root()
+    if run_fix is None and backend is not None:
+        run_fix = _backend_fix_runner(backend)
+    if run_mcp is None and backend is not None:
+        run_mcp = _backend_mcp_runner(backend)
+
     if args.command == "gate":
         return _run_gate_command(args)
     if args.command == "scan":
@@ -984,8 +1043,10 @@ def main(
         if run_fix:
             return run_fix(args)
         print(
-            "ONYX fix requires the full backend environment. "
-            "Run python -m cli.onyx fix from the ONYX backend checkout.",
+            "ONYX fix requires the full ONYX backend checkout. From backend/ "
+            "after setup (pip install -r requirements.txt and "
+            "pip install -e . --no-deps), activate its virtual environment "
+            "and run: onyx fix",
             file=sys.stderr,
         )
         return EXIT_ERROR

@@ -15,6 +15,7 @@ cd ONYX\backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install -e . --no-deps
 Copy-Item .env.example .env
 ```
 
@@ -26,6 +27,7 @@ Linux/macOS equivalent:
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e . --no-deps
 cp .env.example .env
 ```
 

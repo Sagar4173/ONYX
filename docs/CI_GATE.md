@@ -403,10 +403,10 @@ code. The GitHub App itself does not upload SARIF to code scanning.
 
 The [installable ONYX CLI](../backend/README.md) runs the `gate-v1` scanner
 profile locally without a server environment, and a full local profile for all
-locally applicable scanners. The source-checkout entry point still supports
+locally applicable scanners. The backend checkout's `onyx fix` command supports
 AI-backed fixes with the configured backend environment. The `gate` client
-remains stdlib-only and never loads `backend/.env`; `python -m cli.onyx fix`
-defaults to the highest-priority finding and supports `--apply` and `--tests`.
+remains stdlib-only and never loads `backend/.env`; `onyx fix` defaults to the
+highest-priority finding and supports `--apply` and `--tests`.
 
 ### Local scan
 
@@ -493,23 +493,27 @@ working tree at once.
 
 ### Local fix workflow
 
+Run these from the `backend/` directory of the ONYX checkout with its virtual
+environment active and backend setup complete (including
+`pip install -e . --no-deps`), with a configured AI provider:
+
 ```bash
-python -m cli.onyx fix
-python -m cli.onyx fix --apply
-python -m cli.onyx fix --apply --tests
-python -m cli.onyx fix --apply --tests --test-command "npm test -- --runInBand"
-python -m cli.onyx fix --json
-python -m cli.onyx fix --all
-python -m cli.onyx fix --all --max-fixes 3 --apply
+onyx fix
+onyx fix --apply
+onyx fix --apply --tests
+onyx fix --apply --tests --test-command "npm test -- --runInBand"
+onyx fix --json
+onyx fix --all
+onyx fix --all --max-fixes 3 --apply
 ```
 
 Target a specific finding when needed:
 
 ```bash
-python -m cli.onyx fix --rule-id B101 --file app.py
-python -m cli.onyx fix --rule-id B101 --file app.py --line 12
-python -m cli.onyx fix --rule-id B101 --file app.py --apply --tests
-python -m cli.onyx fix --rule-id B101 --file app.py --no-install
+onyx fix --rule-id B101 --file app.py
+onyx fix --rule-id B101 --file app.py --line 12
+onyx fix --rule-id B101 --file app.py --apply --tests
+onyx fix --rule-id B101 --file app.py --no-install
 ```
 
 The command runs the gate profile, selects the highest-priority current finding
@@ -613,8 +617,9 @@ remove one.
 onyx mcp
 ```
 
-Installed CLI builds expose local scan and the API tools. From a source
-checkout, run `python -m cli.onyx mcp` to also include `onyx_local_fix`.
+Installed CLI builds expose local scan and the API tools. From the `backend/`
+directory of the checkout after backend setup, `onyx mcp` also includes
+`onyx_local_fix`.
 
 The server speaks newline-delimited JSON-RPC 2.0 on stdio, advertises only the
 `tools` capability, and is dual-era:
@@ -681,7 +686,7 @@ Default policy:
 Overrides:
 
 ```bash
-python -m cli.onyx gate \
+onyx gate \
   --fail-on-new critical,high,medium \
   --warn-on-new low,info \
   --allow-scan-errors \

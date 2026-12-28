@@ -29,7 +29,7 @@ describe("DocumentationPage", () => {
     expect(ciGate).toHaveTextContent("/api/ci/gate");
     expect(ciGate).not.toContainElement(screen.getByRole("heading", { name: "API Endpoints" }));
     expect(screen.getByText("onyx gate --sarif onyx.sarif")).toBeInTheDocument();
-    expect(screen.getByText("python -m cli.onyx fix --apply --tests")).toBeInTheDocument();
+    expect(screen.getByText("onyx fix --apply --tests")).toBeInTheDocument();
     expect(screen.getAllByText("onyx mcp").length).toBeGreaterThan(0);
     expect(screen.getByText("/advanced-scanning/scan/comprehensive")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Skip to content" })).toHaveAttribute(

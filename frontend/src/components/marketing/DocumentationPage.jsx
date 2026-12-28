@@ -222,7 +222,7 @@ console.log('Scan started:', scan.scan_id);`,
     {
       title: "Local CLI",
       description:
-        "Use onyx scan, onyx gate, onyx hooks, and onyx mcp from the installed CLI. From the backend checkout, python -m cli.onyx fix prints a diff for the top finding by default; --apply writes and re-scans, --apply --tests also runs repository tests, and --rule-id/--file target a specific finding.",
+        "Use onyx scan, onyx gate, onyx hooks, and onyx mcp from the installed CLI. From the backend/ directory of the ONYX checkout after backend setup, onyx fix prints a diff for the top finding by default; --apply writes and re-scans, --apply --tests also runs repository tests, and --rule-id/--file target a specific finding.",
     },
     {
       title: "MCP server",
@@ -230,7 +230,7 @@ console.log('Scan started:', scan.scan_id);`,
       intentId: "mcp",
       commandIds: ["mcp-start", "mcp-config"],
       description:
-        "The stdio MCP server exposes local scan plus project, report, and gate API tools. Running python -m cli.onyx mcp from the backend checkout also exposes local fix. Test execution is intentionally not exposed over MCP.",
+        "The stdio MCP server exposes local scan plus project, report, and gate API tools. Using onyx mcp from the backend/ directory of the ONYX checkout after backend setup also exposes local fix. Test execution is intentionally not exposed over MCP.",
     },
     {
       title: "Secret response",
@@ -685,6 +685,20 @@ console.log('Scan started:', scan.scan_id);`,
                           <CodeBlock label="Install ONYX CLI" code={CLI_INSTALL_COMMAND} />
                           <CodeBlock label="Check scanner setup" code="onyx doctor" />
                         </>
+                      )}
+                      {block.id === "local-fix" && (
+                        <p className="text-sm leading-relaxed text-gray-400">
+                          Run these from the backend/ directory of the ONYX checkout with its
+                          virtual environment active after{" "}
+                          <a
+                            className="text-brass-300 underline"
+                            href="https://github.com/Sagar4173/ONYX/blob/master/docs/INSTALLATION.md#local-development"
+                          >
+                            backend setup
+                          </a>
+                          . Local fix needs a configured AI provider; it is not included in npm or
+                          pipx installs.
+                        </p>
                       )}
                       {commands.map((command) => (
                         <CodeBlock key={command.id} label={command.label} code={command.code} />

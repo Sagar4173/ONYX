@@ -29,6 +29,7 @@ cd backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install -e . --no-deps
 Copy-Item .env.example .env
 ```
 
@@ -39,6 +40,7 @@ cd backend
 python -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -e . --no-deps
 cp .env.example .env
 ```
 
@@ -222,7 +224,9 @@ tools already on PATH are used as-is. `onyx scanners list` shows cache status,
 reports missing tools as skipped with reasons. For a source checkout, install
 the backend package with pipx or pip instead; see
 [backend/README.md](../backend/README.md) for scanner setup, JSON fields, and
-exit codes.
+exit codes. Local fixing (`onyx fix`) runs from the `backend/` directory after
+the editable backend setup above with the virtual environment active; it is not
+included in npm or pipx installs.
 
 ---
 

@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -1482,6 +1483,111 @@ class TestCliDispatch:
 
         assert code == 0
         assert captured["no_install"] is True
+
+    def test_detects_backend_checkout_beside_editable_package(
+        self, tmp_path, monkeypatch
+    ):
+        (tmp_path / "pyproject.toml").touch()
+        (tmp_path / "cli").mkdir()
+        (tmp_path / "cli" / "local_fix.py").touch()
+        (tmp_path / "services" / "ai").mkdir(parents=True)
+        (tmp_path / "services" / "ai" / "fix_agent.py").touch()
+        monkeypatch.setattr(
+            standalone_cli, "__file__", str(tmp_path / "onyx_cli" / "cli.py")
+        )
+
+        assert standalone_cli._backend_checkout_root() == tmp_path.resolve()
+
+        (tmp_path / "pyproject.toml").unlink()
+        assert standalone_cli._backend_checkout_root() is None
+
+    def test_installed_entrypoint_discovers_backend_checkout_fix(
+        self, monkeypatch
+    ):
+        monkeypatch.setattr(
+            standalone_cli,
+            "_backend_checkout_root",
+            lambda: Path(local_fix.__file__).resolve().parents[1],
+        )
+        monkeypatch.setattr(
+            standalone_cli, "load_backend_env", lambda *args, **kwargs: None
+        )
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        captured = {}
+
+        def fake_command(args):
+            captured.update(vars(args))
+            return 5
+
+        monkeypatch.setattr(local_fix, "run_fix_command", fake_command)
+
+        code = standalone_cli.main(["fix", "--apply", "--tests"])
+
+        assert code == 5
+        assert captured["apply"] is True
+        assert captured["run_tests"] is True
+
+    def test_fix_without_backend_checkout_reports_setup_hint(
+        self, monkeypatch, capsys
+    ):
+        monkeypatch.setattr(
+            standalone_cli, "_backend_checkout_root", lambda: None
+        )
+
+        code = standalone_cli.main(["fix"])
+
+        captured = capsys.readouterr()
+        assert code == 2
+        assert "full ONYX backend checkout" in captured.err
+        assert "pip install -e . --no-deps" in captured.err
+        assert "onyx fix" in captured.err
+
+    def test_fix_reports_missing_backend_dependencies(
+        self, monkeypatch, capsys
+    ):
+        monkeypatch.setattr(
+            standalone_cli, "load_backend_env", lambda *args, **kwargs: None
+        )
+        monkeypatch.setattr(
+            standalone_cli,
+            "_backend_checkout_root",
+            lambda: Path(local_fix.__file__).resolve().parents[1],
+        )
+        monkeypatch.setitem(sys.modules, "cli.local_fix", None)
+
+        code = standalone_cli.main(["fix"])
+
+        captured = capsys.readouterr()
+        assert code == 2
+        assert "backend dependencies" in captured.err
+        assert "pip install -e . --no-deps" in captured.err
+
+    def test_mcp_command_discovers_backend_local_fix(self, monkeypatch):
+        from onyx_cli import mcp as standalone_mcp
+
+        monkeypatch.setattr(
+            standalone_cli,
+            "_backend_checkout_root",
+            lambda: Path(local_fix.__file__).resolve().parents[1],
+        )
+        monkeypatch.setattr(
+            standalone_cli, "load_backend_env", lambda *args, **kwargs: None
+        )
+        monkeypatch.setattr(sys, "path", list(sys.path))
+        captured = {}
+
+        def fake_mcp(args, *, local_fix=None):
+            captured["args"] = args
+            captured["local_fix"] = local_fix
+            return 0
+
+        monkeypatch.setattr(standalone_mcp, "run_mcp_command", fake_mcp)
+
+        code = standalone_cli.main(["mcp"])
+
+        assert code == 0
+        assert captured["args"].command == "mcp"
+        assert callable(captured["local_fix"])
 
     def test_fix_command_forwards_auto_install_false(
         self, monkeypatch, capsys

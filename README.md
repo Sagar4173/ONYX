@@ -128,10 +128,11 @@ skipped with reasons.
 
 For pull-request checks, run `onyx gate` with `ONYX_API_URL` and
 `ONYX_API_TOKEN` (see [CI Gate](docs/CI_GATE.md)); `onyx mcp` starts the stdio
-MCP server. Top-level `onyx fix` requires a backend source checkout: from
-`backend/`, run `python -m cli.onyx fix` for a dry run of the highest-priority
-finding, `--apply` to write and re-scan, or `--apply --tests` to also run
-repository tests.
+MCP server. Local fixing (`onyx fix`) requires the backend source checkout and
+its setup (including `pip install -e . --no-deps` below). From the `backend/`
+directory with its virtual environment active, run `onyx fix` for a dry run of
+the highest-priority finding, `--apply` to write and re-scan, or
+`--apply --tests` to also run repository tests.
 
 ### Prerequisites
 
@@ -149,6 +150,7 @@ cd ONYX\backend
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
+pip install -e . --no-deps
 Copy-Item .env.example .env
 ```
 

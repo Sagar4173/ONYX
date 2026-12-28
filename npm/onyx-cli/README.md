@@ -131,8 +131,9 @@ to write machine-readable output atomically to a file. `--verbose`, `--quiet`,
 | `onyx mcp` | Serve ONYX local scan and API tools over stdio via MCP |
 
 `onyx gate` and hosted MCP API tools require an ONYX server URL and API token.
-Top-level `onyx fix` requires an ONYX source checkout; npm installs support
-`scan`, `scanners`, `doctor`, `hooks`, `gate`, and `mcp`.
+npm installs support `scan`, `scanners`, `doctor`, `hooks`, `gate`, and `mcp`.
+Local AI fixing (`onyx fix`) is not included in the npm bundle; run it from an
+ONYX backend checkout after backend setup (see the CLI guide linked below).
 
 ## Links
 

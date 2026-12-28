@@ -47,9 +47,9 @@ describe("field manual data", () => {
     expect(byId["ci-pipeline"].commands[0].code).toContain('"base_sha": "<base-sha>"');
     expect(byId["ci-pipeline"].commands[2].code).toContain("/sarif");
     expect(byId["local-fix"].commands.map((command) => command.code)).toEqual([
-      "python -m cli.onyx fix",
-      "python -m cli.onyx fix --apply",
-      "python -m cli.onyx fix --apply --tests",
+      "onyx fix",
+      "onyx fix --apply",
+      "onyx fix --apply --tests",
     ]);
     expect(byId.mcp.commands[0].code).toBe("onyx mcp");
     expect(byId.mcp.commands[1].code).toContain('"mcpServers"');

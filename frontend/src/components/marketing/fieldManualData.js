@@ -128,29 +128,29 @@ export const fieldManualIntents = [
     description:
       "Propose a local patch for the highest-priority finding, inspect the diff, then apply and verify it. ONYX re-scans the file and restores the original bytes if verification fails.",
     prerequisites: [
-      "Runs from the backend checkout with a configured AI provider (provider keys in backend/.env, or Ollama via AI_PROVIDER=ollama). Without flags, ONYX fixes the top current finding; pass --rule-id and --file to target a specific one.",
+      "Runs from the backend/ directory of the ONYX checkout after backend setup (which adds the onyx command), with a configured AI provider (provider keys in backend/.env, or Ollama via AI_PROVIDER=ollama). Without flags, ONYX fixes the top current finding; pass --rule-id and --file to target a specific one.",
       "Dry run prints the diff; --apply writes atomically, re-scans, and restores the original bytes if verification fails. --tests requires --apply and runs repository tests without a shell. Dependency findings are not edited by local fix.",
     ],
     commands: [
       {
         id: "fix-dry",
         label: "Propose a fix",
-        code: "python -m cli.onyx fix",
+        code: "onyx fix",
         note: "Fixes the highest-priority finding. Add --rule-id B101 --file app.py to target one.",
       },
       {
         id: "fix-apply",
         label: "Apply and re-scan",
-        code: "python -m cli.onyx fix --apply",
+        code: "onyx fix --apply",
       },
       {
         id: "fix-tests",
         label: "Apply with repository tests",
-        code: "python -m cli.onyx fix --apply --tests",
+        code: "onyx fix --apply --tests",
       },
     ],
     outcome:
-      "Exit 0 proposed/verified, 1 rejected and restored, 2 scan/config/selection/agent error. Batch: python -m cli.onyx fix --all --max-fixes 3 --apply.",
+      "Exit 0 proposed/verified, 1 rejected and restored, 2 scan/config/selection/agent error. Batch: onyx fix --all --max-fixes 3 --apply.",
     docsHrefs: [{ label: "Local fix reference", href: "/documentation#local-fix" }],
   },
   {
@@ -161,14 +161,14 @@ export const fieldManualIntents = [
     description:
       "Expose ONYX local scan and API tools to an MCP client over stdio. Store tokens in the MCP client's secret storage.",
     prerequisites: [
-      "Install the CLI with npm or run python -m cli.onyx mcp from the backend checkout to include the local fix tool. API tools use ONYX_API_URL and ONYX_API_TOKEN; creating a gate needs write:gate, reading gate results accepts read:gate or write:gate. Test execution is intentionally not exposed over MCP.",
+      "Install the CLI with npm, or use onyx mcp from the backend/ directory of the ONYX checkout after backend setup to include the local fix tool. API tools use ONYX_API_URL and ONYX_API_TOKEN; creating a gate needs write:gate, reading gate results accepts read:gate or write:gate. Test execution is intentionally not exposed over MCP.",
     ],
     commands: [
       { id: "mcp-start", label: "Start MCP server", code: "onyx mcp" },
       { id: "mcp-config", label: "MCP client configuration", code: MCP_CONFIG },
     ],
     outcome:
-      "The server runs over stdio. Local fix requires source-checkout MCP; test execution is intentionally not exposed.",
+      "The server runs over stdio. Local fix is available from the backend checkout; test execution is intentionally not exposed.",
     docsHrefs: [{ label: "MCP reference", href: "/documentation#mcp" }],
   },
   {

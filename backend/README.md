@@ -36,8 +36,8 @@ cache. Each CLI release is also published as a GitHub Release tagged
   directly.
 - Top-level `onyx fix` requires the configured ONYX backend checkout; npm and
   pipx installs support scan, scanners, doctor, hooks, gate, and mcp. See
-  [Local fix (source checkout)](#local-fix-source-checkout) for the
-  source-checkout fix command.
+  [Local fix (source checkout)](#local-fix-source-checkout) for backend setup
+  and the `onyx fix` commands.
 
 ## Scan
 
@@ -230,14 +230,17 @@ text without ANSI styling, use `--no-color` or set `NO_COLOR`.
 
 ### Local fix (source checkout)
 
-`onyx fix` is not included in npm or pipx installs. From an ONYX backend source
-checkout with its virtual environment and dependencies installed, run:
+`onyx fix` is not included in npm or pipx installs. From the `backend/`
+directory of an ONYX backend source checkout, with its virtual environment
+active after setup (`pip install -r requirements.txt` and
+`pip install -e . --no-deps`; see the
+[Installation Guide](../docs/INSTALLATION.md#local-development)), run:
 
 ```sh
-python -m cli.onyx fix
-python -m cli.onyx fix --apply
-python -m cli.onyx fix --apply --tests
-python -m cli.onyx fix --rule-id B101 --file app.py --apply --tests
+onyx fix
+onyx fix --apply
+onyx fix --apply --tests
+onyx fix --rule-id B101 --file app.py --apply --tests
 ```
 
 The command runs the gate profile, selects the highest-priority current finding
@@ -258,6 +261,6 @@ or pipx. It is a dual-era MCP server: modern clients use the stateless
 while legacy clients continue to use the `initialize` handshake through
 `2025-11-25`. `onyx_local_scan` supports the `gate` and `full` profiles and
 repository/live/full-assessment modes, plus `allow_incomplete`. AI-backed
-fixing still requires the configured backend checkout; run
-`python -m cli.onyx fix` or `python -m cli.onyx mcp` there to enable
+fixing still requires the configured backend checkout; from its `backend/`
+directory after backend setup, run `onyx fix` or `onyx mcp` to enable
 `onyx_local_fix`.
