@@ -278,8 +278,21 @@ def build_pre_commit_hook(
     )
 
 
+def _executable_works(path: str) -> bool:
+    try:
+        completed = subprocess.run(
+            [path, "--version"],
+            capture_output=True,
+            timeout=15,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return completed.returncode == 0
+
+
 def _missing_scanners(scanners: Sequence[str]) -> List[str]:
-    """Return requested hook scanners whose executables/modules are absent."""
+    """Return requested hook scanners whose executables/modules are unavailable."""
     from onyx_cli.tool_manager import configure_environment
     from onyx_cli.tool_paths import resolve_tool
 
@@ -296,7 +309,8 @@ def _missing_scanners(scanners: Sequence[str]) -> List[str]:
             except (ImportError, ValueError):
                 available = False
         elif name in ("bandit", "gitleaks", "semgrep"):
-            available = resolve_tool(name) is not None
+            executable = resolve_tool(name)
+            available = bool(executable) and _executable_works(executable)
         else:
             available = False
         if not available:

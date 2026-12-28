@@ -120,9 +120,10 @@ repository's hooks directory, including `core.hooksPath`:
 Use `--no-pre-commit` or `--no-pre-push` to opt out of either hook, and
 `--pre-commit-scanners` to choose fast scanners (`detect-secrets`, `gitleaks`).
 `--fail-on`, `--allow-scan-errors`, and `--allow-incomplete` are recorded in the
-generated hooks. Installation preflights required scanners and provisions
-missing pinned tools when tool downloads are enabled; a missing scanner fails
-installation before any hook is written unless `--allow-incomplete` is passed.
+generated hooks. Installation preflights the required scanners, verifies each
+selected executable runs, and provisions missing pinned tools when tool
+downloads are enabled; a missing or broken scanner fails installation before
+any hook is written unless `--allow-incomplete` is passed.
 Hooks record the installed interpreter, so moving the installation requires
 reinstalling them.
 

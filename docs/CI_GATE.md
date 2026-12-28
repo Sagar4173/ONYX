@@ -607,9 +607,10 @@ hook, and `--pre-commit-scanners` to restrict the pre-commit hook to other fast
 scanners. `--fail-on`, `--allow-scan-errors`, and `--allow-incomplete` are
 recorded in the hooks.
 
-Installation preflights the required scanners and provisions missing pinned
-tools when tool downloads are enabled. A missing scanner fails installation
-before any hook is written unless `--allow-incomplete` is passed. The generated
+Installation preflights the required scanners, verifies each selected
+executable runs, and provisions missing pinned tools when tool downloads are
+enabled. A missing or broken scanner fails installation before any hook is
+written unless `--allow-incomplete` is passed. The generated
 hooks record the interpreter used for installation, so moving the installation
 requires reinstalling them.
 

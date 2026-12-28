@@ -13,6 +13,8 @@ from onyx_cli import scan as local_scan
 from onyx_cli.gate_scanner import GateScanOutcome
 from onyx_cli.scanning.base.models import Finding, Severity
 
+_REAL_MISSING_SCANNERS = hooks._missing_scanners
+
 
 @pytest.fixture(autouse=True)
 def _isolate_git_discovery(monkeypatch, tmp_path):
@@ -135,6 +137,46 @@ class TestValidateFailOn:
 
     def test_dedupes(self):
         assert hooks.validate_fail_on("HIGH,high") == "high"
+
+
+class TestPreflightDetection:
+    def test_broken_executable_counts_as_missing(self, tmp_path, monkeypatch):
+        import onyx_cli.tool_paths as tool_paths
+
+        broken = tmp_path / "broken-gitleaks"
+        broken.write_text("not an executable\n", encoding="utf-8")
+        original = tool_paths.resolve_tool
+
+        def fake_resolve(name):
+            if name == "gitleaks":
+                return str(broken)
+            return original(name)
+
+        monkeypatch.setattr(tool_paths, "resolve_tool", fake_resolve)
+        monkeypatch.setattr(hooks, "_missing_scanners", _REAL_MISSING_SCANNERS)
+
+        assert hooks._missing_scanners(["gitleaks"]) == ["gitleaks"]
+
+    def test_working_executable_and_module_are_available(self, monkeypatch):
+        import sys
+        import onyx_cli.tool_paths as tool_paths
+
+        original = tool_paths.resolve_tool
+
+        def fake_resolve(name):
+            if name in {"bandit", "gitleaks", "semgrep"}:
+                return sys.executable
+            return original(name)
+
+        monkeypatch.setattr(tool_paths, "resolve_tool", fake_resolve)
+        monkeypatch.setattr(hooks, "_missing_scanners", _REAL_MISSING_SCANNERS)
+
+        assert (
+            hooks._missing_scanners(
+                ["bandit", "gitleaks", "semgrep", "detect-secrets"]
+            )
+            == []
+        )
 
 
 class TestPreCommitScanners:
