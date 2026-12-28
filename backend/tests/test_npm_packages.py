@@ -128,6 +128,26 @@ def test_ci_runs_cli_packaging_for_relevant_pull_requests():
     assert "github.ref == 'refs/heads/master'" in cli_packages["if"]
 
 
+def test_ci_smoke_tests_published_npm_package_before_promotion():
+    import yaml
+
+    workflow = yaml.safe_load(
+        (REPO_ROOT / ".github" / "workflows" / "ci.yml").read_text(
+            encoding="utf-8"
+        )
+    )
+    steps = workflow["jobs"]["promote-production"]["steps"]
+    names = [step.get("name") for step in steps]
+    publish_index = names.index("Publish npm packages")
+    smoke_index = names.index("Smoke-test published npm package")
+    promote_index = names.index("Fast-forward the production branch")
+    assert publish_index < smoke_index < promote_index
+    script = steps[smoke_index]["run"]
+    assert "onyx-security-cli@${version}" in script
+    assert "hooks run pre-commit" in script
+    assert "synthetic secret" in script
+
+
 def test_ci_builds_release_archives_and_syncs_github_releases():
     import yaml
 

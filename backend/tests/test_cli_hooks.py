@@ -24,6 +24,55 @@ def _scanners_available(monkeypatch):
     monkeypatch.setattr(hooks, "_missing_scanners", lambda scanners: [])
 
 
+def _posix_shell() -> str | None:
+    candidates = [shutil.which("sh")]
+    git = shutil.which("git")
+    if git:
+        git_path = Path(git).resolve()
+        for base in (git_path.parent.parent, git_path.parent):
+            candidates.append(str(base / "bin" / "sh.exe"))
+            candidates.append(str(base / "usr" / "bin" / "sh.exe"))
+    for candidate in candidates:
+        if candidate and Path(candidate).is_file():
+            return candidate
+    return None
+
+
+@pytest.fixture
+def posix_shell() -> str:
+    shell = _posix_shell()
+    if not shell:
+        pytest.skip("POSIX sh is unavailable on this host")
+    return shell
+
+
+def _write_executable(path: Path, content: str) -> None:
+    path.write_text(content, encoding="utf-8", newline="\n")
+    os.chmod(path, 0o755)
+
+
+def _run_hook(
+    shell: str,
+    hook_path: Path,
+    cwd: Path,
+    *,
+    input_text: str = "",
+    env_extra: dict[str, str] | None = None,
+):
+    env = dict(os.environ)
+    if env_extra:
+        env.update(env_extra)
+    return subprocess.run(
+        [shell, hook_path.as_posix()],
+        cwd=str(cwd),
+        env=env,
+        input=input_text,
+        capture_output=True,
+        text=True,
+        timeout=90,
+    )
+
+
 def _run_git(root: Path, *args: str) -> str:
     git = shutil.which("git") or "git"
     result = subprocess.run(
@@ -825,6 +874,136 @@ class TestPrePushRunner:
                 allow_scan_errors=True,
             )
             == 0
+        )
+
+
+class TestHookExecution:
+    def test_pre_push_wrapper_buffers_stdin_for_chained_hook(
+        self, tmp_path, posix_shell
+    ):
+        _init_repo(tmp_path)
+        (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+        commit = _commit(tmp_path)
+        foreign = tmp_path / ".git" / "hooks" / "pre-push"
+        _write_executable(
+            foreign,
+            "#!/bin/sh\n"
+            'cat > "$ONYX_TEST_CAPTURE"\n'
+            'exit "${ONYX_TEST_EXIT:-0}"\n',
+        )
+        hooks.install_hook(tmp_path, allow_incomplete=True)
+        hook_path = tmp_path / ".git" / "hooks" / "pre-push"
+        capture = tmp_path / "captured-stdin.txt"
+        line = f"refs/heads/old {'0' * 40} refs/heads/old {commit}\n"
+
+        result = _run_hook(
+            posix_shell,
+            hook_path,
+            tmp_path,
+            input_text=line,
+            env_extra={
+                "ONYX_TEST_CAPTURE": str(capture),
+                "ONYX_TEST_EXIT": "0",
+            },
+        )
+
+        assert result.returncode == 0, result.stderr
+        assert capture.read_text(encoding="utf-8") == line
+
+    def test_pre_push_wrapper_combines_exit_codes_and_runs_chained_hook(
+        self, tmp_path, posix_shell
+    ):
+        _init_repo(tmp_path)
+        (tmp_path / "a.py").write_text("a = 1\n", encoding="utf-8")
+        commit = _commit(tmp_path)
+        foreign = tmp_path / ".git" / "hooks" / "pre-push"
+        _write_executable(
+            foreign,
+            "#!/bin/sh\n"
+            'cat > "$ONYX_TEST_CAPTURE"\n'
+            'exit "${ONYX_TEST_EXIT:-0}"\n',
+        )
+        hooks.install_hook(tmp_path, allow_incomplete=True)
+        hook_path = tmp_path / ".git" / "hooks" / "pre-push"
+        deletion_line = (
+            f"refs/heads/old {'0' * 40} refs/heads/old {commit}\n"
+        )
+        malformed_line = "not-a-valid-pre-push-line\n"
+        cases = [
+            (deletion_line, "0", 0),
+            (deletion_line, "1", 1),
+            (deletion_line, "2", 2),
+            (malformed_line, "0", 2),
+            (malformed_line, "1", 2),
+        ]
+        for index, (stdin_line, backup_exit, expected) in enumerate(cases):
+            capture = tmp_path / f"capture-{index}.txt"
+            result = _run_hook(
+                posix_shell,
+                hook_path,
+                tmp_path,
+                input_text=stdin_line,
+                env_extra={
+                    "ONYX_TEST_CAPTURE": str(capture),
+                    "ONYX_TEST_EXIT": backup_exit,
+                },
+            )
+            assert result.returncode == expected, (
+                stdin_line,
+                backup_exit,
+                result.stdout,
+                result.stderr,
+            )
+            assert capture.read_text(encoding="utf-8") == stdin_line
+        assert "Malformed pre-push line" in result.stderr
+
+    def test_pre_commit_wrapper_scans_staged_snapshot_and_chains_foreign_hook(
+        self, tmp_path, posix_shell
+    ):
+        _init_repo(tmp_path)
+        (tmp_path / "hello.py").write_text("print('hello')\n", encoding="utf-8")
+        _run_git(tmp_path, "add", "hello.py")
+        foreign = tmp_path / ".git" / "hooks" / "pre-commit"
+        _write_executable(
+            foreign,
+            "#!/bin/sh\n"
+            'printf "%s\\n" "$ONYX_TEST_MARKER" >> "$ONYX_TEST_CAPTURE"\n'
+            'exit "${ONYX_TEST_EXIT:-0}"\n',
+        )
+        hooks.install_hook(tmp_path, allow_incomplete=True)
+        hook_path = tmp_path / ".git" / "hooks" / "pre-commit"
+        capture = tmp_path / "captured-pre-commit.txt"
+
+        passed = _run_hook(
+            posix_shell,
+            hook_path,
+            tmp_path,
+            env_extra={
+                "ONYX_TEST_CAPTURE": str(capture),
+                "ONYX_TEST_MARKER": "foreign-pre-commit",
+                "ONYX_TEST_EXIT": "0",
+            },
+        )
+
+        assert passed.returncode == 0, (passed.stdout, passed.stderr)
+        assert "PASS" in passed.stdout
+        assert "exact staged contents" in passed.stdout
+        assert capture.read_text(encoding="utf-8") == "foreign-pre-commit\n"
+
+        backup_failed = _run_hook(
+            posix_shell,
+            hook_path,
+            tmp_path,
+            env_extra={
+                "ONYX_TEST_CAPTURE": str(capture),
+                "ONYX_TEST_MARKER": "second-run",
+                "ONYX_TEST_EXIT": "1",
+            },
+        )
+
+        assert backup_failed.returncode == 1
+        assert capture.read_text(encoding="utf-8") == (
+            "foreign-pre-commit\nsecond-run\n"
         )
 
 

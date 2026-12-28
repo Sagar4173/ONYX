@@ -613,6 +613,51 @@ jobs:
           fi
           python3 backend/packaging/publish-npm.py --packages "$RUNNER_TEMP/npm-packages"
 
+      - name: Smoke-test published npm package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(sed -n 's/^__version__ = "\([^"]*\)"/\1/p' backend/onyx_cli/__init__.py)"
+          if [ -z "$version" ]; then
+            echo "Could not determine CLI version." >&2
+            exit 1
+          fi
+          for attempt in $(seq 1 18); do
+            if npm view "onyx-security-cli@${version}" version >/dev/null 2>&1 \
+              && npm view "onyx-cli-linux-x64@${version}" version >/dev/null 2>&1; then
+              break
+            fi
+            if [ "$attempt" -eq 18 ]; then
+              echo "Published npm packages for ${version} did not appear in the registry." >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          smoke_dir="$RUNNER_TEMP/published-npm-smoke"
+          npm install --prefix "$smoke_dir" "onyx-security-cli@${version}" \
+            --no-audit --no-fund --ignore-scripts
+          launcher="$smoke_dir/node_modules/onyx-security-cli/bin/onyx.js"
+          if [ "$(node "$launcher" --version)" != "onyx ${version}" ]; then
+            echo "Published npm package reported an unexpected version." >&2
+            exit 1
+          fi
+          repo="$smoke_dir/hook-repo"
+          mkdir -p "$repo"
+          git -C "$repo" init -q
+          printf "print('hello')\n" > "$repo/hello.py"
+          git -C "$repo" add hello.py
+          node "$launcher" hooks run pre-commit --path "$repo" \
+            --allow-incomplete >/dev/null
+          printf 'API_KEY = "9f8e7d6c5b4a3210fedcba9876543210"\n' \
+            > "$repo/secret.py"
+          git -C "$repo" add secret.py
+          if node "$launcher" hooks run pre-commit --path "$repo" \
+            --allow-incomplete >/dev/null 2>&1; then
+            echo "Published npm package did not block the synthetic secret." >&2
+            exit 1
+          fi
+          echo "Published npm package smoke test passed for ${version}."
+
       - name: Fast-forward the production branch
         env:
           TARGET_SHA: ${{ github.sha }}
