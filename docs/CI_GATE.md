@@ -374,7 +374,7 @@ jobs:
 To make the gate required, enable branch protection and require the
 `onyx-gate` job. The workflow fails with exit code `1` when the gate fails.
 Workflows can pin a released CLI version with
-`npm install -g onyx-security-cli@1.3.1`.
+`npm install -g onyx-security-cli@1.4.0`.
 
 ### SARIF output
 

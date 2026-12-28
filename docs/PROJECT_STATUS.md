@@ -878,7 +878,10 @@ operator checklist:
   `hooks`, `gate`, and fail-closed behavior; CI also runs the CLI packaging
   matrix on pull requests that touch CLI or packaging paths. The MCP server is
   dual-era, supporting modern `2026-07-28` stateless requests alongside the
-  legacy `initialize` handshake through `2025-11-25`.
+  legacy `initialize` handshake through `2025-11-25`. Local `--staged` scans
+  and managed hooks use exact Git object snapshots; `onyx hooks install` adds
+  fast pre-commit secret scanning and a full pre-push gate by default, chains
+  and restores foreign hooks, and exposes composable `onyx hooks run` commands.
 - The npm CLI bundle carries four no-extra-tool scanners (Bandit,
   detect-secrets, AI App Security, Dependency Governance); missing tools for
   the other ten full-profile scanners are automatically downloaded into the
